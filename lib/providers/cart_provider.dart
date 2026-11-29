@@ -16,7 +16,10 @@ class CartState {
   final double shippingCharge;
   final bool isWholesaleMode;
   final double wholesaleDiscountPercent;
+  final bool isTaxInclusive;
   final CustomerGroup? activeCustomerGroup;
+  final int? activeSellingPriceGroupId;
+  final Map<int, double> sellingPriceGroupPrices;
   final TaxGroup? selectedTaxGroup;
   final TaxRate? selectedTaxRate;
   final Map<String, double> taxBreakdown;
@@ -31,7 +34,10 @@ class CartState {
     this.shippingCharge = 0.0,
     this.isWholesaleMode = false,
     this.wholesaleDiscountPercent = 10.0,
+    this.isTaxInclusive = false,
     this.activeCustomerGroup,
+    this.activeSellingPriceGroupId,
+    this.sellingPriceGroupPrices = const {},
     this.selectedTaxGroup,
     this.selectedTaxRate,
     this.taxBreakdown = const {},
@@ -69,13 +75,17 @@ class CartState {
     return _round2(raw.clamp(0.0, base));
   }
 
-  double get taxableSubtotal =>
+  double get grossAfterDiscount =>
       Money.clampNonNegative(salesSubtotal - calculatedDiscount);
+
+  double get taxableSubtotal => isTaxInclusive
+      ? Money.clampNonNegative(grossAfterDiscount - orderTax)
+      : grossAfterDiscount;
 
   double get grandTotal {
     final netPaisa = Money.toPaisa(subtotal) -
         Money.toPaisa(calculatedDiscount) +
-        Money.toPaisa(orderTax) +
+        (isTaxInclusive ? 0 : Money.toPaisa(orderTax)) +
         Money.toPaisa(shippingCharge);
     return Money.fromPaisa(netPaisa);
   }
@@ -88,7 +98,11 @@ class CartState {
         shippingCharge: shippingCharge,
         isWholesaleMode: isWholesaleMode,
         wholesaleDiscountPercent: wholesaleDiscountPercent,
+        isTaxInclusive: isTaxInclusive,
         activeCustomerGroup: activeCustomerGroup,
+        activeSellingPriceGroupId: activeSellingPriceGroupId,
+        sellingPriceGroupPrices:
+            Map<int, double>.unmodifiable(sellingPriceGroupPrices),
         selectedTaxGroup: selectedTaxGroup,
         selectedTaxRate: selectedTaxRate,
         taxBreakdown: Map<String, double>.unmodifiable(taxBreakdown),
@@ -104,8 +118,12 @@ class CartState {
     double? shippingCharge,
     bool? isWholesaleMode,
     double? wholesaleDiscountPercent,
+    bool? isTaxInclusive,
     CustomerGroup? activeCustomerGroup,
     bool clearCustomerGroup = false,
+    int? activeSellingPriceGroupId,
+    bool clearSellingPriceGroup = false,
+    Map<int, double>? sellingPriceGroupPrices,
     TaxGroup? selectedTaxGroup,
     bool clearTaxGroup = false,
     TaxRate? selectedTaxRate,
@@ -123,9 +141,16 @@ class CartState {
       isWholesaleMode: isWholesaleMode ?? this.isWholesaleMode,
       wholesaleDiscountPercent:
           wholesaleDiscountPercent ?? this.wholesaleDiscountPercent,
+      isTaxInclusive: isTaxInclusive ?? this.isTaxInclusive,
       activeCustomerGroup: clearCustomerGroup
           ? null
           : (activeCustomerGroup ?? this.activeCustomerGroup),
+      activeSellingPriceGroupId: clearSellingPriceGroup
+          ? null
+          : (activeSellingPriceGroupId ?? this.activeSellingPriceGroupId),
+      sellingPriceGroupPrices: clearSellingPriceGroup && clearCustomerGroup
+          ? const {}
+          : (sellingPriceGroupPrices ?? this.sellingPriceGroupPrices),
       selectedTaxGroup:
           clearTaxGroup ? null : (selectedTaxGroup ?? this.selectedTaxGroup),
       selectedTaxRate:
@@ -152,13 +177,64 @@ class CartNotifier extends Notifier<CartState> {
     return const CartState();
   }
 
+  double _resolveTieredUnitPrice({
+    required int? productId,
+    required double basePrice,
+    required double unitMultiplier,
+    CustomerGroup? group,
+    int? explicitPriceGroupId,
+    Map<int, double> groupPrices = const {},
+  }) {
+    final mult = unitMultiplier > 0 ? unitMultiplier : 1.0;
+    final spgPrice = productId != null ? groupPrices[productId] : null;
+    if (explicitPriceGroupId != null && spgPrice != null && spgPrice > 0) {
+      return Money.round2(spgPrice * mult);
+    }
+    if (group != null) {
+      final groupUnitPrice = spgPrice != null && spgPrice > 0
+          ? Money.round2(spgPrice * mult)
+          : null;
+      return group.applyPricing(
+        basePrice * mult,
+        sellingPriceGroupPrice: groupUnitPrice,
+      );
+    }
+    return Money.round2(basePrice * mult);
+  }
+
   CartState _recomputeAutoTax(CartState candidate) {
-    final taxable = candidate.taxableSubtotal;
+    final grossBase = candidate.grossAfterDiscount;
     if (candidate.selectedTaxGroup != null && _cachedTaxRates.isNotEmpty) {
+      if (candidate.isTaxInclusive) {
+        final effRate =
+            candidate.selectedTaxGroup!.computeEffectiveRate(_cachedTaxRates);
+        final exTaxBase = effRate > 0
+            ? Money.round2(grossBase / (1.0 + effRate / 100.0))
+            : grossBase;
+        final total = Money.clampNonNegative(grossBase - exTaxBase);
+        final breakdown = Map<String, double>.from(
+          candidate.selectedTaxGroup!
+              .calculateBreakdown(exTaxBase, _cachedTaxRates),
+        );
+        if (breakdown.isNotEmpty) {
+          final sumBk =
+              breakdown.values.fold<int>(0, (s, v) => s + Money.toPaisa(v));
+          final diff = Money.toPaisa(total) - sumBk;
+          if (diff != 0) {
+            final lastKey = breakdown.keys.last;
+            breakdown[lastKey] =
+                Money.fromPaisa(Money.toPaisa(breakdown[lastKey]!) + diff);
+          }
+        }
+        return candidate.copyWith(
+          orderTax: total,
+          taxBreakdown: Map<String, double>.unmodifiable(breakdown),
+        );
+      }
       final breakdown = candidate.selectedTaxGroup!
-          .calculateBreakdown(taxable, _cachedTaxRates);
+          .calculateBreakdown(grossBase, _cachedTaxRates);
       final total = candidate.selectedTaxGroup!
-          .calculateTotalTax(taxable, _cachedTaxRates);
+          .calculateTotalTax(grossBase, _cachedTaxRates);
       return candidate.copyWith(
         orderTax: total,
         taxBreakdown: Map<String, double>.unmodifiable(breakdown),
@@ -166,8 +242,11 @@ class CartNotifier extends Notifier<CartState> {
     }
     if (candidate.selectedTaxRate != null) {
       final r = candidate.selectedTaxRate!;
-      final amt =
-          double.parse((taxable * (r.amount / 100.0)).toStringAsFixed(2));
+      final amt = candidate.isTaxInclusive
+          ? (r.amount > 0
+              ? Money.round2(grossBase * r.amount / (100.0 + r.amount))
+              : 0.0)
+          : Money.round2(grossBase * (r.amount / 100.0));
       return candidate.copyWith(
         orderTax: amt,
         taxBreakdown: Map<String, double>.unmodifiable({
@@ -191,8 +270,39 @@ class CartNotifier extends Notifier<CartState> {
       _redoStack.clear();
     }
     final prepared = recomputeTax ? _recomputeAutoTax(nextState) : nextState;
+    final clonedItems = prepared.items.map((e) => e.clone()).toList();
+    final posSubPaisa = clonedItems
+        .where((i) => i.quantity > 0)
+        .fold<int>(0, (s, i) => s + Money.toPaisa(i.subtotal));
+    final orderTaxPaisa = Money.toPaisa(prepared.orderTax);
+    int allocatedTaxPaisa = 0;
+    final positiveIndices = <int>[];
+    for (int i = 0; i < clonedItems.length; i++) {
+      clonedItems[i].taxInclusive = prepared.isTaxInclusive;
+      if (clonedItems[i].quantity > 0 && posSubPaisa > 0 && orderTaxPaisa > 0) {
+        positiveIndices.add(i);
+      } else {
+        clonedItems[i].netTaxAmount = clonedItems[i].taxAmount;
+      }
+    }
+    for (int k = 0; k < positiveIndices.length; k++) {
+      final idx = positiveIndices[k];
+      if (k == positiveIndices.length - 1) {
+        final rem = orderTaxPaisa - allocatedTaxPaisa;
+        clonedItems[idx].netTaxAmount = Money.fromPaisa(
+            (rem < 0 ? 0 : rem) + Money.toPaisa(clonedItems[idx].taxAmount));
+      } else {
+        final share =
+            ((orderTaxPaisa * Money.toPaisa(clonedItems[idx].subtotal)) /
+                    posSubPaisa)
+                .round();
+        allocatedTaxPaisa += share;
+        clonedItems[idx].netTaxAmount =
+            Money.fromPaisa(share + Money.toPaisa(clonedItems[idx].taxAmount));
+      }
+    }
     state = prepared.copyWith(
-      items: List<CartItem>.unmodifiable(prepared.items.map((e) => e.clone())),
+      items: List<CartItem>.unmodifiable(clonedItems),
       taxBreakdown: Map<String, double>.unmodifiable(prepared.taxBreakdown),
       undoDepth: _undoStack.length,
       redoDepth: _redoStack.length,
@@ -238,9 +348,16 @@ class CartNotifier extends Notifier<CartState> {
             ? selectedUnitName.trim()
             : product.unit;
     final basePrice = variation?.sellingPrice ?? product.sellingPrice;
-    final rawUnitPrice = customUnitPrice ?? (basePrice * effectiveMult);
-    final tieredPrice =
-        state.activeCustomerGroup?.applyPricing(rawUnitPrice) ?? rawUnitPrice;
+    final unitCost = variation?.purchasePrice ?? product.purchasePrice;
+    final tieredPrice = customUnitPrice ??
+        _resolveTieredUnitPrice(
+          productId: product.id,
+          basePrice: basePrice,
+          unitMultiplier: effectiveMult,
+          group: state.activeCustomerGroup,
+          explicitPriceGroupId: state.activeSellingPriceGroupId,
+          groupPrices: state.sellingPriceGroupPrices,
+        );
     final targetBatch = batchNumber ?? product.batchNumber;
     final targetExpiry = expiryDate ?? product.expiryDate;
     final isIncomingReturn = quantity < 0;
@@ -268,6 +385,8 @@ class CartNotifier extends Notifier<CartState> {
           variationId: variation?.id,
           variationName: variation?.name,
           basePrice: basePrice,
+          unitCostAtSale: unitCost,
+          taxInclusive: state.isTaxInclusive || product.taxInclusive,
           quantity: quantity,
           unitPrice: tieredPrice,
           batchNumber: targetBatch,
@@ -384,10 +503,14 @@ class CartNotifier extends Notifier<CartState> {
     if (index < 0 || index >= state.items.length) return;
     final updated = state.items.map((e) => e.clone()).toList();
     updated[index].changeUnit(unitName, multiplier);
-    if (state.activeCustomerGroup != null) {
-      updated[index].unitPrice =
-          state.activeCustomerGroup!.applyPricing(updated[index].unitPrice);
-    }
+    updated[index].unitPrice = _resolveTieredUnitPrice(
+      productId: updated[index].product.id,
+      basePrice: updated[index].basePrice,
+      unitMultiplier: updated[index].unitMultiplier,
+      group: state.activeCustomerGroup,
+      explicitPriceGroupId: state.activeSellingPriceGroupId,
+      groupPrices: state.sellingPriceGroupPrices,
+    );
     _commit(state.copyWith(items: updated));
   }
 
@@ -397,22 +520,68 @@ class CartNotifier extends Notifier<CartState> {
     _commit(state.copyWith(items: updated));
   }
 
-  /// Applies a [CustomerGroup] pricing tier to all current and future cart items.
-  /// Pass `null` to revert items back to their base selling prices.
-  void applyCustomerGroup(CustomerGroup? group) {
+  /// Applies a [CustomerGroup] pricing tier (percentage or Selling Price Group matrix)
+  /// to all current and future cart items. Pass `null` to revert to base selling prices.
+  void applyCustomerGroup(
+    CustomerGroup? group, {
+    Map<int, double>? sellingPriceGroupPrices,
+  }) {
+    final nextPrices = sellingPriceGroupPrices ??
+        (group?.sellingPriceGroupId != null
+            ? state.sellingPriceGroupPrices
+            : const <int, double>{});
     final updated = state.items.map((e) => e.clone()).toList();
     for (final item in updated) {
-      final mult = item.unitMultiplier > 0 ? item.unitMultiplier : 1.0;
-      final baseUnit = item.basePrice * mult;
-      item.unitPrice = group != null ? group.applyPricing(baseUnit) : baseUnit;
+      item.unitPrice = _resolveTieredUnitPrice(
+        productId: item.product.id,
+        basePrice: item.basePrice,
+        unitMultiplier: item.unitMultiplier,
+        group: group,
+        explicitPriceGroupId: null,
+        groupPrices: nextPrices,
+      );
     }
     _commit(
       state.copyWith(
         items: updated,
         activeCustomerGroup: group,
         clearCustomerGroup: group == null,
+        clearSellingPriceGroup: true,
+        sellingPriceGroupPrices: Map<int, double>.unmodifiable(nextPrices),
       ),
     );
+  }
+
+  /// Applies a direct [SellingPriceGroup] product price matrix to all cart items.
+  void applySellingPriceGroup(
+    int? sellingPriceGroupId,
+    Map<int, double> groupPrices,
+  ) {
+    final updated = state.items.map((e) => e.clone()).toList();
+    for (final item in updated) {
+      item.unitPrice = _resolveTieredUnitPrice(
+        productId: item.product.id,
+        basePrice: item.basePrice,
+        unitMultiplier: item.unitMultiplier,
+        group: sellingPriceGroupId == null ? state.activeCustomerGroup : null,
+        explicitPriceGroupId: sellingPriceGroupId,
+        groupPrices: groupPrices,
+      );
+    }
+    _commit(
+      state.copyWith(
+        items: updated,
+        activeSellingPriceGroupId: sellingPriceGroupId,
+        clearSellingPriceGroup: sellingPriceGroupId == null,
+        sellingPriceGroupPrices: Map<int, double>.unmodifiable(groupPrices),
+      ),
+    );
+  }
+
+  /// Switches between Tax-Exclusive (`false`, tax added on top) and
+  /// Tax-Inclusive (`true`, tax extracted from item prices) billing modes.
+  void setTaxInclusive(bool enabled) {
+    _commit(state.copyWith(isTaxInclusive: enabled), recomputeTax: true);
   }
 
   void toggleWholesaleMode() {
@@ -532,6 +701,7 @@ class CartNotifier extends Notifier<CartState> {
     final fresh = CartState(
       isWholesaleMode: state.isWholesaleMode,
       wholesaleDiscountPercent: state.wholesaleDiscountPercent,
+      isTaxInclusive: state.isTaxInclusive,
     );
     if (resetHistory) {
       _undoStack.clear();

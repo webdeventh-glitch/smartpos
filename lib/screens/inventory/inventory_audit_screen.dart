@@ -24,7 +24,14 @@ class _InventoryAuditScreenState extends State<InventoryAuditScreen>
     with SingleTickerProviderStateMixin {
   late TabController _tabController;
   final List<ScrollController> _tabScrollControllers =
-      List.generate(4, (_) => ScrollController());
+      List.generate(5, (_) => ScrollController());
+  final TextEditingController _barcodeScanCtrl = TextEditingController();
+  final TextEditingController _countReasonCtrl =
+      TextEditingController(text: 'Physical Barcode Cycle Count');
+  final FocusNode _barcodeFocusNode = FocusNode();
+  final Map<int, double> _countedQuantities = {};
+  final Map<int, TextEditingController> _qtyInputControllers = {};
+  bool _isSubmittingCount = false;
   List<Product> _allProducts = [];
   List<Product> _deadStock = [];
   List<Product> _expiringProducts = [];
@@ -35,14 +42,23 @@ class _InventoryAuditScreenState extends State<InventoryAuditScreen>
   @override
   void initState() {
     super.initState();
-    _tabController =
-        TabController(length: 4, vsync: this, initialIndex: widget.initialTab);
+    _tabController = TabController(
+      length: 5,
+      vsync: this,
+      initialIndex: widget.initialTab.clamp(0, 4),
+    );
     _loadInventoryData();
   }
 
   @override
   void dispose() {
     _tabController.dispose();
+    _barcodeScanCtrl.dispose();
+    _countReasonCtrl.dispose();
+    _barcodeFocusNode.dispose();
+    for (final c in _qtyInputControllers.values) {
+      c.dispose();
+    }
     for (final c in _tabScrollControllers) {
       c.dispose();
     }
@@ -117,22 +133,46 @@ class _InventoryAuditScreenState extends State<InventoryAuditScreen>
                     ),
                   ],
                 ),
-                ElevatedButton.icon(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF4F46E5),
-                    foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 16, vertical: 12),
-                    shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(8)),
-                  ),
-                  icon: const Icon(Icons.refresh_rounded, size: 18),
-                  label: Text(PosLocalization.tr('Refresh Stock Stats'),
-                      style: const TextStyle(fontWeight: FontWeight.bold)),
-                  onPressed: () {
-                    setState(() => _loading = true);
-                    _loadInventoryData();
-                  },
+                Row(
+                  children: [
+                    OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: const Color(0xFF059669),
+                        side: const BorderSide(color: Color(0xFF059669)),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 14, vertical: 12),
+                        shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(8)),
+                      ),
+                      icon: const Icon(Icons.qr_code_scanner_rounded, size: 18),
+                      label: const Text('Barcode Stock-Take',
+                          style: TextStyle(fontWeight: FontWeight.bold)),
+                      onPressed: () {
+                        _tabController.animateTo(4);
+                        WidgetsBinding.instance.addPostFrameCallback((_) {
+                          if (mounted) _barcodeFocusNode.requestFocus();
+                        });
+                      },
+                    ),
+                    const SizedBox(width: 10),
+                    ElevatedButton.icon(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFF4F46E5),
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 16, vertical: 12),
+                        shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(8)),
+                      ),
+                      icon: const Icon(Icons.refresh_rounded, size: 18),
+                      label: Text(PosLocalization.tr('Refresh Stock Stats'),
+                          style: const TextStyle(fontWeight: FontWeight.bold)),
+                      onPressed: () {
+                        setState(() => _loading = true);
+                        _loadInventoryData();
+                      },
+                    ),
+                  ],
                 ),
               ],
             ),
@@ -208,6 +248,10 @@ class _InventoryAuditScreenState extends State<InventoryAuditScreen>
                   Tab(
                       icon: const Icon(Icons.warning_amber_rounded),
                       text: 'Out of Stock / Critical (${_outOfStock.length})'),
+                  Tab(
+                      icon: const Icon(Icons.qr_code_scanner_rounded),
+                      text:
+                          'Physical Cycle Count (${_countedQuantities.length})'),
                 ],
               ),
             ),
@@ -266,11 +310,334 @@ class _InventoryAuditScreenState extends State<InventoryAuditScreen>
                         _buildProductTable(
                             _filterProducts(_outOfStock), currency,
                             isOutOfStockTab: true),
+                        // TAB 4: Interactive Barcode Physical Cycle Count
+                        _buildCycleCountTab(currency, canViewCost),
                       ],
                     ),
                   ),
           ],
         ),
+      ),
+    );
+  }
+
+  void _handleBarcodeScan(String rawCode) {
+    final code = rawCode.trim().toLowerCase();
+    if (code.isEmpty) return;
+    final match = _allProducts
+        .where((p) =>
+            p.id != null &&
+            p.manageStock &&
+            (p.barcode.toLowerCase() == code || p.sku.toLowerCase() == code))
+        .cast<Product?>()
+        .firstOrNull;
+    if (match == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('No managed-stock product found for "$rawCode"'),
+          backgroundColor: const Color(0xFFDC2626),
+          duration: const Duration(seconds: 2),
+        ),
+      );
+      return;
+    }
+    final pid = match.id!;
+    final nextQty = (_countedQuantities[pid] ?? 0.0) + 1.0;
+    setState(() {
+      _countedQuantities[pid] = nextQty;
+      final ctrl =
+          _qtyInputControllers.putIfAbsent(pid, () => TextEditingController());
+      ctrl.text = nextQty == nextQty.roundToDouble()
+          ? nextQty.toInt().toString()
+          : nextQty.toStringAsFixed(2);
+      _barcodeScanCtrl.clear();
+    });
+    _barcodeFocusNode.requestFocus();
+  }
+
+  Future<void> _submitCycleCount() async {
+    if (_isSubmittingCount || _countedQuantities.isEmpty) return;
+    setState(() => _isSubmittingCount = true);
+    try {
+      final db = await DatabaseService.initialize();
+      final res = await db.submitPhysicalStockCount(
+        countedQuantities: Map<int, double>.from(_countedQuantities),
+        locationName: widget.settings.branchName,
+        reason: _countReasonCtrl.text.trim().isEmpty
+            ? 'Physical Barcode Cycle Count'
+            : _countReasonCtrl.text.trim(),
+      );
+      if (!mounted) return;
+      final adj = res['adjustedCount'] as int? ?? 0;
+      setState(() {
+        _countedQuantities.clear();
+        for (final c in _qtyInputControllers.values) {
+          c.dispose();
+        }
+        _qtyInputControllers.clear();
+      });
+      await _loadInventoryData();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              adj > 0
+                  ? 'Stock-take posted: $adj item variances reconciled.'
+                  : 'All counted quantities matched system stock — no adjustment needed.',
+            ),
+            backgroundColor: const Color(0xFF059669),
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Failed posting stock count: $e'),
+            backgroundColor: const Color(0xFFDC2626),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isSubmittingCount = false);
+    }
+  }
+
+  Widget _buildCycleCountTab(String currency, bool canViewCost) {
+    final curUser = AuthService.currentUser;
+    final canPost = curUser != null &&
+        (curUser.hasPermission('inventory.audit') ||
+            curUser.hasPermission('inventory.adjust'));
+    final countedProducts = _allProducts
+        .where((p) => p.id != null && _countedQuantities.containsKey(p.id!))
+        .toList();
+
+    double shrinkageVal = 0.0;
+    double surplusVal = 0.0;
+    int varianceLines = 0;
+    for (final p in countedProducts) {
+      final counted = _countedQuantities[p.id!] ?? 0.0;
+      final diff = counted - p.stockQuantity;
+      if (diff.abs() >= 0.0001) {
+        varianceLines++;
+        if (diff < 0) {
+          shrinkageVal += diff.abs() * p.purchasePrice;
+        } else {
+          surplusVal += diff * p.purchasePrice;
+        }
+      }
+    }
+
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+      ),
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                flex: 3,
+                child: TextField(
+                  controller: _barcodeScanCtrl,
+                  focusNode: _barcodeFocusNode,
+                  onSubmitted: _handleBarcodeScan,
+                  decoration: InputDecoration(
+                    prefixIcon: const Icon(Icons.qr_code_scanner_rounded,
+                        color: Color(0xFF4F46E5), size: 18),
+                    hintText:
+                        'Scan barcode or type exact SKU + Enter (+1 per scan)...',
+                    isDense: true,
+                    border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(8)),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                flex: 2,
+                child: TextField(
+                  controller: _countReasonCtrl,
+                  decoration: InputDecoration(
+                    labelText: 'Audit Reference / Note',
+                    isDense: true,
+                    border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(8)),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              OutlinedButton.icon(
+                onPressed: () {
+                  setState(() {
+                    for (final p in _filterProducts(_allProducts)) {
+                      if (p.id == null || !p.manageStock) continue;
+                      _countedQuantities.putIfAbsent(
+                          p.id!, () => p.stockQuantity);
+                      final ctrl = _qtyInputControllers.putIfAbsent(
+                          p.id!, () => TextEditingController());
+                      final q = _countedQuantities[p.id!]!;
+                      ctrl.text = q == q.roundToDouble()
+                          ? q.toInt().toString()
+                          : q.toStringAsFixed(2);
+                    }
+                  });
+                },
+                icon: const Icon(Icons.playlist_add_check_rounded, size: 18),
+                label: const Text('Load Filtered'),
+              ),
+              const SizedBox(width: 8),
+              if (_countedQuantities.isNotEmpty)
+                TextButton(
+                  onPressed: () => setState(() {
+                    _countedQuantities.clear();
+                    for (final c in _qtyInputControllers.values) {
+                      c.dispose();
+                    }
+                    _qtyInputControllers.clear();
+                  }),
+                  child: const Text('Clear',
+                      style: TextStyle(color: Color(0xFFDC2626))),
+                ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                'Counted Items: ${countedProducts.length}  •  Variances: $varianceLines'
+                '${canViewCost ? '  •  Shrinkage: -$currency${shrinkageVal.toStringAsFixed(2)}  •  Surplus: +$currency${surplusVal.toStringAsFixed(2)}' : ''}',
+                style: const TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: Color(0xFF334155)),
+              ),
+              ElevatedButton.icon(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFF059669),
+                  foregroundColor: Colors.white,
+                ),
+                onPressed:
+                    (!canPost || _isSubmittingCount || countedProducts.isEmpty)
+                        ? null
+                        : _submitCycleCount,
+                icon: const Icon(Icons.fact_check_rounded, size: 16),
+                label: Text(_isSubmittingCount
+                    ? 'Posting...'
+                    : 'Post Stock-Take Adjustment'),
+              ),
+            ],
+          ),
+          const Divider(height: 20),
+          Expanded(
+            child: countedProducts.isEmpty
+                ? const Center(
+                    child: Text(
+                      'Scan product barcodes above or click "Load Filtered" to begin physical cycle counting.',
+                      style: TextStyle(color: Color(0xFF64748B), fontSize: 13),
+                    ),
+                  )
+                : Scrollbar(
+                    controller: _tabScrollControllers[4],
+                    thumbVisibility: true,
+                    child: ListView.separated(
+                      controller: _tabScrollControllers[4],
+                      itemCount: countedProducts.length,
+                      separatorBuilder: (_, __) => const Divider(height: 1),
+                      itemBuilder: (context, index) {
+                        final p = countedProducts[index];
+                        final pid = p.id!;
+                        final counted = _countedQuantities[pid] ?? 0.0;
+                        final diff = counted - p.stockQuantity;
+                        final ctrl = _qtyInputControllers.putIfAbsent(
+                          pid,
+                          () => TextEditingController(
+                              text: counted.toStringAsFixed(0)),
+                        );
+                        return Padding(
+                          padding: const EdgeInsets.symmetric(
+                              vertical: 8, horizontal: 6),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                flex: 3,
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(p.name,
+                                        style: const TextStyle(
+                                            fontWeight: FontWeight.bold,
+                                            fontSize: 13)),
+                                    Text(
+                                        'SKU: ${p.sku} • Barcode: ${p.barcode}',
+                                        style: const TextStyle(
+                                            fontSize: 11,
+                                            color: Color(0xFF64748B))),
+                                  ],
+                                ),
+                              ),
+                              Expanded(
+                                child: Text(
+                                  'System: ${p.stockQuantity.toStringAsFixed(0)} ${p.unit}',
+                                  style: const TextStyle(
+                                      fontWeight: FontWeight.w600,
+                                      fontSize: 12),
+                                ),
+                              ),
+                              SizedBox(
+                                width: 110,
+                                child: TextField(
+                                  controller: ctrl,
+                                  keyboardType:
+                                      const TextInputType.numberWithOptions(
+                                          decimal: true),
+                                  onChanged: (v) {
+                                    final parsed = double.tryParse(v.trim());
+                                    if (parsed != null && parsed >= 0) {
+                                      setState(() =>
+                                          _countedQuantities[pid] = parsed);
+                                    }
+                                  },
+                                  decoration: const InputDecoration(
+                                    labelText: 'Counted',
+                                    isDense: true,
+                                    border: OutlineInputBorder(),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                              SizedBox(
+                                width: 140,
+                                child: Text(
+                                  diff.abs() < 0.0001
+                                      ? 'Match (0)'
+                                      : (diff > 0
+                                          ? '+${diff.toStringAsFixed(0)} Surplus'
+                                          : '${diff.toStringAsFixed(0)} Short'),
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 12,
+                                    color: diff.abs() < 0.0001
+                                        ? const Color(0xFF059669)
+                                        : (diff < 0
+                                            ? const Color(0xFFDC2626)
+                                            : const Color(0xFFD97706)),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+          ),
+        ],
       ),
     );
   }

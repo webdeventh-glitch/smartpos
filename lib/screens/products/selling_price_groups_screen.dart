@@ -274,6 +274,141 @@ class _SellingPriceGroupsScreenState extends State<SellingPriceGroupsScreen> {
     );
   }
 
+  Future<void> _showProductPriceMatrixDialog(SellingPriceGroup group) async {
+    if (group.id == null) return;
+    final db = await DatabaseService.initialize();
+    final products = await db.getProducts();
+    final existingPrices = await db.getProductPricesForGroup(group.id!);
+    if (!mounted) return;
+
+    final ctrls = <int, TextEditingController>{};
+    for (final p in products) {
+      if (p.id == null) continue;
+      final existing = existingPrices[p.id!];
+      ctrls[p.id!] = TextEditingController(
+        text:
+            existing != null && existing > 0 ? existing.toStringAsFixed(2) : '',
+      );
+    }
+
+    try {
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) {
+          final isDark = Theme.of(ctx).brightness == Brightness.dark;
+          final currency = widget.settings.currencySymbol;
+          return AlertDialog(
+            backgroundColor: isDark ? const Color(0xFF1E293B) : Colors.white,
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+            title: Text(
+              '${group.name} — Product Price Matrix',
+              style: TextStyle(
+                fontWeight: FontWeight.w800,
+                fontSize: 17,
+                color: isDark ? Colors.white : const Color(0xFF0F172A),
+              ),
+            ),
+            content: SizedBox(
+              width: 620,
+              height: 440,
+              child: products.isEmpty
+                  ? const Center(child: Text('No products in catalog.'))
+                  : ListView.separated(
+                      itemCount: products.length,
+                      separatorBuilder: (_, __) => const Divider(height: 1),
+                      itemBuilder: (_, idx) {
+                        final p = products[idx];
+                        if (p.id == null) return const SizedBox.shrink();
+                        return Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 6),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                flex: 3,
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(p.name,
+                                        style: const TextStyle(
+                                            fontWeight: FontWeight.w700,
+                                            fontSize: 13)),
+                                    Text(
+                                      'SKU: ${p.sku} • Standard: $currency${p.sellingPrice.toStringAsFixed(2)}',
+                                      style: const TextStyle(
+                                          fontSize: 11,
+                                          color: Color(0xFF64748B)),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              SizedBox(
+                                width: 150,
+                                child: TextField(
+                                  controller: ctrls[p.id!],
+                                  keyboardType:
+                                      const TextInputType.numberWithOptions(
+                                          decimal: true),
+                                  decoration: InputDecoration(
+                                    prefixText: '$currency ',
+                                    hintText: p.sellingPrice.toStringAsFixed(2),
+                                    isDense: true,
+                                    border: OutlineInputBorder(
+                                      borderRadius: BorderRadius.circular(6),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        );
+                      },
+                    ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('Cancel'),
+              ),
+              ElevatedButton.icon(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFF4F46E5),
+                  foregroundColor: Colors.white,
+                ),
+                onPressed: () async {
+                  final nextMap = <int, double>{};
+                  for (final entry in ctrls.entries) {
+                    final val = double.tryParse(entry.value.text.trim());
+                    if (val != null && val > 0) {
+                      nextMap[entry.key] = val;
+                    }
+                  }
+                  await db.saveProductGroupPricesBatch(group.id!, nextMap);
+                  if (ctx.mounted) Navigator.pop(ctx);
+                  if (mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text(
+                            'Saved ${nextMap.length} product prices for "${group.name}".'),
+                        backgroundColor: const Color(0xFF059669),
+                      ),
+                    );
+                  }
+                },
+                icon: const Icon(Icons.save_outlined, size: 16),
+                label: const Text('Save Price Matrix'),
+              ),
+            ],
+          );
+        },
+      );
+    } finally {
+      for (final c in ctrls.values) {
+        c.dispose();
+      }
+    }
+  }
+
   Future<void> _deleteGroup(SellingPriceGroup group) async {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final confirm = await showDialog<bool>(
@@ -852,6 +987,20 @@ class _SellingPriceGroupsScreenState extends State<SellingPriceGroupsScreen> {
                                               DataCell(
                                                 Row(
                                                   children: [
+                                                    IconButton(
+                                                      icon: const Icon(
+                                                          Icons.sell_outlined,
+                                                          size: 16,
+                                                          color: Color(
+                                                              0xFF10B981)),
+                                                      tooltip: PosLocalization.tr(
+                                                          'Manage Product Prices',
+                                                          settings:
+                                                              widget.settings),
+                                                      onPressed: () =>
+                                                          _showProductPriceMatrixDialog(
+                                                              g),
+                                                    ),
                                                     IconButton(
                                                       icon: Icon(
                                                           Icons.edit_outlined,

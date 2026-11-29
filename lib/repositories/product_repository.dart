@@ -415,7 +415,94 @@ class ProductRepository extends BaseRepository {
 
   Future<void> deleteSellingPriceGroup(int id) async {
     requirePermission('product.delete', anyOf: const ['product.edit']);
-    await db.delete('selling_price_groups', where: 'id = ?', whereArgs: [id]);
+    await db.transaction((txn) async {
+      await txn.delete('product_group_prices',
+          where: 'selling_price_group_id = ?', whereArgs: [id]);
+      await txn.rawUpdate(
+        'UPDATE customer_groups SET selling_price_group_id = NULL WHERE selling_price_group_id = ?',
+        [id],
+      );
+      await txn
+          .delete('selling_price_groups', where: 'id = ?', whereArgs: [id]);
+    });
+  }
+
+  /// Returns `productId -> groupPrice` matrix for a [sellingPriceGroupId].
+  Future<Map<int, double>> getProductPricesForGroup(
+      int sellingPriceGroupId) async {
+    final rows = await db.query(
+      'product_group_prices',
+      columns: ['product_id', 'group_price'],
+      where:
+          'selling_price_group_id = ? AND variation_id = 0 AND group_price > 0',
+      whereArgs: [sellingPriceGroupId],
+    );
+    return {
+      for (final r in rows)
+        if (r['product_id'] != null)
+          r['product_id'] as int: (r['group_price'] as num).toDouble(),
+    };
+  }
+
+  /// Upserts (or clears when `<= 0`) a single product's group price.
+  Future<void> setProductGroupPrice({
+    required int productId,
+    required int sellingPriceGroupId,
+    required double groupPrice,
+    int variationId = 0,
+  }) async {
+    requirePermission('product.edit', anyOf: const ['product.create']);
+    final now = DateTime.now().toIso8601String();
+    if (groupPrice <= 0) {
+      await db.delete(
+        'product_group_prices',
+        where:
+            'product_id = ? AND variation_id = ? AND selling_price_group_id = ?',
+        whereArgs: [productId, variationId, sellingPriceGroupId],
+      );
+      return;
+    }
+    await db.insert(
+      'product_group_prices',
+      {
+        'product_id': productId,
+        'variation_id': variationId,
+        'selling_price_group_id': sellingPriceGroupId,
+        'group_price': double.parse(groupPrice.toStringAsFixed(2)),
+        'updated_at': now,
+      },
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  /// Atomically saves a full product price matrix for [sellingPriceGroupId].
+  Future<void> saveProductGroupPricesBatch(
+    int sellingPriceGroupId,
+    Map<int, double> prices,
+  ) async {
+    requirePermission('product.edit', anyOf: const ['product.create']);
+    final now = DateTime.now().toIso8601String();
+    await db.transaction((txn) async {
+      await txn.delete(
+        'product_group_prices',
+        where: 'selling_price_group_id = ? AND variation_id = 0',
+        whereArgs: [sellingPriceGroupId],
+      );
+      for (final entry in prices.entries) {
+        if (entry.value <= 0) continue;
+        await txn.insert(
+          'product_group_prices',
+          {
+            'product_id': entry.key,
+            'variation_id': 0,
+            'selling_price_group_id': sellingPriceGroupId,
+            'group_price': double.parse(entry.value.toStringAsFixed(2)),
+            'updated_at': now,
+          },
+          conflictAlgorithm: ConflictAlgorithm.replace,
+        );
+      }
+    });
   }
 
   // Warranties

@@ -7,6 +7,8 @@ class CashRegister {
   final double totalSalesCash;
   final double totalSalesCard;
   final double totalSalesOther;
+  final double totalCashIn;
+  final double totalCashOut;
   final String status; // 'open', 'closed'
   final String openedAt;
   final String? closedAt;
@@ -20,13 +22,16 @@ class CashRegister {
     this.totalSalesCash = 0.0,
     this.totalSalesCard = 0.0,
     this.totalSalesOther = 0.0,
+    this.totalCashIn = 0.0,
+    this.totalCashOut = 0.0,
     this.status = 'open',
     required this.openedAt,
     this.closedAt,
     this.note = '',
   });
 
-  double get totalCashInRegister => openingAmount + totalSalesCash;
+  double get totalCashInRegister =>
+      openingAmount + totalSalesCash + totalCashIn - totalCashOut;
 
   Map<String, dynamic> toMap() => {
         if (id != null) 'id': id,
@@ -36,6 +41,8 @@ class CashRegister {
         'total_sales_cash': totalSalesCash,
         'total_sales_card': totalSalesCard,
         'total_sales_other': totalSalesOther,
+        'total_cash_in': totalCashIn,
+        'total_cash_out': totalCashOut,
         'status': status,
         'opened_at': openedAt,
         'closed_at': closedAt,
@@ -50,6 +57,8 @@ class CashRegister {
         totalSalesCash: (map['total_sales_cash'] as num?)?.toDouble() ?? 0.0,
         totalSalesCard: (map['total_sales_card'] as num?)?.toDouble() ?? 0.0,
         totalSalesOther: (map['total_sales_other'] as num?)?.toDouble() ?? 0.0,
+        totalCashIn: (map['total_cash_in'] as num?)?.toDouble() ?? 0.0,
+        totalCashOut: (map['total_cash_out'] as num?)?.toDouble() ?? 0.0,
         status: map['status'] as String? ?? 'open',
         openedAt: map['opened_at'] as String,
         closedAt: map['closed_at'] as String?,

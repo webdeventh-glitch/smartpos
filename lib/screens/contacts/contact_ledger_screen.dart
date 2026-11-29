@@ -39,6 +39,13 @@ class _ContactLedgerScreenState extends State<ContactLedgerScreen> {
   double _totalDebit = 0.0;
   double _totalCredit = 0.0;
   double _closingBalance = 0.0;
+  Map<String, double> _agingBreakdown = const {
+    'current0To30': 0.0,
+    'days31To60': 0.0,
+    'days61To90': 0.0,
+    'days90Plus': 0.0,
+    'totalOutstanding': 0.0,
+  };
   List<LedgerEntry> _entries = [];
   Contact? _updatedContact;
 
@@ -86,6 +93,11 @@ class _ContactLedgerScreenState extends State<ContactLedgerScreen> {
       startDate: start,
       endDate: end,
     );
+    final aging = await db.getContactAgingBreakdown(
+      contactId: widget.contact.id!,
+      contactType: widget.contactType,
+      asOfDate: end,
+    );
 
     if (mounted) {
       setState(() {
@@ -93,6 +105,7 @@ class _ContactLedgerScreenState extends State<ContactLedgerScreen> {
         _totalDebit = res['totalDebit'] as double? ?? 0.0;
         _totalCredit = res['totalCredit'] as double? ?? 0.0;
         _closingBalance = res['closingBalance'] as double? ?? 0.0;
+        _agingBreakdown = aging;
         _entries = res['entries'] as List<LedgerEntry>? ?? [];
         if (res['contact'] != null) {
           _updatedContact = res['contact'] as Contact;
@@ -198,6 +211,13 @@ class _ContactLedgerScreenState extends State<ContactLedgerScreen> {
         '${PosLocalization.tr("Total Billed / Debit (Dr)", settings: widget.settings)}: $cur${_totalDebit.toStringAsFixed(2)}');
     buffer.writeln(
         '${PosLocalization.tr("Total Paid / Credit (Cr)", settings: widget.settings)}: $cur${_totalCredit.toStringAsFixed(2)}');
+    if ((_agingBreakdown['totalOutstanding'] ?? 0) > 0) {
+      buffer.writeln(
+          'Aging Breakdown: 0-30d: $cur${(_agingBreakdown['current0To30'] ?? 0).toStringAsFixed(2)} | '
+          '31-60d: $cur${(_agingBreakdown['days31To60'] ?? 0).toStringAsFixed(2)} | '
+          '61-90d: $cur${(_agingBreakdown['days61To90'] ?? 0).toStringAsFixed(2)} | '
+          '90+d: $cur${(_agingBreakdown['days90Plus'] ?? 0).toStringAsFixed(2)}');
+    }
     buffer.writeln('----------------------------------------');
     final statusText = _closingBalance > 0
         ? PosLocalization.tr("Due", settings: widget.settings)
@@ -795,6 +815,35 @@ class _ContactLedgerScreenState extends State<ContactLedgerScreen> {
           ],
         ),
         actions: [
+          // Reconcile Balance Diagnostic
+          IconButton(
+            tooltip: 'Reconcile Balance with Double-Entry Ledger',
+            icon: const Icon(Icons.fact_check_outlined, size: 20),
+            onPressed: () async {
+              if (widget.contact.id == null) return;
+              final messenger = ScaffoldMessenger.of(context);
+              final db = await DatabaseService.initialize();
+              final result = await db.reconcileContactBalance(
+                widget.contact.id!,
+                applyFix: true,
+              );
+              await _loadLedger();
+              widget.onPaymentRecorded?.call();
+              if (!mounted) return;
+              final wasFixed = result['wasUpdated'] == true;
+              final drift = (result['drift'] as num?)?.toDouble() ?? 0.0;
+              messenger.showSnackBar(
+                SnackBar(
+                  content: Text(
+                    wasFixed
+                        ? 'Reconciled balance drift (${widget.settings.currencySymbol}${drift.toStringAsFixed(2)}) to exact ledger total.'
+                        : 'Balance is 100% reconciled with double-entry ledger (0.00 drift).',
+                  ),
+                  backgroundColor: const Color(0xFF059669),
+                ),
+              );
+            },
+          ),
           // Copy Statement
           IconButton(
             tooltip:
@@ -1209,8 +1258,84 @@ class _ContactLedgerScreenState extends State<ContactLedgerScreen> {
               );
             },
           ),
+          if ((_agingBreakdown['totalOutstanding'] ?? 0) > 0.005) ...[
+            const SizedBox(height: 10),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              decoration: BoxDecoration(
+                color:
+                    isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: borderColor),
+              ),
+              child: Wrap(
+                spacing: 18,
+                runSpacing: 8,
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Text(
+                    isCustomer ? 'RECEIVABLE AGING:' : 'PAYABLE AGING:',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w800,
+                      color: textSecondary,
+                      letterSpacing: 0.4,
+                    ),
+                  ),
+                  _agingBadge(
+                    '0–30 Days',
+                    '$cur${(_agingBreakdown['current0To30'] ?? 0).toStringAsFixed(2)}',
+                    const Color(0xFF059669),
+                  ),
+                  _agingBadge(
+                    '31–60 Days',
+                    '$cur${(_agingBreakdown['days31To60'] ?? 0).toStringAsFixed(2)}',
+                    const Color(0xFFD97706),
+                  ),
+                  _agingBadge(
+                    '61–90 Days',
+                    '$cur${(_agingBreakdown['days61To90'] ?? 0).toStringAsFixed(2)}',
+                    const Color(0xFFEA580C),
+                  ),
+                  _agingBadge(
+                    '90+ Days Overdue',
+                    '$cur${(_agingBreakdown['days90Plus'] ?? 0).toStringAsFixed(2)}',
+                    const Color(0xFFDC2626),
+                  ),
+                ],
+              ),
+            ),
+          ],
         ],
       ),
+    );
+  }
+
+  Widget _agingBadge(String label, String amount, Color color) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 8,
+          height: 8,
+          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+        ),
+        const SizedBox(width: 6),
+        Text(
+          '$label: ',
+          style: const TextStyle(fontSize: 11.5, color: Color(0xFF64748B)),
+        ),
+        Text(
+          amount,
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w800,
+            color: color,
+          ),
+        ),
+      ],
     );
   }
 

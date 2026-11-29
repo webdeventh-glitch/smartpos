@@ -35,6 +35,7 @@ class Product {
       subUnitIds; // Comma-separated unit IDs allowed for this product (Ultimate POS style)
   final String?
       secondaryUnit; // Optional custom sub-unit name (e.g. Coil, Roll, Strip, Pallet)
+  final bool taxInclusive;
 
   Product({
     this.id,
@@ -68,6 +69,7 @@ class Product {
     this.rackLocation,
     this.subUnitIds,
     this.secondaryUnit,
+    this.taxInclusive = false,
   }) : _isExpirableFlag = isExpirable;
 
   bool get isExpirable =>
@@ -117,6 +119,7 @@ class Product {
         if (rackLocation != null) 'rack_location': rackLocation,
         if (subUnitIds != null) 'sub_unit_ids': subUnitIds,
         if (secondaryUnit != null) 'secondary_unit': secondaryUnit,
+        'tax_inclusive': taxInclusive ? 1 : 0,
       };
 
   factory Product.fromMap(Map<String, dynamic> map,
@@ -154,6 +157,7 @@ class Product {
         rackLocation: map['rack_location'] as String?,
         subUnitIds: map['sub_unit_ids'] as String?,
         secondaryUnit: map['secondary_unit'] as String?,
+        taxInclusive: (map['tax_inclusive'] as int? ?? 0) == 1,
       );
 
   Product copyWith({
@@ -189,6 +193,7 @@ class Product {
     String? rackLocation,
     String? subUnitIds,
     String? secondaryUnit,
+    bool? taxInclusive,
   }) =>
       Product(
         id: id ?? this.id,
@@ -222,5 +227,6 @@ class Product {
         rackLocation: rackLocation ?? this.rackLocation,
         subUnitIds: subUnitIds ?? this.subUnitIds,
         secondaryUnit: secondaryUnit ?? this.secondaryUnit,
+        taxInclusive: taxInclusive ?? this.taxInclusive,
       );
 }

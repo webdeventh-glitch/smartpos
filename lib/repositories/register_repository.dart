@@ -1,6 +1,7 @@
 import 'package:intl/intl.dart';
 import '../models/models.dart';
 import 'base_repository.dart';
+import 'report_repository.dart';
 
 /// Manages active cashier till sessions (open, track shift totals, close).
 class RegisterRepository extends BaseRepository {
@@ -41,6 +42,8 @@ class RegisterRepository extends BaseRepository {
         'total_sales_cash': 0.0,
         'total_sales_card': 0.0,
         'total_sales_other': 0.0,
+        'total_cash_in': 0.0,
+        'total_cash_out': 0.0,
         'status': 'open',
         'opened_at': now,
         'closed_at': null,
@@ -104,6 +107,95 @@ class RegisterRepository extends BaseRepository {
         }
       }
     });
+  }
+
+  Future<int> recordCashMovement({
+    int? registerId,
+    required String type,
+    required double amount,
+    String reason = '',
+    String createdBy = 'Cashier',
+  }) async {
+    requirePermission('pos.register_manage', anyOf: const ['pos.access']);
+    final normalizedType = type.trim().toLowerCase();
+    if (normalizedType != 'cash_in' && normalizedType != 'cash_out') {
+      throw ArgumentError(
+        'Cash register movement type must be "cash_in" or "cash_out" (got "$type").',
+      );
+    }
+    if (amount <= 0) {
+      throw ArgumentError('Cash movement amount must be positive.');
+    }
+    final cleanAmt = double.parse(amount.toStringAsFixed(2));
+    final now = DateFormat('yyyy-MM-dd HH:mm:ss').format(DateTime.now());
+    final movementId = await db.transaction((txn) async {
+      int targetId = registerId ?? 0;
+      if (targetId <= 0) {
+        final active = await txn.query(
+          'cash_registers',
+          columns: ['id'],
+          where: "status = 'open'",
+          orderBy: 'id DESC',
+          limit: 1,
+        );
+        if (active.isEmpty) {
+          throw StateError('No active open cash register shift.');
+        }
+        targetId = active.first['id'] as int;
+      } else {
+        final targetRows = await txn.query(
+          'cash_registers',
+          columns: ['id', 'status'],
+          where: 'id = ?',
+          whereArgs: [targetId],
+          limit: 1,
+        );
+        if (targetRows.isEmpty || targetRows.first['status'] != 'open') {
+          throw StateError('Target cash register #$targetId is not open.');
+        }
+      }
+
+      final id = await txn.insert('cash_register_movements', {
+        'cash_register_id': targetId,
+        'type': normalizedType,
+        'amount': cleanAmt,
+        'reason': reason.trim(),
+        'created_by': createdBy.trim().isEmpty ? 'Cashier' : createdBy.trim(),
+        'created_at': now,
+      });
+
+      final col =
+          normalizedType == 'cash_in' ? 'total_cash_in' : 'total_cash_out';
+      await txn.rawUpdate(
+        'UPDATE cash_registers SET $col = COALESCE($col, 0.0) + ? WHERE id = ?',
+        [cleanAmt, targetId],
+      );
+      return id;
+    });
+
+    await recordActivity(
+      action: normalizedType,
+      entityType: 'cash_register',
+      entityId: registerId,
+      newValues: {
+        'movement_id': movementId,
+        'type': normalizedType,
+        'amount': cleanAmt,
+        'reason': reason.trim(),
+      },
+    );
+    ReportRepository.clearCache();
+    return movementId;
+  }
+
+  Future<List<Map<String, dynamic>>> getCashMovements(int registerId) async {
+    final rows = await db.query(
+      'cash_register_movements',
+      where: 'cash_register_id = ?',
+      whereArgs: [registerId],
+      orderBy: 'id DESC',
+    );
+    return rows.map((r) => Map<String, dynamic>.from(r)).toList();
   }
 
   Future<List<Map<String, dynamic>>> getRegisterReport({String? status}) =>

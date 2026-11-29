@@ -121,6 +121,8 @@ class BusinessSettings {
   final bool enableBankTransfer;
   final bool enableCreditSale;
   final bool enableChequePayment;
+  final bool taxInclusivePricing;
+  final bool blindRegisterClosing;
 
   BusinessSettings({
     this.id = 1,
@@ -238,6 +240,8 @@ class BusinessSettings {
     this.enableBankTransfer = true,
     this.enableCreditSale = true,
     this.enableChequePayment = true,
+    this.taxInclusivePricing = false,
+    this.blindRegisterClosing = false,
   }) : startDate = (startDate != null && startDate.isNotEmpty)
             ? startDate
             : '01/01/${DateTime.now().year}';
@@ -915,6 +919,8 @@ class BusinessSettings {
     bool? enableBankTransfer,
     bool? enableCreditSale,
     bool? enableChequePayment,
+    bool? taxInclusivePricing,
+    bool? blindRegisterClosing,
   }) {
     return BusinessSettings(
       id: id ?? this.id,
@@ -1051,6 +1057,8 @@ class BusinessSettings {
       enableBankTransfer: enableBankTransfer ?? this.enableBankTransfer,
       enableCreditSale: enableCreditSale ?? this.enableCreditSale,
       enableChequePayment: enableChequePayment ?? this.enableChequePayment,
+      taxInclusivePricing: taxInclusivePricing ?? this.taxInclusivePricing,
+      blindRegisterClosing: blindRegisterClosing ?? this.blindRegisterClosing,
     );
   }
 
@@ -1170,6 +1178,8 @@ class BusinessSettings {
         'enable_bank_transfer': enableBankTransfer ? 1 : 0,
         'enable_credit_sale': enableCreditSale ? 1 : 0,
         'enable_cheque_payment': enableChequePayment ? 1 : 0,
+        'tax_inclusive_pricing': taxInclusivePricing ? 1 : 0,
+        'blind_register_closing': blindRegisterClosing ? 1 : 0,
       };
 
   factory BusinessSettings.fromMap(Map<String, dynamic> map) =>
@@ -1316,6 +1326,8 @@ class BusinessSettings {
         enableBankTransfer: modelAsBool(map['enable_bank_transfer'], true),
         enableCreditSale: modelAsBool(map['enable_credit_sale'], true),
         enableChequePayment: modelAsBool(map['enable_cheque_payment'], true),
+        taxInclusivePricing: modelAsBool(map['tax_inclusive_pricing'], false),
+        blindRegisterClosing: modelAsBool(map['blind_register_closing'], false),
       );
 
   /// Formats [amount] honoring [currencyPrecision] (`0..4`) and [currencyPlacement] (`before`/`after`).

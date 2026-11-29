@@ -365,6 +365,12 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen> {
       _commissionAgents = commissionAgents;
       _discountRules = discountRules;
     });
+    if (ref.read(cartProvider).isTaxInclusive !=
+        widget.settings.taxInclusivePricing) {
+      ref
+          .read(cartProvider.notifier)
+          .setTaxInclusive(widget.settings.taxInclusivePricing);
+    }
 
     if (widget.initialSaleToResume != null && _resumedSaleId == null) {
       _loadResumedSale(widget.initialSaleToResume!);
@@ -7084,8 +7090,20 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen> {
             .cast<CustomerGroup?>()
             .firstOrNull
         : null;
+    Map<int, double> groupPrices = const {};
+    if (group != null &&
+        group.priceCalculationType == 'selling_price_group' &&
+        group.sellingPriceGroupId != null) {
+      final db = await _dbFuture;
+      groupPrices =
+          await db.getProductPricesForGroup(group.sellingPriceGroupId!);
+      if (!mounted) return;
+    }
     setState(() => _selectedCustomer = cust);
-    ref.read(cartProvider.notifier).applyCustomerGroup(group);
+    ref.read(cartProvider.notifier).applyCustomerGroup(
+          group,
+          sellingPriceGroupPrices: groupPrices,
+        );
     if (cust.creditLimit > 0 && cust.balance >= cust.creditLimit && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(

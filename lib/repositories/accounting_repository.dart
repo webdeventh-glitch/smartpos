@@ -431,6 +431,160 @@ class AccountingRepository extends BaseRepository {
     };
   }
 
+  /// Reconciles `contacts.balance` against the mathematical double-entry Khata
+  /// closing balance (`openingBalance + net ledger entries`) and optionally heals drift.
+  Future<Map<String, dynamic>> reconcileContactBalance(
+    int contactId, {
+    bool applyFix = true,
+  }) async {
+    final rows = await db.query(
+      'contacts',
+      where: 'id = ?',
+      whereArgs: [contactId],
+      limit: 1,
+    );
+    if (rows.isEmpty) {
+      throw StateError('Contact #$contactId not found.');
+    }
+    final contact = Contact.fromMap(rows.first);
+    final ledger = await getContactLedger(
+      contactId: contactId,
+      contactType: contact.type,
+    );
+    final storedBalance = double.parse(contact.balance.toStringAsFixed(2));
+    final calculatedBalance = double.parse(
+      ((ledger['closingBalance'] as num?)?.toDouble() ?? 0.0)
+          .toStringAsFixed(2),
+    );
+    final drift =
+        double.parse((calculatedBalance - storedBalance).toStringAsFixed(2));
+    bool wasUpdated = false;
+
+    if (applyFix && drift.abs() >= 0.01) {
+      await db.update(
+        'contacts',
+        {'balance': calculatedBalance},
+        where: 'id = ?',
+        whereArgs: [contactId],
+      );
+      wasUpdated = true;
+      await recordActivity(
+        action: 'reconciled_balance',
+        entityType: 'contact',
+        entityId: contactId,
+        oldValues: {'balance': storedBalance},
+        newValues: {'balance': calculatedBalance, 'drift_healed': drift},
+      );
+    }
+
+    return {
+      'contactId': contactId,
+      'storedBalance': storedBalance,
+      'calculatedBalance': calculatedBalance,
+      'drift': drift,
+      'wasUpdated': wasUpdated,
+    };
+  }
+
+  /// Computes FIFO Accounts Receivable / Payable aging buckets (`0-30`, `31-60`,
+  /// `61-90`, `90+` days) for a customer or supplier, ensuring the bucket sum
+  /// matches the exact unpaid closing balance to the paisa.
+  Future<Map<String, double>> getContactAgingBreakdown({
+    required int contactId,
+    required String contactType,
+    DateTime? asOfDate,
+  }) async {
+    final refNow = asOfDate ?? DateTime.now();
+    final refDay = DateTime(refNow.year, refNow.month, refNow.day);
+    final ledger = await getContactLedger(
+      contactId: contactId,
+      contactType: contactType,
+      endDate: DateTime(refNow.year, refNow.month, refNow.day, 23, 59, 59),
+    );
+    final contact = ledger['contact'] as Contact?;
+    if (contact == null) {
+      return const {
+        'current0To30': 0.0,
+        'days31To60': 0.0,
+        'days61To90': 0.0,
+        'days90Plus': 0.0,
+        'totalOutstanding': 0.0,
+      };
+    }
+
+    final isCustomer = contactType.toLowerCase() == 'customer';
+    final entries = (ledger['entries'] as List<LedgerEntry>?) ?? const [];
+
+    // Collect chronological balance-increasing charges & total balance-reducing credits in paisa
+    final charges = <({DateTime date, int paisa})>[];
+    int totalReductionPaisa = 0;
+
+    final openBal = contact.openingBalance;
+    if (openBal > 0.004) {
+      final openDt = DateTime.tryParse(
+            (contact.openingBalanceDate ?? '').replaceFirst(' ', 'T'),
+          ) ??
+          refDay.subtract(const Duration(days: 91));
+      charges.add((
+        date: DateTime(openDt.year, openDt.month, openDt.day),
+        paisa: (openBal * 100).round(),
+      ));
+    } else if (openBal < -0.004) {
+      totalReductionPaisa += (openBal.abs() * 100).round();
+    }
+
+    for (final e in entries) {
+      final inc = isCustomer ? e.debit : e.credit;
+      final dec = isCustomer ? e.credit : e.debit;
+      if (inc > 0.004) {
+        final dt = DateTime.tryParse(e.date.replaceFirst(' ', 'T')) ?? refDay;
+        charges.add((
+          date: DateTime(dt.year, dt.month, dt.day),
+          paisa: (inc * 100).round(),
+        ));
+      }
+      if (dec > 0.004) {
+        totalReductionPaisa += (dec * 100).round();
+      }
+    }
+
+    // Apply payments/credits FIFO against oldest charges first
+    int b0To30 = 0;
+    int b31To60 = 0;
+    int b61To90 = 0;
+    int b90Plus = 0;
+    int remainingCredit = totalReductionPaisa;
+
+    for (final ch in charges) {
+      int unpaid = ch.paisa;
+      if (remainingCredit > 0) {
+        final offset = remainingCredit >= unpaid ? unpaid : remainingCredit;
+        unpaid -= offset;
+        remainingCredit -= offset;
+      }
+      if (unpaid <= 0) continue;
+      final ageDays = refDay.difference(ch.date).inDays;
+      if (ageDays <= 30) {
+        b0To30 += unpaid;
+      } else if (ageDays <= 60) {
+        b31To60 += unpaid;
+      } else if (ageDays <= 90) {
+        b61To90 += unpaid;
+      } else {
+        b90Plus += unpaid;
+      }
+    }
+
+    final totalPaisa = b0To30 + b31To60 + b61To90 + b90Plus;
+    return {
+      'current0To30': b0To30 / 100.0,
+      'days31To60': b31To60 / 100.0,
+      'days61To90': b61To90 / 100.0,
+      'days90Plus': b90Plus / 100.0,
+      'totalOutstanding': totalPaisa / 100.0,
+    };
+  }
+
   /// Retrieves a comprehensive bank/cash passbook statement for a payment account
   Future<Map<String, dynamic>> getPaymentAccountStatement({
     required int accountId,

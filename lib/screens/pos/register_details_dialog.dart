@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../models/models.dart';
 import '../../services/app_logger.dart';
+import '../../services/auth_service.dart';
 import '../../services/database_service.dart';
 import '../../services/localization_service.dart';
 import 'pos_power_dialogs.dart';
@@ -21,6 +22,7 @@ class _RegisterDetailsDialogState extends State<RegisterDetailsDialog> {
   double _cashRefunds = 0.0;
   bool _loading = true;
   bool _isClosing = false;
+  bool _supervisorRevealed = false;
   final TextEditingController _closingCashController = TextEditingController();
   final TextEditingController _closeNoteController = TextEditingController();
 
@@ -105,10 +107,113 @@ class _RegisterDetailsDialogState extends State<RegisterDetailsDialog> {
         _cashRefunds = ret;
         _loading = false;
         if (reg != null) {
-          _closingCashController.text =
-              reg.totalCashInRegister.toStringAsFixed(2);
+          if (widget.settings.blindRegisterClosing && !_supervisorRevealed) {
+            _closingCashController.text = '';
+          } else {
+            _closingCashController.text =
+                reg.totalCashInRegister.toStringAsFixed(2);
+          }
         }
       });
+    }
+  }
+
+  Future<void> _openCashMovementDialog(String type) async {
+    if (_register?.id == null) return;
+    final isCashIn = type == 'cash_in';
+    final amtCtrl = TextEditingController();
+    final reasonCtrl = TextEditingController();
+    final currency = widget.settings.currencySymbol;
+    try {
+      final saved = await showDialog<bool>(
+        context: context,
+        builder: (ctx) {
+          final isDark = Theme.of(ctx).brightness == Brightness.dark;
+          return AlertDialog(
+            backgroundColor: isDark ? const Color(0xFF1E293B) : Colors.white,
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+            title: Text(
+              isCashIn
+                  ? 'Cash In (Float Top-up / Pay-In)'
+                  : 'Cash Out (Safe Drop / Petty Payout)',
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w800,
+                color: isDark ? Colors.white : const Color(0xFF0F172A),
+              ),
+            ),
+            content: SizedBox(
+              width: 380,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  TextField(
+                    controller: amtCtrl,
+                    autofocus: true,
+                    keyboardType:
+                        const TextInputType.numberWithOptions(decimal: true),
+                    decoration: InputDecoration(
+                      labelText: 'Amount ($currency) *',
+                      border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(8)),
+                      isDense: true,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: reasonCtrl,
+                    decoration: InputDecoration(
+                      labelText: isCashIn
+                          ? 'Source / Note (e.g. Change float)'
+                          : 'Reason / Safe Drop Ref *',
+                      border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(8)),
+                      isDense: true,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('Cancel'),
+              ),
+              ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: isCashIn
+                      ? const Color(0xFF10B981)
+                      : const Color(0xFFF59E0B),
+                  foregroundColor: Colors.white,
+                ),
+                onPressed: () async {
+                  final amt = double.tryParse(amtCtrl.text.trim()) ?? 0.0;
+                  if (amt <= 0) return;
+                  final db = await DatabaseService.initialize();
+                  await db.recordRegisterCashMovement(
+                    registerId: _register!.id,
+                    type: type,
+                    amount: amt,
+                    reason: reasonCtrl.text.trim(),
+                    createdBy:
+                        AuthService.currentUser?.name ?? _register!.cashierName,
+                  );
+                  if (ctx.mounted) Navigator.pop(ctx, true);
+                },
+                child: Text(isCashIn ? 'Record Cash In' : 'Record Safe Drop'),
+              ),
+            ],
+          );
+        },
+      );
+      if (saved == true && mounted) {
+        await _load();
+      }
+    } finally {
+      amtCtrl.dispose();
+      reasonCtrl.dispose();
     }
   }
 
@@ -251,8 +356,10 @@ class _RegisterDetailsDialogState extends State<RegisterDetailsDialog> {
                 : Builder(
                     builder: (context) {
                       // ExpenseRepository, PurchaseRepository & SalesRepository already deduct cash payouts from totalSalesCash
-                      final expectedCash =
-                          _register!.openingAmount + _register!.totalSalesCash;
+                      final expectedCash = _register!.totalCashInRegister;
+                      final isBlindMode =
+                          widget.settings.blindRegisterClosing &&
+                              !_supervisorRevealed;
                       return SingleChildScrollView(
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
@@ -322,99 +429,213 @@ class _RegisterDetailsDialogState extends State<RegisterDetailsDialog> {
                                     ? const Color(0xFF334155)
                                     : const Color(0xFFE2E8F0)),
 
-                            // Info card
-                            Container(
-                              padding: const EdgeInsets.all(14),
-                              decoration: BoxDecoration(
-                                color: isDark
-                                    ? const Color(0xFF0F172A)
-                                    : const Color(0xFFF8FAFC),
-                                borderRadius: BorderRadius.circular(10),
-                                border: Border.all(
-                                    color: isDark
-                                        ? const Color(0xFF334155)
-                                        : const Color(0xFFE2E8F0)),
-                              ),
-                              child: Column(
-                                children: [
-                                  _row('Cashier:', _register!.cashierName,
-                                      isDark),
-                                  _row('Opened At:', _register!.openedAt,
-                                      isDark),
-                                  _row(
-                                      'Opening Cash Float:',
-                                      '$currency${_register!.openingAmount.toStringAsFixed(2)}',
-                                      isDark),
-                                  _row(
-                                      'Gross Cash Sales:',
-                                      '+$currency${(_register!.totalSalesCash + _cashRefunds + _cashExpenses).toStringAsFixed(2)}',
-                                      isDark),
-                                  _row(
-                                      'Card Sales:',
-                                      '$currency${_register!.totalSalesCard.toStringAsFixed(2)}',
-                                      isDark),
-                                  _row(
-                                      'Other / Bank Sales:',
-                                      '$currency${_register!.totalSalesOther.toStringAsFixed(2)}',
-                                      isDark),
-                                  if (_cashRefunds > 0)
-                                    _row(
-                                        'Cash Returns / Refunds:',
-                                        '-$currency${_cashRefunds.toStringAsFixed(2)}',
-                                        isDark,
-                                        isDeduct: true),
-                                  if (_cashExpenses > 0)
-                                    _row(
-                                        'Cash Expenses Out of Drawer:',
-                                        '-$currency${_cashExpenses.toStringAsFixed(2)}',
-                                        isDark,
-                                        isDeduct: true),
-                                ],
-                              ),
+                            // Cash In / Safe Drop quick buttons
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: OutlinedButton.icon(
+                                    style: OutlinedButton.styleFrom(
+                                      foregroundColor: const Color(0xFF10B981),
+                                      side: const BorderSide(
+                                          color: Color(0xFF10B981)),
+                                      padding: const EdgeInsets.symmetric(
+                                          vertical: 10),
+                                      shape: RoundedRectangleBorder(
+                                          borderRadius:
+                                              BorderRadius.circular(8)),
+                                    ),
+                                    icon: const Icon(
+                                        Icons.add_circle_outline_rounded,
+                                        size: 16),
+                                    label: const Text('Cash In (Float)',
+                                        style: TextStyle(
+                                            fontWeight: FontWeight.bold,
+                                            fontSize: 12)),
+                                    onPressed: () =>
+                                        _openCashMovementDialog('cash_in'),
+                                  ),
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: OutlinedButton.icon(
+                                    style: OutlinedButton.styleFrom(
+                                      foregroundColor: const Color(0xFFD97706),
+                                      side: const BorderSide(
+                                          color: Color(0xFFD97706)),
+                                      padding: const EdgeInsets.symmetric(
+                                          vertical: 10),
+                                      shape: RoundedRectangleBorder(
+                                          borderRadius:
+                                              BorderRadius.circular(8)),
+                                    ),
+                                    icon: const Icon(
+                                        Icons.remove_circle_outline_rounded,
+                                        size: 16),
+                                    label: const Text('Cash Out (Safe Drop)',
+                                        style: TextStyle(
+                                            fontWeight: FontWeight.bold,
+                                            fontSize: 12)),
+                                    onPressed: () =>
+                                        _openCashMovementDialog('cash_out'),
+                                  ),
+                                ),
+                              ],
                             ),
-                            const SizedBox(height: 14),
+                            const SizedBox(height: 12),
 
-                            Container(
-                              padding: const EdgeInsets.all(14),
-                              decoration: BoxDecoration(
-                                color: isDark
-                                    ? const Color(0xFF064E3B)
-                                        .withValues(alpha: 0.4)
-                                    : const Color(0xFFECFDF5),
-                                borderRadius: BorderRadius.circular(10),
-                                border: Border.all(
-                                    color: isDark
-                                        ? const Color(0xFF065F46)
-                                        : const Color(0xFFA7F3D0)),
-                              ),
-                              child: Row(
-                                mainAxisAlignment:
-                                    MainAxisAlignment.spaceBetween,
-                                children: [
-                                  Text(
-                                    'TOTAL EXPECTED CASH IN DRAWER:',
-                                    style: TextStyle(
-                                      fontWeight: FontWeight.bold,
-                                      color: isDark
-                                          ? const Color(0xFF6EE7B7)
-                                          : const Color(0xFF065F46),
-                                      fontSize: 13,
+                            if (isBlindMode) ...[
+                              Container(
+                                padding: const EdgeInsets.all(14),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFFEF3C7)
+                                      .withValues(alpha: isDark ? 0.15 : 0.7),
+                                  borderRadius: BorderRadius.circular(10),
+                                  border: Border.all(
+                                      color: const Color(0xFFF59E0B)),
+                                ),
+                                child: Row(
+                                  children: [
+                                    const Icon(Icons.visibility_off_rounded,
+                                        color: Color(0xFFD97706), size: 20),
+                                    const SizedBox(width: 10),
+                                    Expanded(
+                                      child: Text(
+                                        'Blind Shift Closing Active: Expected drawer cash is hidden until you submit physical counts and close the shift.',
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w600,
+                                          color: isDark
+                                              ? const Color(0xFFFDE68A)
+                                              : const Color(0xFF92400E),
+                                        ),
+                                      ),
                                     ),
-                                  ),
-                                  Text(
-                                    '$currency${expectedCash.toStringAsFixed(2)}',
-                                    style: TextStyle(
-                                      fontWeight: FontWeight.w900,
-                                      color: isDark
-                                          ? const Color(0xFF6EE7B7)
-                                          : const Color(0xFF065F46),
-                                      fontSize: 20,
-                                    ),
-                                  ),
-                                ],
+                                    if (AuthService.currentUser?.isSuperAdmin ==
+                                            true ||
+                                        AuthService.currentUser?.hasPermission(
+                                                'report.view') ==
+                                            true)
+                                      TextButton(
+                                        onPressed: () => setState(() {
+                                          _supervisorRevealed = true;
+                                          _closingCashController.text =
+                                              expectedCash.toStringAsFixed(2);
+                                        }),
+                                        child: const Text('Reveal',
+                                            style: TextStyle(
+                                                fontWeight: FontWeight.bold,
+                                                fontSize: 12)),
+                                      ),
+                                  ],
+                                ),
                               ),
-                            ),
-                            const SizedBox(height: 18),
+                              const SizedBox(height: 14),
+                            ] else ...[
+                              // Info card
+                              Container(
+                                padding: const EdgeInsets.all(14),
+                                decoration: BoxDecoration(
+                                  color: isDark
+                                      ? const Color(0xFF0F172A)
+                                      : const Color(0xFFF8FAFC),
+                                  borderRadius: BorderRadius.circular(10),
+                                  border: Border.all(
+                                      color: isDark
+                                          ? const Color(0xFF334155)
+                                          : const Color(0xFFE2E8F0)),
+                                ),
+                                child: Column(
+                                  children: [
+                                    _row('Cashier:', _register!.cashierName,
+                                        isDark),
+                                    _row('Opened At:', _register!.openedAt,
+                                        isDark),
+                                    _row(
+                                        'Opening Cash Float:',
+                                        '$currency${_register!.openingAmount.toStringAsFixed(2)}',
+                                        isDark),
+                                    _row(
+                                        'Gross Cash Sales:',
+                                        '+$currency${(_register!.totalSalesCash + _cashRefunds + _cashExpenses).toStringAsFixed(2)}',
+                                        isDark),
+                                    _row(
+                                        'Card Sales:',
+                                        '$currency${_register!.totalSalesCard.toStringAsFixed(2)}',
+                                        isDark),
+                                    _row(
+                                        'Other / Bank Sales:',
+                                        '$currency${_register!.totalSalesOther.toStringAsFixed(2)}',
+                                        isDark),
+                                    if (_register!.totalCashIn > 0)
+                                      _row(
+                                          'Cash In (Float Top-up):',
+                                          '+$currency${_register!.totalCashIn.toStringAsFixed(2)}',
+                                          isDark),
+                                    if (_register!.totalCashOut > 0)
+                                      _row(
+                                          'Cash Out (Safe Drop):',
+                                          '-$currency${_register!.totalCashOut.toStringAsFixed(2)}',
+                                          isDark,
+                                          isDeduct: true),
+                                    if (_cashRefunds > 0)
+                                      _row(
+                                          'Cash Returns / Refunds:',
+                                          '-$currency${_cashRefunds.toStringAsFixed(2)}',
+                                          isDark,
+                                          isDeduct: true),
+                                    if (_cashExpenses > 0)
+                                      _row(
+                                          'Cash Expenses Out of Drawer:',
+                                          '-$currency${_cashExpenses.toStringAsFixed(2)}',
+                                          isDark,
+                                          isDeduct: true),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(height: 14),
+
+                              Container(
+                                padding: const EdgeInsets.all(14),
+                                decoration: BoxDecoration(
+                                  color: isDark
+                                      ? const Color(0xFF064E3B)
+                                          .withValues(alpha: 0.4)
+                                      : const Color(0xFFECFDF5),
+                                  borderRadius: BorderRadius.circular(10),
+                                  border: Border.all(
+                                      color: isDark
+                                          ? const Color(0xFF065F46)
+                                          : const Color(0xFFA7F3D0)),
+                                ),
+                                child: Row(
+                                  mainAxisAlignment:
+                                      MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    Text(
+                                      'TOTAL EXPECTED CASH IN DRAWER:',
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.bold,
+                                        color: isDark
+                                            ? const Color(0xFF6EE7B7)
+                                            : const Color(0xFF065F46),
+                                        fontSize: 13,
+                                      ),
+                                    ),
+                                    Text(
+                                      '$currency${expectedCash.toStringAsFixed(2)}',
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.w900,
+                                        color: isDark
+                                            ? const Color(0xFF6EE7B7)
+                                            : const Color(0xFF065F46),
+                                        fontSize: 20,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(height: 18),
+                            ],
 
                             Text(
                               'Close Register Form',
@@ -631,77 +852,78 @@ class _RegisterDetailsDialogState extends State<RegisterDetailsDialog> {
                               ),
                             ),
 
-                            // Discrepancy Live Status Banner
-                            Builder(builder: (context) {
-                              final entered = double.tryParse(
-                                      _closingCashController.text.trim()) ??
-                                  0.0;
-                              final expected = expectedCash;
-                              final diff = entered - expected;
-                              final isMatch = diff.abs() < 0.01;
-                              final isShort = diff < -0.01;
+                            // Discrepancy Live Status Banner (hidden in Blind Mode!)
+                            if (!isBlindMode)
+                              Builder(builder: (context) {
+                                final entered = double.tryParse(
+                                        _closingCashController.text.trim()) ??
+                                    0.0;
+                                final expected = expectedCash;
+                                final diff = entered - expected;
+                                final isMatch = diff.abs() < 0.01;
+                                final isShort = diff < -0.01;
 
-                              return Container(
-                                margin: const EdgeInsets.only(top: 8),
-                                padding: const EdgeInsets.symmetric(
-                                    horizontal: 10, vertical: 6),
-                                decoration: BoxDecoration(
-                                  color: isMatch
-                                      ? const Color(0xFF10B981)
-                                          .withValues(alpha: 0.12)
-                                      : isShort
-                                          ? const Color(0xFFEF4444)
-                                              .withValues(alpha: 0.12)
-                                          : const Color(0xFFF59E0B)
-                                              .withValues(alpha: 0.12),
-                                  borderRadius: BorderRadius.circular(6),
-                                  border: Border.all(
+                                return Container(
+                                  margin: const EdgeInsets.only(top: 8),
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 10, vertical: 6),
+                                  decoration: BoxDecoration(
                                     color: isMatch
                                         ? const Color(0xFF10B981)
+                                            .withValues(alpha: 0.12)
                                         : isShort
                                             ? const Color(0xFFEF4444)
-                                            : const Color(0xFFF59E0B),
-                                    width: 0.8,
-                                  ),
-                                ),
-                                child: Row(
-                                  children: [
-                                    Icon(
-                                      isMatch
-                                          ? Icons.check_circle_rounded
-                                          : (isShort
-                                              ? Icons.error_outline_rounded
-                                              : Icons.info_outline_rounded),
-                                      size: 15,
+                                                .withValues(alpha: 0.12)
+                                            : const Color(0xFFF59E0B)
+                                                .withValues(alpha: 0.12),
+                                    borderRadius: BorderRadius.circular(6),
+                                    border: Border.all(
                                       color: isMatch
-                                          ? const Color(0xFF059669)
+                                          ? const Color(0xFF10B981)
                                           : isShort
-                                              ? const Color(0xFFDC2626)
-                                              : const Color(0xFFD97706),
+                                              ? const Color(0xFFEF4444)
+                                              : const Color(0xFFF59E0B),
+                                      width: 0.8,
                                     ),
-                                    const SizedBox(width: 6),
-                                    Expanded(
-                                      child: Text(
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      Icon(
                                         isMatch
-                                            ? 'Balanced: Count matches expected cash exactly ($currency 0.00)'
+                                            ? Icons.check_circle_rounded
+                                            : (isShort
+                                                ? Icons.error_outline_rounded
+                                                : Icons.info_outline_rounded),
+                                        size: 15,
+                                        color: isMatch
+                                            ? const Color(0xFF059669)
                                             : isShort
-                                                ? 'CASH SHORT: Drawer is short by $currency${diff.abs().toStringAsFixed(2)}'
-                                                : 'CASH OVER: Drawer has surplus of $currency${diff.toStringAsFixed(2)}',
-                                        style: TextStyle(
-                                          fontSize: 11.5,
-                                          fontWeight: FontWeight.bold,
-                                          color: isMatch
-                                              ? const Color(0xFF059669)
+                                                ? const Color(0xFFDC2626)
+                                                : const Color(0xFFD97706),
+                                      ),
+                                      const SizedBox(width: 6),
+                                      Expanded(
+                                        child: Text(
+                                          isMatch
+                                              ? 'Balanced: Count matches expected cash exactly ($currency 0.00)'
                                               : isShort
-                                                  ? const Color(0xFFDC2626)
-                                                  : const Color(0xFFD97706),
+                                                  ? 'CASH SHORT: Drawer is short by $currency${diff.abs().toStringAsFixed(2)}'
+                                                  : 'CASH OVER: Drawer has surplus of $currency${diff.toStringAsFixed(2)}',
+                                          style: TextStyle(
+                                            fontSize: 11.5,
+                                            fontWeight: FontWeight.bold,
+                                            color: isMatch
+                                                ? const Color(0xFF059669)
+                                                : isShort
+                                                    ? const Color(0xFFDC2626)
+                                                    : const Color(0xFFD97706),
+                                          ),
                                         ),
                                       ),
-                                    ),
-                                  ],
-                                ),
-                              );
-                            }),
+                                    ],
+                                  ),
+                                );
+                              }),
                             const SizedBox(height: 12),
 
                             _fieldLabel('Closing Note (Optional)', isDark),
@@ -740,33 +962,37 @@ class _RegisterDetailsDialogState extends State<RegisterDetailsDialog> {
                             Row(
                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
-                                OutlinedButton.icon(
-                                  style: OutlinedButton.styleFrom(
-                                    foregroundColor: const Color(0xFF004EEB),
-                                    side: const BorderSide(
-                                        color: Color(0xFF004EEB)),
-                                    padding: const EdgeInsets.symmetric(
-                                        horizontal: 14, vertical: 12),
-                                    shape: RoundedRectangleBorder(
-                                        borderRadius: BorderRadius.circular(8)),
-                                  ),
-                                  icon: const Icon(Icons.receipt_long_rounded,
-                                      size: 16),
-                                  label: const Text('View X-Report',
-                                      style: TextStyle(
-                                          fontWeight: FontWeight.bold,
-                                          fontSize: 13)),
-                                  onPressed: () {
-                                    showDialog(
-                                      context: context,
-                                      builder: (_) => RegisterReportDialog(
-                                        isZReport: false,
-                                        register: _register!,
-                                        settings: widget.settings,
-                                      ),
-                                    );
-                                  },
-                                ),
+                                if (!isBlindMode)
+                                  OutlinedButton.icon(
+                                    style: OutlinedButton.styleFrom(
+                                      foregroundColor: const Color(0xFF004EEB),
+                                      side: const BorderSide(
+                                          color: Color(0xFF004EEB)),
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 14, vertical: 12),
+                                      shape: RoundedRectangleBorder(
+                                          borderRadius:
+                                              BorderRadius.circular(8)),
+                                    ),
+                                    icon: const Icon(Icons.receipt_long_rounded,
+                                        size: 16),
+                                    label: const Text('View X-Report',
+                                        style: TextStyle(
+                                            fontWeight: FontWeight.bold,
+                                            fontSize: 13)),
+                                    onPressed: () {
+                                      showDialog(
+                                        context: context,
+                                        builder: (_) => RegisterReportDialog(
+                                          isZReport: false,
+                                          register: _register!,
+                                          settings: widget.settings,
+                                        ),
+                                      );
+                                    },
+                                  )
+                                else
+                                  const SizedBox.shrink(),
                                 Row(
                                   children: [
                                     OutlinedButton(

@@ -71,11 +71,13 @@ class ReportRepository extends BaseRepository {
       final cashSales = (map['total_sales_cash'] as num?)?.toDouble() ?? 0.0;
       final cardSales = (map['total_sales_card'] as num?)?.toDouble() ?? 0.0;
       final otherSales = (map['total_sales_other'] as num?)?.toDouble() ?? 0.0;
+      final cashIn = (map['total_cash_in'] as num?)?.toDouble() ?? 0.0;
+      final cashOut = (map['total_cash_out'] as num?)?.toDouble() ?? 0.0;
       final closing = (map['closing_amount'] as num?)?.toDouble() ?? 0.0;
       final st = (map['status'] as String?) ?? 'closed';
 
       final totalSales = cashSales + cardSales + otherSales;
-      final expectedCash = opening + cashSales;
+      final expectedCash = opening + cashSales + cashIn - cashOut;
       final diff = st == 'closed' ? (closing - expectedCash) : 0.0;
 
       map['total_sales'] = totalSales;
@@ -219,9 +221,11 @@ class ReportRepository extends BaseRepository {
         args.addAll([startDate, endDate]);
       }
       final rows = await db.rawQuery(
-        'SELECT COALESCE(SUM(sri.quantity * (CASE WHEN sri.unit_multiplier > 0 THEN sri.unit_multiplier ELSE 1.0 END) * COALESCE(p.purchase_price, 0)), 0) as ret_cogs '
+        'SELECT COALESCE(SUM(sri.quantity * (CASE WHEN sri.unit_multiplier > 0 THEN sri.unit_multiplier ELSE 1.0 END) * '
+        '(CASE WHEN COALESCE(si.unit_cost_at_sale, 0) > 0 THEN si.unit_cost_at_sale ELSE COALESCE(p.purchase_price, 0) END)), 0) as ret_cogs '
         'FROM sale_return_items sri '
         'JOIN sale_returns sr ON sri.return_id = sr.id '
+        'LEFT JOIN sale_items si ON sri.sale_item_id = si.id '
         'LEFT JOIN products p ON sri.product_id = p.id$whereClause',
         args,
       );
@@ -400,9 +404,10 @@ class ReportRepository extends BaseRepository {
           'DatabaseService', 'Failed loading purchase_returns sum', e, st);
     }
 
-    // True COGS for Dashboard period (net of returned items cost)
+    // True COGS for Dashboard period (prefer immutable unit_cost_at_sale snapshot)
     final cogsResult = await db.rawQuery(
-      "SELECT SUM((si.quantity + COALESCE(si.bonus_quantity, 0)) * (CASE WHEN si.unit_multiplier > 0 THEN si.unit_multiplier ELSE 1.0 END) * COALESCE(p.purchase_price, 0)) as cogs "
+      "SELECT SUM((si.quantity + COALESCE(si.bonus_quantity, 0)) * (CASE WHEN si.unit_multiplier > 0 THEN si.unit_multiplier ELSE 1.0 END) * "
+      "(CASE WHEN COALESCE(si.unit_cost_at_sale, 0) > 0 THEN si.unit_cost_at_sale ELSE COALESCE(p.purchase_price, 0) END)) as cogs "
       "FROM sale_items si JOIN sales s ON si.sale_id = s.id LEFT JOIN products p ON si.product_id = p.id "
       "WHERE s.sale_status = 'final'${salesDateClause.replaceAll('created_at', 's.created_at')}",
       salesArgs,
@@ -467,7 +472,8 @@ class ReportRepository extends BaseRepository {
       salesArgs,
     );
     final cogsRes = await db.rawQuery(
-      "SELECT SUM((si.quantity + COALESCE(si.bonus_quantity, 0)) * (CASE WHEN si.unit_multiplier > 0 THEN si.unit_multiplier ELSE 1.0 END) * COALESCE(p.purchase_price, 0)) as cogs "
+      "SELECT SUM((si.quantity + COALESCE(si.bonus_quantity, 0)) * (CASE WHEN si.unit_multiplier > 0 THEN si.unit_multiplier ELSE 1.0 END) * "
+      "(CASE WHEN COALESCE(si.unit_cost_at_sale, 0) > 0 THEN si.unit_cost_at_sale ELSE COALESCE(p.purchase_price, 0) END)) as cogs "
       "FROM sale_items si "
       "JOIN sales s ON si.sale_id = s.id "
       "LEFT JOIN products p ON si.product_id = p.id "

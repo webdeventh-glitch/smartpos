@@ -21,6 +21,9 @@ class CartItem {
   double discountValue;
   double taxAmount;
   String? taxName;
+  double unitCostAtSale;
+  double netTaxAmount;
+  bool taxInclusive;
 
   CartItem({
     required this.product,
@@ -40,7 +43,13 @@ class CartItem {
     double? discountValue,
     this.taxAmount = 0.0,
     this.taxName,
+    double? unitCostAtSale,
+    double? netTaxAmount,
+    bool? taxInclusive,
   })  : basePrice = basePrice ?? product.sellingPrice,
+        unitCostAtSale = unitCostAtSale ?? product.purchasePrice,
+        netTaxAmount = netTaxAmount ?? taxAmount,
+        taxInclusive = taxInclusive ?? product.taxInclusive,
         discountType =
             discountType ?? (packDiscount > 0 ? 'percentage' : 'fixed'),
         discountValue =
@@ -126,6 +135,9 @@ class CartItem {
         'discount_value': discountValue,
         'tax_amount': taxAmount,
         'tax_name': taxName ?? '',
+        'unit_cost_at_sale': unitCostAtSale,
+        'net_tax_amount': netTaxAmount,
+        'tax_inclusive': taxInclusive ? 1 : 0,
       };
 
   Map<String, dynamic> toSavedStateMap() => {
@@ -146,6 +158,9 @@ class CartItem {
         'discount_value': discountValue,
         'tax_amount': taxAmount,
         'tax_name': taxName ?? '',
+        'unit_cost_at_sale': unitCostAtSale,
+        'net_tax_amount': netTaxAmount,
+        'tax_inclusive': taxInclusive ? 1 : 0,
       };
 
   factory CartItem.fromSavedStateMap(Map<String, dynamic> map) => CartItem(
@@ -168,6 +183,11 @@ class CartItem {
         discountValue: (map['discount_value'] as num?)?.toDouble(),
         taxAmount: (map['tax_amount'] as num?)?.toDouble() ?? 0.0,
         taxName: map['tax_name'] as String?,
+        unitCostAtSale: (map['unit_cost_at_sale'] as num?)?.toDouble(),
+        netTaxAmount: (map['net_tax_amount'] as num?)?.toDouble(),
+        taxInclusive: map.containsKey('tax_inclusive')
+            ? (map['tax_inclusive'] as int? ?? 0) == 1
+            : null,
       );
 
   CartItem clone() => CartItem(
@@ -188,6 +208,9 @@ class CartItem {
         discountValue: discountValue,
         taxAmount: taxAmount,
         taxName: taxName,
+        unitCostAtSale: unitCostAtSale,
+        netTaxAmount: netTaxAmount,
+        taxInclusive: taxInclusive,
       );
 
   factory CartItem.fromSaleItem(SaleItem item, [Product? product]) {
@@ -198,11 +221,12 @@ class CartItem {
           sku: item.sku,
           barcode: item.sku,
           sellingPrice: item.unitPrice,
-          purchasePrice: 0.0,
+          purchasePrice: item.unitCostAtSale,
           stockQuantity: 999.0,
           unit: item.unitName ?? 'Pc',
           batchNumber: item.batchNumber,
           expiryDate: item.expiryDate,
+          taxInclusive: item.taxInclusive,
         );
     return CartItem(
       product: prod,
@@ -225,6 +249,11 @@ class CartItem {
       discountValue: item.discountValue,
       taxAmount: item.taxAmount,
       taxName: item.taxName,
+      unitCostAtSale: item.unitCostAtSale > 0
+          ? item.unitCostAtSale
+          : (product?.purchasePrice ?? 0.0),
+      netTaxAmount: item.netTaxAmount,
+      taxInclusive: item.taxInclusive,
     );
   }
 }

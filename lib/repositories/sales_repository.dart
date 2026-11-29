@@ -238,6 +238,43 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
     return earned - redeemed;
   }
 
+  Future<double> _resolveUnitCostAtSale(
+    DatabaseExecutor txn, {
+    required int? productId,
+    required int? variationId,
+    double fallbackCost = 0.0,
+  }) async {
+    if (variationId != null && variationId > 0) {
+      final vRows = await txn.query(
+        'variations',
+        columns: ['purchase_price'],
+        where: 'id = ?',
+        whereArgs: [variationId],
+        limit: 1,
+      );
+      if (vRows.isNotEmpty) {
+        final vCost =
+            (vRows.first['purchase_price'] as num?)?.toDouble() ?? 0.0;
+        if (vCost > 0) return vCost;
+      }
+    }
+    if (productId != null && productId > 0) {
+      final pRows = await txn.query(
+        'products',
+        columns: ['purchase_price'],
+        where: 'id = ?',
+        whereArgs: [productId],
+        limit: 1,
+      );
+      if (pRows.isNotEmpty) {
+        final pCost =
+            (pRows.first['purchase_price'] as num?)?.toDouble() ?? 0.0;
+        if (pCost > 0) return pCost;
+      }
+    }
+    return fallbackCost > 0 ? fallbackCost : 0.0;
+  }
+
   @override
   Future<Sale> createSale({
     required Sale sale,
@@ -348,7 +385,28 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
       final saleId = await txn.insert('sales', saleMap);
 
       // 2. Insert items, decrement stock & location stock, and FEFO batches
+      final totalPosSub = items
+          .where((i) => i.quantity > 0 && i.subtotal > 0)
+          .fold<double>(0.0, (s, i) => s + i.subtotal);
       for (final item in items) {
+        final unitCost = await _resolveUnitCostAtSale(
+          txn,
+          productId: item.product.id,
+          variationId: item.variationId,
+          fallbackCost: item.unitCostAtSale > 0
+              ? item.unitCostAtSale
+              : item.product.purchasePrice,
+        );
+        item.unitCostAtSale = unitCost;
+        if (item.netTaxAmount <= 0 &&
+            sale.taxAmount > 0 &&
+            item.quantity > 0 &&
+            totalPosSub > 0) {
+          item.netTaxAmount = double.parse(
+            (sale.taxAmount * (item.subtotal / totalPosSub) + item.taxAmount)
+                .toStringAsFixed(2),
+          );
+        }
         await txn.insert('sale_items', item.toMap(saleId));
 
         if (sale.saleStatus == 'final' && item.product.id != null) {
@@ -642,6 +700,9 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
                   packDiscount: e.packDiscount,
                   taxAmount: e.taxAmount,
                   taxName: e.taxName,
+                  unitCostAtSale: e.unitCostAtSale,
+                  netTaxAmount: e.netTaxAmount,
+                  taxInclusive: e.taxInclusive,
                   unitName: e.selectedUnitName,
                   unitMultiplier: e.unitMultiplier,
                   subtotal: e.subtotal,
@@ -890,12 +951,54 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
       await txn
           .update('sales', updateMap, where: 'id = ?', whereArgs: [saleId]);
 
+      // Capture historical unit_cost_at_sale before deleting old sale_items
+      final prevCostRows = await txn.query(
+        'sale_items',
+        columns: ['product_id', 'variation_id', 'unit_cost_at_sale'],
+        where: 'sale_id = ?',
+        whereArgs: [saleId],
+      );
+      final prevCosts = <String, double>{};
+      for (final r in prevCostRows) {
+        final pid = r['product_id'] as int?;
+        final vid = r['variation_id'] as int? ?? 0;
+        final c = (r['unit_cost_at_sale'] as num?)?.toDouble() ?? 0.0;
+        if (pid != null && c > 0) {
+          prevCosts['$pid:$vid'] = c;
+        }
+      }
+
       // Delete old sale_items
       await txn.delete('sale_items', where: 'sale_id = ?', whereArgs: [saleId]);
 
       // Insert new sale items and decrement stock if now final
       final savedItems = <SaleItem>[];
+      final updPosSub = items
+          .where((i) => i.quantity > 0 && i.subtotal > 0)
+          .fold<double>(0.0, (s, i) => s + i.subtotal);
       for (final item in items) {
+        final costKey = '${item.product.id ?? 0}:${item.variationId ?? 0}';
+        final preservedCost = prevCosts[costKey] ?? 0.0;
+        final resolvedCost = preservedCost > 0
+            ? preservedCost
+            : await _resolveUnitCostAtSale(
+                txn,
+                productId: item.product.id,
+                variationId: item.variationId,
+                fallbackCost: item.unitCostAtSale > 0
+                    ? item.unitCostAtSale
+                    : item.product.purchasePrice,
+              );
+        item.unitCostAtSale = resolvedCost;
+        if (item.netTaxAmount <= 0 &&
+            sale.taxAmount > 0 &&
+            item.quantity > 0 &&
+            updPosSub > 0) {
+          item.netTaxAmount = double.parse(
+            (sale.taxAmount * (item.subtotal / updPosSub) + item.taxAmount)
+                .toStringAsFixed(2),
+          );
+        }
         final insertedItemId =
             await txn.insert('sale_items', item.toMap(saleId));
         savedItems.add(SaleItem(
@@ -915,6 +1018,9 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
           packDiscount: item.packDiscount,
           taxAmount: item.taxAmount,
           taxName: item.taxName,
+          unitCostAtSale: item.unitCostAtSale,
+          netTaxAmount: item.netTaxAmount,
+          taxInclusive: item.taxInclusive,
           unitName: item.selectedUnitName,
           unitMultiplier: item.unitMultiplier,
           subtotal: item.subtotal,
@@ -1402,6 +1508,14 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
           discountValue: item.discountValue,
           taxAmount: item.taxAmount,
           taxName: item.taxName,
+          unitCostAtSale: await _resolveUnitCostAtSale(
+            txn,
+            productId: item.productId,
+            variationId: item.variationId,
+            fallbackCost: item.unitCostAtSale,
+          ),
+          netTaxAmount: item.netTaxAmount,
+          taxInclusive: item.taxInclusive,
         );
         final newItemId = await txn.insert('sale_items', newItem.toMap());
         savedItems.add(SaleItem.fromMap({...newItem.toMap(), 'id': newItemId}));
@@ -1963,6 +2077,14 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
           discountValue: item.discountValue,
           taxAmount: lineTax,
           taxName: item.taxName,
+          unitCostAtSale: await _resolveUnitCostAtSale(
+            txn,
+            productId: item.productId,
+            variationId: item.variationId,
+            fallbackCost: item.unitCostAtSale,
+          ),
+          netTaxAmount: lineTax,
+          taxInclusive: item.taxInclusive,
         );
         final newItemId = await txn.insert('sale_items', newItem.toMap());
         savedItems.add(SaleItem.fromMap({...newItem.toMap(), 'id': newItemId}));

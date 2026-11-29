@@ -230,6 +230,77 @@ class DatabaseSchema {
         'audit_report_v19_columns_and_return_tracking',
       );
     }
+    if (fromVersion < 20 && toVersion >= 20) {
+      await _applyV20Phase2RetailUpgrades(db);
+      await _recordMigration(
+        db,
+        20,
+        'phase2_retail_cogs_tax_inclusive_blind_register_price_groups',
+      );
+    }
+  }
+
+  static Future<void> _applyV20Phase2RetailUpgrades(Database db) async {
+    await _addColumnIfMissing(
+        db, 'sale_items', 'unit_cost_at_sale', 'REAL DEFAULT 0.0');
+    await _addColumnIfMissing(
+        db, 'sale_items', 'net_tax_amount', 'REAL DEFAULT 0.0');
+    await _addColumnIfMissing(
+        db, 'sale_items', 'tax_inclusive', 'INTEGER DEFAULT 0');
+    await _addColumnIfMissing(
+        db, 'products', 'tax_inclusive', 'INTEGER DEFAULT 0');
+    await _addColumnIfMissing(
+        db, 'business_settings', 'tax_inclusive_pricing', 'INTEGER DEFAULT 0');
+    await _addColumnIfMissing(
+        db, 'business_settings', 'blind_register_closing', 'INTEGER DEFAULT 0');
+    await _addColumnIfMissing(
+        db, 'cash_registers', 'total_cash_in', 'REAL DEFAULT 0.0');
+    await _addColumnIfMissing(
+        db, 'cash_registers', 'total_cash_out', 'REAL DEFAULT 0.0');
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS cash_register_movements (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        cash_register_id INTEGER NOT NULL,
+        type TEXT NOT NULL,
+        amount REAL NOT NULL,
+        reason TEXT DEFAULT '',
+        created_by TEXT DEFAULT 'Cashier',
+        created_at TEXT NOT NULL,
+        FOREIGN KEY(cash_register_id) REFERENCES cash_registers(id) ON DELETE CASCADE
+      )
+    ''');
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_crm_register_id ON cash_register_movements(cash_register_id)',
+    );
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS product_group_prices (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        product_id INTEGER NOT NULL,
+        variation_id INTEGER NOT NULL DEFAULT 0,
+        selling_price_group_id INTEGER NOT NULL,
+        group_price REAL NOT NULL DEFAULT 0.0,
+        updated_at TEXT NOT NULL,
+        UNIQUE(product_id, variation_id, selling_price_group_id),
+        FOREIGN KEY(product_id) REFERENCES products(id) ON DELETE CASCADE,
+        FOREIGN KEY(selling_price_group_id) REFERENCES selling_price_groups(id) ON DELETE CASCADE
+      )
+    ''');
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_pgp_group_id ON product_group_prices(selling_price_group_id)',
+    );
+
+    // Backfill historical unit_cost_at_sale for pre-v20 sale_items so legacy P&L stays anchored
+    await db.execute('''
+      UPDATE sale_items
+      SET unit_cost_at_sale = COALESCE(
+        (SELECT v.purchase_price FROM variations v WHERE v.id = sale_items.variation_id AND v.purchase_price > 0),
+        (SELECT p.purchase_price FROM products p WHERE p.id = sale_items.product_id),
+        0.0
+      )
+      WHERE COALESCE(unit_cost_at_sale, 0) <= 0 AND product_id IS NOT NULL
+    ''');
   }
 
   static Future<void> _applyV19AuditReportFixes(Database db) async {
@@ -2022,6 +2093,8 @@ class DatabaseSchema {
         total_sales_cash REAL DEFAULT 0.0,
         total_sales_card REAL DEFAULT 0.0,
         total_sales_other REAL DEFAULT 0.0,
+        total_cash_in REAL DEFAULT 0.0,
+        total_cash_out REAL DEFAULT 0.0,
         status TEXT DEFAULT 'open',
         opened_at TEXT NOT NULL,
         closed_at TEXT,
@@ -3208,7 +3281,9 @@ class DatabaseSchema {
         enable_jazzcash INTEGER DEFAULT 1,
         enable_bank_transfer INTEGER DEFAULT 1,
         enable_credit_sale INTEGER DEFAULT 1,
-        enable_cheque_payment INTEGER DEFAULT 1
+        enable_cheque_payment INTEGER DEFAULT 1,
+        tax_inclusive_pricing INTEGER DEFAULT 0,
+        blind_register_closing INTEGER DEFAULT 0
       )
     ''');
 
@@ -3261,7 +3336,8 @@ class DatabaseSchema {
         tax_rate_id INTEGER,
         tax_group_id INTEGER,
         is_featured INTEGER DEFAULT 0,
-        is_expirable INTEGER DEFAULT 0
+        is_expirable INTEGER DEFAULT 0,
+        tax_inclusive INTEGER DEFAULT 0
       )
     ''');
 
@@ -3348,6 +3424,9 @@ class DatabaseSchema {
         discount_value REAL DEFAULT 0.0,
         tax_amount REAL DEFAULT 0.0,
         tax_name TEXT,
+        unit_cost_at_sale REAL DEFAULT 0.0,
+        net_tax_amount REAL DEFAULT 0.0,
+        tax_inclusive INTEGER DEFAULT 0,
         FOREIGN KEY(sale_id) REFERENCES sales(id) ON DELETE CASCADE
       )
     ''');
@@ -3427,6 +3506,8 @@ class DatabaseSchema {
         total_sales_cash REAL DEFAULT 0.0,
         total_sales_card REAL DEFAULT 0.0,
         total_sales_other REAL DEFAULT 0.0,
+        total_cash_in REAL DEFAULT 0.0,
+        total_cash_out REAL DEFAULT 0.0,
         status TEXT DEFAULT 'open',
         opened_at TEXT NOT NULL,
         closed_at TEXT,

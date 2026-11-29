@@ -347,6 +347,16 @@ class RegisterReportDialog extends StatelessWidget {
                   'Other / Bank Sales:',
                   '$currency${register.totalSalesOther.toStringAsFixed(2)}',
                   isDark),
+              if (register.totalCashIn > 0)
+                _amountRow(
+                    'Cash In (Float Top-up):',
+                    '+$currency${register.totalCashIn.toStringAsFixed(2)}',
+                    isDark),
+              if (register.totalCashOut > 0)
+                _amountRow(
+                    'Cash Out (Safe Drop):',
+                    '-$currency${register.totalCashOut.toStringAsFixed(2)}',
+                    isDark),
               const Divider(height: 16),
 
               _amountRow(

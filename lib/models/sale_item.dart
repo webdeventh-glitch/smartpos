@@ -22,6 +22,9 @@ class SaleItem {
   final double discountValue;
   final double taxAmount;
   final String? taxName;
+  final double unitCostAtSale;
+  final double netTaxAmount;
+  final bool taxInclusive;
 
   SaleItem({
     this.id,
@@ -46,8 +49,12 @@ class SaleItem {
     double? discountValue,
     this.taxAmount = 0.0,
     this.taxName,
-  }) : discountValue =
-            discountValue ?? (packDiscount > 0 ? packDiscount : discount);
+    this.unitCostAtSale = 0.0,
+    double? netTaxAmount,
+    this.taxInclusive = false,
+  })  : discountValue =
+            discountValue ?? (packDiscount > 0 ? packDiscount : discount),
+        netTaxAmount = netTaxAmount ?? taxAmount;
 
   String get displayName =>
       (variationName != null && variationName!.trim().isNotEmpty)
@@ -105,6 +112,9 @@ class SaleItem {
         'discount_value': discountValue,
         'tax_amount': taxAmount,
         'tax_name': taxName ?? '',
+        'unit_cost_at_sale': unitCostAtSale,
+        'net_tax_amount': netTaxAmount,
+        'tax_inclusive': taxInclusive ? 1 : 0,
       };
 
   factory SaleItem.fromMap(Map<String, dynamic> map) {
@@ -116,6 +126,7 @@ class SaleItem {
         : (packDisc > 0 ? 'percentage' : 'fixed');
     final resolvedVal = (map['discount_value'] as num?)?.toDouble() ??
         (resolvedType == 'percentage' ? packDisc : discAmt);
+    final taxAmt = (map['tax_amount'] as num?)?.toDouble() ?? 0.0;
     return SaleItem(
       id: map['id'] as int?,
       saleId: map['sale_id'] as int,
@@ -139,8 +150,11 @@ class SaleItem {
       unitMultiplier: (map['unit_multiplier'] as num?)?.toDouble() ?? 1.0,
       discountType: resolvedType,
       discountValue: resolvedVal,
-      taxAmount: (map['tax_amount'] as num?)?.toDouble() ?? 0.0,
+      taxAmount: taxAmt,
       taxName: map['tax_name'] as String?,
+      unitCostAtSale: (map['unit_cost_at_sale'] as num?)?.toDouble() ?? 0.0,
+      netTaxAmount: (map['net_tax_amount'] as num?)?.toDouble() ?? taxAmt,
+      taxInclusive: (map['tax_inclusive'] as int? ?? 0) == 1,
     );
   }
 }

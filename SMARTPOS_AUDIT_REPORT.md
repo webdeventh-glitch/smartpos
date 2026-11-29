@@ -388,9 +388,10 @@ flowchart TD
   - Dispose all 115+ dialog `TextEditingController`s + `InventoryAuditScreen` `ScrollController`; add missing `mounted` checks; fix `StockTransfersScreen` tab switching, `SettingsScreen` UX traps, and full-set CSV/PDF exports.
 
 #### Phase 2 — Recommended Upgrades (P3: Maintainability & Retail Excellence)
-- [ ] **Step 10 — Modular Refactoring & High-Value Retail Features (Sections 6 & 7):**
+- [x] **Step 10A — High-Value Retail Features (Section 7):**
+  - Add `unit_cost_at_sale` COGS snapshotting, tax-inclusive pricing mode, blind cash-register closing + cash in/out drops, interactive barcode stock-take, selling price group auto-pricing, and 30/60/90+ day aging Khata statements + balance reconciliation.
+- [ ] **Step 10B — Modular God-File Refactoring (Section 6):**
   - Decompose `pos_terminal_screen.dart` (11.9k LOC) and `settings_screen.dart` (11.4k LOC) into modular controllers/widgets.
-  - Add `unit_cost_at_sale` COGS snapshotting, tax-inclusive pricing mode, blind cash-register closing, interactive barcode stock-take, selling price group auto-pricing, and aging Khata statements.
 
 ---
 

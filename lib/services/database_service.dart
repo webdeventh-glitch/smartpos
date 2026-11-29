@@ -18,7 +18,7 @@ class DatabaseService {
   final String? dbFilePath;
   DatabaseService(this.db, {this.dbFilePath});
 
-  static const int currentSchemaVersion = 19;
+  static const int currentSchemaVersion = 20;
   static DatabaseService? _instance;
   static DatabaseService? get instanceOrNull => _instance;
   static DatabaseService get instance =>
@@ -255,6 +255,25 @@ class DatabaseService {
       productRepo.getConversionUnitsForProduct(product);
   Future<List<SellingPriceGroup>> getSellingPriceGroups() =>
       productRepo.getSellingPriceGroups();
+  Future<Map<int, double>> getProductPricesForGroup(int sellingPriceGroupId) =>
+      productRepo.getProductPricesForGroup(sellingPriceGroupId);
+  Future<void> setProductGroupPrice({
+    required int productId,
+    required int sellingPriceGroupId,
+    required double groupPrice,
+    int variationId = 0,
+  }) =>
+      productRepo.setProductGroupPrice(
+        productId: productId,
+        sellingPriceGroupId: sellingPriceGroupId,
+        groupPrice: groupPrice,
+        variationId: variationId,
+      );
+  Future<void> saveProductGroupPricesBatch(
+    int sellingPriceGroupId,
+    Map<int, double> prices,
+  ) =>
+      productRepo.saveProductGroupPricesBatch(sellingPriceGroupId, prices);
   Future<int> addSellingPriceGroup(SellingPriceGroup group) =>
       productRepo.addSellingPriceGroup(group);
   Future<int> updateSellingPriceGroup(SellingPriceGroup group) =>
@@ -518,6 +537,21 @@ class DatabaseService {
           contactType: contactType,
           startDate: startDate,
           endDate: endDate);
+  Future<Map<String, dynamic>> reconcileContactBalance(
+    int contactId, {
+    bool applyFix = true,
+  }) =>
+      accountingRepo.reconcileContactBalance(contactId, applyFix: applyFix);
+  Future<Map<String, double>> getContactAgingBreakdown({
+    required int contactId,
+    required String contactType,
+    DateTime? asOfDate,
+  }) =>
+      accountingRepo.getContactAgingBreakdown(
+        contactId: contactId,
+        contactType: contactType,
+        asOfDate: asOfDate,
+      );
   Future<Map<String, dynamic>> getPaymentAccountStatement({
     required int accountId,
     required String accountName,
@@ -684,8 +718,36 @@ class DatabaseService {
         denominations: denominations,
         coinsAmount: coinsAmount,
       );
+  Future<int> recordRegisterCashMovement({
+    int? registerId,
+    required String type,
+    required double amount,
+    String reason = '',
+    String createdBy = 'Cashier',
+  }) =>
+      registerRepo.recordCashMovement(
+        registerId: registerId,
+        type: type,
+        amount: amount,
+        reason: reason,
+        createdBy: createdBy,
+      );
+  Future<List<Map<String, dynamic>>> getRegisterCashMovements(int registerId) =>
+      registerRepo.getCashMovements(registerId);
   Future<Map<int, double>> getProductLocationStocks(int productId) =>
       inventoryRepo.getProductLocationStocks(productId);
+  Future<Map<String, dynamic>> submitPhysicalStockCount({
+    required Map<int, double> countedQuantities,
+    int locationId = 1,
+    String locationName = 'Main Branch HQ',
+    String reason = 'Physical Barcode Cycle Count',
+  }) =>
+      inventoryRepo.submitPhysicalStockCount(
+        countedQuantities: countedQuantities,
+        locationId: locationId,
+        locationName: locationName,
+        reason: reason,
+      );
   Future<Map<int, double>> getReturnedQuantitiesForSale(int saleId) =>
       salesRepo.getReturnedQuantitiesForSale(saleId);
   Future<Map<int, double>> getReturnedQuantitiesBySaleItem(int saleId) =>

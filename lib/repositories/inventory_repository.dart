@@ -1,5 +1,8 @@
+import 'dart:convert';
+import 'package:intl/intl.dart';
 import '../models/models.dart';
 import 'base_repository.dart';
+import 'report_repository.dart';
 
 abstract class IInventoryRepository {
   Future<List<Product>> getProducts(
@@ -383,6 +386,157 @@ class InventoryRepository extends BaseRepository
       );
     }
     return deleted;
+  }
+
+  /// Posts an atomic physical barcode stock-take (cycle count) batch, splitting
+  /// negative variances into shrinkage (`normal`) and positive variances into
+  /// found-stock (`increase`) adjustments while updating branch & global stock.
+  Future<Map<String, dynamic>> submitPhysicalStockCount({
+    required Map<int, double> countedQuantities,
+    int locationId = 1,
+    String locationName = 'Main Branch HQ',
+    String reason = 'Physical Barcode Cycle Count',
+  }) async {
+    requirePermission('inventory.audit', anyOf: const ['inventory.adjust']);
+    if (countedQuantities.isEmpty) {
+      return {
+        'adjustedCount': 0,
+        'shrinkageCount': 0,
+        'surplusCount': 0,
+        'shrinkageCost': 0.0,
+        'surplusCost': 0.0,
+        'adjustmentIds': <int>[],
+      };
+    }
+    for (final entry in countedQuantities.entries) {
+      if (entry.value < 0) {
+        throw ArgumentError(
+          'Physical counted quantity for product #${entry.key} cannot be negative (${entry.value}).',
+        );
+      }
+    }
+
+    final safeLocId = locationId > 0 ? locationId : 1;
+    final nowStr = DateFormat('yyyy-MM-dd HH:mm:ss').format(DateTime.now());
+    final summary = await db.transaction((txn) async {
+      final shrinkageItems = <StockAdjustmentItem>[];
+      final surplusItems = <StockAdjustmentItem>[];
+      double shrinkageCost = 0.0;
+      double surplusCost = 0.0;
+
+      for (final entry in countedQuantities.entries) {
+        final productId = entry.key;
+        final countedQty = entry.value;
+        final pRows = await txn.query(
+          'products',
+          where: 'id = ?',
+          whereArgs: [productId],
+          limit: 1,
+        );
+        if (pRows.isEmpty) continue;
+        final p = pRows.first;
+        final manageStock = (p['manage_stock'] as int? ?? 1) != 0;
+        if (!manageStock) continue;
+        final systemQty = (p['stock_quantity'] as num?)?.toDouble() ?? 0.0;
+        final costPrice = (p['purchase_price'] as num?)?.toDouble() ?? 0.0;
+        final pName = p['name'] as String? ?? 'Item #$productId';
+        final pSku = p['sku'] as String? ?? '';
+
+        final delta = double.parse((countedQty - systemQty).toStringAsFixed(4));
+        if (delta.abs() < 0.0001) continue;
+
+        await adjustLocationStock(
+          txn,
+          productId: productId,
+          locationId: safeLocId,
+          delta: delta,
+        );
+        await adjustProductAndVariationStock(
+          txn,
+          productId: productId,
+          delta: delta,
+        );
+
+        final absQty = delta.abs();
+        final itemVal = double.parse((absQty * costPrice).toStringAsFixed(2));
+        final adjItem = StockAdjustmentItem(
+          productId: productId,
+          productName: pName,
+          sku: pSku,
+          quantity: absQty,
+          unitPrice: costPrice,
+        );
+        if (delta < 0) {
+          shrinkageItems.add(adjItem);
+          shrinkageCost =
+              double.parse((shrinkageCost + itemVal).toStringAsFixed(2));
+        } else {
+          surplusItems.add(adjItem);
+          surplusCost =
+              double.parse((surplusCost + itemVal).toStringAsFixed(2));
+        }
+      }
+
+      final maxRows =
+          await txn.rawQuery('SELECT MAX(id) as max_id FROM stock_adjustments');
+      int nextSeq = ((maxRows.first['max_id'] as int?) ?? 0) + 1;
+      final adjustmentIds = <int>[];
+
+      if (shrinkageItems.isNotEmpty) {
+        final ref =
+            'CNT-${DateTime.now().year}-${nextSeq.toString().padLeft(4, '0')}-SHK';
+        nextSeq++;
+        final adj = StockAdjustment(
+          refNo: ref,
+          locationId: safeLocId,
+          locationName: locationName,
+          adjustmentType: 'normal',
+          totalAmount: shrinkageCost,
+          recoveredAmount: 0.0,
+          reason: '$reason (Shrinkage)',
+          date: nowStr,
+          itemsJson: jsonEncode(shrinkageItems.map((e) => e.toMap()).toList()),
+        );
+        adjustmentIds.add(await txn.insert('stock_adjustments', adj.toMap()));
+      }
+
+      if (surplusItems.isNotEmpty) {
+        final ref =
+            'CNT-${DateTime.now().year}-${nextSeq.toString().padLeft(4, '0')}-SUR';
+        final adj = StockAdjustment(
+          refNo: ref,
+          locationId: safeLocId,
+          locationName: locationName,
+          adjustmentType: 'increase',
+          totalAmount: surplusCost,
+          recoveredAmount: 0.0,
+          reason: '$reason (Surplus)',
+          date: nowStr,
+          itemsJson: jsonEncode(surplusItems.map((e) => e.toMap()).toList()),
+        );
+        adjustmentIds.add(await txn.insert('stock_adjustments', adj.toMap()));
+      }
+
+      return {
+        'adjustedCount': shrinkageItems.length + surplusItems.length,
+        'shrinkageCount': shrinkageItems.length,
+        'surplusCount': surplusItems.length,
+        'shrinkageCost': shrinkageCost,
+        'surplusCost': surplusCost,
+        'adjustmentIds': adjustmentIds,
+      };
+    });
+
+    if ((summary['adjustedCount'] as int) > 0) {
+      await recordActivity(
+        action: 'physical_stock_count',
+        entityType: 'stock_adjustment',
+        entityId: (summary['adjustmentIds'] as List<int>).firstOrNull,
+        newValues: summary,
+      );
+      ReportRepository.clearCache();
+    }
+    return summary;
   }
 
   // ===================== SERIAL NUMBERS & BATCHES (IMEI / EXPIRY FIFO) =====================
