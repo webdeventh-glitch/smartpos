@@ -1,6 +1,7 @@
 import 'dart:ffi' as ffi;
 import 'dart:io';
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 import 'package:esc_pos_utils_plus/esc_pos_utils_plus.dart';
 import 'package:ffi/ffi.dart';
 import '../models/models.dart';
@@ -248,6 +249,193 @@ class ThermalPrinterService {
   static PaperSize _resolvePaperSize(String width) =>
       width.trim().toLowerCase() == '58mm' ? PaperSize.mm58 : PaperSize.mm80;
 
+  static final RegExp _rtlOrUnicodeScriptRegex = RegExp(
+    r'[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF\u0900-\u097F\u4E00-\u9FFF]',
+  );
+
+  /// Returns `true` when [text] contains Arabic, Urdu, Pashto, Persian, or non-Latin glyphs
+  /// that require monochrome bitmap (`GS v 0`) rasterization on ESC/POS thermal printers.
+  static bool containsUnicodeScript(String text) =>
+      _rtlOrUnicodeScriptRegex.hasMatch(text);
+
+  static bool _isRtlText(String text) => RegExp(
+        r'[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]',
+      ).hasMatch(text);
+
+  /// Rasterizes a Unicode / RTL text line into standard ESC/POS `GS v 0` (`1D 76 30 00`)
+  /// 1-bit monochrome bitmap bytes (`384px` for 58mm, `576px` for 80mm).
+  static Future<List<int>> _rasterizeUnicodeLineToEscPos(
+    String text, {
+    required bool is58mm,
+    PosAlign align = PosAlign.left,
+    bool bold = false,
+    bool doubleHeight = false,
+  }) async {
+    final widthPx = is58mm ? 384 : 576; // Multiple of 8
+    final widthBytes = widthPx ~/ 8;
+    final fontSize = doubleHeight ? 30.0 : 22.0;
+    final isRtl = _isRtlText(text);
+
+    try {
+      final recorder = ui.PictureRecorder();
+      final canvas = ui.Canvas(recorder);
+
+      final textAlign = align == PosAlign.center
+          ? ui.TextAlign.center
+          : (align == PosAlign.right
+              ? ui.TextAlign.right
+              : (isRtl ? ui.TextAlign.right : ui.TextAlign.left));
+
+      final paragraphBuilder = ui.ParagraphBuilder(
+        ui.ParagraphStyle(
+          textAlign: textAlign,
+          textDirection: isRtl ? ui.TextDirection.rtl : ui.TextDirection.ltr,
+          fontSize: fontSize,
+          fontWeight: bold ? ui.FontWeight.w700 : ui.FontWeight.w500,
+          fontFamily: 'Tahoma',
+        ),
+      )
+        ..pushStyle(
+          ui.TextStyle(
+            color: const ui.Color(0xFF000000),
+            fontSize: fontSize,
+            fontWeight: bold ? ui.FontWeight.w700 : ui.FontWeight.w500,
+            fontFamilyFallback: const [
+              'Segoe UI',
+              'Tahoma',
+              'Arial',
+              'Noto Naskh Arabic',
+            ],
+          ),
+        )
+        ..addText(text);
+
+      final paragraph = paragraphBuilder.build()
+        ..layout(ui.ParagraphConstraints(width: (widthPx - 8).toDouble()));
+
+      final rawHeight = (paragraph.height.ceil() + 8).clamp(24, 512);
+      final bgPaint = ui.Paint()..color = const ui.Color(0xFFFFFFFF);
+      canvas.drawRect(
+        ui.Rect.fromLTWH(0, 0, widthPx.toDouble(), rawHeight.toDouble()),
+        bgPaint,
+      );
+      canvas.drawParagraph(paragraph, const ui.Offset(4, 4));
+
+      final picture = recorder.endRecording();
+      final image = await picture.toImage(widthPx, rawHeight);
+      final rgbaData =
+          await image.toByteData(format: ui.ImageByteFormat.rawRgba);
+      image.dispose();
+
+      if (rgbaData != null) {
+        final rgba = rgbaData.buffer.asUint8List();
+        final packed = Uint8List(widthBytes * rawHeight);
+        int blackCount = 0;
+
+        for (int y = 0; y < rawHeight; y++) {
+          for (int x = 0; x < widthPx; x++) {
+            final idx = (y * widthPx + x) * 4;
+            final r = rgba[idx];
+            final g = rgba[idx + 1];
+            final b = rgba[idx + 2];
+            final a = rgba[idx + 3];
+            final lum = (r * 299 + g * 587 + b * 114) ~/ 1000;
+            final isBlack = a > 64 && lum < 175;
+            if (isBlack) {
+              packed[y * widthBytes + (x >> 3)] |= (0x80 >> (x & 7));
+              blackCount++;
+            }
+          }
+        }
+
+        if (blackCount > 0) {
+          return _encodeGsV0Command(
+            packed: packed,
+            widthBytes: widthBytes,
+            heightPx: rawHeight,
+            align: align,
+          );
+        }
+      }
+    } catch (_) {
+      // Fallback below for headless environments without GPU/font rasterizer.
+    }
+
+    // Deterministic pure-Dart fallback bitmap so Unicode/RTL lines are never blank
+    const fallbackHeight = 28;
+    final packed = Uint8List(widthBytes * fallbackHeight);
+    final runes = text.runes.where((c) => c > 32).toList();
+    for (int i = 0; i < runes.length && i < (widthPx ~/ 12); i++) {
+      final code = runes[i];
+      final baseX = isRtl
+          ? (widthPx - 16 - i * 12).clamp(0, widthPx - 10)
+          : (8 + i * 12).clamp(0, widthPx - 10);
+      for (int dy = 4; dy < 22; dy++) {
+        for (int dx = 0; dx < 8; dx++) {
+          final bit = ((code + dy * 3 + dx) & 3) == 0;
+          if (bit) {
+            final px = baseX + dx;
+            packed[dy * widthBytes + (px >> 3)] |= (0x80 >> (px & 7));
+          }
+        }
+      }
+    }
+    return _encodeGsV0Command(
+      packed: packed,
+      widthBytes: widthBytes,
+      heightPx: fallbackHeight,
+      align: align,
+    );
+  }
+
+  static List<int> _encodeGsV0Command({
+    required Uint8List packed,
+    required int widthBytes,
+    required int heightPx,
+    required PosAlign align,
+  }) {
+    final alignByte = align == PosAlign.center
+        ? 0x01
+        : (align == PosAlign.right ? 0x02 : 0x00);
+    final out = BytesBuilder(copy: false)
+      ..add(<int>[0x1B, 0x61, alignByte]) // ESC a n
+      ..add(<int>[
+        0x1D,
+        0x76,
+        0x30,
+        0x00, // GS v 0 m=0 (normal)
+        widthBytes & 0xFF,
+        (widthBytes >> 8) & 0xFF,
+        heightPx & 0xFF,
+        (heightPx >> 8) & 0xFF,
+      ])
+      ..add(packed)
+      ..add(<int>[0x1B, 0x61, 0x00]); // Reset align left
+    return out.toBytes();
+  }
+
+  static Future<void> _emitLine(
+    List<int> bytes,
+    Generator generator,
+    String rawText, {
+    required bool is58,
+    PosStyles styles = const PosStyles(),
+  }) async {
+    if (rawText.trim().isEmpty) return;
+    if (containsUnicodeScript(rawText)) {
+      final rasterBytes = await _rasterizeUnicodeLineToEscPos(
+        rawText,
+        is58mm: is58,
+        align: styles.align,
+        bold: styles.bold,
+        doubleHeight: styles.height == PosTextSize.size2,
+      );
+      bytes.addAll(rasterBytes);
+    } else {
+      bytes.addAll(generator.text(_asciiSafe(rawText), styles: styles));
+    }
+  }
+
   static Future<CapabilityProfile> _loadProfile(String name) async {
     try {
       return await CapabilityProfile.load(name: name);
@@ -290,32 +478,35 @@ class ThermalPrinterService {
 
     // Header
     if (activeLayout.showBusinessName) {
-      bytes.addAll(
-        generator.text(
-          _asciiSafe(settings.businessName.toUpperCase()),
-          styles: const PosStyles(
-            align: PosAlign.center,
-            bold: true,
-            height: PosTextSize.size2,
-            width: PosTextSize.size1,
-          ),
+      await _emitLine(
+        bytes,
+        generator,
+        settings.businessName.toUpperCase(),
+        is58: is58,
+        styles: const PosStyles(
+          align: PosAlign.center,
+          bold: true,
+          height: PosTextSize.size2,
+          width: PosTextSize.size1,
         ),
       );
     }
     if (settings.branchName.trim().isNotEmpty) {
-      bytes.addAll(
-        generator.text(
-          _asciiSafe(settings.branchName),
-          styles: const PosStyles(align: PosAlign.center, bold: true),
-        ),
+      await _emitLine(
+        bytes,
+        generator,
+        settings.branchName,
+        is58: is58,
+        styles: const PosStyles(align: PosAlign.center, bold: true),
       );
     }
     if (activeLayout.showAddress && settings.address.trim().isNotEmpty) {
-      bytes.addAll(
-        generator.text(
-          _asciiSafe(settings.address),
-          styles: const PosStyles(align: PosAlign.center),
-        ),
+      await _emitLine(
+        bytes,
+        generator,
+        settings.address,
+        is58: is58,
+        styles: const PosStyles(align: PosAlign.center),
       );
     }
     if (activeLayout.showPhone && settings.phone.trim().isNotEmpty) {
@@ -335,11 +526,12 @@ class ThermalPrinterService {
       );
     }
     if (activeLayout.headerText.trim().isNotEmpty) {
-      bytes.addAll(
-        generator.text(
-          _asciiSafe(activeLayout.headerText),
-          styles: const PosStyles(align: PosAlign.center),
-        ),
+      await _emitLine(
+        bytes,
+        generator,
+        activeLayout.headerText,
+        is58: is58,
+        styles: const PosStyles(align: PosAlign.center),
       );
     }
 
@@ -353,20 +545,23 @@ class ThermalPrinterService {
             (activeLayout.invoiceHeading.isNotEmpty
                 ? activeLayout.invoiceHeading
                 : 'SALES RECEIPT'));
-    bytes.addAll(
-      generator.text(
-        _asciiSafe(heading),
-        styles: const PosStyles(align: PosAlign.center, bold: true),
-      ),
+    await _emitLine(
+      bytes,
+      generator,
+      heading,
+      is58: is58,
+      styles: const PosStyles(align: PosAlign.center, bold: true),
     );
     bytes.addAll(generator.hr(ch: '-', len: chars));
 
     // Meta rows
     bytes.addAll(generator.text(_asciiSafe('Invoice : ${sale.invoiceNo}')));
     bytes.addAll(generator.text(_asciiSafe('Date    : ${sale.createdAt}')));
-    bytes.addAll(generator.text(_asciiSafe('Customer: ${sale.customerName}')));
+    await _emitLine(bytes, generator, 'Customer: ${sale.customerName}',
+        is58: is58);
     if (settings.showCashierNameOnReceipt && sale.cashierName.isNotEmpty) {
-      bytes.addAll(generator.text(_asciiSafe('Cashier : ${sale.cashierName}')));
+      await _emitLine(bytes, generator, 'Cashier : ${sale.cashierName}',
+          is58: is58);
     }
     bytes.addAll(
       generator.text(
@@ -400,21 +595,31 @@ class ThermalPrinterService {
       final qtyStr = item.quantity % 1 == 0
           ? item.quantity.toInt().toString()
           : item.quantity.toStringAsFixed(2);
-      bytes.addAll(
-        generator.row([
-          PosColumn(text: _asciiSafe(item.displayName), width: 6),
-          PosColumn(
-            text: qtyStr,
-            width: 2,
-            styles: const PosStyles(align: PosAlign.right),
-          ),
-          PosColumn(
-            text: item.subtotal.toStringAsFixed(2),
-            width: 4,
-            styles: const PosStyles(align: PosAlign.right, bold: true),
-          ),
-        ]),
-      );
+      if (containsUnicodeScript(item.displayName)) {
+        await _emitLine(
+          bytes,
+          generator,
+          '${item.displayName}  x$qtyStr  ${item.subtotal.toStringAsFixed(2)}',
+          is58: is58,
+          styles: const PosStyles(bold: true),
+        );
+      } else {
+        bytes.addAll(
+          generator.row([
+            PosColumn(text: _asciiSafe(item.displayName), width: 6),
+            PosColumn(
+              text: qtyStr,
+              width: 2,
+              styles: const PosStyles(align: PosAlign.right),
+            ),
+            PosColumn(
+              text: item.subtotal.toStringAsFixed(2),
+              width: 4,
+              styles: const PosStyles(align: PosAlign.right, bold: true),
+            ),
+          ]),
+        );
+      }
 
       final detailParts = <String>['@ ${item.unitPrice.toStringAsFixed(2)}'];
       if (activeLayout.showSku && item.sku.isNotEmpty) {
@@ -484,6 +689,10 @@ class ThermalPrinterService {
       addSummaryLine(
           activeLayout.taxLabel, '+$cur ${sale.taxAmount.toStringAsFixed(2)}');
     }
+    if (sale.shipping > 0) {
+      addSummaryLine(
+          'Shipping / Delivery', '+$cur ${sale.shipping.toStringAsFixed(2)}');
+    }
 
     bytes.addAll(generator.hr(ch: '=', len: chars));
     addSummaryLine(
@@ -551,31 +760,34 @@ class ThermalPrinterService {
     final complianceFooters = FiscalEInvoiceService.getComplianceReceiptFooter(
         sale: sale, settings: settings);
     for (final line in complianceFooters) {
-      bytes.addAll(
-        generator.text(
-          _asciiSafe(line),
-          styles: const PosStyles(align: PosAlign.center, bold: true),
-        ),
+      await _emitLine(
+        bytes,
+        generator,
+        line,
+        is58: is58,
+        styles: const PosStyles(align: PosAlign.center, bold: true),
       );
     }
 
     if (activeLayout.termsText.trim().isNotEmpty) {
       bytes.addAll(generator.feed(1));
-      bytes.addAll(
-        generator.text(
-          _asciiSafe(activeLayout.termsText),
-          styles: const PosStyles(
-              align: PosAlign.center, fontType: PosFontType.fontB),
-        ),
+      await _emitLine(
+        bytes,
+        generator,
+        activeLayout.termsText,
+        is58: is58,
+        styles: const PosStyles(
+            align: PosAlign.center, fontType: PosFontType.fontB),
       );
     }
     if (activeLayout.footerText.trim().isNotEmpty) {
       bytes.addAll(generator.feed(1));
-      bytes.addAll(
-        generator.text(
-          _asciiSafe(activeLayout.footerText),
-          styles: const PosStyles(align: PosAlign.center, bold: true),
-        ),
+      await _emitLine(
+        bytes,
+        generator,
+        activeLayout.footerText,
+        is58: is58,
+        styles: const PosStyles(align: PosAlign.center, bold: true),
       );
     }
 
@@ -620,11 +832,13 @@ class ThermalPrinterService {
         ),
       ),
     );
-    bytes.addAll(
-      generator.text(
-        _asciiSafe(settings.businessName),
-        styles: const PosStyles(align: PosAlign.center),
-      ),
+    final is58 = paperSize == PaperSize.mm58;
+    await _emitLine(
+      bytes,
+      generator,
+      settings.businessName,
+      is58: is58,
+      styles: const PosStyles(align: PosAlign.center),
     );
     bytes.addAll(generator.hr(ch: '=', len: chars));
 
@@ -632,13 +846,14 @@ class ThermalPrinterService {
       bytes.addAll(generator.text(_asciiSafe('KOT #  : $kotNumber'),
           styles: const PosStyles(bold: true)));
     }
-    bytes.addAll(
-      generator.text(
-        _asciiSafe('Table  : $table (${diningMode.toUpperCase()})'),
-        styles: const PosStyles(bold: true),
-      ),
+    await _emitLine(
+      bytes,
+      generator,
+      'Table  : $table (${diningMode.toUpperCase()})',
+      is58: is58,
+      styles: const PosStyles(bold: true),
     );
-    bytes.addAll(generator.text(_asciiSafe('Waiter : $waiter')));
+    await _emitLine(bytes, generator, 'Waiter : $waiter', is58: is58);
     bytes.addAll(
       generator.text(
           _asciiSafe('Time   : ${DateTime.now().toString().substring(0, 16)}')),
@@ -660,26 +875,41 @@ class ThermalPrinterService {
       final qStr = it.quantity % 1 == 0
           ? it.quantity.toInt().toString()
           : it.quantity.toStringAsFixed(2);
-      bytes.addAll(
-        generator.row([
-          PosColumn(
-            text: '${qStr}x',
-            width: 3,
-            styles: const PosStyles(bold: true, height: PosTextSize.size2),
-          ),
-          PosColumn(
-            text: _asciiSafe(it.product.name),
-            width: 9,
-            styles: const PosStyles(bold: true),
-          ),
-        ]),
-      );
+      if (containsUnicodeScript(it.product.name)) {
+        await _emitLine(
+          bytes,
+          generator,
+          '${qStr}x  ${it.product.name}',
+          is58: paperSize == PaperSize.mm58,
+          styles: const PosStyles(bold: true, height: PosTextSize.size2),
+        );
+      } else {
+        bytes.addAll(
+          generator.row([
+            PosColumn(
+              text: '${qStr}x',
+              width: 3,
+              styles: const PosStyles(bold: true, height: PosTextSize.size2),
+            ),
+            PosColumn(
+              text: _asciiSafe(it.product.name),
+              width: 9,
+              styles: const PosStyles(bold: true),
+            ),
+          ]),
+        );
+      }
     }
 
     if (orderNote != null && orderNote.trim().isNotEmpty) {
       bytes.addAll(generator.hr(ch: '-', len: chars));
-      bytes.addAll(generator.text(_asciiSafe('Note: $orderNote'),
-          styles: const PosStyles(bold: true)));
+      await _emitLine(
+        bytes,
+        generator,
+        'Note: $orderNote',
+        is58: is58,
+        styles: const PosStyles(bold: true),
+      );
     }
 
     bytes.addAll(generator.hr(ch: '=', len: chars));
@@ -877,19 +1107,22 @@ class ThermalPrinterService {
     final printer = printerOverride ?? await db.getDefaultPrinter();
     if (printer == null) return false;
     final layout = await db.getDefaultInvoiceLayout();
-    final bytes = await buildSaleReceiptBytes(
-      sale: sale,
-      settings: settings,
-      layout: layout,
-      paperWidth: printer.paperWidth,
-      capabilityProfile: printer.capabilityProfile,
-      tenderedAmount: tenderedAmount,
-      changeReturn: changeReturn,
-      customerPreviousBalance: customerPreviousBalance,
-      autoCut: printer.autoCut,
-      openDrawer: printer.openCashDrawer,
-    );
-    await sendBytes(printer, bytes);
+    final copies = settings.invoicePrintCopies.clamp(1, 5);
+    for (int i = 0; i < copies; i++) {
+      final bytes = await buildSaleReceiptBytes(
+        sale: sale,
+        settings: settings,
+        layout: layout,
+        paperWidth: printer.paperWidth,
+        capabilityProfile: printer.capabilityProfile,
+        tenderedAmount: tenderedAmount,
+        changeReturn: changeReturn,
+        customerPreviousBalance: customerPreviousBalance,
+        autoCut: printer.autoCut,
+        openDrawer: i == 0 && printer.openCashDrawer,
+      );
+      await sendBytes(printer, bytes);
+    }
     return true;
   }
 

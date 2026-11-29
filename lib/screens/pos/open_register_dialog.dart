@@ -45,6 +45,7 @@ class _OpenRegisterDialogState extends State<OpenRegisterDialog> {
   }
 
   Future<void> _submit() async {
+    if (_loading) return;
     final amountText = _amountController.text.trim();
     final amount = double.tryParse(amountText);
     if (amount == null || amount < 0) {

@@ -1,3 +1,5 @@
+export 'route_permissions.dart';
+
 /// Strongly-typed application routes replacing magic integer indices across
 /// `MainShell`, `SmartSidebar`, `DashboardScreen`, and `BusinessModulesHubScreen`.
 enum AppRoute {

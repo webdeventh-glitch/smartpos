@@ -375,7 +375,9 @@ class _ProductDetailDialogState extends State<ProductDetailDialog> {
                                             'Sub category', 'None', isDark),
                                         const SizedBox(height: 8),
                                         _specField(
-                                            'Manage Stock?', 'Yes', isDark),
+                                            'Manage Stock?',
+                                            p.manageStock ? 'Yes' : 'No',
+                                            isDark),
                                         const SizedBox(height: 8),
                                         _specField(
                                             'Alert quantity',
@@ -835,7 +837,7 @@ class _ProductDetailDialogState extends State<ProductDetailDialog> {
                                             _tableBodyCell(endSn,
                                                 isDark: isDark),
                                             _tableBodyCell(
-                                                '${items.length} Panels',
+                                                '${items.length} ${p.unit.split(' ').first}',
                                                 isDark: isDark),
                                             Padding(
                                               padding:

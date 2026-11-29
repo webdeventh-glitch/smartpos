@@ -131,17 +131,28 @@ class DiscountRule {
   }
 
   /// Calculates discount granted by this rule on [items] at [now].
-  double computeDiscount(List<CartItem> items, DateTime now) {
+  double computeDiscount(
+    List<CartItem> items,
+    DateTime now, {
+    int? activeLocationId,
+  }) {
     if (items.isEmpty || !isScheduleMatch(now)) return 0.0;
+    if (locationId != null &&
+        activeLocationId != null &&
+        locationId != activeLocationId) {
+      return 0.0;
+    }
 
-    final matchingItems =
-        items.where((item) => matchesProduct(item.product)).toList();
+    final matchingItems = items
+        .where((item) => item.quantity > 0 && matchesProduct(item.product))
+        .toList();
     if (matchingItems.isEmpty) return 0.0;
 
     final matchingSubtotal =
         matchingItems.fold<double>(0.0, (sum, item) => sum + item.subtotal);
-    final totalCartSubtotal =
-        items.fold<double>(0.0, (sum, item) => sum + item.subtotal);
+    final totalCartSubtotal = items
+        .where((item) => item.quantity > 0)
+        .fold<double>(0.0, (sum, item) => sum + item.subtotal);
 
     if (matchingSubtotal <= 0 || totalCartSubtotal < minOrderAmount) {
       return 0.0;
@@ -156,9 +167,27 @@ class DiscountRule {
         final bundleSize = buyQuantity + freeQuantity;
         final sets = (matchingQty / bundleSize).floor();
         if (sets <= 0) return 0.0;
-        final avgPrice =
-            matchingQty > 0 ? (matchingSubtotal / matchingQty) : 0.0;
-        final disc = sets * freeQuantity * avgPrice;
+        double remainingFreeQty = sets * freeQuantity;
+        final sortedByCheapest = [...matchingItems]..sort((a, b) {
+            final aUnit = a.quantity > 0 ? (a.subtotal / a.quantity) : 0.0;
+            final bUnit = b.quantity > 0 ? (b.subtotal / b.quantity) : 0.0;
+            return aUnit.compareTo(bUnit);
+          });
+        double rawFreeValue = 0.0;
+        for (final it in sortedByCheapest) {
+          if (remainingFreeQty <= 0) break;
+          final takeQty =
+              it.quantity < remainingFreeQty ? it.quantity : remainingFreeQty;
+          final netUnit = it.quantity > 0 ? (it.subtotal / it.quantity) : 0.0;
+          rawFreeValue += takeQty * netUnit;
+          remainingFreeQty -= takeQty;
+        }
+        final pctFactor = (discountType == 'percentage' &&
+                discountAmount > 0 &&
+                discountAmount < 100)
+            ? (discountAmount / 100.0)
+            : 1.0;
+        final disc = rawFreeValue * pctFactor;
         return disc.clamp(0.0, matchingSubtotal);
 
       case 'quantity_break':
@@ -186,20 +215,23 @@ class DiscountRule {
     required List<DiscountRule> rules,
     required List<CartItem> items,
     DateTime? now,
+    int? locationId,
   }) {
     if (items.isEmpty || rules.isEmpty) return const DiscountEvaluationResult();
     final checkNow = now ?? DateTime.now();
     final sorted = [...rules]..sort((a, b) => b.priority.compareTo(a.priority));
 
-    final totalSubtotal =
-        items.fold<double>(0.0, (sum, item) => sum + item.subtotal);
+    final totalSubtotal = items
+        .where((item) => item.quantity > 0)
+        .fold<double>(0.0, (sum, item) => sum + item.subtotal);
     if (totalSubtotal <= 0) return const DiscountEvaluationResult();
 
     // Pick highest-priority / highest-saving applicable rule cleanly so promos don't stack unintentionally above 100%.
     double bestDiscount = 0.0;
     DiscountRule? bestRule;
     for (final rule in sorted) {
-      final d = rule.computeDiscount(items, checkNow);
+      final d =
+          rule.computeDiscount(items, checkNow, activeLocationId: locationId);
       if (d > bestDiscount) {
         bestDiscount = d;
         bestRule = rule;

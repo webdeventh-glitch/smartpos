@@ -48,6 +48,14 @@ void main() {
   testWidgets(
       'E2E User Journey: MainShell navigates Dashboard -> Expenses -> Reports -> Home',
       (tester) async {
+    AuthService.switchUser(User(
+      id: 1,
+      name: 'Admin User',
+      username: 'admin',
+      password: 'x',
+      role: 'Superadmin',
+    ));
+    addTearDown(AuthService.logout);
     await tester.runAsync(() async {
       await DatabaseService.initialize(customPath: inMemoryDatabasePath);
     });

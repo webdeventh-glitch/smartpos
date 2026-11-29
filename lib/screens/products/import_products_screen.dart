@@ -43,20 +43,48 @@ Sony WH-1000XM5,Electronics,Sony,Pc,ELEC-503,260.00,20,312.00,10,2''';
     super.dispose();
   }
 
+  static List<String> _parseCsvLine(String line) {
+    final fields = <String>[];
+    final buf = StringBuffer();
+    bool inQuotes = false;
+    for (int i = 0; i < line.length; i++) {
+      final ch = line[i];
+      if (ch == '"') {
+        if (inQuotes && i + 1 < line.length && line[i + 1] == '"') {
+          buf.write('"');
+          i++;
+        } else {
+          inQuotes = !inQuotes;
+        }
+      } else if (ch == ',' && !inQuotes) {
+        fields.add(buf.toString().trim());
+        buf.clear();
+      } else {
+        buf.write(ch);
+      }
+    }
+    fields.add(buf.toString().trim());
+    return fields;
+  }
+
   void _parseCsv(String content) {
-    final lines = content.trim().split('\n');
+    final lines = content
+        .replaceAll('\r\n', '\n')
+        .replaceAll('\r', '\n')
+        .trim()
+        .split('\n');
     if (lines.length <= 1) {
       setState(() => _parsedRows = []);
       return;
     }
 
-    final headers = lines.first.split(',').map((h) => h.trim()).toList();
+    final headers = _parseCsvLine(lines.first);
     final List<Map<String, String>> rows = [];
 
     for (int i = 1; i < lines.length; i++) {
       final line = lines[i].trim();
       if (line.isEmpty) continue;
-      final values = line.split(',').map((v) => v.trim()).toList();
+      final values = _parseCsvLine(line);
       final map = <String, String>{};
       for (int j = 0; j < headers.length; j++) {
         map[headers[j]] = j < values.length ? values[j] : '';
@@ -71,7 +99,7 @@ Sony WH-1000XM5,Electronics,Sony,Pc,ELEC-503,260.00,20,312.00,10,2''';
   }
 
   Future<void> _executeImport() async {
-    if (_parsedRows.isEmpty) return;
+    if (_parsedRows.isEmpty || _isImporting) return;
     setState(() {
       _isImporting = true;
       _statusMessage = null;
@@ -84,20 +112,37 @@ Sony WH-1000XM5,Electronics,Sony,Pc,ELEC-503,260.00,20,312.00,10,2''';
 
       int importedCount = 0;
       for (var row in _parsedRows) {
-        final name = row['Product Name'] ?? 'Unnamed Product';
+        final name = row['Product Name'] ?? '';
         if (name.trim().isEmpty) continue;
 
-        final catName = row['Category'] ?? 'General';
-        final brandName = row['Brand'] ?? 'Standard';
-        final unit = row['Unit'] ?? 'Pc';
-        final sku = (row['SKU']?.isNotEmpty == true)
-            ? row['SKU']!
+        final catName = (row['Category']?.trim().isNotEmpty == true)
+            ? row['Category']!.trim()
+            : 'General';
+        final brandName = (row['Brand']?.trim().isNotEmpty == true)
+            ? row['Brand']!.trim()
+            : 'Standard';
+        final unit = (row['Unit']?.trim().isNotEmpty == true)
+            ? row['Unit']!.trim()
+            : 'Pc';
+        final sku = (row['SKU']?.trim().isNotEmpty == true)
+            ? row['SKU']!.trim()
             : 'IMP-${Random().nextInt(99999)}';
-        final purchase = double.tryParse(row['Purchase Price'] ?? '0') ?? 0.0;
-        final sell =
-            double.tryParse(row['Selling Price'] ?? '0') ?? (purchase * 1.25);
-        final stock = double.tryParse(row['Opening Stock'] ?? '0') ?? 10.0;
-        final alert = double.tryParse(row['Alert Qty'] ?? '5') ?? 5.0;
+        final purchase =
+            (double.tryParse((row['Purchase Price'] ?? '').trim()) ?? 0.0)
+                .clamp(0.0, double.infinity);
+        final marginPct = double.tryParse((row['Margin %'] ?? '').trim()) ??
+            widget.settings.defaultProfitPercent;
+        final rawSell = double.tryParse((row['Selling Price'] ?? '').trim());
+        final sell = (rawSell != null && rawSell > 0)
+            ? rawSell
+            : double.parse(
+                (purchase * (1.0 + (marginPct / 100.0))).toStringAsFixed(2));
+        // Blank Opening Stock defaults strictly to 0.0 (never inject 10.0 phantom units)
+        final stock =
+            (double.tryParse((row['Opening Stock'] ?? '').trim()) ?? 0.0)
+                .clamp(0.0, double.infinity);
+        final alert = (double.tryParse((row['Alert Qty'] ?? '').trim()) ?? 5.0)
+            .clamp(0.0, double.infinity);
 
         final cat = cats
             .where((c) => c.name.toLowerCase() == catName.toLowerCase())

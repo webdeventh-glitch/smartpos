@@ -16,6 +16,8 @@ abstract class ISalesRepository {
     int pointsRedeemed = 0,
     int pointsEarned = 0,
     bool enforceStock = false,
+    double netExchangeRefund = 0.0,
+    String exchangeRefundMethod = '',
   });
   Future<List<Sale>> getSales(
       {String? status, String? search, int? limit, int? offset});
@@ -119,6 +121,123 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
     return _generateUniqueInvoiceNo(executor, prefix: prefix);
   }
 
+  Future<void> _adjustRegisterBucket(
+    DatabaseExecutor executor, {
+    int? cashRegisterId,
+    required String column,
+    required double delta,
+  }) async {
+    if (delta.abs() < 0.0001) return;
+    if (cashRegisterId != null && cashRegisterId > 0) {
+      final updated = await executor.rawUpdate(
+        'UPDATE cash_registers SET $column = $column + ? WHERE id = ?',
+        [delta, cashRegisterId],
+      );
+      if (updated > 0) return;
+    }
+    await executor.rawUpdate(
+      "UPDATE cash_registers SET $column = $column + ? WHERE status = 'open'",
+      [delta],
+    );
+  }
+
+  List<Map<String, dynamic>>? _normalizeSplitTenders(
+    List<Map<String, dynamic>>? rawSplits,
+    double effectivePaid,
+  ) {
+    if (rawSplits == null || rawSplits.isEmpty) return rawSplits;
+    double totalCents = 0;
+    double cashCents = 0;
+    double nonCashCents = 0;
+    final cleaned = <Map<String, dynamic>>[];
+    for (final st in rawSplits) {
+      final amt = (st['amount'] as num?)?.toDouble() ?? 0.0;
+      if (amt < -0.001) {
+        throw StateError(
+            'Negative split payment tender ($amt) is not allowed.');
+      }
+      final cents = (amt * 100).round().toDouble();
+      if (cents <= 0) continue;
+      final method = (st['method'] as String? ?? 'cash').trim();
+      if (method.toLowerCase() == 'cash') {
+        cashCents += cents;
+      } else {
+        nonCashCents += cents;
+      }
+      totalCents += cents;
+      cleaned.add({...st, 'method': method, 'amount': cents / 100.0});
+    }
+    final paidCents = (effectivePaid * 100).round().toDouble();
+    if (nonCashCents > paidCents + 0.5) {
+      throw StateError(
+        'Non-cash split tenders (${(nonCashCents / 100.0).toStringAsFixed(2)}) exceed payable total (${effectivePaid.toStringAsFixed(2)}).',
+      );
+    }
+    if (totalCents > paidCents + 0.5) {
+      double excessCents = totalCents - paidCents;
+      if (excessCents > cashCents + 0.5) {
+        throw StateError(
+          'Split payment change (${(excessCents / 100.0).toStringAsFixed(2)}) exceeds cash tendered (${(cashCents / 100.0).toStringAsFixed(2)}).',
+        );
+      }
+      final normalized = <Map<String, dynamic>>[];
+      for (final st in cleaned) {
+        final m = (st['method'] as String).toLowerCase();
+        if (m == 'cash' && excessCents > 0) {
+          final curCents = ((st['amount'] as double) * 100).round().toDouble();
+          final deduct = curCents < excessCents ? curCents : excessCents;
+          final remCents = curCents - deduct;
+          excessCents -= deduct;
+          if (remCents > 0) {
+            normalized.add({...st, 'amount': remCents / 100.0});
+          }
+        } else {
+          normalized.add(st);
+        }
+      }
+      return normalized;
+    }
+    return cleaned;
+  }
+
+  Future<int> _readPreviousLoyaltyDelta(
+    DatabaseExecutor executor,
+    int saleId,
+    String oldNote,
+  ) async {
+    final logs = await executor.query(
+      'activity_logs',
+      columns: ['new_values'],
+      where: "entity_type = 'sale' AND entity_id = ?",
+      whereArgs: [saleId],
+      orderBy: 'id DESC',
+      limit: 1,
+    );
+    if (logs.isNotEmpty) {
+      final rawJson = logs.first['new_values'] as String?;
+      if (rawJson != null && rawJson.isNotEmpty) {
+        try {
+          final decoded = jsonDecode(rawJson);
+          if (decoded is Map &&
+              (decoded.containsKey('points_earned') ||
+                  decoded.containsKey('points_redeemed'))) {
+            final earned = (decoded['points_earned'] as num?)?.toInt() ?? 0;
+            final redeemed = (decoded['points_redeemed'] as num?)?.toInt() ?? 0;
+            return earned - redeemed;
+          }
+        } catch (_) {}
+      }
+    }
+    final earnedMatch = RegExp(r'Earned \+(\d+) pts').firstMatch(oldNote);
+    final redeemedMatch = RegExp(r'Redeemed (\d+) pts').firstMatch(oldNote);
+    final earned =
+        earnedMatch != null ? (int.tryParse(earnedMatch.group(1)!) ?? 0) : 0;
+    final redeemed = redeemedMatch != null
+        ? (int.tryParse(redeemedMatch.group(1)!) ?? 0)
+        : 0;
+    return earned - redeemed;
+  }
+
   @override
   Future<Sale> createSale({
     required Sale sale,
@@ -130,7 +249,14 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
     int pointsRedeemed = 0,
     int pointsEarned = 0,
     bool enforceStock = false,
+    double netExchangeRefund = 0.0,
+    String exchangeRefundMethod = '',
   }) async {
+    requirePermission('sale.create',
+        anyOf: const ['pos.access', 'quotation.manage']);
+    if (sale.paidAmount < -0.001 && sale.totalAmount >= 0) {
+      throw StateError('Negative payment tender is not allowed.');
+    }
     final createdSale = await db.transaction((txn) async {
       int? activeRegisterId = sale.cashRegisterId;
       if (activeRegisterId == null && sale.saleStatus == 'final') {
@@ -148,17 +274,20 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
 
       if (enforceStock && sale.saleStatus == 'final') {
         for (final item in items) {
-          if (item.product.id == null) continue;
+          if (item.product.id == null || item.quantity <= 0) continue;
           final baseReq = (item.quantity + item.bonusQuantity) *
               (item.unitMultiplier > 0 ? item.unitMultiplier : 1.0);
           final prodRows = await txn.query(
             'products',
-            columns: ['name', 'stock_quantity'],
+            columns: ['name', 'stock_quantity', 'manage_stock'],
             where: 'id = ?',
             whereArgs: [item.product.id],
             limit: 1,
           );
           if (prodRows.isNotEmpty) {
+            final manageStock =
+                (prodRows.first['manage_stock'] as int? ?? 1) != 0;
+            if (!manageStock) continue;
             final avail =
                 (prodRows.first['stock_quantity'] as num?)?.toDouble() ?? 0.0;
             if (baseReq > avail + 0.0001) {
@@ -170,10 +299,49 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
         }
       }
 
+      final computedCartNet = double.parse(
+        (sale.subtotal - sale.discount + sale.taxAmount + sale.shipping)
+            .toStringAsFixed(2),
+      );
+      final resolvedRefund = netExchangeRefund > 0
+          ? double.parse(netExchangeRefund.toStringAsFixed(2))
+          : (sale.totalAmount < 0
+              ? double.parse(sale.totalAmount.abs().toStringAsFixed(2))
+              : (computedCartNet < -0.005
+                  ? double.parse(computedCartNet.abs().toStringAsFixed(2))
+                  : 0.0));
+      final effectiveTotal = resolvedRefund > 0
+          ? 0.0
+          : double.parse(
+              sale.totalAmount.clamp(0.0, double.infinity).toStringAsFixed(2));
+      final effectivePaid = resolvedRefund > 0
+          ? 0.0
+          : double.parse(
+              sale.paidAmount.clamp(0.0, effectiveTotal).toStringAsFixed(2));
+      final effectivePayStatus = resolvedRefund > 0
+          ? 'paid'
+          : ((effectivePaid * 100).round() >= (effectiveTotal * 100).round()
+              ? 'paid'
+              : (effectivePaid > 0 ? 'partial' : 'due'));
+      final normalizedSplits = resolvedRefund > 0
+          ? const <Map<String, dynamic>>[]
+          : _normalizeSplitTenders(splitTenders, effectivePaid);
+      final safePointsEarned =
+          (pointsEarned < 0 || resolvedRefund > 0) ? 0 : pointsEarned;
+      final safePointsRedeemed = pointsRedeemed < 0 ? 0 : pointsRedeemed;
+
       // 1. Insert Sale record (guarantee unique invoice_no inside transaction)
       final uniqueInvoiceNo = await _ensureUniqueInvoiceNo(txn, sale.invoiceNo);
       final saleMap = sale.toMap();
       saleMap['invoice_no'] = uniqueInvoiceNo;
+      saleMap['total_amount'] = effectiveTotal;
+      saleMap['paid_amount'] = effectivePaid;
+      saleMap['due_amount'] = double.parse(
+        (effectiveTotal - effectivePaid)
+            .clamp(0.0, double.infinity)
+            .toStringAsFixed(2),
+      );
+      saleMap['payment_status'] = effectivePayStatus;
       if (activeRegisterId != null) {
         saleMap['cash_register_id'] = activeRegisterId;
       }
@@ -187,7 +355,6 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
           final baseDeduction = (item.quantity + item.bonusQuantity) *
               (item.unitMultiplier > 0 ? item.unitMultiplier : 1.0);
 
-          // Check if item is a Combo / Bundle product and deduct underlying components
           final isBundle = item.product.type == 'combo' ||
               item.product.type == 'bundle' ||
               item.product.type == 'composite';
@@ -205,181 +372,198 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
               final subProdId = comp['sub_product_id'] as int;
               final compQty = (comp['quantity'] as num?)?.toDouble() ?? 1.0;
               final compDeduction = baseDeduction * compQty;
+              await adjustLocationStock(
+                txn,
+                productId: subProdId,
+                locationId: sale.locationId,
+                delta: -compDeduction,
+              );
               await adjustProductAndVariationStock(
                 txn,
                 productId: subProdId,
                 delta: -compDeduction,
               );
-              await txn.rawUpdate(
-                'UPDATE product_locations SET qty_available = qty_available - ?, updated_at = ? WHERE product_id = ? AND location_id = ?',
-                [
-                  compDeduction,
-                  DateTime.now().toIso8601String(),
-                  subProdId,
-                  sale.locationId,
-                ],
-              );
             }
           } else {
+            await adjustLocationStock(
+              txn,
+              productId: item.product.id!,
+              locationId: sale.locationId,
+              delta: -baseDeduction,
+            );
             await adjustProductAndVariationStock(
               txn,
               productId: item.product.id!,
               variationId: item.variationId,
               delta: -baseDeduction,
             );
-            await txn.rawUpdate(
-              'UPDATE product_locations SET qty_available = qty_available - ?, updated_at = ? WHERE product_id = ? AND location_id = ?',
-              [
-                baseDeduction,
-                DateTime.now().toIso8601String(),
-                item.product.id!,
-                sale.locationId,
-              ],
+          }
+
+          // Automate FIFO/FEFO or LIFO batch / serial deduction when batches are tracked
+          if (baseDeduction > 0) {
+            final bsMethodRows = await txn.query(
+              'business_settings',
+              columns: ['stock_accounting_method'],
+              orderBy: 'id DESC',
+              limit: 1,
             );
-          }
-
-          // Automate FEFO batch / serial deduction when batches are tracked
-          final batchRows = await txn.query(
-            'product_serials_batches',
-            where: "product_id = ? AND status = 'in_stock'",
-            whereArgs: [item.product.id!],
-            orderBy:
-                "CASE WHEN COALESCE(expiry_date, '') = '' THEN '9999-12-31' ELSE expiry_date END ASC, id ASC",
-          );
-          if (batchRows.isNotEmpty) {
-            int remainingUnits = baseDeduction.ceil();
-            for (final b in batchRows) {
-              if (remainingUnits <= 0) break;
-              await txn.update(
-                'product_serials_batches',
-                {'status': 'sold', 'sale_id': saleId},
-                where: 'id = ?',
-                whereArgs: [b['id']],
-              );
-              remainingUnits--;
-            }
-          }
-        }
-      }
-
-      // 3. Update customer balance if partial or due + atomic loyalty points (Final sales only)
-      if (sale.saleStatus == 'final' && sale.customerId != null) {
-        if (sale.dueAmount > 0) {
-          await txn.rawUpdate(
-            'UPDATE contacts SET balance = balance + ? WHERE id = ?',
-            [sale.dueAmount, sale.customerId],
-          );
-        }
-        final netPointsDelta = pointsEarned - pointsRedeemed;
-        if (netPointsDelta != 0) {
-          await txn.rawUpdate(
-            'UPDATE contacts SET loyalty_points = MAX(0, loyalty_points + ?) WHERE id = ?',
-            [netPointsDelta.toDouble(), sale.customerId],
-          );
-        }
-      }
-
-      // 4. Update Cash register sales if final
-      if (sale.saleStatus == 'final') {
-        if (splitTenders != null && splitTenders.isNotEmpty) {
-          for (final st in splitTenders) {
-            final amt = (st['amount'] as num?)?.toDouble() ?? 0.0;
-            final m = (st['method'] as String?)?.toLowerCase() ?? 'cash';
-            if (amt > 0) {
-              if (m == 'cash') {
-                await txn.rawUpdate(
-                  'UPDATE cash_registers SET total_sales_cash = total_sales_cash + ? WHERE status = \'open\'',
-                  [amt],
+            final acctMethod = bsMethodRows.isNotEmpty
+                ? (bsMethodRows.first['stock_accounting_method'] as String? ??
+                        'FIFO')
+                    .trim()
+                    .toUpperCase()
+                : 'FIFO';
+            final batchOrderBy = acctMethod == 'LIFO'
+                ? 'id DESC'
+                : "CASE WHEN COALESCE(expiry_date, '') = '' THEN '9999-12-31' ELSE expiry_date END ASC, id ASC";
+            final batchRows = await txn.query(
+              'product_serials_batches',
+              where: "product_id = ? AND status = 'in_stock'",
+              whereArgs: [item.product.id!],
+              orderBy: batchOrderBy,
+            );
+            if (batchRows.isNotEmpty) {
+              int remainingUnits = baseDeduction.ceil();
+              for (final b in batchRows) {
+                if (remainingUnits <= 0) break;
+                await txn.update(
+                  'product_serials_batches',
+                  {'status': 'sold', 'sale_id': saleId},
+                  where: 'id = ?',
+                  whereArgs: [b['id']],
                 );
-              } else if (m == 'card') {
-                await txn.rawUpdate(
-                  'UPDATE cash_registers SET total_sales_card = total_sales_card + ? WHERE status = \'open\'',
-                  [amt],
-                );
-              } else {
-                await txn.rawUpdate(
-                  'UPDATE cash_registers SET total_sales_other = total_sales_other + ? WHERE status = \'open\'',
-                  [amt],
-                );
+                remainingUnits--;
               }
             }
           }
-        } else {
-          if (sale.paymentMethod == 'cash') {
+        }
+      }
+
+      final nowStr = DateTime.now().toIso8601String();
+      final effectiveDue = double.parse(
+        (effectiveTotal - effectivePaid)
+            .clamp(0.0, double.infinity)
+            .toStringAsFixed(2),
+      );
+
+      // 3. Update customer balance & loyalty points (Final sales only)
+      if (sale.saleStatus == 'final') {
+        if (resolvedRefund > 0) {
+          final refMethod = (exchangeRefundMethod.isNotEmpty
+                  ? exchangeRefundMethod
+                  : sale.paymentMethod)
+              .toLowerCase();
+          if ((refMethod == 'credit_note' ||
+                  refMethod == 'credit' ||
+                  refMethod == 'balance_adjustment') &&
+              sale.customerId != null) {
             await txn.rawUpdate(
-              'UPDATE cash_registers SET total_sales_cash = total_sales_cash + ? WHERE status = \'open\'',
-              [sale.paidAmount],
+              'UPDATE contacts SET balance = balance - ? WHERE id = ?',
+              [resolvedRefund, sale.customerId],
             );
-          } else if (sale.paymentMethod == 'card') {
-            await txn.rawUpdate(
-              'UPDATE cash_registers SET total_sales_card = total_sales_card + ? WHERE status = \'open\'',
-              [sale.paidAmount],
+          } else if (refMethod == 'cash') {
+            await _adjustRegisterBucket(
+              txn,
+              cashRegisterId: activeRegisterId,
+              column: 'total_sales_cash',
+              delta: -resolvedRefund,
             );
-          } else {
+          }
+        } else if (sale.customerId != null && effectiveDue > 0) {
+          await txn.rawUpdate(
+            'UPDATE contacts SET balance = balance + ? WHERE id = ?',
+            [effectiveDue, sale.customerId],
+          );
+        }
+
+        if (sale.customerId != null) {
+          final netPointsDelta = safePointsEarned - safePointsRedeemed;
+          if (netPointsDelta != 0) {
             await txn.rawUpdate(
-              'UPDATE cash_registers SET total_sales_other = total_sales_other + ? WHERE status = \'open\'',
-              [sale.paidAmount],
+              'UPDATE contacts SET loyalty_points = MAX(0, loyalty_points + ?) WHERE id = ?',
+              [netPointsDelta.toDouble(), sale.customerId],
             );
           }
         }
       }
 
-      // 5. Record Payment Transactions Ledger
-      final nowStr = DateTime.now().toIso8601String();
-      if (splitTenders != null && splitTenders.isNotEmpty) {
-        for (final st in splitTenders) {
-          final amt = (st['amount'] as num?)?.toDouble() ?? 0.0;
-          if (amt > 0) {
-            final m = st['method'] as String? ?? 'cash';
-            final isCheque = m.toLowerCase() == 'cheque';
-            final chNo = (st['chequeNumber'] as String?) ?? chequeNumber;
-            final chBank = (st['bankName'] as String?) ?? bankName;
-            final chDue = (st['chequeDueDate'] as String?) ?? chequeDueDate;
-            await txn.insert('payment_transactions', {
-              'transaction_type': 'sale',
-              'parent_id': saleId,
-              'contact_id': sale.customerId,
-              'contact_name': sale.customerName,
-              'payment_method': m,
-              'amount': amt,
-              'account_name':
-                  (m == 'cash') ? 'Cash Register' : 'Main Bank Account',
-              'transaction_date':
-                  sale.createdAt.isNotEmpty ? sale.createdAt : nowStr,
-              'ref_no': sale.invoiceNo,
-              'note': sale.note,
-              'created_by': 'Cashier',
-              'created_at': nowStr,
-              'cheque_number': isCheque ? chNo : '',
-              'bank_name': isCheque ? chBank : '',
-              'cheque_due_date': isCheque ? chDue : '',
-              'cheque_status': isCheque ? 'pending' : '',
-            });
+      // 4. Update Cash register sales & Payment Transactions Ledger if final
+      if (sale.saleStatus == 'final' && resolvedRefund <= 0) {
+        if (normalizedSplits != null && normalizedSplits.isNotEmpty) {
+          for (final st in normalizedSplits) {
+            final amt = (st['amount'] as num?)?.toDouble() ?? 0.0;
+            final m = (st['method'] as String?)?.toLowerCase() ?? 'cash';
+            if (amt > 0) {
+              final col = m == 'cash'
+                  ? 'total_sales_cash'
+                  : (m == 'card' ? 'total_sales_card' : 'total_sales_other');
+              await _adjustRegisterBucket(
+                txn,
+                cashRegisterId: activeRegisterId,
+                column: col,
+                delta: amt,
+              );
+
+              final isCheque = m == 'cheque';
+              final chNo = (st['chequeNumber'] as String?) ?? chequeNumber;
+              final chBank = (st['bankName'] as String?) ?? bankName;
+              final chDue = (st['chequeDueDate'] as String?) ?? chequeDueDate;
+              await txn.insert('payment_transactions', {
+                'transaction_type': 'sale',
+                'parent_id': saleId,
+                'contact_id': sale.customerId,
+                'contact_name': sale.customerName,
+                'payment_method': st['method'] ?? 'cash',
+                'amount': amt,
+                'account_name':
+                    (m == 'cash') ? 'Cash Register' : 'Main Bank Account',
+                'transaction_date':
+                    sale.createdAt.isNotEmpty ? sale.createdAt : nowStr,
+                'ref_no': uniqueInvoiceNo,
+                'note': sale.note,
+                'created_by': AuthService.currentUser?.name ?? 'Cashier',
+                'created_at': nowStr,
+                'cheque_number': isCheque ? chNo : '',
+                'bank_name': isCheque ? chBank : '',
+                'cheque_due_date': isCheque ? chDue : '',
+                'cheque_status': isCheque ? 'pending' : '',
+              });
+            }
           }
+        } else if (effectivePaid > 0) {
+          final m = sale.paymentMethod.toLowerCase();
+          final col = m == 'cash'
+              ? 'total_sales_cash'
+              : (m == 'card' ? 'total_sales_card' : 'total_sales_other');
+          await _adjustRegisterBucket(
+            txn,
+            cashRegisterId: activeRegisterId,
+            column: col,
+            delta: effectivePaid,
+          );
+
+          final isCheque = m == 'cheque';
+          await txn.insert('payment_transactions', {
+            'transaction_type': 'sale',
+            'parent_id': saleId,
+            'contact_id': sale.customerId,
+            'contact_name': sale.customerName,
+            'payment_method': sale.paymentMethod,
+            'amount': effectivePaid,
+            'account_name':
+                (m == 'cash') ? 'Cash Register' : 'Main Bank Account',
+            'transaction_date':
+                sale.createdAt.isNotEmpty ? sale.createdAt : nowStr,
+            'ref_no': uniqueInvoiceNo,
+            'note': sale.note,
+            'created_by': AuthService.currentUser?.name ?? 'Cashier',
+            'created_at': nowStr,
+            'cheque_number': isCheque ? chequeNumber : '',
+            'bank_name': isCheque ? bankName : '',
+            'cheque_due_date': isCheque ? chequeDueDate : '',
+            'cheque_status': isCheque ? 'pending' : '',
+          });
         }
-      } else if (sale.paidAmount > 0 && sale.saleStatus == 'final') {
-        final isCheque = sale.paymentMethod.toLowerCase() == 'cheque';
-        await txn.insert('payment_transactions', {
-          'transaction_type': 'sale',
-          'parent_id': saleId,
-          'contact_id': sale.customerId,
-          'contact_name': sale.customerName,
-          'payment_method': sale.paymentMethod,
-          'amount': sale.paidAmount,
-          'account_name': (sale.paymentMethod == 'cash')
-              ? 'Cash Register'
-              : 'Main Bank Account',
-          'transaction_date':
-              sale.createdAt.isNotEmpty ? sale.createdAt : nowStr,
-          'ref_no': sale.invoiceNo,
-          'note': sale.note,
-          'created_by': 'Cashier',
-          'created_at': nowStr,
-          'cheque_number': isCheque ? chequeNumber : '',
-          'bank_name': isCheque ? bankName : '',
-          'cheque_due_date': isCheque ? chequeDueDate : '',
-          'cheque_status': isCheque ? 'pending' : '',
-        });
       }
 
       // Queue for live MySQL sync
@@ -388,7 +572,7 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
         'entity_id': saleId.toString(),
         'action': 'create',
         'payload_json': jsonEncode({
-          'sale': sale.toMap()..['id'] = saleId,
+          'sale': {...saleMap, 'id': saleId},
           'items': items.map((i) => i.toMap(saleId)).toList(),
         }),
         'status': 'pending',
@@ -396,20 +580,37 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
         'created_at': nowStr,
       });
 
+      await recordActivity(
+        action: 'created',
+        entityType: sale.saleStatus == 'quotation' ? 'quotation' : 'sale',
+        entityId: saleId,
+        newValues: {
+          'invoice_no': uniqueInvoiceNo,
+          'customer_name': sale.customerName,
+          'total_amount': effectiveTotal,
+          'sale_status': sale.saleStatus,
+          'points_earned': safePointsEarned,
+          'points_redeemed': safePointsRedeemed,
+        },
+        txn: txn,
+      );
+
       return Sale(
         id: saleId,
         invoiceNo: uniqueInvoiceNo,
         customerId: sale.customerId,
         customerName: sale.customerName,
+        locationId: sale.locationId,
+        cashRegisterId: activeRegisterId,
         subtotal: sale.subtotal,
         discount: sale.discount,
         taxAmount: sale.taxAmount,
         taxRate: sale.taxRate,
         shipping: sale.shipping,
-        totalAmount: sale.totalAmount,
-        paidAmount: sale.paidAmount,
+        totalAmount: effectiveTotal,
+        paidAmount: effectivePaid,
         paymentMethod: sale.paymentMethod,
-        paymentStatus: sale.paymentStatus,
+        paymentStatus: effectivePayStatus,
         saleStatus: sale.saleStatus,
         orderStatus: sale.orderStatus,
         note: sale.note,
@@ -449,17 +650,6 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
       );
     });
     dbService.triggerAsyncMySqlSync();
-    await recordActivity(
-      action: 'created',
-      entityType: sale.saleStatus == 'quotation' ? 'quotation' : 'sale',
-      entityId: createdSale.id,
-      newValues: {
-        'invoice_no': createdSale.invoiceNo,
-        'customer_name': createdSale.customerName,
-        'total_amount': createdSale.totalAmount,
-        'sale_status': createdSale.saleStatus,
-      },
-    );
     if (createdSale.saleStatus == 'final') {
       DatabaseService.onRealtimeEvent?.call('stock_changed', {
         'invoice_no': createdSale.invoiceNo,
@@ -496,7 +686,10 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
     }
   }
 
-  Future<void> _revertRegisterTendersForSale(dynamic txn, Sale sale) async {
+  Future<void> _revertRegisterTendersForSale(
+    DatabaseExecutor txn,
+    Sale sale,
+  ) async {
     if (sale.id == null || sale.saleStatus != 'final') return;
     final txns = await txn.query(
       'payment_transactions',
@@ -511,9 +704,11 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
         final col = m == 'cash'
             ? 'total_sales_cash'
             : (m == 'card' ? 'total_sales_card' : 'total_sales_other');
-        await txn.rawUpdate(
-          'UPDATE cash_registers SET $col = $col - ? WHERE status = \'open\'',
-          [amt],
+        await _adjustRegisterBucket(
+          txn,
+          cashRegisterId: sale.cashRegisterId,
+          column: col,
+          delta: -amt,
         );
       }
     } else if (sale.paidAmount > 0) {
@@ -521,9 +716,11 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
       final col = m == 'cash'
           ? 'total_sales_cash'
           : (m == 'card' ? 'total_sales_card' : 'total_sales_other');
-      await txn.rawUpdate(
-        'UPDATE cash_registers SET $col = $col - ? WHERE status = \'open\'',
-        [sale.paidAmount],
+      await _adjustRegisterBucket(
+        txn,
+        cashRegisterId: sale.cashRegisterId,
+        column: col,
+        delta: -sale.paidAmount,
       );
     }
   }
@@ -535,7 +732,14 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
     List<Map<String, dynamic>>? splitTenders,
     int pointsRedeemed = 0,
     int pointsEarned = 0,
+    double netExchangeRefund = 0.0,
+    String exchangeRefundMethod = '',
   }) async {
+    requirePermission('sale.edit',
+        anyOf: const ['sale.create', 'pos.access', 'quotation.manage']);
+    if (sale.paidAmount < -0.001 && sale.totalAmount >= 0) {
+      throw StateError('Negative payment tender is not allowed.');
+    }
     final updated = await db.transaction((txn) async {
       final oldSaleRows = await txn.query('sales',
           where: 'id = ?', whereArgs: [saleId], limit: 1);
@@ -547,7 +751,7 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
       final wasFinal = oldSale?.saleStatus == 'final';
       final isNowFinal = sale.saleStatus == 'final';
 
-      // If it was already final, restore old item stock, register buckets, and customer balance first
+      // If it was already final, restore old item stock, location stock, FEFO batches, loyalty, register buckets, and customer balance first
       if (wasFinal && oldSale != null) {
         final oldItems = await txn
             .query('sale_items', where: 'sale_id = ?', whereArgs: [saleId]);
@@ -565,13 +769,26 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
               for (final comp in bundleComponents) {
                 final subProdId = comp['sub_product_id'] as int;
                 final compQty = (comp['quantity'] as num?)?.toDouble() ?? 1.0;
+                final compRestore = restoreQty * compQty;
+                await adjustLocationStock(
+                  txn,
+                  productId: subProdId,
+                  locationId: oldSale.locationId,
+                  delta: compRestore,
+                );
                 await adjustProductAndVariationStock(
                   txn,
                   productId: subProdId,
-                  delta: restoreQty * compQty,
+                  delta: compRestore,
                 );
               }
             } else {
+              await adjustLocationStock(
+                txn,
+                productId: item.productId!,
+                locationId: oldSale.locationId,
+                delta: restoreQty,
+              );
               await adjustProductAndVariationStock(
                 txn,
                 productId: item.productId!,
@@ -581,11 +798,27 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
             }
           }
         }
-        if (oldSale.customerId != null && oldSale.dueAmount > 0) {
-          await txn.rawUpdate(
-            'UPDATE contacts SET balance = balance - ? WHERE id = ?',
-            [oldSale.dueAmount, oldSale.customerId],
-          );
+        await txn.update(
+          'product_serials_batches',
+          {'status': 'in_stock', 'sale_id': null},
+          where: 'sale_id = ?',
+          whereArgs: [saleId],
+        );
+        if (oldSale.customerId != null) {
+          if (oldSale.dueAmount > 0) {
+            await txn.rawUpdate(
+              'UPDATE contacts SET balance = balance - ? WHERE id = ?',
+              [oldSale.dueAmount, oldSale.customerId],
+            );
+          }
+          final prevLoyaltyDelta =
+              await _readPreviousLoyaltyDelta(txn, saleId, oldSale.note);
+          if (prevLoyaltyDelta != 0) {
+            await txn.rawUpdate(
+              'UPDATE contacts SET loyalty_points = MAX(0, loyalty_points - ?) WHERE id = ?',
+              [prevLoyaltyDelta.toDouble(), oldSale.customerId],
+            );
+          }
         }
         await _revertRegisterTendersForSale(txn, oldSale);
         await txn.delete(
@@ -595,9 +828,65 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
         );
       }
 
+      int? activeRegisterId = sale.cashRegisterId ?? oldSale?.cashRegisterId;
+      if (activeRegisterId == null && isNowFinal) {
+        final regRows = await txn.query(
+          'cash_registers',
+          columns: ['id'],
+          where: "status = 'open'",
+          orderBy: 'id DESC',
+          limit: 1,
+        );
+        if (regRows.isNotEmpty) {
+          activeRegisterId = regRows.first['id'] as int?;
+        }
+      }
+
+      final computedCartNet = double.parse(
+        (sale.subtotal - sale.discount + sale.taxAmount + sale.shipping)
+            .toStringAsFixed(2),
+      );
+      final resolvedRefund = netExchangeRefund > 0
+          ? double.parse(netExchangeRefund.toStringAsFixed(2))
+          : (sale.totalAmount < 0
+              ? double.parse(sale.totalAmount.abs().toStringAsFixed(2))
+              : (computedCartNet < -0.005
+                  ? double.parse(computedCartNet.abs().toStringAsFixed(2))
+                  : 0.0));
+      final effectiveTotal = resolvedRefund > 0
+          ? 0.0
+          : double.parse(
+              sale.totalAmount.clamp(0.0, double.infinity).toStringAsFixed(2));
+      final effectivePaid = resolvedRefund > 0
+          ? 0.0
+          : double.parse(
+              sale.paidAmount.clamp(0.0, effectiveTotal).toStringAsFixed(2));
+      final effectivePayStatus = resolvedRefund > 0
+          ? 'paid'
+          : ((effectivePaid * 100).round() >= (effectiveTotal * 100).round()
+              ? 'paid'
+              : (effectivePaid > 0 ? 'partial' : 'due'));
+      final normalizedSplits = resolvedRefund > 0
+          ? const <Map<String, dynamic>>[]
+          : _normalizeSplitTenders(splitTenders, effectivePaid);
+      final safePointsEarned =
+          (pointsEarned < 0 || resolvedRefund > 0) ? 0 : pointsEarned;
+      final safePointsRedeemed = pointsRedeemed < 0 ? 0 : pointsRedeemed;
+
       // Update the sales record
       final updateMap = sale.toMap();
       updateMap.remove('id');
+      updateMap['total_amount'] = effectiveTotal;
+      updateMap['paid_amount'] = effectivePaid;
+      updateMap['due_amount'] = double.parse(
+        (effectiveTotal - effectivePaid)
+            .clamp(0.0, double.infinity)
+            .toStringAsFixed(2),
+      );
+      updateMap['payment_status'] = effectivePayStatus;
+      if (activeRegisterId != null) {
+        updateMap['cash_register_id'] = activeRegisterId;
+      }
       await txn
           .update('sales', updateMap, where: 'id = ?', whereArgs: [saleId]);
 
@@ -605,8 +894,31 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
       await txn.delete('sale_items', where: 'sale_id = ?', whereArgs: [saleId]);
 
       // Insert new sale items and decrement stock if now final
+      final savedItems = <SaleItem>[];
       for (final item in items) {
-        await txn.insert('sale_items', item.toMap(saleId));
+        final insertedItemId =
+            await txn.insert('sale_items', item.toMap(saleId));
+        savedItems.add(SaleItem(
+          id: insertedItemId,
+          saleId: saleId,
+          productId: item.product.id,
+          variationId: item.variationId,
+          variationName: item.variationName,
+          productName: item.product.name,
+          sku: item.product.sku,
+          unitPrice: item.unitPrice,
+          quantity: item.quantity,
+          bonusQuantity: item.bonusQuantity,
+          discount: item.calculatedDiscount,
+          discountType: item.discountType,
+          discountValue: item.discountValue,
+          packDiscount: item.packDiscount,
+          taxAmount: item.taxAmount,
+          taxName: item.taxName,
+          unitName: item.selectedUnitName,
+          unitMultiplier: item.unitMultiplier,
+          subtotal: item.subtotal,
+        ));
 
         if (isNowFinal && item.product.id != null) {
           final baseDeduction = (item.quantity + item.bonusQuantity) *
@@ -627,106 +939,195 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
               final subProdId = comp['sub_product_id'] as int;
               final compQty = (comp['quantity'] as num?)?.toDouble() ?? 1.0;
               final compDeduction = baseDeduction * compQty;
+              await adjustLocationStock(
+                txn,
+                productId: subProdId,
+                locationId: sale.locationId,
+                delta: -compDeduction,
+              );
               await adjustProductAndVariationStock(
                 txn,
                 productId: subProdId,
                 delta: -compDeduction,
               );
-              await txn.rawUpdate(
-                'UPDATE product_locations SET qty_available = qty_available - ?, updated_at = ? WHERE product_id = ? AND location_id = ?',
-                [
-                  compDeduction,
-                  DateTime.now().toIso8601String(),
-                  subProdId,
-                  sale.locationId,
-                ],
-              );
             }
           } else {
+            await adjustLocationStock(
+              txn,
+              productId: item.product.id!,
+              locationId: sale.locationId,
+              delta: -baseDeduction,
+            );
             await adjustProductAndVariationStock(
               txn,
               productId: item.product.id!,
               variationId: item.variationId,
               delta: -baseDeduction,
             );
-            await txn.rawUpdate(
-              'UPDATE product_locations SET qty_available = qty_available - ?, updated_at = ? WHERE product_id = ? AND location_id = ?',
-              [
-                baseDeduction,
-                DateTime.now().toIso8601String(),
-                item.product.id!,
-                sale.locationId,
-              ],
-            );
           }
-        }
-      }
 
-      // Update customer balance if now final and due
-      if (isNowFinal && sale.customerId != null && sale.dueAmount > 0) {
-        await txn.rawUpdate(
-          'UPDATE contacts SET balance = balance + ? WHERE id = ?',
-          [sale.dueAmount, sale.customerId],
-        );
-      }
-
-      // Update customer loyalty points if now final
-      if (isNowFinal && sale.customerId != null) {
-        final netPointsDelta = pointsEarned - pointsRedeemed;
-        if (netPointsDelta != 0) {
-          await txn.rawUpdate(
-            'UPDATE contacts SET loyalty_points = MAX(0, loyalty_points + ?) WHERE id = ?',
-            [netPointsDelta.toDouble(), sale.customerId],
-          );
-        }
-      }
-
-      // Update cash register whenever updated sale is final (old tender buckets were reverted above)
-      if (isNowFinal) {
-        if (splitTenders != null && splitTenders.isNotEmpty) {
-          for (final st in splitTenders) {
-            final amt = (st['amount'] as num?)?.toDouble() ?? 0.0;
-            final m = (st['method'] as String?)?.toLowerCase() ?? 'cash';
-            if (amt > 0) {
-              if (m == 'cash') {
-                await txn.rawUpdate(
-                  'UPDATE cash_registers SET total_sales_cash = total_sales_cash + ? WHERE status = \'open\'',
-                  [amt],
+          if (baseDeduction > 0) {
+            final batchRows = await txn.query(
+              'product_serials_batches',
+              where: "product_id = ? AND status = 'in_stock'",
+              whereArgs: [item.product.id!],
+              orderBy:
+                  "CASE WHEN COALESCE(expiry_date, '') = '' THEN '9999-12-31' ELSE expiry_date END ASC, id ASC",
+            );
+            if (batchRows.isNotEmpty) {
+              int remainingUnits = baseDeduction.ceil();
+              for (final b in batchRows) {
+                if (remainingUnits <= 0) break;
+                await txn.update(
+                  'product_serials_batches',
+                  {'status': 'sold', 'sale_id': saleId},
+                  where: 'id = ?',
+                  whereArgs: [b['id']],
                 );
-              } else if (m == 'card') {
-                await txn.rawUpdate(
-                  'UPDATE cash_registers SET total_sales_card = total_sales_card + ? WHERE status = \'open\'',
-                  [amt],
-                );
-              } else {
-                await txn.rawUpdate(
-                  'UPDATE cash_registers SET total_sales_other = total_sales_other + ? WHERE status = \'open\'',
-                  [amt],
-                );
+                remainingUnits--;
               }
             }
           }
-        } else {
-          if (sale.paymentMethod.toLowerCase() == 'cash' &&
-              sale.paidAmount > 0) {
+        }
+      }
+
+      final nowStr = DateTime.now().toIso8601String();
+      final effectiveDue = double.parse(
+        (effectiveTotal - effectivePaid)
+            .clamp(0.0, double.infinity)
+            .toStringAsFixed(2),
+      );
+
+      // Update customer balance & loyalty if now final
+      if (isNowFinal) {
+        if (resolvedRefund > 0) {
+          final refMethod = (exchangeRefundMethod.isNotEmpty
+                  ? exchangeRefundMethod
+                  : sale.paymentMethod)
+              .toLowerCase();
+          if ((refMethod == 'credit_note' ||
+                  refMethod == 'credit' ||
+                  refMethod == 'balance_adjustment') &&
+              sale.customerId != null) {
             await txn.rawUpdate(
-              'UPDATE cash_registers SET total_sales_cash = total_sales_cash + ? WHERE status = \'open\'',
-              [sale.paidAmount],
+              'UPDATE contacts SET balance = balance - ? WHERE id = ?',
+              [resolvedRefund, sale.customerId],
             );
-          } else if (sale.paymentMethod.toLowerCase() == 'card' &&
-              sale.paidAmount > 0) {
-            await txn.rawUpdate(
-              'UPDATE cash_registers SET total_sales_card = total_sales_card + ? WHERE status = \'open\'',
-              [sale.paidAmount],
+          } else if (refMethod == 'cash') {
+            await _adjustRegisterBucket(
+              txn,
+              cashRegisterId: activeRegisterId,
+              column: 'total_sales_cash',
+              delta: -resolvedRefund,
             );
-          } else if (sale.paidAmount > 0) {
+          }
+        } else if (sale.customerId != null && effectiveDue > 0) {
+          await txn.rawUpdate(
+            'UPDATE contacts SET balance = balance + ? WHERE id = ?',
+            [effectiveDue, sale.customerId],
+          );
+        }
+
+        if (sale.customerId != null) {
+          final netPointsDelta = safePointsEarned - safePointsRedeemed;
+          if (netPointsDelta != 0) {
             await txn.rawUpdate(
-              'UPDATE cash_registers SET total_sales_other = total_sales_other + ? WHERE status = \'open\'',
-              [sale.paidAmount],
+              'UPDATE contacts SET loyalty_points = MAX(0, loyalty_points + ?) WHERE id = ?',
+              [netPointsDelta.toDouble(), sale.customerId],
             );
           }
         }
       }
+
+      // Update cash register & payment_transactions whenever updated sale is final
+      if (isNowFinal && resolvedRefund <= 0) {
+        if (normalizedSplits != null && normalizedSplits.isNotEmpty) {
+          for (final st in normalizedSplits) {
+            final amt = (st['amount'] as num?)?.toDouble() ?? 0.0;
+            final m = (st['method'] as String?)?.toLowerCase() ?? 'cash';
+            if (amt > 0) {
+              final col = m == 'cash'
+                  ? 'total_sales_cash'
+                  : (m == 'card' ? 'total_sales_card' : 'total_sales_other');
+              await _adjustRegisterBucket(
+                txn,
+                cashRegisterId: activeRegisterId,
+                column: col,
+                delta: amt,
+              );
+              final isCheque = m == 'cheque';
+              await txn.insert('payment_transactions', {
+                'transaction_type': 'sale',
+                'parent_id': saleId,
+                'contact_id': sale.customerId,
+                'contact_name': sale.customerName,
+                'payment_method': st['method'] ?? 'cash',
+                'amount': amt,
+                'account_name':
+                    (m == 'cash') ? 'Cash Register' : 'Main Bank Account',
+                'transaction_date':
+                    sale.createdAt.isNotEmpty ? sale.createdAt : nowStr,
+                'ref_no': sale.invoiceNo,
+                'note': sale.note,
+                'created_by': AuthService.currentUser?.name ?? 'Cashier',
+                'created_at': nowStr,
+                'cheque_number':
+                    isCheque ? ((st['chequeNumber'] as String?) ?? '') : '',
+                'bank_name':
+                    isCheque ? ((st['bankName'] as String?) ?? '') : '',
+                'cheque_due_date':
+                    isCheque ? ((st['chequeDueDate'] as String?) ?? '') : '',
+                'cheque_status': isCheque ? 'pending' : '',
+              });
+            }
+          }
+        } else if (effectivePaid > 0) {
+          final m = sale.paymentMethod.toLowerCase();
+          final col = m == 'cash'
+              ? 'total_sales_cash'
+              : (m == 'card' ? 'total_sales_card' : 'total_sales_other');
+          await _adjustRegisterBucket(
+            txn,
+            cashRegisterId: activeRegisterId,
+            column: col,
+            delta: effectivePaid,
+          );
+          final isCheque = m == 'cheque';
+          await txn.insert('payment_transactions', {
+            'transaction_type': 'sale',
+            'parent_id': saleId,
+            'contact_id': sale.customerId,
+            'contact_name': sale.customerName,
+            'payment_method': sale.paymentMethod,
+            'amount': effectivePaid,
+            'account_name':
+                (m == 'cash') ? 'Cash Register' : 'Main Bank Account',
+            'transaction_date':
+                sale.createdAt.isNotEmpty ? sale.createdAt : nowStr,
+            'ref_no': sale.invoiceNo,
+            'note': sale.note,
+            'created_by': AuthService.currentUser?.name ?? 'Cashier',
+            'created_at': nowStr,
+            'cheque_number': '',
+            'bank_name': '',
+            'cheque_due_date': '',
+            'cheque_status': isCheque ? 'pending' : '',
+          });
+        }
+      }
+
+      await txn.insert('sync_queue', {
+        'entity_type': 'sale',
+        'entity_id': saleId.toString(),
+        'action': 'update',
+        'payload_json': jsonEncode({
+          'sale': {...updateMap, 'id': saleId},
+          'items': items.map((i) => i.toMap(saleId)).toList(),
+        }),
+        'status': 'pending',
+        'retry_count': 0,
+        'created_at': nowStr,
+      });
 
       await recordActivity(
         action: 'updated',
@@ -741,19 +1142,22 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
               },
         newValues: {
           'invoice_no': sale.invoiceNo,
-          'total_amount': sale.totalAmount,
+          'total_amount': effectiveTotal,
           'sale_status': sale.saleStatus,
+          'points_earned': safePointsEarned,
+          'points_redeemed': safePointsRedeemed,
         },
         txn: txn,
       );
 
-      return Sale.fromMap(updateMap..['id'] = saleId);
+      return Sale.fromMap({...updateMap, 'id': saleId}, items: savedItems);
     });
     dbService.triggerAsyncMySqlSync();
     return updated;
   }
 
   Future<void> deleteSale(int saleId) async {
+    requirePermission('sale.delete');
     await db.transaction((txn) async {
       final saleRows = await txn.query('sales',
           where: 'id = ?', whereArgs: [saleId], limit: 1);
@@ -780,36 +1184,30 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
                 final subProdId = comp['sub_product_id'] as int;
                 final compQty = (comp['quantity'] as num?)?.toDouble() ?? 1.0;
                 final compRestore = qtyToRestore * compQty;
+                await adjustLocationStock(
+                  txn,
+                  productId: subProdId,
+                  locationId: sale.locationId,
+                  delta: compRestore,
+                );
                 await adjustProductAndVariationStock(
                   txn,
                   productId: subProdId,
                   delta: compRestore,
                 );
-                await txn.rawUpdate(
-                  'UPDATE product_locations SET qty_available = qty_available + ?, updated_at = ? WHERE product_id = ? AND location_id = ?',
-                  [
-                    compRestore,
-                    DateTime.now().toIso8601String(),
-                    subProdId,
-                    sale.locationId,
-                  ],
-                );
               }
             } else {
+              await adjustLocationStock(
+                txn,
+                productId: item.productId!,
+                locationId: sale.locationId,
+                delta: qtyToRestore,
+              );
               await adjustProductAndVariationStock(
                 txn,
                 productId: item.productId!,
                 variationId: item.variationId,
                 delta: qtyToRestore,
-              );
-              await txn.rawUpdate(
-                'UPDATE product_locations SET qty_available = qty_available + ?, updated_at = ? WHERE product_id = ? AND location_id = ?',
-                [
-                  qtyToRestore,
-                  DateTime.now().toIso8601String(),
-                  item.productId!,
-                  sale.locationId
-                ],
               );
             }
           }
@@ -822,12 +1220,22 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
           whereArgs: [saleId],
         );
 
-        // Revert customer balance if due amount was added
-        if (sale.customerId != null && sale.dueAmount > 0) {
-          await txn.rawUpdate(
-            'UPDATE contacts SET balance = balance - ? WHERE id = ?',
-            [sale.dueAmount, sale.customerId],
-          );
+        // Revert customer balance & loyalty points if applicable
+        if (sale.customerId != null) {
+          if (sale.dueAmount > 0) {
+            await txn.rawUpdate(
+              'UPDATE contacts SET balance = balance - ? WHERE id = ?',
+              [sale.dueAmount, sale.customerId],
+            );
+          }
+          final prevLoyaltyDelta =
+              await _readPreviousLoyaltyDelta(txn, saleId, sale.note);
+          if (prevLoyaltyDelta != 0) {
+            await txn.rawUpdate(
+              'UPDATE contacts SET loyalty_points = MAX(0, loyalty_points - ?) WHERE id = ?',
+              [prevLoyaltyDelta.toDouble(), sale.customerId],
+            );
+          }
         }
 
         // Revert cash register across all payment methods (cash, card, other, split)
@@ -915,20 +1323,36 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
           .query('sale_items', where: 'sale_id = ?', whereArgs: [quotationId]);
       final items = itemRows.map((r) => SaleItem.fromMap(r)).toList();
 
-      final maxRow = await txn.rawQuery('SELECT MAX(id) as max_id FROM sales');
-      final nextId = ((maxRow.first['max_id'] as int?) ?? 1000) + 1;
-      final invoiceNo = 'INV-$nextId';
+      int? activeRegisterId;
+      final regRows = await txn.query(
+        'cash_registers',
+        columns: ['id'],
+        where: "status = 'open'",
+        orderBy: 'id DESC',
+        limit: 1,
+      );
+      if (regRows.isNotEmpty) {
+        activeRegisterId = regRows.first['id'] as int?;
+      }
+
+      final invoiceNo = await _generateUniqueInvoiceNo(txn);
       final nowStr = DateTime.now().toIso8601String();
-      final resolvedPaid =
-          (paidAmount ?? quotation.totalAmount).clamp(0.0, double.infinity);
-      final payStatus = resolvedPaid >= quotation.totalAmount
-          ? 'paid'
-          : (resolvedPaid > 0 ? 'partial' : 'due');
+      final resolvedPaid = double.parse(
+        (paidAmount ?? quotation.totalAmount)
+            .clamp(0.0, quotation.totalAmount)
+            .toStringAsFixed(2),
+      );
+      final payStatus =
+          (resolvedPaid * 100).round() >= (quotation.totalAmount * 100).round()
+              ? 'paid'
+              : (resolvedPaid > 0 ? 'partial' : 'due');
 
       final invoiceSale = Sale(
         invoiceNo: invoiceNo,
         customerId: quotation.customerId,
         customerName: quotation.customerName,
+        locationId: quotation.locationId,
+        cashRegisterId: activeRegisterId,
         subtotal: quotation.subtotal,
         discount: quotation.discount,
         taxAmount: quotation.taxAmount,
@@ -949,7 +1373,11 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
         taxBreakdownJson: quotation.taxBreakdownJson,
       );
 
-      final saleId = await txn.insert('sales', invoiceSale.toMap());
+      final saleMap = invoiceSale.toMap();
+      if (activeRegisterId != null) {
+        saleMap['cash_register_id'] = activeRegisterId;
+      }
+      final saleId = await txn.insert('sales', saleMap);
       final savedItems = <SaleItem>[];
 
       for (final item in items) {
@@ -975,23 +1403,79 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
           taxAmount: item.taxAmount,
           taxName: item.taxName,
         );
-        await txn.insert('sale_items', newItem.toMap());
-        savedItems.add(newItem);
+        final newItemId = await txn.insert('sale_items', newItem.toMap());
+        savedItems.add(SaleItem.fromMap({...newItem.toMap(), 'id': newItemId}));
 
         if (item.productId != null) {
-          final deductQty = item.quantity *
+          final deductQty = (item.quantity + item.bonusQuantity) *
               (item.unitMultiplier > 0 ? item.unitMultiplier : 1.0);
-          await adjustProductAndVariationStock(
-            txn,
-            productId: item.productId!,
-            variationId: item.variationId,
-            delta: -deductQty,
+          final bundleComponents = await txn.query(
+            'product_bundles',
+            where: 'parent_product_id = ?',
+            whereArgs: [item.productId!],
           );
+          if (bundleComponents.isNotEmpty) {
+            for (final comp in bundleComponents) {
+              final subProdId = comp['sub_product_id'] as int;
+              final compQty = (comp['quantity'] as num?)?.toDouble() ?? 1.0;
+              final compDeduct = deductQty * compQty;
+              await adjustLocationStock(
+                txn,
+                productId: subProdId,
+                locationId: quotation.locationId,
+                delta: -compDeduct,
+              );
+              await adjustProductAndVariationStock(
+                txn,
+                productId: subProdId,
+                delta: -compDeduct,
+              );
+            }
+          } else {
+            await adjustLocationStock(
+              txn,
+              productId: item.productId!,
+              locationId: quotation.locationId,
+              delta: -deductQty,
+            );
+            await adjustProductAndVariationStock(
+              txn,
+              productId: item.productId!,
+              variationId: item.variationId,
+              delta: -deductQty,
+            );
+          }
+
+          if (deductQty > 0) {
+            final batchRows = await txn.query(
+              'product_serials_batches',
+              where: "product_id = ? AND status = 'in_stock'",
+              whereArgs: [item.productId!],
+              orderBy:
+                  "CASE WHEN COALESCE(expiry_date, '') = '' THEN '9999-12-31' ELSE expiry_date END ASC, id ASC",
+            );
+            if (batchRows.isNotEmpty) {
+              int remainingUnits = deductQty.ceil();
+              for (final b in batchRows) {
+                if (remainingUnits <= 0) break;
+                await txn.update(
+                  'product_serials_batches',
+                  {'status': 'sold', 'sale_id': saleId},
+                  where: 'id = ?',
+                  whereArgs: [b['id']],
+                );
+                remainingUnits--;
+              }
+            }
+          }
         }
       }
 
-      final dueAmt =
-          (invoiceSale.totalAmount - resolvedPaid).clamp(0.0, double.infinity);
+      final dueAmt = double.parse(
+        (invoiceSale.totalAmount - resolvedPaid)
+            .clamp(0.0, double.infinity)
+            .toStringAsFixed(2),
+      );
       if (quotation.customerId != null && dueAmt > 0) {
         await txn.rawUpdate(
           'UPDATE contacts SET balance = balance + ? WHERE id = ?',
@@ -1001,22 +1485,15 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
 
       if (resolvedPaid > 0) {
         final methodKey = paymentMethod.toLowerCase();
-        if (methodKey == 'cash') {
-          await txn.rawUpdate(
-            'UPDATE cash_registers SET total_sales_cash = total_sales_cash + ? WHERE status = \'open\'',
-            [resolvedPaid],
-          );
-        } else if (methodKey == 'card') {
-          await txn.rawUpdate(
-            'UPDATE cash_registers SET total_sales_card = total_sales_card + ? WHERE status = \'open\'',
-            [resolvedPaid],
-          );
-        } else {
-          await txn.rawUpdate(
-            'UPDATE cash_registers SET total_sales_other = total_sales_other + ? WHERE status = \'open\'',
-            [resolvedPaid],
-          );
-        }
+        final col = methodKey == 'cash'
+            ? 'total_sales_cash'
+            : (methodKey == 'card' ? 'total_sales_card' : 'total_sales_other');
+        await _adjustRegisterBucket(
+          txn,
+          cashRegisterId: activeRegisterId,
+          column: col,
+          delta: resolvedPaid,
+        );
 
         await txn.insert('payment_transactions', {
           'transaction_type': 'sale',
@@ -1042,6 +1519,19 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
         whereArgs: [quotationId],
       );
 
+      await txn.insert('sync_queue', {
+        'entity_type': 'sale',
+        'entity_id': saleId.toString(),
+        'action': 'create',
+        'payload_json': jsonEncode({
+          'sale': {...saleMap, 'id': saleId},
+          'items': savedItems.map((i) => i.toMap()).toList(),
+        }),
+        'status': 'pending',
+        'retry_count': 0,
+        'created_at': nowStr,
+      });
+
       await recordActivity(
         action: 'created',
         entityType: 'sale',
@@ -1060,6 +1550,8 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
         invoiceNo: invoiceSale.invoiceNo,
         customerId: invoiceSale.customerId,
         customerName: invoiceSale.customerName,
+        locationId: invoiceSale.locationId,
+        cashRegisterId: activeRegisterId,
         subtotal: invoiceSale.subtotal,
         discount: invoiceSale.discount,
         taxAmount: invoiceSale.taxAmount,
@@ -1317,16 +1809,23 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
             double.parse((item.unitPrice * fulfillQty).toStringAsFixed(2));
         final lineDisc =
             double.parse((item.discount * ratio).toStringAsFixed(2));
+        final netLineSub = double.parse((lineSub - lineDisc)
+            .clamp(0.0, double.infinity)
+            .toStringAsFixed(2));
         final lineTax =
             double.parse((item.taxAmount * ratio).toStringAsFixed(2));
+        final proratedBonus =
+            double.parse((item.bonusQuantity * ratio).toStringAsFixed(4));
 
-        invoiceSubtotal += lineSub;
-        invoiceTax += lineTax;
+        invoiceSubtotal =
+            double.parse((invoiceSubtotal + netLineSub).toStringAsFixed(2));
+        invoiceTax = double.parse((invoiceTax + lineTax).toStringAsFixed(2));
 
         itemsToInvoice.add({
           'sourceItem': item,
           'fulfillQty': fulfillQty,
-          'lineSubtotal': (lineSub - lineDisc).clamp(0.0, double.infinity),
+          'proratedBonus': proratedBonus,
+          'lineSubtotal': netLineSub,
           'lineDisc': lineDisc,
           'lineTax': lineTax,
         });
@@ -1336,38 +1835,72 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
         throw Exception('No remaining item quantity selected to convert.');
       }
 
+      final orderNetItemsSum = orderItems.fold<double>(0.0, (sum, it) {
+        final net = it.subtotal > 0
+            ? it.subtotal
+            : ((it.unitPrice * it.quantity) - it.discount)
+                .clamp(0.0, double.infinity);
+        return sum + net;
+      });
       final orderSubtotal =
-          order.subtotal > 0 ? order.subtotal : invoiceSubtotal;
+          orderNetItemsSum > 0 ? orderNetItemsSum : order.subtotal;
       final orderScale = orderSubtotal > 0
           ? (invoiceSubtotal / orderSubtotal).clamp(0.0, 1.0)
           : 1.0;
       final invoiceOrderDiscount =
           double.parse((order.discount * orderScale).toStringAsFixed(2));
-      final invoiceShipping =
-          order.orderStatus == 'ordered' ? order.shipping : 0.0;
+      final taxableBase =
+          (invoiceSubtotal - invoiceOrderDiscount).clamp(0.0, double.infinity);
+      if (invoiceTax <= 0.0001) {
+        if (order.taxRate > 0) {
+          invoiceTax = double.parse(
+              (taxableBase * (order.taxRate / 100.0)).toStringAsFixed(2));
+        } else if (order.taxAmount > 0) {
+          invoiceTax =
+              double.parse((order.taxAmount * orderScale).toStringAsFixed(2));
+        }
+      }
+      final isFirstConversion =
+          order.orderStatus.trim().isEmpty || order.orderStatus == 'ordered';
+      final invoiceShipping = isFirstConversion ? order.shipping : 0.0;
       final finalTotal = double.parse(
         (invoiceSubtotal - invoiceOrderDiscount + invoiceTax + invoiceShipping)
             .clamp(0.0, double.infinity)
             .toStringAsFixed(2),
       );
-      final resolvedPaid = (paidAmount ?? finalTotal).clamp(0.0, finalTotal);
-      final paymentStatus = resolvedPaid >= finalTotal
-          ? 'paid'
-          : (resolvedPaid > 0 ? 'partial' : 'due');
+      final resolvedPaid = double.parse(
+        (paidAmount ?? finalTotal).clamp(0.0, finalTotal).toStringAsFixed(2),
+      );
+      final paymentStatus =
+          (resolvedPaid * 100).round() >= (finalTotal * 100).round()
+              ? 'paid'
+              : (resolvedPaid > 0 ? 'partial' : 'due');
       final commAmt = order.commissionPercent > 0
           ? double.parse(((finalTotal * order.commissionPercent) / 100.0)
               .toStringAsFixed(2))
           : 0.0;
 
-      final maxRows = await txn.rawQuery('SELECT MAX(id) as max_id FROM sales');
-      final maxId = (maxRows.first['max_id'] as int?) ?? 1000;
-      final invoiceNo = 'INV-${maxId + 1}';
+      int? activeRegisterId;
+      final regRows = await txn.query(
+        'cash_registers',
+        columns: ['id'],
+        where: "status = 'open'",
+        orderBy: 'id DESC',
+        limit: 1,
+      );
+      if (regRows.isNotEmpty) {
+        activeRegisterId = regRows.first['id'] as int?;
+      }
+
+      final invoiceNo = await _generateUniqueInvoiceNo(txn);
       final nowStr = DateTime.now().toIso8601String();
 
       final invoiceSale = Sale(
         invoiceNo: invoiceNo,
         customerId: order.customerId,
         customerName: order.customerName,
+        locationId: order.locationId,
+        cashRegisterId: activeRegisterId,
         subtotal: invoiceSubtotal,
         discount: invoiceOrderDiscount,
         taxAmount: invoiceTax,
@@ -1393,12 +1926,17 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
         taxBreakdownJson: order.taxBreakdownJson,
       );
 
-      final saleId = await txn.insert('sales', invoiceSale.toMap());
+      final saleMap = invoiceSale.toMap();
+      if (activeRegisterId != null) {
+        saleMap['cash_register_id'] = activeRegisterId;
+      }
+      final saleId = await txn.insert('sales', saleMap);
       final savedItems = <SaleItem>[];
 
       for (final entry in itemsToInvoice) {
         final item = entry['sourceItem'] as SaleItem;
         final fulfillQty = entry['fulfillQty'] as double;
+        final proratedBonus = entry['proratedBonus'] as double;
         final lineDisc = entry['lineDisc'] as double;
         final lineTax = entry['lineTax'] as double;
         final lineSub = entry['lineSubtotal'] as double;
@@ -1417,7 +1955,7 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
           subtotal: lineSub,
           batchNumber: item.batchNumber,
           expiryDate: item.expiryDate,
-          bonusQuantity: item.bonusQuantity,
+          bonusQuantity: proratedBonus,
           packDiscount: item.packDiscount,
           unitName: item.unitName,
           unitMultiplier: item.unitMultiplier,
@@ -1426,8 +1964,8 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
           taxAmount: lineTax,
           taxName: item.taxName,
         );
-        await txn.insert('sale_items', newItem.toMap());
-        savedItems.add(newItem);
+        final newItemId = await txn.insert('sale_items', newItem.toMap());
+        savedItems.add(SaleItem.fromMap({...newItem.toMap(), 'id': newItemId}));
 
         // Update fulfilled_quantity on source Sales Order line item
         await txn.rawUpdate(
@@ -1435,16 +1973,69 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
           [fulfillQty, item.id],
         );
 
-        // Deduct live stock
+        // Deduct live stock + branch stock + bundles + FEFO batches
         if (item.productId != null) {
-          final deductQty = fulfillQty *
+          final deductQty = (fulfillQty + proratedBonus) *
               (item.unitMultiplier > 0 ? item.unitMultiplier : 1.0);
-          await adjustProductAndVariationStock(
-            txn,
-            productId: item.productId!,
-            variationId: item.variationId,
-            delta: -deductQty,
+          final bundleComponents = await txn.query(
+            'product_bundles',
+            where: 'parent_product_id = ?',
+            whereArgs: [item.productId!],
           );
+          if (bundleComponents.isNotEmpty) {
+            for (final comp in bundleComponents) {
+              final subProdId = comp['sub_product_id'] as int;
+              final compQty = (comp['quantity'] as num?)?.toDouble() ?? 1.0;
+              final compDeduct = deductQty * compQty;
+              await adjustLocationStock(
+                txn,
+                productId: subProdId,
+                locationId: order.locationId,
+                delta: -compDeduct,
+              );
+              await adjustProductAndVariationStock(
+                txn,
+                productId: subProdId,
+                delta: -compDeduct,
+              );
+            }
+          } else {
+            await adjustLocationStock(
+              txn,
+              productId: item.productId!,
+              locationId: order.locationId,
+              delta: -deductQty,
+            );
+            await adjustProductAndVariationStock(
+              txn,
+              productId: item.productId!,
+              variationId: item.variationId,
+              delta: -deductQty,
+            );
+          }
+
+          if (deductQty > 0) {
+            final batchRows = await txn.query(
+              'product_serials_batches',
+              where: "product_id = ? AND status = 'in_stock'",
+              whereArgs: [item.productId!],
+              orderBy:
+                  "CASE WHEN COALESCE(expiry_date, '') = '' THEN '9999-12-31' ELSE expiry_date END ASC, id ASC",
+            );
+            if (batchRows.isNotEmpty) {
+              int remainingUnits = deductQty.ceil();
+              for (final b in batchRows) {
+                if (remainingUnits <= 0) break;
+                await txn.update(
+                  'product_serials_batches',
+                  {'status': 'sold', 'sale_id': saleId},
+                  where: 'id = ?',
+                  whereArgs: [b['id']],
+                );
+                remainingUnits--;
+              }
+            }
+          }
         }
       }
 
@@ -1469,7 +2060,11 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
         whereArgs: [orderId],
       );
 
-      final dueAmt = (finalTotal - resolvedPaid).clamp(0.0, double.infinity);
+      final dueAmt = double.parse(
+        (finalTotal - resolvedPaid)
+            .clamp(0.0, double.infinity)
+            .toStringAsFixed(2),
+      );
       if (order.customerId != null && dueAmt > 0) {
         await txn.rawUpdate(
           'UPDATE contacts SET balance = balance + ? WHERE id = ?',
@@ -1479,22 +2074,15 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
 
       if (resolvedPaid > 0) {
         final methodKey = paymentMethod.toLowerCase();
-        if (methodKey == 'cash') {
-          await txn.rawUpdate(
-            'UPDATE cash_registers SET total_sales_cash = total_sales_cash + ? WHERE status = \'open\'',
-            [resolvedPaid],
-          );
-        } else if (methodKey == 'card') {
-          await txn.rawUpdate(
-            'UPDATE cash_registers SET total_sales_card = total_sales_card + ? WHERE status = \'open\'',
-            [resolvedPaid],
-          );
-        } else {
-          await txn.rawUpdate(
-            'UPDATE cash_registers SET total_sales_other = total_sales_other + ? WHERE status = \'open\'',
-            [resolvedPaid],
-          );
-        }
+        final col = methodKey == 'cash'
+            ? 'total_sales_cash'
+            : (methodKey == 'card' ? 'total_sales_card' : 'total_sales_other');
+        await _adjustRegisterBucket(
+          txn,
+          cashRegisterId: activeRegisterId,
+          column: col,
+          delta: resolvedPaid,
+        );
 
         final isCheque = methodKey == 'cheque';
         await txn.insert('payment_transactions', {
@@ -1518,6 +2106,19 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
         });
       }
 
+      await txn.insert('sync_queue', {
+        'entity_type': 'sale',
+        'entity_id': saleId.toString(),
+        'action': 'create',
+        'payload_json': jsonEncode({
+          'sale': {...saleMap, 'id': saleId},
+          'items': savedItems.map((i) => i.toMap()).toList(),
+        }),
+        'status': 'pending',
+        'retry_count': 0,
+        'created_at': nowStr,
+      });
+
       await recordActivity(
         action: 'converted',
         entityType: 'sales_order',
@@ -1536,6 +2137,8 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
         invoiceNo: invoiceSale.invoiceNo,
         customerId: invoiceSale.customerId,
         customerName: invoiceSale.customerName,
+        locationId: invoiceSale.locationId,
+        cashRegisterId: activeRegisterId,
         subtotal: invoiceSale.subtotal,
         discount: invoiceSale.discount,
         taxAmount: invoiceSale.taxAmount,
@@ -1595,19 +2198,31 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
     String note = '',
     String createdBy = 'Cashier',
   }) async {
+    if (amountPaid <= 0) {
+      throw ArgumentError('Settlement amount must be greater than zero.');
+    }
     await db.transaction((txn) async {
       final saleRows = await txn.query('sales',
           where: 'id = ?', whereArgs: [saleId], limit: 1);
       if (saleRows.isEmpty) throw Exception('Sale #$saleId not found');
       final sale = Sale.fromMap(saleRows.first);
+      if (sale.saleStatus != 'final') {
+        throw StateError('Cannot settle payment on a non-final sale.');
+      }
 
-      final newPaidAmount = sale.paidAmount + amountPaid;
-      final newStatus = newPaidAmount >= sale.totalAmount ? 'paid' : 'partial';
+      final newPaidPaisa = (sale.paidAmount * 100 + 1e-9).round() +
+          (amountPaid * 100 + 1e-9).round();
+      final totalPaisa = (sale.totalAmount * 100 + 1e-9).round();
+      final newPaidAmount = newPaidPaisa / 100.0;
+      final newDuePaisa = totalPaisa - newPaidPaisa;
+      final newDueAmount = newDuePaisa <= 0 ? 0.0 : (newDuePaisa / 100.0);
+      final newStatus = newPaidPaisa >= totalPaisa ? 'paid' : 'partial';
 
       await txn.update(
         'sales',
         {
           'paid_amount': newPaidAmount,
+          'due_amount': newDueAmount,
           'payment_status': newStatus,
         },
         where: 'id = ?',
@@ -1643,23 +2258,12 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
         'created_at': nowStr,
       });
 
-      // Update cash register if cash
-      if (paymentMethod == 'cash') {
-        await txn.rawUpdate(
-          'UPDATE cash_registers SET total_sales_cash = total_sales_cash + ? WHERE status = \'open\'',
-          [amountPaid],
-        );
-      } else if (paymentMethod == 'card') {
-        await txn.rawUpdate(
-          'UPDATE cash_registers SET total_sales_card = total_sales_card + ? WHERE status = \'open\'',
-          [amountPaid],
-        );
-      } else {
-        await txn.rawUpdate(
-          'UPDATE cash_registers SET total_sales_other = total_sales_other + ? WHERE status = \'open\'',
-          [amountPaid],
-        );
-      }
+      // Update active open cash register
+      final m = paymentMethod.toLowerCase();
+      final col = m == 'cash'
+          ? 'total_sales_cash'
+          : (m == 'card' ? 'total_sales_card' : 'total_sales_other');
+      await _adjustRegisterBucket(txn, column: col, delta: amountPaid);
     });
   }
 
@@ -1674,7 +2278,7 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
       if (saleRows.isEmpty) throw Exception('Sale #$saleId not found');
       final sale = Sale.fromMap(saleRows.first);
 
-      // Reassign customer on the sale invoice
+      // Reassign customer on the sale record
       await txn.update(
         'sales',
         {
@@ -1684,6 +2288,19 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
         where: 'id = ?',
         whereArgs: [saleId],
       );
+
+      // Only finalized sales carry ledger receivables or payment transactions
+      if (sale.saleStatus != 'final') {
+        await recordActivity(
+          action: 'transferred',
+          entityType: sale.saleStatus == 'quotation' ? 'quotation' : 'sale',
+          entityId: saleId,
+          oldValues: {'customer_id': sale.customerId},
+          newValues: {'customer_id': contact.id, 'customer_name': contact.name},
+          txn: txn,
+        );
+        return;
+      }
 
       // Reassign customer on payment transactions linked to this invoice
       await txn.update(
@@ -1696,14 +2313,39 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
         whereArgs: [saleId],
       );
 
-      // If the sale has an unpaid balance, reflect it in the customer's balance
+      // Move unpaid receivable balance from old customer to new customer
       final due = sale.dueAmount;
-      if (due > 0 && contact.id != null) {
-        await txn.rawUpdate(
-          'UPDATE contacts SET balance = COALESCE(balance, 0) + ? WHERE id = ?',
-          [due, contact.id],
-        );
+      if (due > 0 && sale.customerId != contact.id) {
+        if (sale.customerId != null) {
+          await txn.rawUpdate(
+            'UPDATE contacts SET balance = COALESCE(balance, 0) - ? WHERE id = ?',
+            [due, sale.customerId],
+          );
+        }
+        if (contact.id != null) {
+          await txn.rawUpdate(
+            'UPDATE contacts SET balance = COALESCE(balance, 0) + ? WHERE id = ?',
+            [due, contact.id],
+          );
+        }
       }
+
+      await recordActivity(
+        action: 'transferred',
+        entityType: 'sale',
+        entityId: saleId,
+        oldValues: {
+          'customer_id': sale.customerId,
+          'customer_name': sale.customerName,
+          'due_amount': due,
+        },
+        newValues: {
+          'customer_id': contact.id,
+          'customer_name': contact.name,
+          'due_amount': due,
+        },
+        txn: txn,
+      );
     });
   }
 
@@ -1778,8 +2420,165 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
     };
   }
 
+  /// Returns total already-returned quantities keyed by `sale_items.id` for [saleId],
+  /// distributing legacy rows where `sale_item_id IS NULL` across matching `product_id` lines.
+  Future<Map<int, double>> getReturnedQuantitiesBySaleItem(int saleId) async {
+    return _computeReturnedQuantitiesBySaleItem(db, saleId);
+  }
+
+  Future<Map<int, double>> _computeReturnedQuantitiesBySaleItem(
+    DatabaseExecutor executor,
+    int saleId,
+  ) async {
+    final saleItemRows = await executor.query(
+      'sale_items',
+      where: 'sale_id = ?',
+      whereArgs: [saleId],
+      orderBy: 'id ASC',
+    );
+    final result = <int, double>{
+      for (final r in saleItemRows)
+        if (r['id'] != null) (r['id'] as int): 0.0,
+    };
+    final returnRows = await executor.rawQuery('''
+      SELECT sri.sale_item_id, sri.product_id, sri.variation_id, sri.quantity
+      FROM sale_return_items sri
+      JOIN sale_returns sr ON sr.id = sri.return_id
+      WHERE sr.sale_id = ?
+      ORDER BY sri.id ASC
+    ''', [saleId]);
+
+    for (final ret in returnRows) {
+      final qty = (ret['quantity'] as num?)?.toDouble() ?? 0.0;
+      if (qty <= 0) continue;
+      final explicitSaleItemId = ret['sale_item_id'] as int?;
+      if (explicitSaleItemId != null &&
+          result.containsKey(explicitSaleItemId)) {
+        result[explicitSaleItemId] = (result[explicitSaleItemId] ?? 0.0) + qty;
+        continue;
+      }
+      final pid = ret['product_id'] as int?;
+      final vid = ret['variation_id'] as int?;
+      if (pid == null) continue;
+      double rem = qty;
+      for (final si in saleItemRows) {
+        if (rem <= 0) break;
+        final siId = si['id'] as int?;
+        if (siId == null) continue;
+        if (si['product_id'] != pid) continue;
+        if (vid != null && si['variation_id'] != vid) continue;
+        final soldQty = (si['quantity'] as num?)?.toDouble() ?? 0.0;
+        final curRet = result[siId] ?? 0.0;
+        final avail = (soldQty - curRet).clamp(0.0, double.infinity);
+        if (avail <= 0) continue;
+        final alloc = rem < avail ? rem : avail;
+        result[siId] = curRet + alloc;
+        rem -= alloc;
+      }
+      if (rem > 0) {
+        final fallbackLine = saleItemRows
+            .where((si) => si['product_id'] == pid && si['id'] != null)
+            .firstOrNull;
+        if (fallbackLine != null) {
+          final fid = fallbackLine['id'] as int;
+          result[fid] = (result[fid] ?? 0.0) + rem;
+        }
+      }
+    }
+    return result;
+  }
+
   Future<int> addSaleReturn(SaleReturn sr, {int locationId = 1}) async {
+    requirePermission('sale.return');
     final returnId = await db.transaction((txn) async {
+      Sale? origSale;
+      int targetLocId = locationId;
+      if (sr.saleId != null && sr.saleId! > 0) {
+        final origRows = await txn.query(
+          'sales',
+          where: 'id = ?',
+          whereArgs: [sr.saleId],
+          limit: 1,
+        );
+        if (origRows.isEmpty) {
+          throw StateError('Original sale #${sr.saleId} not found.');
+        }
+        origSale = Sale.fromMap(origRows.first);
+        if (origSale.saleStatus != 'final') {
+          throw StateError(
+            'Returns are only allowed against finalized sales invoices (status: ${origSale.saleStatus}).',
+          );
+        }
+        if (targetLocId <= 1) {
+          targetLocId = origSale.locationId;
+        }
+
+        final origItemRows = await txn.query(
+          'sale_items',
+          where: 'sale_id = ?',
+          whereArgs: [sr.saleId],
+          orderBy: 'id ASC',
+        );
+        final origItemsById = <int, SaleItem>{
+          for (final r in origItemRows)
+            if (r['id'] != null) (r['id'] as int): SaleItem.fromMap(r),
+        };
+        final returnedByLine =
+            await _computeReturnedQuantitiesBySaleItem(txn, sr.saleId!);
+        final returnedByProd = <int, double>{};
+        final soldByProd = <int, double>{};
+        for (final si in origItemsById.values) {
+          if (si.productId != null && si.quantity > 0) {
+            soldByProd[si.productId!] =
+                (soldByProd[si.productId!] ?? 0.0) + si.quantity;
+            returnedByProd[si.productId!] =
+                (returnedByProd[si.productId!] ?? 0.0) +
+                    (si.id != null ? (returnedByLine[si.id!] ?? 0.0) : 0.0);
+          }
+        }
+
+        for (final item in sr.items) {
+          if (item.quantity <= 0) {
+            throw ArgumentError(
+                'Return quantity must be positive for ${item.productName}.');
+          }
+          if (item.saleItemId != null &&
+              origItemsById.containsKey(item.saleItemId)) {
+            final soldLine = origItemsById[item.saleItemId]!;
+            final prevRet = returnedByLine[item.saleItemId!] ?? 0.0;
+            final remaining = soldLine.quantity - prevRet;
+            if (item.quantity > remaining + 0.0001) {
+              throw StateError(
+                'Cannot return ${item.quantity} of "${item.productName}": only ${remaining.clamp(0.0, double.infinity).toStringAsFixed(2)} remaining on invoice.',
+              );
+            }
+            returnedByLine[item.saleItemId!] = prevRet + item.quantity;
+          } else if (item.productId > 0) {
+            final totalSold = soldByProd[item.productId] ?? 0.0;
+            final prevRet = returnedByProd[item.productId] ?? 0.0;
+            final remaining = totalSold - prevRet;
+            if (item.quantity > remaining + 0.0001) {
+              throw StateError(
+                'Cannot return ${item.quantity} of "${item.productName}": only ${remaining.clamp(0.0, double.infinity).toStringAsFixed(2)} remaining on invoice.',
+              );
+            }
+            returnedByProd[item.productId] = prevRet + item.quantity;
+          }
+        }
+      }
+
+      int? activeRegisterId;
+      final regRows = await txn.query(
+        'cash_registers',
+        columns: ['id'],
+        where: "status = 'open'",
+        orderBy: 'id DESC',
+        limit: 1,
+      );
+      if (regRows.isNotEmpty) {
+        activeRegisterId = regRows.first['id'] as int?;
+      }
+
       final map = {
         if (sr.id != null) 'id': sr.id,
         'ref_no': sr.returnNo,
@@ -1796,21 +2595,10 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
         'note': sr.note.isNotEmpty ? sr.note : sr.reason,
         'created_by': sr.createdBy,
         'items_json': jsonEncode(sr.items.map((i) => i.toMap()).toList()),
+        if (activeRegisterId != null) 'cash_register_id': activeRegisterId,
       };
       final id = await txn.insert('sale_returns', map);
-      int targetLocId = locationId;
-      if (targetLocId <= 1 && sr.saleId != null && sr.saleId! > 0) {
-        final origSale = await txn.query(
-          'sales',
-          columns: ['location_id'],
-          where: 'id = ?',
-          whereArgs: [sr.saleId],
-          limit: 1,
-        );
-        if (origSale.isNotEmpty) {
-          targetLocId = (origSale.first['location_id'] as int?) ?? 1;
-        }
-      }
+
       for (final item in sr.items) {
         final itemMap = item.toMap();
         itemMap['return_id'] = id;
@@ -1821,33 +2609,45 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
 
         final isDamaged = item.isDamaged || item.destination == 'damaged';
         if (!isDamaged) {
-          // Restock returned product into active inventory
-          await adjustProductAndVariationStock(
-            txn,
-            productId: item.productId,
-            variationId: item.variationId,
-            delta: restockQty,
-          );
-          final updatedLoc = await txn.rawUpdate(
-            'UPDATE product_locations SET qty_available = qty_available + ?, updated_at = ? WHERE product_id = ? AND location_id = ?',
-            [
-              restockQty,
-              DateTime.now().toIso8601String(),
-              item.productId,
-              targetLocId,
-            ],
-          );
-          if (updatedLoc == 0) {
-            await txn.insert('product_locations', {
-              'product_id': item.productId,
-              'location_id': targetLocId,
-              'qty_available': restockQty,
-              'updated_at': DateTime.now().toIso8601String(),
-            });
+          final bundleComponents = item.productId > 0
+              ? await txn.query(
+                  'product_bundles',
+                  where: 'parent_product_id = ?',
+                  whereArgs: [item.productId],
+                )
+              : <Map<String, dynamic>>[];
+          if (bundleComponents.isNotEmpty) {
+            for (final comp in bundleComponents) {
+              final subProdId = comp['sub_product_id'] as int;
+              final compQty = (comp['quantity'] as num?)?.toDouble() ?? 1.0;
+              final compRestock = restockQty * compQty;
+              await adjustLocationStock(
+                txn,
+                productId: subProdId,
+                locationId: targetLocId,
+                delta: compRestock,
+              );
+              await adjustProductAndVariationStock(
+                txn,
+                productId: subProdId,
+                delta: compRestock,
+              );
+            }
+          } else if (item.productId > 0) {
+            await adjustLocationStock(
+              txn,
+              productId: item.productId,
+              locationId: targetLocId,
+              delta: restockQty,
+            );
+            await adjustProductAndVariationStock(
+              txn,
+              productId: item.productId,
+              variationId: item.variationId,
+              delta: restockQty,
+            );
           }
         } else {
-          // Damaged/Defective stock: Do NOT add to active inventory.
-          // Route to damaged quarantine / stock adjustment log
           final adjRef =
               'ADJ-DMG-$id-${item.productId}-${DateTime.now().millisecondsSinceEpoch % 10000}';
           await txn.insert('stock_adjustments', {
@@ -1874,8 +2674,6 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
         }
       }
 
-      // Reduce customer balance ONLY when refund is issued as credit note / receivable offset
-      // (avoid double-crediting when cash or bank refund is paid out immediately)
       final method = sr.paymentMethod.toLowerCase();
       if (sr.customerId != null &&
           sr.refundAmount > 0 &&
@@ -1886,12 +2684,61 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
         );
       }
 
-      // If refund was paid out in cash, deduct from active cash register
-      if (method == 'cash' && sr.refundAmount > 0) {
-        await txn.rawUpdate(
-          'UPDATE cash_registers SET total_sales_cash = total_sales_cash - ? WHERE status = \'open\'',
-          [sr.refundAmount],
-        );
+      // Reverse proportional loyalty points if original sale awarded points
+      if (sr.customerId != null &&
+          sr.refundAmount > 0 &&
+          origSale != null &&
+          origSale.note.contains('Earned +')) {
+        final revokePts = (sr.refundAmount / 100.0).floor();
+        if (revokePts > 0) {
+          await txn.rawUpdate(
+            'UPDATE contacts SET loyalty_points = MAX(0, loyalty_points - ?) WHERE id = ?',
+            [revokePts.toDouble(), sr.customerId],
+          );
+        }
+      }
+
+      if (sr.refundAmount > 0 &&
+          method != 'credit_note' &&
+          method != 'balance_adjustment') {
+        if (method == 'cash') {
+          await _adjustRegisterBucket(
+            txn,
+            cashRegisterId: activeRegisterId,
+            column: 'total_sales_cash',
+            delta: -sr.refundAmount,
+          );
+        } else {
+          final bankAcc = await txn.query(
+            'payment_accounts',
+            columns: ['id'],
+            where: "LOWER(account_type) != 'cash'",
+            orderBy: 'id ASC',
+            limit: 1,
+          );
+          if (bankAcc.isNotEmpty) {
+            await txn.rawUpdate(
+              'UPDATE payment_accounts SET current_balance = current_balance - ? WHERE id = ?',
+              [sr.refundAmount, bankAcc.first['id']],
+            );
+          }
+        }
+        final nowStr = DateTime.now().toIso8601String();
+        await txn.insert('payment_transactions', {
+          'transaction_type': 'sale_return',
+          'parent_id': id,
+          'contact_id': sr.customerId,
+          'contact_name': sr.customerName,
+          'payment_method': sr.paymentMethod,
+          'amount': sr.refundAmount,
+          'account_name':
+              method == 'cash' ? 'Cash Register' : 'Main Bank Account',
+          'transaction_date': sr.date.isNotEmpty ? sr.date : nowStr,
+          'ref_no': sr.returnNo,
+          'note': sr.note.isNotEmpty ? sr.note : sr.reason,
+          'created_by': sr.createdBy,
+          'created_at': nowStr,
+        });
       }
       return id;
     });

@@ -10,11 +10,33 @@ class CurrencyFormatter {
       NumberFormat('#,##0.00', 'en_US');
   static final NumberFormat _commaIntFmt = NumberFormat('#,##0', 'en_US');
 
-  /// Formats an amount with standard thousand separators (e.g. `Rs 1,100,000.00`).
-  static String exact(double amount, {String currency = ''}) {
+  /// Formats an amount with standard thousand separators, honoring active
+  /// [BusinessSettings.currencyPrecision] and [BusinessSettings.currencyPlacement]
+  /// when available (e.g. `Rs 1,100,000.00` or `1,100.000 OMR`).
+  static String exact(
+    double amount, {
+    String currency = '',
+    BusinessSettings? settings,
+  }) {
+    final active = settings ?? PosLocalization.currentSettings;
+    final prec = (active?.currencyPrecision ?? 2).clamp(0, 4);
+    final placement =
+        (active?.currencyPlacement ?? 'before').trim().toLowerCase();
     final sign = amount < 0 ? '-' : '';
     final abs = amount.abs();
-    return '$sign$currency${_commaDecimalFmt.format(abs)}';
+    final String formatted;
+    if (prec == 2) {
+      formatted = _commaDecimalFmt.format(abs);
+    } else if (prec == 0) {
+      formatted = _commaIntFmt.format(abs);
+    } else {
+      formatted = NumberFormat('#,##0.${'0' * prec}', 'en_US').format(abs);
+    }
+    if (currency.isEmpty) return '$sign$formatted';
+    if (placement == 'after') {
+      return '$sign$formatted ${currency.trim()}';
+    }
+    return '$sign$currency$formatted';
   }
 
   /// Formats an integer/quantity with commas (e.g. `1,250`).
@@ -24,13 +46,21 @@ class CurrencyFormatter {
 
   /// Formats amounts with clear comma separators (e.g. `Rs 5,610,000.00`)
   /// instead of abbreviated Lakh/Million labels.
-  static String compact(double amount, {String currency = ''}) {
-    return exact(amount, currency: currency);
+  static String compact(
+    double amount, {
+    String currency = '',
+    BusinessSettings? settings,
+  }) {
+    return exact(amount, currency: currency, settings: settings);
   }
 
   /// Formats as exact comma-separated currency.
-  static String withCompactHint(double amount, {String currency = ''}) {
-    return exact(amount, currency: currency);
+  static String withCompactHint(
+    double amount, {
+    String currency = '',
+    BusinessSettings? settings,
+  }) {
+    return exact(amount, currency: currency, settings: settings);
   }
 
   /// Converts [amount] into words in [languageCode] (e.g. `Ten Thousand` or `دس ہزار`).

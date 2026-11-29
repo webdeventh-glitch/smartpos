@@ -274,17 +274,40 @@ class _QuickCommandPaletteDialogState extends State<QuickCommandPaletteDialog> {
       return;
     }
 
+    final user = AuthService.currentUser;
+    if (user == null || !user.isActive) {
+      setState(() {
+        _matchedProducts = [];
+        _matchedContacts = [];
+        _searchingDb = false;
+      });
+      return;
+    }
+
+    final canProducts = RoutePermissions.hasPerm(user, 'product.view');
+    final canCustomers = RoutePermissions.canAccess(user, AppRoute.customers,
+        settings: widget.settings);
+    final canSuppliers = RoutePermissions.canAccess(user, AppRoute.suppliers,
+        settings: widget.settings);
+
     setState(() => _searchingDb = true);
     try {
       final db = await DatabaseService.initialize();
-      final prods = (await db.getProductsPaged(
-        search: q,
-        page: 1,
-        pageSize: 6,
-        includeTotalCount: false,
-      ))
-          .items;
-      final contacts = await db.getContacts(search: q);
+      final prods = canProducts
+          ? (await db.getProductsPaged(
+              search: q,
+              page: 1,
+              pageSize: 6,
+              includeTotalCount: false,
+            ))
+              .items
+          : const <Product>[];
+      final contacts = (canCustomers || canSuppliers)
+          ? (await db.getContacts(search: q)).where((c) {
+              if (c.type == 'supplier') return canSuppliers;
+              return canCustomers;
+            }).toList()
+          : const <Contact>[];
       if (mounted && _queryCtrl.text.trim() == q) {
         setState(() {
           _matchedProducts = prods;
@@ -301,12 +324,22 @@ class _QuickCommandPaletteDialogState extends State<QuickCommandPaletteDialog> {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final user = AuthService.currentUser;
-    final isSuperAdmin = user?.isSuperAdmin ?? false;
+    final canEditProduct = RoutePermissions.hasPerm(user, 'product.edit');
+    final canViewContactBalances = RoutePermissions.hasAnyPerm(
+      user,
+      const ['contact.khata_payment', 'customer.manage', 'supplier.manage'],
+    );
     final q = _queryCtrl.text.trim().toLowerCase();
     final currency = widget.settings.currencySymbol;
 
     final filteredRoutes = _destinations.where((d) {
-      if (d.superAdminOnly && !isSuperAdmin) return false;
+      if (!RoutePermissions.canAccess(
+        user,
+        d.route,
+        settings: widget.settings,
+      )) {
+        return false;
+      }
       if (d.requiredModule != null &&
           !widget.settings.isModuleEnabled(d.requiredModule!)) {
         return false;
@@ -442,7 +475,8 @@ class _QuickCommandPaletteDialogState extends State<QuickCommandPaletteDialog> {
                           ),
                           onTap: () {
                             Navigator.pop(context);
-                            if (widget.onEditProduct != null) {
+                            if (canEditProduct &&
+                                widget.onEditProduct != null) {
                               widget.onEditProduct!(p);
                             } else {
                               widget.onNavigateToRoute(AppRoute.productsList);
@@ -481,16 +515,18 @@ class _QuickCommandPaletteDialogState extends State<QuickCommandPaletteDialog> {
                                   const TextStyle(fontWeight: FontWeight.w700)),
                           subtitle: Text(
                               '${PosLocalization.tr(c.type.toUpperCase(), settings: widget.settings)} • ${c.phone.isEmpty ? PosLocalization.tr("No Phone", settings: widget.settings) : c.phone}'),
-                          trailing: Text(
-                            CurrencyFormatter.compact(c.balance,
-                                currency: '$currency '),
-                            style: TextStyle(
-                              fontWeight: FontWeight.w800,
-                              color: c.balance > 0
-                                  ? const Color(0xFFDC2626)
-                                  : const Color(0xFF64748B),
-                            ),
-                          ),
+                          trailing: canViewContactBalances
+                              ? Text(
+                                  CurrencyFormatter.compact(c.balance,
+                                      currency: '$currency '),
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.w800,
+                                    color: c.balance > 0
+                                        ? const Color(0xFFDC2626)
+                                        : const Color(0xFF64748B),
+                                  ),
+                                )
+                              : null,
                           onTap: () {
                             Navigator.pop(context);
                             widget.onNavigateToRoute(c.type == 'supplier'

@@ -2,6 +2,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:desktop_starter/models/models.dart';
+import 'package:desktop_starter/services/auth_service.dart';
 import 'package:desktop_starter/services/database_service.dart';
 import 'package:desktop_starter/widgets/barcode_type_badge.dart';
 import 'package:desktop_starter/screens/products/add_product_screen.dart';
@@ -144,6 +145,14 @@ void main() {
 
   testWidgets('Products Module: Screens render cleanly without exceptions',
       (tester) async {
+    AuthService.switchUser(User(
+      id: 1,
+      name: 'Admin User',
+      username: 'admin',
+      password: 'x',
+      role: 'Superadmin',
+    ));
+    addTearDown(AuthService.logout);
     tester.view.physicalSize = const Size(1280, 800);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(() => tester.view.resetPhysicalSize());
@@ -227,6 +236,14 @@ void main() {
   testWidgets(
       'Default Barcode Type persists in BusinessSettings and renders visual icons in AddProductScreen',
       (tester) async {
+    AuthService.switchUser(User(
+      id: 1,
+      name: 'Admin User',
+      username: 'admin',
+      password: 'x',
+      role: 'Superadmin',
+    ));
+    addTearDown(AuthService.logout);
     tester.view.physicalSize = const Size(1400, 900);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(() => tester.view.resetPhysicalSize());

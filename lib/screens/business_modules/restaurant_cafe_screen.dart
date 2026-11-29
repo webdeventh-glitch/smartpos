@@ -1704,8 +1704,8 @@ class _RestaurantCafeScreenState extends State<RestaurantCafeScreen>
                 onPressed: () async {
                   final id = t['id'] as int?;
                   final text = noteCtrl.text.trim();
+                  final db = await DatabaseService.initialize();
                   if (id != null) {
-                    final db = await DatabaseService.initialize();
                     await db.updateRestaurantTable(id, {'modifiers': text});
                   } else {
                     t['modifiers'] = text;

@@ -1,4 +1,5 @@
 import 'dart:ui';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'models/models.dart';
@@ -103,12 +104,21 @@ class _DatabaseInitializerState extends State<_DatabaseInitializer> {
   Future<BusinessSettings> _bootstrap() async {
     final dbService = await DatabaseService.initialize();
 
-    if (_appLaunchArgs.contains('--setup') ||
-        _appLaunchArgs.contains('--reset') ||
-        _appLaunchArgs.contains('--fresh-install')) {
+    if (kDebugMode &&
+        (_appLaunchArgs.contains('--setup') ||
+            _appLaunchArgs.contains('--reset') ||
+            _appLaunchArgs.contains('--fresh-install'))) {
       AppLogger.info(
-          'Bootstrap', 'Forced setup requested via launch argument.');
+          'Bootstrap', 'Forced setup requested via debug launch argument.');
       await dbService.factoryResetForNewBusiness();
+    } else if (!kDebugMode &&
+        (_appLaunchArgs.contains('--setup') ||
+            _appLaunchArgs.contains('--reset') ||
+            _appLaunchArgs.contains('--fresh-install'))) {
+      AppLogger.warning(
+        'Bootstrap',
+        'Ignored destructive launch arguments (--setup/--reset/--fresh-install) in non-debug build.',
+      );
     }
 
     var settings = await dbService.getBusinessSettings();
@@ -139,23 +149,27 @@ class _DatabaseInitializerState extends State<_DatabaseInitializer> {
         if (engine != null) {
           AppLogger.info('Bootstrap',
               'Detected database engine ($engine). Auto-starting on port $port...');
-          await EmbeddedDatabaseService.startServer(port: port);
+          await EmbeddedDatabaseService.startServer(
+            port: port,
+            allowLanAccess: settings.isPrimaryServer,
+          );
         }
       }
     }
 
     // Primary Database Sync:
-    // If configured and MySQL is selected, connect and sync seamlessly without ever wiping local business data
+    // Push pending local offline queue BEFORE pulling from MySQL so offline edits
+    // and checkouts are never overwritten by stale server rows!
     if (settings.isConfigured && settings.isMySql) {
       try {
         final isConfiguredInMySql =
             await MySqlService.isMySqlDatabaseConfigured(settings);
         if (isConfiguredInMySql) {
-          await MySqlService.pullDataFromMySql(
+          await MySqlService.connectAndSync(
             settings: settings,
             localDb: dbService,
           );
-          await MySqlService.connectAndSync(
+          await MySqlService.pullDataFromMySql(
             settings: settings,
             localDb: dbService,
           );
@@ -216,6 +230,12 @@ class _DatabaseInitializerState extends State<_DatabaseInitializer> {
     await CloudSyncService.initialize(settings);
     try {
       if (settings.isPrimaryServer && !LocalApiService.instance.isRunning) {
+        if (settings.syncApiKey.trim().isEmpty) {
+          settings = settings.copyWith(
+            syncApiKey: LocalApiService.generateSecureApiKey(),
+          );
+          await dbService.updateBusinessSettings(settings);
+        }
         await LocalApiService.instance.startServer(port: settings.serverPort);
       }
       await LanRealtimeService.instance.configure(settings);

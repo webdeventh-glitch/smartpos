@@ -76,6 +76,27 @@ class SyncRepository extends BaseRepository {
     ''', [error, id]);
   }
 
+  /// Increments retry_count for transient failures and marks item `'failed'`
+  /// only once [maxRetries] attempts have been exhausted.
+  Future<void> recordSyncAttemptFailure(
+    List<int> ids,
+    String error, {
+    int maxRetries = 5,
+  }) async {
+    if (ids.isEmpty) return;
+    final batch = db.batch();
+    for (final id in ids) {
+      batch.rawUpdate('''
+        UPDATE sync_queue
+        SET retry_count = retry_count + 1,
+            status = CASE WHEN retry_count + 1 >= ? THEN 'failed' ELSE 'pending' END,
+            last_error = ?
+        WHERE id = ?
+      ''', [maxRetries, error, id]);
+    }
+    await batch.commit(noResult: true);
+  }
+
   Future<int> getPendingSyncCount() async {
     final res = await db.rawQuery(
         "SELECT COUNT(*) as c FROM sync_queue WHERE status = 'pending'");

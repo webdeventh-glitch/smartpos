@@ -71,7 +71,7 @@ class _PoultryBusinessScreenState extends State<PoultryBusinessScreen>
       'birdsCount': 1450,
       'ratePerKg': 385.0,
       'totalAmount': 1359050.0,
-      'date': '21 Oct 2026',
+      'date': '21 Oct',
     },
     {
       'dispatchNo': 'DSP-302',
@@ -85,7 +85,7 @@ class _PoultryBusinessScreenState extends State<PoultryBusinessScreen>
       'birdsCount': 0,
       'ratePerKg': 295.0, // per dozen/tray
       'totalAmount': 175000.0,
-      'date': '20 Oct 2026',
+      'date': '20 Oct',
     },
   ];
 
@@ -99,7 +99,7 @@ class _PoultryBusinessScreenState extends State<PoultryBusinessScreen>
   Future<void> _loadPoultryData() async {
     final db = await DatabaseService.initialize();
     var flocks = await db.getModuleRecords('poultry', recordType: 'flock');
-    if (flocks.isEmpty) {
+    if (flocks.isEmpty && !widget.settings.isConfigured) {
       for (final f in _seedFlocks) {
         await db.saveModuleRecord(
           moduleKey: 'poultry',
@@ -113,7 +113,7 @@ class _PoultryBusinessScreenState extends State<PoultryBusinessScreen>
     }
     var dispatches =
         await db.getModuleRecords('poultry', recordType: 'dispatch');
-    if (dispatches.isEmpty) {
+    if (dispatches.isEmpty && !widget.settings.isConfigured) {
       for (final d in _seedDispatches) {
         await db.saveModuleRecord(
           moduleKey: 'poultry',
@@ -130,6 +130,62 @@ class _PoultryBusinessScreenState extends State<PoultryBusinessScreen>
         _dispatches = dispatches;
       });
     }
+  }
+
+  Future<void> _promptFlockCountEntry({
+    required Map<String, dynamic> flock,
+    required String title,
+    required String label,
+    required String initialValue,
+    required void Function(int value) onApply,
+    required String toast,
+  }) async {
+    final ctrl = TextEditingController(text: initialValue);
+    final entered = await showDialog<int>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('$title — ${flock['flockNo']}'),
+        content: TextField(
+          controller: ctrl,
+          autofocus: true,
+          keyboardType: TextInputType.number,
+          decoration: InputDecoration(
+            labelText: label,
+            border: const OutlineInputBorder(),
+            isDense: true,
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: Text(PosLocalization.tr('Cancel')),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              final parsed = int.tryParse(ctrl.text.trim());
+              if (parsed != null && parsed > 0) {
+                Navigator.pop(ctx, parsed);
+              }
+            },
+            child: Text(PosLocalization.tr('Save')),
+          ),
+        ],
+      ),
+    ).whenComplete(ctrl.dispose);
+
+    if (entered == null || entered <= 0 || !mounted) return;
+    setState(() => onApply(entered));
+    final db = await DatabaseService.initialize();
+    await db.saveModuleRecord(
+      id: flock['_dbId'] as int?,
+      moduleKey: 'poultry',
+      recordType: 'flock',
+      title: '${flock['flockNo']} • ${flock['shed']}',
+      status: flock['status'] as String,
+      data: flock,
+    );
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(toast)));
   }
 
   void _showDispatchModal(Map<String, dynamic> flock) {
@@ -534,30 +590,22 @@ class _PoultryBusinessScreenState extends State<PoultryBusinessScreen>
                               OutlinedButton(
                                 style: OutlinedButton.styleFrom(
                                     visualDensity: VisualDensity.compact),
-                                onPressed: () async {
-                                  setState(() {
+                                onPressed: () => _promptFlockCountEntry(
+                                  flock: f,
+                                  title: PosLocalization.tr('Record Mortality'),
+                                  label: PosLocalization.tr(
+                                      'Mortality Birds Count'),
+                                  initialValue: '5',
+                                  onApply: (count) {
                                     f['mortality'] =
-                                        (f['mortality'] as int) + 5;
+                                        (f['mortality'] as int) + count;
                                     f['currentBirds'] =
-                                        ((f['currentBirds'] as int) - 5)
+                                        ((f['currentBirds'] as int) - count)
                                             .clamp(0, 999999);
-                                  });
-                                  final db = await DatabaseService.initialize();
-                                  await db.saveModuleRecord(
-                                    id: f['_dbId'] as int?,
-                                    moduleKey: 'poultry',
-                                    recordType: 'flock',
-                                    title: '${f['flockNo']} • ${f['shed']}',
-                                    status: f['status'] as String,
-                                    data: f,
-                                  );
-                                  if (!context.mounted) return;
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    SnackBar(
-                                        content: Text(PosLocalization.tr(
-                                            'Recorded daily mortality entry.'))),
-                                  );
-                                },
+                                  },
+                                  toast: PosLocalization.tr(
+                                      'Recorded daily mortality entry.'),
+                                ),
                                 child: Text(PosLocalization.tr('+ Mortality'),
                                     style: const TextStyle(fontSize: 11)),
                               ),
@@ -565,27 +613,20 @@ class _PoultryBusinessScreenState extends State<PoultryBusinessScreen>
                               OutlinedButton(
                                 style: OutlinedButton.styleFrom(
                                     visualDensity: VisualDensity.compact),
-                                onPressed: () async {
-                                  setState(() {
+                                onPressed: () => _promptFlockCountEntry(
+                                  flock: f,
+                                  title: PosLocalization.tr(
+                                      'Record Feed Consumed'),
+                                  label:
+                                      PosLocalization.tr('Feed Bags Consumed'),
+                                  initialValue: '20',
+                                  onApply: (bags) {
                                     f['feedConsumedBags'] =
-                                        (f['feedConsumedBags'] as int) + 20;
-                                  });
-                                  final db = await DatabaseService.initialize();
-                                  await db.saveModuleRecord(
-                                    id: f['_dbId'] as int?,
-                                    moduleKey: 'poultry',
-                                    recordType: 'flock',
-                                    title: '${f['flockNo']} • ${f['shed']}',
-                                    status: f['status'] as String,
-                                    data: f,
-                                  );
-                                  if (!context.mounted) return;
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    SnackBar(
-                                        content: Text(PosLocalization.tr(
-                                            'Feed consumption entry recorded.'))),
-                                  );
-                                },
+                                        (f['feedConsumedBags'] as int) + bags;
+                                  },
+                                  toast: PosLocalization.tr(
+                                      'Feed consumption entry recorded.'),
+                                ),
                                 child: Text(
                                     PosLocalization.tr('+ Feed Consumed'),
                                     style: const TextStyle(fontSize: 11)),

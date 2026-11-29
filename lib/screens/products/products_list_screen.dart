@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math';
 import 'package:flutter/material.dart';
 import '../../models/models.dart';
+import '../../navigation/app_routes.dart';
 import '../../services/database_service.dart';
 import '../../services/auth_service.dart';
 import '../../widgets/data_table_pagination_bar.dart';
@@ -129,22 +130,20 @@ class _ProductsListScreenState extends State<ProductsListScreen> {
   }
 
   bool get _canCreateProduct =>
-      AuthService.currentUser?.hasPermission('product.create') ?? true;
+      RoutePermissions.hasPerm(AuthService.currentUser, 'product.create');
   bool get _canEditProduct =>
-      AuthService.currentUser?.hasPermission('product.edit') ?? true;
+      RoutePermissions.hasPerm(AuthService.currentUser, 'product.edit');
   bool get _canDeleteProduct =>
-      AuthService.currentUser?.hasPermission('product.delete') ?? true;
+      RoutePermissions.hasPerm(AuthService.currentUser, 'product.delete');
   bool get _canPrintLabels =>
-      AuthService.currentUser?.hasPermission('product.print_labels') ?? true;
-  bool get _canQuickStockIn {
-    final user = AuthService.currentUser;
-    if (user == null) return true;
-    return user.hasPermission('purchase.create') ||
-        user.hasPermission('inventory.adjust');
-  }
+      RoutePermissions.hasPerm(AuthService.currentUser, 'product.print_labels');
+  bool get _canQuickStockIn => RoutePermissions.hasAnyPerm(
+        AuthService.currentUser,
+        const ['purchase.create', 'inventory.adjust'],
+      );
 
   bool get _canViewCost =>
-      AuthService.currentUser?.hasPermission('report.view_cost_price') ?? true;
+      RoutePermissions.canViewCostPrice(AuthService.currentUser);
 
   void _denyAction(String message) {
     if (!mounted) return;
@@ -326,7 +325,10 @@ class _ProductsListScreenState extends State<ProductsListScreen> {
                             [
                               if (party.isNotEmpty) party,
                               if (batch.isNotEmpty) 'Batch: $batch',
-                              if (price > 0)
+                              if (price > 0 &&
+                                  (_canViewCost ||
+                                      row['type'] == 'Sale' ||
+                                      row['type'] == 'Sale Return'))
                                 'Rate: $currency ${price.toStringAsFixed(2)}',
                             ].join('  •  '),
                             style: const TextStyle(fontSize: 11),
@@ -492,25 +494,37 @@ class _ProductsListScreenState extends State<ProductsListScreen> {
                         final buyDelta =
                             double.tryParse(buyDeltaCtrl.text.trim()) ?? 0.0;
                         setDlg(() => saving = true);
-                        final db = await DatabaseService.initialize();
-                        final count = await db.bulkUpdateProductPrices(
-                          categoryId: catId,
-                          brandId: brandId,
-                          mode: mode,
-                          sellingDelta: sellDelta,
-                          purchaseDelta: buyDelta,
-                          updatePurchasePrice: updatePurchase,
-                        );
-                        if (ctx.mounted) Navigator.pop(ctx);
-                        await _load();
-                        if (mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text(
-                                  'Updated prices on $count product(s) successfully.'),
-                              backgroundColor: const Color(0xFF10B981),
-                            ),
+                        try {
+                          final db = await DatabaseService.initialize();
+                          final count = await db.bulkUpdateProductPrices(
+                            categoryId: catId,
+                            brandId: brandId,
+                            mode: mode,
+                            sellingDelta: sellDelta,
+                            purchaseDelta: buyDelta,
+                            updatePurchasePrice: updatePurchase,
                           );
+                          if (ctx.mounted) Navigator.pop(ctx);
+                          await _load();
+                          if (mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                    'Updated prices on $count product(s) successfully.'),
+                                backgroundColor: const Color(0xFF10B981),
+                              ),
+                            );
+                          }
+                        } catch (e) {
+                          if (ctx.mounted) setDlg(() => saving = false);
+                          if (mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text('Price update failed: $e'),
+                                backgroundColor: Colors.red,
+                              ),
+                            );
+                          }
                         }
                       },
               ),
@@ -518,7 +532,10 @@ class _ProductsListScreenState extends State<ProductsListScreen> {
           );
         },
       ),
-    );
+    ).whenComplete(() {
+      sellDeltaCtrl.dispose();
+      buyDeltaCtrl.dispose();
+    });
   }
 
   void _viewProductDetails(Product product) {
@@ -660,30 +677,32 @@ class _ProductsListScreenState extends State<ProductsListScreen> {
                         horizontal: 12, vertical: 10),
                   ),
                 ),
-                const SizedBox(height: 14),
-                Text(
-                    '${PosLocalization.tr("Purchase Cost per Unit", settings: widget.settings)} ($currency)',
-                    style: const TextStyle(
-                        fontWeight: FontWeight.bold, fontSize: 12)),
-                const SizedBox(height: 6),
-                TextField(
-                  controller: costCtrl,
-                  keyboardType:
-                      const TextInputType.numberWithOptions(decimal: true),
-                  decoration: InputDecoration(
-                    hintText: '0.00',
-                    prefixIcon:
-                        const Icon(Icons.attach_money_rounded, size: 18),
-                    filled: true,
-                    fillColor: isDark
-                        ? const Color(0xFF0F172A)
-                        : const Color(0xFFF8FAFC),
-                    border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(8)),
-                    contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 12, vertical: 10),
+                if (_canViewCost) ...[
+                  const SizedBox(height: 14),
+                  Text(
+                      '${PosLocalization.tr("Purchase Cost per Unit", settings: widget.settings)} ($currency)',
+                      style: const TextStyle(
+                          fontWeight: FontWeight.bold, fontSize: 12)),
+                  const SizedBox(height: 6),
+                  TextField(
+                    controller: costCtrl,
+                    keyboardType:
+                        const TextInputType.numberWithOptions(decimal: true),
+                    decoration: InputDecoration(
+                      hintText: '0.00',
+                      prefixIcon:
+                          const Icon(Icons.attach_money_rounded, size: 18),
+                      filled: true,
+                      fillColor: isDark
+                          ? const Color(0xFF0F172A)
+                          : const Color(0xFFF8FAFC),
+                      border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(8)),
+                      contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 12, vertical: 10),
+                    ),
                   ),
-                ),
+                ],
                 const SizedBox(height: 14),
                 if (suppliers.isNotEmpty) ...[
                   Text(
@@ -818,7 +837,10 @@ class _ProductsListScreenState extends State<ProductsListScreen> {
           ],
         ),
       ),
-    );
+    ).whenComplete(() {
+      qtyCtrl.dispose();
+      costCtrl.dispose();
+    });
   }
 
   Future<void> _printPriceList(List<Product> prods) async {
@@ -832,7 +854,7 @@ class _ProductsListScreenState extends State<ProductsListScreen> {
         stockFilter: _stockFilter,
         productType: _typeFilter,
         page: 1,
-        pageSize: 500,
+        pageSize: max(_totalFiltered, 10000),
       ))
           .items;
     }
@@ -1125,7 +1147,7 @@ class _ProductsListScreenState extends State<ProductsListScreen> {
                         icon: const Icon(Icons.print_rounded, size: 18),
                         label: const Text('Print Price List',
                             style: TextStyle(fontWeight: FontWeight.bold)),
-                        onPressed: () => _printPriceList(paginatedProducts),
+                        onPressed: () => _printPriceList(const []),
                       ),
                       if (_canEditProduct)
                         OutlinedButton.icon(

@@ -599,7 +599,7 @@ class _ReportsScreenState extends State<ReportsScreen>
                     '${r['expiry_date'] ?? "-"}',
                     '${r['days_remaining'] ?? "-"}',
                     '${r['stock_quantity'] ?? 0}',
-                    '${r['status_label'] ?? "-"}',
+                    '${r['status_label'] ?? r['status_category'] ?? "-"}',
                   ])
               .toList(),
         );
@@ -846,10 +846,10 @@ class _ReportsScreenState extends State<ReportsScreen>
           rows: _commissionReportRows
               .map((row) => [
                     (row['agentName'] as String?) ?? '-',
-                    '${row['totalSalesCount'] ?? 0}',
-                    '$cur${((row['totalSalesVolume'] as num?)?.toDouble() ?? 0.0).toStringAsFixed(2)}',
+                    '${row['saleCount'] ?? row['totalSalesCount'] ?? 0}',
+                    '$cur${(((row['totalSales'] ?? row['totalSalesVolume']) as num?)?.toDouble() ?? 0.0).toStringAsFixed(2)}',
                     '${((row['commissionPercent'] as num?)?.toDouble() ?? 0.0).toStringAsFixed(1)}%',
-                    '$cur${((row['totalCommissionEarned'] as num?)?.toDouble() ?? 0.0).toStringAsFixed(2)}',
+                    '$cur${(((row['totalCommission'] ?? row['totalCommissionEarned']) as num?)?.toDouble() ?? 0.0).toStringAsFixed(2)}',
                   ])
               .toList(),
         );

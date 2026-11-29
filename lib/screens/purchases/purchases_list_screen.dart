@@ -657,6 +657,9 @@ class _PurchasesListScreenState extends State<PurchasesListScreen> {
                               value: 'received',
                               child: Text(PosLocalization.tr('Received'))),
                           DropdownMenuItem(
+                              value: 'partial',
+                              child: Text(PosLocalization.tr('Partial'))),
+                          DropdownMenuItem(
                               value: 'pending',
                               child: Text(PosLocalization.tr('Pending'))),
                           DropdownMenuItem(

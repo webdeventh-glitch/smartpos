@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../core/money.dart';
 import '../models/cart_item.dart';
 import '../models/customer_group.dart';
 import '../models/product.dart';
@@ -43,26 +44,25 @@ class CartState {
   bool get canUndo => undoDepth > 0;
   bool get canRedo => redoDepth > 0;
 
-  static double _round2(double v) =>
-      v.isFinite ? double.parse(v.toStringAsFixed(2)) : 0.0;
+  static double _round2(double v) => Money.round2(v);
 
-  double get subtotal =>
-      _round2(items.fold(0.0, (sum, item) => sum + item.subtotal));
-  double get totalItemDiscounts =>
-      _round2(items.fold(0.0, (sum, item) => sum + item.calculatedDiscount));
+  double get subtotal => Money.fromPaisa(
+      items.fold<int>(0, (sum, item) => sum + Money.toPaisa(item.subtotal)));
+  double get totalItemDiscounts => Money.fromPaisa(items.fold<int>(
+      0, (sum, item) => sum + Money.toPaisa(item.calculatedDiscount)));
   double get totalQuantity =>
       items.fold(0.0, (sum, item) => sum + item.quantity);
-  double get salesSubtotal => _round2(items
+  double get salesSubtotal => Money.fromPaisa(items
       .where((item) => item.quantity > 0)
-      .fold(0.0, (sum, item) => sum + item.subtotal));
-  double get returnsSubtotal => _round2(items
+      .fold<int>(0, (sum, item) => sum + Money.toPaisa(item.subtotal)));
+  double get returnsSubtotal => Money.fromPaisa(items
       .where((item) => item.quantity < 0)
-      .fold(0.0, (sum, item) => sum + item.subtotal.abs()));
+      .fold<int>(0, (sum, item) => sum + Money.toPaisa(item.subtotal.abs())));
   bool get hasReturns => items.any((item) => item.isReturnItem);
 
   double get calculatedDiscount {
-    final base = salesSubtotal > 0 ? salesSubtotal : subtotal;
-    if (base <= 0) return 0.0;
+    final base = Money.gt(salesSubtotal, 0) ? salesSubtotal : subtotal;
+    if (Money.lte(base, 0)) return 0.0;
     final raw = discountType == 'percentage'
         ? base * (discountValue / 100.0)
         : discountValue;
@@ -70,11 +70,14 @@ class CartState {
   }
 
   double get taxableSubtotal =>
-      _round2((salesSubtotal - calculatedDiscount).clamp(0.0, double.infinity));
+      Money.clampNonNegative(salesSubtotal - calculatedDiscount);
 
   double get grandTotal {
-    final net = subtotal - calculatedDiscount + orderTax + shippingCharge;
-    return _round2(net);
+    final netPaisa = Money.toPaisa(subtotal) -
+        Money.toPaisa(calculatedDiscount) +
+        Money.toPaisa(orderTax) +
+        Money.toPaisa(shippingCharge);
+    return Money.fromPaisa(netPaisa);
   }
 
   CartState _withHistory(int undoLen, int redoLen) => CartState(
@@ -225,18 +228,31 @@ class CartNotifier extends Notifier<CartState> {
     ProductVariation? variation,
     String? batchNumber,
     String? expiryDate,
+    String? selectedUnitName,
+    double unitMultiplier = 1.0,
+    double? customUnitPrice,
   }) {
+    final effectiveMult = unitMultiplier > 0 ? unitMultiplier : 1.0;
+    final targetUnitName =
+        (selectedUnitName != null && selectedUnitName.trim().isNotEmpty)
+            ? selectedUnitName.trim()
+            : product.unit;
     final basePrice = variation?.sellingPrice ?? product.sellingPrice;
+    final rawUnitPrice = customUnitPrice ?? (basePrice * effectiveMult);
     final tieredPrice =
-        state.activeCustomerGroup?.applyPricing(basePrice) ?? basePrice;
+        state.activeCustomerGroup?.applyPricing(rawUnitPrice) ?? rawUnitPrice;
     final targetBatch = batchNumber ?? product.batchNumber;
     final targetExpiry = expiryDate ?? product.expiryDate;
+    final isIncomingReturn = quantity < 0;
     final updated = state.items.map((e) => e.clone()).toList();
     final idx = updated.indexWhere(
       (item) =>
           item.product.id == product.id &&
           item.variationId == variation?.id &&
           item.batchNumber == targetBatch &&
+          item.isReturnItem == isIncomingReturn &&
+          (item.selectedUnitName ?? item.product.unit) == targetUnitName &&
+          (item.unitMultiplier - effectiveMult).abs() < 0.0001 &&
           (!mergeByUnitPrice || item.unitPrice == tieredPrice),
     );
     if (idx >= 0) {
@@ -256,6 +272,8 @@ class CartNotifier extends Notifier<CartState> {
           unitPrice: tieredPrice,
           batchNumber: targetBatch,
           expiryDate: targetExpiry,
+          selectedUnitName: targetUnitName,
+          unitMultiplier: effectiveMult,
           packDiscount:
               state.isWholesaleMode ? state.wholesaleDiscountPercent : 0.0,
         ),

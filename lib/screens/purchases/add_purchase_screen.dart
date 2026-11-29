@@ -42,6 +42,9 @@ class _PurchaseLineItem {
   String batchNumber;
   String mfgDate;
   String expDate;
+  int? variationId;
+  double unitMultiplier = 1.0;
+  double? receivedQuantity;
   List<String> serials = [];
   String startSerial = '';
   String endSerial = '';
@@ -308,6 +311,11 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
                   (raw['expiry_date'] ?? raw['exp_date'])?.toString() ?? '',
             );
             line.mfgDate = raw['manufacturing_date']?.toString() ?? '';
+            line.variationId = (raw['variation_id'] as num?)?.toInt();
+            line.unitMultiplier =
+                (raw['unit_multiplier'] as num?)?.toDouble() ?? 1.0;
+            line.receivedQuantity =
+                (raw['received_quantity'] as num?)?.toDouble();
             line.serials =
                 (raw['serials'] as List?)?.map((e) => e.toString()).toList() ??
                     [];
@@ -394,7 +402,9 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
   }
 
   void _recalcPaidAmount({bool forceFull = false, bool notify = true}) {
-    if (forceFull || _paidAmountCtrl.text.trim().isEmpty) {
+    final isEditingExisting = widget.purchaseToEdit != null;
+    if ((!isEditingExisting && forceFull) ||
+        _paidAmountCtrl.text.trim().isEmpty) {
       _paidAmountCtrl.text = _grandTotal.toStringAsFixed(2);
     }
     if (notify) {
@@ -1229,10 +1239,14 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
       final itemsPayload = _lineItems.map((it) {
         return {
           'product_id': it.product.id,
+          if (it.variationId != null) 'variation_id': it.variationId,
           'product_name': it.product.name,
           'sku': it.product.sku,
           'quantity': it.quantity,
           'bonus_quantity': it.bonusQty,
+          'unit_multiplier': it.unitMultiplier,
+          if (it.receivedQuantity != null)
+            'received_quantity': it.receivedQuantity,
           'unit_cost_before_discount': it.unitCostBeforeDiscount,
           'discount_percent': it.discountPercent,
           'purchase_price': it.netUnitCost,
@@ -2564,7 +2578,7 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
                                             style: TextStyle(
                                                 fontSize: 13,
                                                 color: textPrimary),
-                                            initialValue: _discountType,
+                                            initialValue: _safeDiscountType,
                                             items: const [
                                               DropdownMenuItem(
                                                   value: 'none',
@@ -2582,7 +2596,9 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
                                               setState(() {
                                                 _discountType = val ?? 'none';
                                                 _recalcPaidAmount(
-                                                    forceFull: true);
+                                                    forceFull:
+                                                        widget.purchaseToEdit ==
+                                                            null);
                                               });
                                             },
                                           ),
@@ -2616,7 +2632,9 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
                                                 color: textPrimary),
                                             decoration: inputDeco,
                                             onChanged: (_) => _recalcPaidAmount(
-                                                forceFull: true),
+                                                forceFull:
+                                                    widget.purchaseToEdit ==
+                                                        null),
                                           ),
                                         ],
                                       ),
@@ -2642,28 +2660,14 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
                                                 fontSize: 13,
                                                 color: textPrimary),
                                             initialValue: _taxRate,
-                                            items: const [
-                                              DropdownMenuItem(
-                                                  value: 0.0,
-                                                  child: Text('None (0%)')),
-                                              DropdownMenuItem(
-                                                  value: 5.0,
-                                                  child:
-                                                      Text('5% Standard Tax')),
-                                              DropdownMenuItem(
-                                                  value: 16.0,
-                                                  child: Text(
-                                                      '16% Provincial Tax')),
-                                              DropdownMenuItem(
-                                                  value: 18.0,
-                                                  child:
-                                                      Text('18% Federal GST')),
-                                            ],
+                                            items: _buildPurchaseTaxRateItems(),
                                             onChanged: (val) {
                                               setState(() {
                                                 _taxRate = val ?? 0.0;
                                                 _recalcPaidAmount(
-                                                    forceFull: true);
+                                                    forceFull:
+                                                        widget.purchaseToEdit ==
+                                                            null);
                                               });
                                             },
                                           ),
@@ -2680,7 +2684,7 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
                                         isExpanded: true,
                                         dropdownColor: cardBg,
                                         decoration: inputDeco,
-                                        initialValue: _discountType,
+                                        initialValue: _safeDiscountType,
                                         items: const [
                                           DropdownMenuItem(
                                               value: 'none',
@@ -2694,7 +2698,10 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
                                         ],
                                         onChanged: (val) => setState(() {
                                           _discountType = val ?? 'none';
-                                          _recalcPaidAmount(forceFull: true);
+                                          _recalcPaidAmount(
+                                              forceFull:
+                                                  widget.purchaseToEdit ==
+                                                      null);
                                         }),
                                       ),
                                     ),
@@ -2706,8 +2713,9 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
                                             .numberWithOptions(decimal: true),
                                         decoration: inputDeco.copyWith(
                                             hintText: 'Disc Val'),
-                                        onChanged: (_) =>
-                                            _recalcPaidAmount(forceFull: true),
+                                        onChanged: (_) => _recalcPaidAmount(
+                                            forceFull:
+                                                widget.purchaseToEdit == null),
                                       ),
                                     ),
                                   ],
@@ -2718,17 +2726,12 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
                                   dropdownColor: cardBg,
                                   decoration: inputDeco,
                                   initialValue: _taxRate,
-                                  items: const [
-                                    DropdownMenuItem(
-                                        value: 0.0, child: Text('No Tax (0%)')),
-                                    DropdownMenuItem(
-                                        value: 5.0, child: Text('5% Tax')),
-                                    DropdownMenuItem(
-                                        value: 18.0, child: Text('18% GST')),
-                                  ],
+                                  items: _buildPurchaseTaxRateItems(),
                                   onChanged: (val) => setState(() {
                                     _taxRate = val ?? 0.0;
-                                    _recalcPaidAmount(forceFull: true);
+                                    _recalcPaidAmount(
+                                        forceFull:
+                                            widget.purchaseToEdit == null);
                                   }),
                                 ),
                               ],
@@ -3054,21 +3057,12 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
                                             style: TextStyle(
                                                 fontSize: 13,
                                                 color: textPrimary),
-                                            initialValue: _paymentMethod,
-                                            items: const [
-                                              DropdownMenuItem(
-                                                  value: 'cash',
-                                                  child: Text('Cash in Hand')),
-                                              DropdownMenuItem(
-                                                  value: 'bank_transfer',
-                                                  child: Text('Bank Transfer')),
-                                              DropdownMenuItem(
-                                                  value: 'cheque',
-                                                  child: Text('Cheque')),
-                                              DropdownMenuItem(
-                                                  value: 'card',
-                                                  child: Text('Card / Online')),
-                                            ],
+                                            initialValue:
+                                                _paymentMethod.trim().isEmpty
+                                                    ? 'cash'
+                                                    : _paymentMethod,
+                                            items:
+                                                _buildPurchasePaymentMethodItems(),
                                             onChanged: (val) => setState(() =>
                                                 _paymentMethod = val ?? 'cash'),
                                           ),
@@ -3133,16 +3127,10 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
                                   dropdownColor: cardBg,
                                   decoration: inputDeco.copyWith(
                                       labelText: 'Payment Method'),
-                                  initialValue: _paymentMethod,
-                                  items: const [
-                                    DropdownMenuItem(
-                                        value: 'cash', child: Text('Cash')),
-                                    DropdownMenuItem(
-                                        value: 'bank_transfer',
-                                        child: Text('Bank Transfer')),
-                                    DropdownMenuItem(
-                                        value: 'cheque', child: Text('Cheque')),
-                                  ],
+                                  initialValue: _paymentMethod.trim().isEmpty
+                                      ? 'cash'
+                                      : _paymentMethod,
+                                  items: _buildPurchasePaymentMethodItems(),
                                   onChanged: (val) => setState(
                                       () => _paymentMethod = val ?? 'cash'),
                                 ),
@@ -3372,8 +3360,64 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
     );
   }
 
+  List<DropdownMenuItem<double>> _buildPurchaseTaxRateItems() {
+    final presetRates = <double, String>{
+      0.0: 'None (0%)',
+      5.0: '5% Standard Tax',
+      16.0: '16% Provincial Tax',
+      18.0: '18% Federal GST',
+    };
+    if (!presetRates.containsKey(_taxRate)) {
+      presetRates[_taxRate] = '${_taxRate.toStringAsFixed(2)}% Custom Tax';
+    }
+    final sortedKeys = presetRates.keys.toList()..sort();
+    return sortedKeys
+        .map((r) => DropdownMenuItem<double>(
+              value: r,
+              child: Text(presetRates[r]!),
+            ))
+        .toList();
+  }
+
+  List<DropdownMenuItem<String>> _buildPurchasePaymentMethodItems() {
+    final presetMethods = <String, String>{
+      'cash': 'Cash in Hand',
+      'bank_transfer': 'Bank Transfer',
+      'cheque': 'Cheque',
+      'card': 'Card / Online',
+    };
+    final current = _paymentMethod.trim().isEmpty ? 'cash' : _paymentMethod;
+    if (!presetMethods.containsKey(current)) {
+      presetMethods[current] = current.toUpperCase();
+    }
+    return presetMethods.entries
+        .map((e) => DropdownMenuItem<String>(
+              value: e.key,
+              child: Text(e.value),
+            ))
+        .toList();
+  }
+
+  String get _safeDiscountType =>
+      const {'none', 'fixed', 'percentage'}.contains(_discountType)
+          ? _discountType
+          : 'none';
+
+  String get _safePayTermType =>
+      const {'days', 'months'}.contains(_payTermType) ? _payTermType : 'days';
+
   Widget _buildStatusField(
       Color cardBg, Color textPrimary, InputDecoration inputDeco) {
+    final statusOptions = <String, String>{
+      'received': 'Received (Stock Added)',
+      'partial': 'Partial (Partially Received)',
+      'pending': 'Pending Approval',
+      'ordered': 'Ordered',
+    };
+    final currentStatus = _status.trim().isEmpty ? 'received' : _status;
+    if (!statusOptions.containsKey(currentStatus)) {
+      statusOptions[currentStatus] = currentStatus.toUpperCase();
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -3386,13 +3430,13 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
           dropdownColor: cardBg,
           decoration: inputDeco,
           style: TextStyle(fontSize: 13, color: textPrimary),
-          initialValue: _status,
-          items: const [
-            DropdownMenuItem(
-                value: 'received', child: Text('Received (Stock Added)')),
-            DropdownMenuItem(value: 'pending', child: Text('Pending Approval')),
-            DropdownMenuItem(value: 'ordered', child: Text('Ordered')),
-          ],
+          initialValue: currentStatus,
+          items: statusOptions.entries
+              .map((e) => DropdownMenuItem<String>(
+                    value: e.key,
+                    child: Text(e.value),
+                  ))
+              .toList(),
           onChanged: (val) => setState(() => _status = val ?? 'received'),
         ),
       ],
@@ -3478,7 +3522,7 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
                 dropdownColor: cardBg,
                 decoration: inputDeco,
                 style: TextStyle(fontSize: 13, color: textPrimary),
-                initialValue: _payTermType,
+                initialValue: _safePayTermType,
                 items: const [
                   DropdownMenuItem(value: 'days', child: Text('Days')),
                   DropdownMenuItem(value: 'months', child: Text('Months')),

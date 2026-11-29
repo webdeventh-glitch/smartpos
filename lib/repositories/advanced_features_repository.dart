@@ -20,10 +20,10 @@ class AdvancedFeaturesRepository extends BaseRepository {
     final args = <dynamic>[];
 
     if (startDate != null && endDate != null) {
-      final startStr = DateFormat('yyyy-MM-dd 00:00:00').format(startDate);
-      final endStr = DateFormat('yyyy-MM-dd 23:59:59').format(endDate);
-      where.add('created_at >= ? AND created_at <= ?');
-      args.addAll([startStr, endStr]);
+      final df = DateFormat('yyyy-MM-dd');
+      where.add(
+          'SUBSTR(created_at, 1, 10) >= ? AND SUBSTR(created_at, 1, 10) <= ?');
+      args.addAll([df.format(startDate), df.format(endDate)]);
     }
 
     final todayStr = DateTime.now().toIso8601String().substring(0, 10);
@@ -51,8 +51,8 @@ class AdvancedFeaturesRepository extends BaseRepository {
     final q = (search ?? '').trim().toLowerCase();
     if (q.isNotEmpty) {
       where.add(
-        '(LOWER(contact_name) LIKE ? OR LOWER(COALESCE(cheque_number, "")) LIKE ? '
-        'OR LOWER(COALESCE(bank_name, "")) LIKE ? OR LOWER(COALESCE(ref_no, "")) LIKE ?)',
+        "(LOWER(contact_name) LIKE ? OR LOWER(COALESCE(cheque_number, '')) LIKE ? "
+        "OR LOWER(COALESCE(bank_name, '')) LIKE ? OR LOWER(COALESCE(ref_no, '')) LIKE ?)",
       );
       final pattern = '%$q%';
       args.addAll([pattern, pattern, pattern, pattern]);
@@ -78,10 +78,10 @@ class AdvancedFeaturesRepository extends BaseRepository {
     final queryArgs = <dynamic>[todayStr, todayStr];
 
     if (startDate != null && endDate != null) {
-      final startStr = DateFormat('yyyy-MM-dd 00:00:00').format(startDate);
-      final endStr = DateFormat('yyyy-MM-dd 23:59:59').format(endDate);
-      dateClause = ' AND created_at >= ? AND created_at <= ?';
-      queryArgs.addAll([startStr, endStr]);
+      final df = DateFormat('yyyy-MM-dd');
+      dateClause =
+          ' AND SUBSTR(created_at, 1, 10) >= ? AND SUBSTR(created_at, 1, 10) <= ?';
+      queryArgs.addAll([df.format(startDate), df.format(endDate)]);
     }
 
     final rows = await db.rawQuery('''
@@ -119,6 +119,10 @@ class AdvancedFeaturesRepository extends BaseRepository {
     String? clearedDate,
     String? note,
   }) async {
+    requirePermission(
+      'accounting.manage',
+      anyOf: const ['sale.edit', 'purchase.edit', 'contact.khata_payment'],
+    );
     final normalized = newStatus.trim().toLowerCase();
     const allowed = {'pending', 'cleared', 'bounced', 'cancelled'};
     if (!allowed.contains(normalized)) {
@@ -145,15 +149,68 @@ class AdvancedFeaturesRepository extends BaseRepository {
     }
 
     final txnRow = existing.first;
+    final rawOldStatus = (txnRow['cheque_status'] as String? ?? '').trim();
     final oldStatus =
-        (txnRow['cheque_status'] as String? ?? 'pending').toLowerCase();
+        rawOldStatus.isEmpty ? 'pending' : rawOldStatus.toLowerCase();
     final amount = (txnRow['amount'] as num?)?.toDouble() ?? 0.0;
     final contactId = txnRow['contact_id'] as int?;
+    final parentId = txnRow['parent_id'] as int?;
     final txnType = (txnRow['transaction_type'] as String? ?? '').toLowerCase();
-    final paymentAccountId =
-        (txnRow['account_id'] ?? txnRow['payment_account_id']) as int?;
+    final rawAccId = (txnRow['account_id'] ?? txnRow['payment_account_id']);
+    final explicitAccountId = rawAccId is num ? rawAccId.toInt() : null;
+
+    final isReceivable = txnType == 'sale' ||
+        txnType == 'customer_payment' ||
+        txnType == 'contact_payment';
+    final isPayable = txnType == 'purchase' || txnType == 'supplier_payment';
 
     await db.transaction((txn) async {
+      int? resolvedAccountId =
+          (explicitAccountId != null && explicitAccountId > 0)
+              ? explicitAccountId
+              : null;
+      if (resolvedAccountId == null) {
+        final rawAccName = (txnRow['account_name'] as String? ?? '').trim();
+        if (rawAccName.isNotEmpty &&
+            rawAccName.toLowerCase() != 'cash register') {
+          final namedRows = await txn.query(
+            'payment_accounts',
+            columns: ['id'],
+            where: 'LOWER(name) = ?',
+            whereArgs: [rawAccName.toLowerCase()],
+            limit: 1,
+          );
+          if (namedRows.isNotEmpty) {
+            resolvedAccountId = namedRows.first['id'] as int?;
+          }
+        }
+      }
+      if (resolvedAccountId == null) {
+        final bankRows = await txn.query(
+          'payment_accounts',
+          columns: ['id'],
+          where: "LOWER(account_type) != 'cash'",
+          orderBy: 'id ASC',
+          limit: 1,
+        );
+        if (bankRows.isNotEmpty) {
+          resolvedAccountId = bankRows.first['id'] as int?;
+        } else {
+          final anyRows = await txn.query(
+            'payment_accounts',
+            columns: ['id'],
+            orderBy: 'id ASC',
+            limit: 1,
+          );
+          if (anyRows.isNotEmpty) {
+            resolvedAccountId = anyRows.first['id'] as int?;
+          }
+        }
+      }
+      if (resolvedAccountId != null && explicitAccountId == null) {
+        updates['account_id'] = resolvedAccountId;
+      }
+
       await txn.update(
         'payment_transactions',
         updates,
@@ -161,54 +218,165 @@ class AdvancedFeaturesRepository extends BaseRepository {
         whereArgs: [transactionId],
       );
 
-      // Financial Ledger & Balance Reversal State Machine
-      if (oldStatus != normalized) {
-        if (normalized == 'bounced') {
-          // Cheque bounced:
-          // 1. If it was from a customer (sale / customer payment): Re-debit customer's balance
+      if ((txnType == 'customer_payment' ||
+              txnType == 'supplier_payment' ||
+              txnType == 'contact_payment') &&
+          parentId != null &&
+          parentId > 0) {
+        await txn.update(
+          'contact_payments',
+          {'cheque_status': normalized},
+          where: 'id = ?',
+          whereArgs: [parentId],
+        );
+      }
+
+      // Financial Ledger & Bank Balance State Machine
+      if (oldStatus != normalized && amount > 0) {
+        final wasVoided = oldStatus == 'bounced' || oldStatus == 'cancelled';
+        final isNowVoided =
+            normalized == 'bounced' || normalized == 'cancelled';
+
+        // 1. Reverse prior 'cleared' bank impact if leaving 'cleared'
+        if (oldStatus == 'cleared' &&
+            normalized != 'cleared' &&
+            resolvedAccountId != null) {
+          final reverseBankDelta = isPayable ? amount : -amount;
+          await txn.rawUpdate(
+            'UPDATE payment_accounts SET current_balance = current_balance + ? WHERE id = ?',
+            [reverseBankDelta, resolvedAccountId],
+          );
+        }
+
+        // 2. Apply new 'cleared' bank impact (+amount for customer cheque, -amount for supplier cheque)
+        if (normalized == 'cleared' &&
+            oldStatus != 'cleared' &&
+            resolvedAccountId != null) {
+          final clearBankDelta = isPayable ? -amount : amount;
+          await txn.rawUpdate(
+            'UPDATE payment_accounts SET current_balance = current_balance + ? WHERE id = ?',
+            [clearBankDelta, resolvedAccountId],
+          );
+        }
+
+        // 3. Contact balance & invoice/purchase paid_amount transitions between active (pending/cleared) and voided (bounced/cancelled)
+        if (!wasVoided && isNowVoided) {
           if (contactId != null &&
               contactId > 0 &&
-              (txnType == 'sale' || txnType == 'contact_payment')) {
+              (isReceivable || isPayable)) {
             await txn.rawUpdate(
               'UPDATE contacts SET balance = balance + ? WHERE id = ?',
               [amount, contactId],
             );
           }
-          // 2. If it was issued to a supplier (purchase / supplier payment): Re-credit supplier balance
-          else if (contactId != null &&
+          if (txnType == 'sale' && parentId != null && parentId > 0) {
+            final sRows = await txn.query('sales',
+                where: 'id = ?', whereArgs: [parentId], limit: 1);
+            if (sRows.isNotEmpty) {
+              final s = Sale.fromMap(sRows.first);
+              final nextPaid = double.parse((s.paidAmount - amount)
+                  .clamp(0.0, s.totalAmount)
+                  .toStringAsFixed(2));
+              final nextDue = double.parse((s.totalAmount - nextPaid)
+                  .clamp(0.0, double.infinity)
+                  .toStringAsFixed(2));
+              final nextStatus =
+                  (nextPaid * 100).round() >= (s.totalAmount * 100).round()
+                      ? 'paid'
+                      : (nextPaid > 0 ? 'partial' : 'due');
+              await txn.update(
+                'sales',
+                {
+                  'paid_amount': nextPaid,
+                  'due_amount': nextDue,
+                  'payment_status': nextStatus,
+                },
+                where: 'id = ?',
+                whereArgs: [parentId],
+              );
+            }
+          } else if (txnType == 'purchase' &&
+              parentId != null &&
+              parentId > 0) {
+            final pRows = await txn.query('purchases',
+                where: 'id = ?', whereArgs: [parentId], limit: 1);
+            if (pRows.isNotEmpty) {
+              final total =
+                  (pRows.first['total_amount'] as num?)?.toDouble() ?? 0.0;
+              final curPaid =
+                  (pRows.first['paid_amount'] as num?)?.toDouble() ?? 0.0;
+              final nextPaid = double.parse(
+                  (curPaid - amount).clamp(0.0, total).toStringAsFixed(2));
+              final nextStatus =
+                  (nextPaid * 100).round() >= (total * 100).round()
+                      ? 'paid'
+                      : (nextPaid > 0 ? 'partial' : 'due');
+              await txn.update(
+                'purchases',
+                {'paid_amount': nextPaid, 'payment_status': nextStatus},
+                where: 'id = ?',
+                whereArgs: [parentId],
+              );
+            }
+          }
+        } else if (wasVoided && !isNowVoided) {
+          if (contactId != null &&
               contactId > 0 &&
-              (txnType == 'purchase' || txnType == 'supplier_payment')) {
-            await txn.rawUpdate(
-              'UPDATE contacts SET balance = balance + ? WHERE id = ?',
-              [amount, contactId],
-            );
-          }
-          // 3. Deduct from payment/bank account if it was previously deposited/cleared
-          if (paymentAccountId != null &&
-              paymentAccountId > 0 &&
-              oldStatus == 'cleared') {
-            await txn.rawUpdate(
-              'UPDATE payment_accounts SET current_balance = current_balance - ? WHERE id = ?',
-              [amount, paymentAccountId],
-            );
-          }
-        } else if (normalized == 'cleared') {
-          // Cheque cleared:
-          // Deposit into bank / payment account if designated
-          if (paymentAccountId != null &&
-              paymentAccountId > 0 &&
-              oldStatus != 'cleared') {
-            await txn.rawUpdate(
-              'UPDATE payment_accounts SET current_balance = current_balance + ? WHERE id = ?',
-              [amount, paymentAccountId],
-            );
-          }
-          // If recovering from previously bounced status, relieve the customer balance
-          if (oldStatus == 'bounced' && contactId != null && contactId > 0) {
+              (isReceivable || isPayable)) {
             await txn.rawUpdate(
               'UPDATE contacts SET balance = balance - ? WHERE id = ?',
               [amount, contactId],
             );
+          }
+          if (txnType == 'sale' && parentId != null && parentId > 0) {
+            final sRows = await txn.query('sales',
+                where: 'id = ?', whereArgs: [parentId], limit: 1);
+            if (sRows.isNotEmpty) {
+              final s = Sale.fromMap(sRows.first);
+              final nextPaid = double.parse((s.paidAmount + amount)
+                  .clamp(0.0, s.totalAmount)
+                  .toStringAsFixed(2));
+              final nextDue = double.parse((s.totalAmount - nextPaid)
+                  .clamp(0.0, double.infinity)
+                  .toStringAsFixed(2));
+              final nextStatus =
+                  (nextPaid * 100).round() >= (s.totalAmount * 100).round()
+                      ? 'paid'
+                      : (nextPaid > 0 ? 'partial' : 'due');
+              await txn.update(
+                'sales',
+                {
+                  'paid_amount': nextPaid,
+                  'due_amount': nextDue,
+                  'payment_status': nextStatus,
+                },
+                where: 'id = ?',
+                whereArgs: [parentId],
+              );
+            }
+          } else if (txnType == 'purchase' &&
+              parentId != null &&
+              parentId > 0) {
+            final pRows = await txn.query('purchases',
+                where: 'id = ?', whereArgs: [parentId], limit: 1);
+            if (pRows.isNotEmpty) {
+              final total =
+                  (pRows.first['total_amount'] as num?)?.toDouble() ?? 0.0;
+              final curPaid =
+                  (pRows.first['paid_amount'] as num?)?.toDouble() ?? 0.0;
+              final nextPaid = double.parse(
+                  (curPaid + amount).clamp(0.0, total).toStringAsFixed(2));
+              final nextStatus =
+                  (nextPaid * 100).round() >= (total * 100).round()
+                      ? 'paid'
+                      : (nextPaid > 0 ? 'partial' : 'due');
+              await txn.update(
+                'purchases',
+                {'paid_amount': nextPaid, 'payment_status': nextStatus},
+                where: 'id = ?',
+                whereArgs: [parentId],
+              );
+            }
           }
         }
       }
@@ -239,6 +407,8 @@ class AdvancedFeaturesRepository extends BaseRepository {
   }
 
   Future<int> addCommissionAgent(CommissionAgent agent) async {
+    requirePermission('settings.manage',
+        anyOf: const ['user.manage', 'sale.edit']);
     final id = await db.insert('commission_agents', agent.toMap());
     await recordActivity(
       action: 'created',
@@ -253,6 +423,8 @@ class AdvancedFeaturesRepository extends BaseRepository {
   }
 
   Future<int> updateCommissionAgent(CommissionAgent agent) async {
+    requirePermission('settings.manage',
+        anyOf: const ['user.manage', 'sale.edit']);
     if (agent.id == null) return 0;
     return await db.update(
       'commission_agents',
@@ -263,6 +435,7 @@ class AdvancedFeaturesRepository extends BaseRepository {
   }
 
   Future<int> deleteCommissionAgent(int id) async {
+    requirePermission('settings.manage', anyOf: const ['user.manage']);
     return await db
         .delete('commission_agents', where: 'id = ?', whereArgs: [id]);
   }
@@ -275,13 +448,14 @@ class AdvancedFeaturesRepository extends BaseRepository {
     final joinCond = <String>["s.sale_status = 'final'"];
     final args = <dynamic>[];
 
+    final df = DateFormat('yyyy-MM-dd');
     if (startDate != null) {
-      joinCond.add('s.created_at >= ?');
-      args.add(startDate.toIso8601String());
+      joinCond.add('SUBSTR(s.created_at, 1, 10) >= ?');
+      args.add(df.format(startDate));
     }
     if (endDate != null) {
-      joinCond.add('s.created_at <= ?');
-      args.add(endDate.toIso8601String());
+      joinCond.add('SUBSTR(s.created_at, 1, 10) <= ?');
+      args.add(df.format(endDate));
     }
 
     String where = '';
@@ -331,13 +505,14 @@ class AdvancedFeaturesRepository extends BaseRepository {
   }) async {
     final where = <String>["sale_status = 'final'", 'commission_agent_id = ?'];
     final args = <dynamic>[agentId];
+    final df = DateFormat('yyyy-MM-dd');
     if (startDate != null) {
-      where.add('created_at >= ?');
-      args.add(startDate.toIso8601String());
+      where.add('SUBSTR(created_at, 1, 10) >= ?');
+      args.add(df.format(startDate));
     }
     if (endDate != null) {
-      where.add('created_at <= ?');
-      args.add(endDate.toIso8601String());
+      where.add('SUBSTR(created_at, 1, 10) <= ?');
+      args.add(df.format(endDate));
     }
     final rows = await db.query(
       'sales',
@@ -360,6 +535,8 @@ class AdvancedFeaturesRepository extends BaseRepository {
   }
 
   Future<int> addDiscountRule(DiscountRule rule) async {
+    requirePermission('product.edit',
+        anyOf: const ['settings.manage', 'sale.give_discount']);
     final id = await db.insert('discounts', rule.toMap());
     await recordActivity(
       action: 'created',
@@ -375,6 +552,8 @@ class AdvancedFeaturesRepository extends BaseRepository {
   }
 
   Future<int> updateDiscountRule(DiscountRule rule) async {
+    requirePermission('product.edit',
+        anyOf: const ['settings.manage', 'sale.give_discount']);
     if (rule.id == null) return 0;
     return await db.update(
       'discounts',
@@ -385,6 +564,8 @@ class AdvancedFeaturesRepository extends BaseRepository {
   }
 
   Future<int> deleteDiscountRule(int id) async {
+    requirePermission('product.delete',
+        anyOf: const ['product.edit', 'settings.manage']);
     return await db.delete('discounts', where: 'id = ?', whereArgs: [id]);
   }
 

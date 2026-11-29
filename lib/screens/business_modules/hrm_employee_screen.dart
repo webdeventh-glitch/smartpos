@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../../models/models.dart';
@@ -93,7 +94,7 @@ class _HrmEmployeeScreenState extends State<HrmEmployeeScreen>
   Future<void> _loadStaffLoans() async {
     final db = await DatabaseService.initialize();
     var loans = await db.getModuleRecords('hrm', recordType: 'staff_loan');
-    if (loans.isEmpty) {
+    if (loans.isEmpty && !widget.settings.isConfigured) {
       final seedLoan = <String, dynamic>{
         'loanId': 'LN-101',
         'empId': 'EMP-02',
@@ -101,7 +102,7 @@ class _HrmEmployeeScreenState extends State<HrmEmployeeScreen>
         'totalAmount': 30000.0,
         'monthlyInstallment': 5000.0,
         'remainingBalance': 25000.0,
-        'dateIssued': '15 Oct 2026',
+        'dateIssued': DateFormat('dd MMM yyyy').format(DateTime.now()),
         'status': 'active',
         'notes': 'Emergency medical advance salary loan',
       };
@@ -130,7 +131,7 @@ class _HrmEmployeeScreenState extends State<HrmEmployeeScreen>
   Future<void> _loadStaff() async {
     final db = await DatabaseService.initialize();
     var rows = await db.getModuleRecords('hrm', recordType: 'employee');
-    if (rows.isEmpty) {
+    if (rows.isEmpty && !widget.settings.isConfigured) {
       for (final emp in _seedStaff) {
         await db.saveModuleRecord(
           moduleKey: 'hrm',
@@ -255,26 +256,32 @@ class _HrmEmployeeScreenState extends State<HrmEmployeeScreen>
 
     final empId = match['empId'] as String;
     final current = _dailyAttendance[empId];
-    final currentStatus = current?['status'] as String? ?? 'Absent';
-    final newStatus = currentStatus == 'Present' ? 'Absent' : 'Present';
+    final hasExplicitClockIn = current != null &&
+        current['_dbId'] != null &&
+        (current['status'] as String? ?? '') == 'Present' &&
+        (current['note'] as String? ?? '').contains('Clock-In');
     final nowTime = DateFormat('hh:mm a').format(DateTime.now());
+    final isClockingOut = hasExplicitClockIn;
 
     _saveAttendanceEntry(
       empId,
-      status: newStatus,
-      clockIn: newStatus == 'Present' ? nowTime : current?['clockIn'],
-      clockOut: newStatus == 'Absent' ? nowTime : current?['clockOut'],
-      note: 'Quick Scan Punch at $nowTime',
+      status: 'Present',
+      clockIn: isClockingOut ? current['clockIn'] as String? : nowTime,
+      clockOut: isClockingOut ? nowTime : (current?['clockOut'] as String?),
+      note: isClockingOut
+          ? 'Quick Scan Clock-Out at $nowTime'
+          : 'Quick Scan Clock-In at $nowTime',
     );
 
     _quickScanCtrl.clear();
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content:
-            Text('${match['name']} ($empId) punched as $newStatus at $nowTime'),
-        backgroundColor: newStatus == 'Present'
-            ? const Color(0xFF10B981)
-            : const Color(0xFFEF4444),
+        content: Text(
+          isClockingOut
+              ? '${match['name']} ($empId) clocked out (Present) at $nowTime'
+              : '${match['name']} ($empId) clocked in (Present) at $nowTime',
+        ),
+        backgroundColor: const Color(0xFF10B981),
       ),
     );
   }
@@ -1083,6 +1090,15 @@ class _HrmEmployeeScreenState extends State<HrmEmployeeScreen>
       deductionsMap[id] = loanInstallment;
     }
 
+    bool isDisbursing = false;
+    final nowMonthRef = DateTime.now();
+    final payrollMonthOptions = <String>{
+      for (int i = 0; i < 6; i++)
+        DateFormat('MMMM yyyy')
+            .format(DateTime(nowMonthRef.year, nowMonthRef.month - i, 1)),
+      selectedMonth,
+    }.toList();
+
     showDialog(
       context: context,
       builder: (ctx) {
@@ -1164,11 +1180,7 @@ class _HrmEmployeeScreenState extends State<HrmEmployeeScreen>
                                 border: const OutlineInputBorder(),
                                 isDense: true,
                               ),
-                              items: [
-                                DateFormat('MMMM yyyy').format(DateTime.now()),
-                                DateFormat('MMMM yyyy').format(DateTime.now()
-                                    .subtract(const Duration(days: 30))),
-                              ]
+                              items: payrollMonthOptions
                                   .map((m) => DropdownMenuItem(
                                       value: m, child: Text(m)))
                                   .toList(),
@@ -1365,92 +1377,107 @@ class _HrmEmployeeScreenState extends State<HrmEmployeeScreen>
                   icon: const Icon(Icons.check_circle_rounded, size: 18),
                   label:
                       Text(PosLocalization.tr('Confirm & Disburse Salaries')),
-                  onPressed: () async {
-                    final db = await DatabaseService.initialize();
+                  onPressed: isDisbursing
+                      ? null
+                      : () async {
+                          if (isDisbursing) return;
+                          setDlgState(() => isDisbursing = true);
+                          try {
+                            final db = await DatabaseService.initialize();
 
-                    // 1. Save Disbursal Run Record
-                    final runData = {
-                      'month': selectedMonth,
-                      'disbursalDate': DateTime.now().toIso8601String(),
-                      'totalAmount': netDisbursal,
-                      'accountId': selectedAccount?.id,
-                      'accountName': selectedAccount?.name ?? 'Cash in Hand',
-                      'employeeCount': _staff.length,
-                    };
+                            // 1. Save Disbursal Run Record
+                            final runData = {
+                              'month': selectedMonth,
+                              'disbursalDate': DateTime.now().toIso8601String(),
+                              'totalAmount': netDisbursal,
+                              'accountId': selectedAccount?.id,
+                              'accountName':
+                                  selectedAccount?.name ?? 'Cash in Hand',
+                              'employeeCount': _staff.length,
+                            };
 
-                    await db.saveModuleRecord(
-                      moduleKey: 'hrm',
-                      recordType: 'payroll_disbursal',
-                      title: 'Payroll Disbursed • $selectedMonth',
-                      status: 'disbursed',
-                      data: runData,
-                    );
+                            await db.saveModuleRecord(
+                              moduleKey: 'hrm',
+                              recordType: 'payroll_disbursal',
+                              title: 'Payroll Disbursed • $selectedMonth',
+                              status: 'disbursed',
+                              data: runData,
+                            );
 
-                    // 2. Insert into Expenses table for double-entry P&L integration
-                    await db.db.insert('expenses', {
-                      'category': 'Salary & Wages',
-                      'amount': netDisbursal,
-                      'ref_no':
-                          'PAY-${DateFormat('yyyyMM').format(DateTime.now())}',
-                      'note':
-                          'Staff Salary Disbursal for $selectedMonth (${_staff.length} employees)',
-                      'date': DateTime.now().toIso8601String(),
-                      'payment_method': selectedAccount?.name ?? 'cash',
-                    });
+                            // 2. Insert into Expenses table for double-entry P&L integration
+                            await db.db.insert('expenses', {
+                              'category': 'Salary & Wages',
+                              'amount': netDisbursal,
+                              'ref_no':
+                                  'PAY-${DateFormat('yyyyMM').format(DateTime.now())}',
+                              'note':
+                                  'Staff Salary Disbursal for $selectedMonth (${_staff.length} employees)',
+                              'date': DateTime.now().toIso8601String(),
+                              'payment_method': selectedAccount?.name ?? 'cash',
+                            });
 
-                    // 3. Deduct from selected Bank or Cash Payment Account
-                    if (selectedAccount?.id != null) {
-                      await db.db.rawUpdate(
-                        'UPDATE payment_accounts SET current_balance = current_balance - ? WHERE id = ?',
-                        [netDisbursal, selectedAccount!.id],
-                      );
-                      await _loadPaymentAccounts();
-                    }
+                            // 3. Deduct from selected Bank or Cash Payment Account
+                            if (selectedAccount?.id != null) {
+                              await db.db.rawUpdate(
+                                'UPDATE payment_accounts SET current_balance = current_balance - ? WHERE id = ?',
+                                [netDisbursal, selectedAccount!.id],
+                              );
+                              await _loadPaymentAccounts();
+                            }
 
-                    // 4. Deduct installments from active staff loans
-                    for (final l in _staffLoans) {
-                      final lEmpId = l['empId'] as String?;
-                      final isAct =
-                          (l['status'] as String? ?? '').toLowerCase() ==
-                              'active';
-                      final rem =
-                          (l['remainingBalance'] as num?)?.toDouble() ?? 0.0;
-                      final inst =
-                          (l['monthlyInstallment'] as num?)?.toDouble() ?? 0.0;
-                      if (lEmpId != null && isAct && rem > 0) {
-                        final expectedDeduct = inst <= rem ? inst : rem;
-                        final actualDeduct = deductionsMap[lEmpId] ?? 0.0;
-                        if (actualDeduct >= expectedDeduct) {
-                          final newRem = (rem - expectedDeduct)
-                              .clamp(0.0, double.infinity);
-                          l['remainingBalance'] = newRem;
-                          if (newRem <= 0) {
-                            l['status'] = 'repaid';
+                            // 4. Deduct installments from active staff loans
+                            for (final l in _staffLoans) {
+                              final lEmpId = l['empId'] as String?;
+                              final isAct = (l['status'] as String? ?? '')
+                                      .toLowerCase() ==
+                                  'active';
+                              final rem =
+                                  (l['remainingBalance'] as num?)?.toDouble() ??
+                                      0.0;
+                              final inst = (l['monthlyInstallment'] as num?)
+                                      ?.toDouble() ??
+                                  0.0;
+                              if (lEmpId != null && isAct && rem > 0) {
+                                final expectedDeduct = inst <= rem ? inst : rem;
+                                final actualDeduct =
+                                    deductionsMap[lEmpId] ?? 0.0;
+                                if (actualDeduct >= expectedDeduct) {
+                                  final newRem = (rem - expectedDeduct)
+                                      .clamp(0.0, double.infinity);
+                                  l['remainingBalance'] = newRem;
+                                  if (newRem <= 0) {
+                                    l['status'] = 'repaid';
+                                  }
+                                  await db.saveModuleRecord(
+                                    id: l['_dbId'] as int?,
+                                    moduleKey: 'hrm',
+                                    recordType: 'staff_loan',
+                                    title:
+                                        '${l['loanId']} • ${l['employeeName']}',
+                                    status: l['status'] as String,
+                                    data: l,
+                                  );
+                                }
+                              }
+                            }
+                            await _loadStaffLoans();
+
+                            if (ctx.mounted) Navigator.pop(ctx);
+                            if (mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                      'Salaries of $currency${netDisbursal.toStringAsFixed(0)} disbursed and posted to accounts!'),
+                                  backgroundColor: const Color(0xFF10B981),
+                                ),
+                              );
+                            }
+                          } finally {
+                            if (ctx.mounted) {
+                              setDlgState(() => isDisbursing = false);
+                            }
                           }
-                          await db.saveModuleRecord(
-                            id: l['_dbId'] as int?,
-                            moduleKey: 'hrm',
-                            recordType: 'staff_loan',
-                            title: '${l['loanId']} • ${l['employeeName']}',
-                            status: l['status'] as String,
-                            data: l,
-                          );
-                        }
-                      }
-                    }
-                    await _loadStaffLoans();
-
-                    if (ctx.mounted) Navigator.pop(ctx);
-                    if (mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text(
-                              'Salaries of $currency${netDisbursal.toStringAsFixed(0)} disbursed and posted to accounts!'),
-                          backgroundColor: const Color(0xFF10B981),
-                        ),
-                      );
-                    }
-                  },
+                        },
                 ),
               ],
             );
@@ -1461,23 +1488,33 @@ class _HrmEmployeeScreenState extends State<HrmEmployeeScreen>
   }
 
   void _openDetailedPaySlip(Map<String, dynamic> emp) {
-    final currency = widget.settings.currencySymbol;
+    const esc = HtmlEscape();
+    final currency = esc.convert(widget.settings.currencySymbol);
     final basic = (emp['salary'] as num?)?.toDouble() ?? 40000.0;
-    const medicalAlw = 2000.0;
-    const conveyanceAlw = 1500.0;
-    const grossEarnings = 43500.0;
-    const leaveDed = 0.0;
-    const taxDed = 500.0;
-    const totalDed = 500.0;
-    final netPay = basic + medicalAlw + conveyanceAlw - totalDed;
+    final medicalAlw = (emp['medicalAllowance'] as num?)?.toDouble() ?? 2000.0;
+    final conveyanceAlw =
+        (emp['conveyanceAllowance'] as num?)?.toDouble() ?? 1500.0;
+    final grossEarnings = basic + medicalAlw + conveyanceAlw;
+    final leaveDed = (emp['leaveDeduction'] as num?)?.toDouble() ?? 0.0;
+    final taxDed = (emp['taxDeduction'] as num?)?.toDouble() ?? 500.0;
+    final totalDed = leaveDed + taxDed;
+    final netPay = grossEarnings - totalDed;
     final monthStr = DateFormat('MMMM yyyy').format(DateTime.now());
+    final empName = esc.convert('${emp['name'] ?? ''}');
+    final empId = esc.convert('${emp['empId'] ?? ''}');
+    final empRole = esc.convert('${emp['role'] ?? ''}');
+    final empPhone = esc.convert('${emp['phone'] ?? ''}');
+    final empJoin = esc.convert('${emp['joining'] ?? ''}');
+    final bizName = esc.convert(widget.settings.businessName);
+    final bizAddr = esc.convert(widget.settings.address);
+    final bizPhone = esc.convert(widget.settings.phone);
 
     final html = '''
 <!DOCTYPE html>
 <html>
 <head>
   <meta charset="utf-8">
-  <title>Pay Slip - ${emp['name']}</title>
+  <title>Pay Slip - $empName</title>
   <style>
     body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; margin: 20px; color: #1e293b; }
     .header { text-align: center; border-bottom: 2px solid #0284c7; padding-bottom: 12px; margin-bottom: 18px; }
@@ -1498,23 +1535,23 @@ class _HrmEmployeeScreenState extends State<HrmEmployeeScreen>
 </head>
 <body>
   <div class="header">
-    <h2>${widget.settings.businessName}</h2>
-    <p>${widget.settings.address} • Phone: ${widget.settings.phone}</p>
-    <div class="title-pill">CONFIDENTIAL SALARY PAY SLIP — $monthStr</div>
+    <h2>$bizName</h2>
+    <p>$bizAddr • Phone: $bizPhone</p>
+    <div class="title-pill">CONFIDENTIAL SALARY PAY SLIP — ${esc.convert(monthStr)}</div>
   </div>
 
   <table class="info-table">
     <tr>
-      <td><strong>Employee Name:</strong> ${emp['name']}</td>
-      <td><strong>Employee ID:</strong> ${emp['empId']}</td>
+      <td><strong>Employee Name:</strong> $empName</td>
+      <td><strong>Employee ID:</strong> $empId</td>
     </tr>
     <tr>
-      <td><strong>Designation:</strong> ${emp['role']}</td>
-      <td><strong>Mobile:</strong> ${emp['phone']}</td>
+      <td><strong>Designation:</strong> $empRole</td>
+      <td><strong>Mobile:</strong> $empPhone</td>
     </tr>
     <tr>
-      <td><strong>Joining Date:</strong> ${emp['joining']}</td>
-      <td><strong>Pay Period:</strong> $monthStr</td>
+      <td><strong>Joining Date:</strong> $empJoin</td>
+      <td><strong>Pay Period:</strong> ${esc.convert(monthStr)}</td>
     </tr>
   </table>
 
@@ -1590,12 +1627,15 @@ class _HrmEmployeeScreenState extends State<HrmEmployeeScreen>
               '$currency${(e['salary'] as num).toStringAsFixed(0)}',
             ])
         .toList();
+    const esc = HtmlEscape();
     final html = StringBuffer()
-      ..write('<h2>${singleTitle ?? 'Payroll Pay Slips'}</h2>')
+      ..write('<h2>${esc.convert(singleTitle ?? 'Payroll Pay Slips')}</h2>')
       ..write('<table border="1" cellspacing="0" cellpadding="6" width="100%">')
-      ..write('<tr>${headers.map((h) => '<th>$h</th>').join()}</tr>');
+      ..write(
+          '<tr>${headers.map((h) => '<th>${esc.convert(h)}</th>').join()}</tr>');
     for (final r in rows) {
-      html.write('<tr>${r.map((c) => '<td>$c</td>').join()}</tr>');
+      html.write(
+          '<tr>${r.map((c) => '<td>${esc.convert(c)}</td>').join()}</tr>');
     }
     html.write('</table>');
     showDialog(

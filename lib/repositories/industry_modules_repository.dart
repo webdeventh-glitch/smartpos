@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'base_repository.dart';
 
 /// Manages vertical business module records (restaurant tables/KOT, gym, hotel rooms, repair jobs).
@@ -182,7 +183,9 @@ class IndustryModulesRepository extends BaseRepository {
     String title = '',
     String status = 'active',
     required Map<String, dynamic> data,
+    DatabaseExecutor? txn,
   }) async {
+    final executor = txn ?? db;
     final nowStr = DateTime.now().toIso8601String();
     final cleanData = Map<String, dynamic>.from(data)
       ..remove('_dbId')
@@ -190,7 +193,7 @@ class IndustryModulesRepository extends BaseRepository {
       ..remove('_title');
     final payload = jsonEncode(cleanData);
     if (id != null && id > 0) {
-      await db.update(
+      await executor.update(
         'module_records',
         {
           'title': title,
@@ -203,7 +206,7 @@ class IndustryModulesRepository extends BaseRepository {
       );
       return id;
     }
-    return await db.insert('module_records', {
+    return await executor.insert('module_records', {
       'module_key': moduleKey,
       'record_type': recordType,
       'title': title,

@@ -5,6 +5,7 @@ import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:desktop_starter/models/models.dart';
 import 'package:desktop_starter/screens/products/products_list_screen.dart';
+import 'package:desktop_starter/services/auth_service.dart';
 import 'package:desktop_starter/services/database_encryption_service.dart';
 import 'package:desktop_starter/services/database_service.dart';
 import 'package:desktop_starter/services/windows_credential_store.dart';
@@ -46,6 +47,14 @@ void main() {
 
   testWidgets('ProductsListScreen displays DatabaseService products cleanly',
       (tester) async {
+    AuthService.switchUser(User(
+      id: 1,
+      name: 'Admin User',
+      username: 'admin',
+      password: 'x',
+      role: 'Superadmin',
+    ));
+    addTearDown(AuthService.logout);
     tester.view.physicalSize = const Size(1440, 1000);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);

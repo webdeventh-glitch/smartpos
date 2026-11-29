@@ -64,11 +64,13 @@ class QulopStatus {
 
   /// Returns true if [moduleKey] is permitted by the active commercial package.
   bool isFeatureLicensed(String moduleKey) {
-    if (isFullFeatured || licensedFeatures.isEmpty) return true;
+    if (!isValid) return false;
+    if (isFullFeatured) return true;
     final key = moduleKey.trim().toLowerCase();
     if (!BusinessSettings.commercialFeatureKeys.contains(key)) {
       return true;
     }
+    if (licensedFeatures.isEmpty) return false;
     return licensedFeatures.contains(key);
   }
 }
@@ -459,13 +461,14 @@ class QulopService {
 
     final payloadJson = jsonEncode(payload);
     final payloadBase64 = base64Url.encode(utf8.encode(payloadJson));
+    final normalizedTier = tierCode.toUpperCase();
 
-    // Sign payload with HMAC-SHA256
+    // Sign canonical tier + payload with HMAC-SHA256 (prevents prefix swapping such as TRL -> LFT)
     final hmac = Hmac(sha256, utf8.encode(_qulopSecretKey));
-    final digest = hmac.convert(utf8.encode(payloadBase64));
-    final signatureHex = digest.toString().substring(0, 8).toUpperCase();
+    final digest = hmac.convert(utf8.encode('$normalizedTier:$payloadBase64'));
+    final signatureHex = digest.toString().substring(0, 16).toUpperCase();
 
-    return 'QULOP-${tierCode.toUpperCase()}-$signatureHex-$payloadBase64';
+    return 'QULOP-$normalizedTier-$signatureHex-$payloadBase64';
   }
 
   /// Generates a key bound directly to the hardware ID
@@ -544,31 +547,28 @@ class QulopService {
     final signature = parts[2].toUpperCase();
     final payloadBase64 = parts.sublist(3).join('-');
 
-    // Verify cryptographic signature
-    final primaryHmac = Hmac(sha256, utf8.encode(_qulopSecretKey));
-    final expectedPrimarySig = primaryHmac
-        .convert(utf8.encode(payloadBase64))
-        .toString()
-        .substring(0, 8)
-        .toUpperCase();
+    // Verify cryptographic signature (v2 binds tierCode into HMAC; legacy v1 8-hex requires matching signed payload['t'])
+    bool matchesSecret(String secret, {required bool includeTier}) {
+      final hmac = Hmac(sha256, utf8.encode(secret));
+      final input = includeTier ? '$tierCode:$payloadBase64' : payloadBase64;
+      final fullHex = hmac.convert(utf8.encode(input)).toString().toUpperCase();
+      if (includeTier) {
+        return (signature.length == 16 &&
+                signature == fullHex.substring(0, 16)) ||
+            (signature.length == 64 && signature == fullHex);
+      }
+      return signature.length == 8 && signature == fullHex.substring(0, 8);
+    }
 
-    final sposHmac = Hmac(sha256, utf8.encode(_sposSecretKey));
-    final expectedSposSig = sposHmac
-        .convert(utf8.encode(payloadBase64))
-        .toString()
-        .substring(0, 8)
-        .toUpperCase();
+    final validV2Sig = matchesSecret(_qulopSecretKey, includeTier: true) ||
+        matchesSecret(_sposSecretKey, includeTier: true) ||
+        matchesSecret(_legacySecretKey, includeTier: true);
+    final validLegacyV1Sig =
+        matchesSecret(_qulopSecretKey, includeTier: false) ||
+            matchesSecret(_sposSecretKey, includeTier: false) ||
+            matchesSecret(_legacySecretKey, includeTier: false);
 
-    final legacyHmac = Hmac(sha256, utf8.encode(_legacySecretKey));
-    final expectedLegacySig = legacyHmac
-        .convert(utf8.encode(payloadBase64))
-        .toString()
-        .substring(0, 8)
-        .toUpperCase();
-
-    if (signature != expectedPrimarySig &&
-        signature != expectedSposSig &&
-        signature != expectedLegacySig) {
+    if (!validV2Sig && !validLegacyV1Sig) {
       return const QulopStatus(
         isValid: false,
         tier: QulopTier.invalid,
@@ -594,6 +594,18 @@ class QulopService {
       );
     }
 
+    // Enforce signed tier binding so swapping TRL -> LFT in the key prefix is always caught as forgery
+    final signedTier = (data['t'] as String? ?? '').trim().toUpperCase();
+    if (signedTier.isEmpty || signedTier != tierCode) {
+      return const QulopStatus(
+        isValid: false,
+        tier: QulopTier.invalid,
+        tierLabel: 'Forgery Detected',
+        message:
+            'License tier prefix does not match signed payload. Key has been altered.',
+      );
+    }
+
     final clientName = data['c'] as String? ?? 'Valued Client';
     final targetMac = (data['m'] as String? ?? '').trim().toUpperCase();
     final expiryStr = data['e'] as String? ?? '';
@@ -609,8 +621,12 @@ class QulopService {
           .map((e) => e.toString().trim().toLowerCase())
           .where((e) => e.isNotEmpty)
           .toSet();
-    } else {
+    } else if (packageTier == pkgEnterprise) {
       licensedFeatures = const {'*'};
+    } else {
+      licensedFeatures = featuresForPackageTier(packageTier)
+          .map((e) => e.toLowerCase())
+          .toSet();
     }
     final allowUpdates = data['u'] != 0 && data['u'] != false;
 

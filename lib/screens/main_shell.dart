@@ -88,12 +88,30 @@ class _MainShellState extends ConsumerState<MainShell> {
     });
     _activeLocationName = _settings.branchName;
     AuthService.configureSessionTimeout(_settings.sessionTimeoutMinutes);
+    AuthService.currentUserNotifier.addListener(_onAuthUserChanged);
     HardwareKeyboard.instance.addHandler(_handleGlobalKeyEvent);
     _sessionTimer = Timer.periodic(
       const Duration(seconds: 30),
       (_) => AuthService.checkSessionValidity(),
     );
     BackupUpdateService.instance.startAutoBackupScheduler();
+  }
+
+  void _onAuthUserChanged() {
+    if (!mounted) return;
+    final user = AuthService.currentUser;
+    if (user == null) {
+      _productToEdit = null;
+      _isDuplicateProduct = false;
+      _saleToResumeInPos = null;
+      ref.read(navigationProvider.notifier).goTo(AppRoute.dashboard);
+    } else {
+      final currentRoute = ref.read(navigationProvider);
+      if (!_canAccessRoute(currentRoute)) {
+        ref.read(navigationProvider.notifier).goTo(AppRoute.dashboard);
+      }
+      setState(() {});
+    }
   }
 
   bool _handleGlobalKeyEvent(KeyEvent event) {
@@ -132,6 +150,7 @@ class _MainShellState extends ConsumerState<MainShell> {
 
   @override
   void dispose() {
+    AuthService.currentUserNotifier.removeListener(_onAuthUserChanged);
     BackupUpdateService.instance.stopAutoBackupScheduler();
     HardwareKeyboard.instance.removeHandler(_handleGlobalKeyEvent);
     _sessionTimer?.cancel();
@@ -216,201 +235,13 @@ class _MainShellState extends ConsumerState<MainShell> {
 
   bool _canAccessRoute(AppRoute route) {
     final user = ref.read(authProvider) ?? AuthService.currentUser;
-    if (_settings.isConfigured) {
-      switch (route) {
-        case AppRoute.restaurantCafe:
-          if (!_settings.isModuleEnabled(BusinessSettings.moduleRestaurant)) {
-            return false;
-          }
-          break;
-        case AppRoute.repairService:
-          if (!_settings.isModuleEnabled(BusinessSettings.moduleRepair)) {
-            return false;
-          }
-          break;
-        case AppRoute.hotelManagement:
-          if (!_settings.isModuleEnabled(BusinessSettings.moduleHotel)) {
-            return false;
-          }
-          break;
-        case AppRoute.gymFitness:
-          if (!_settings.isModuleEnabled(BusinessSettings.moduleGym)) {
-            return false;
-          }
-          break;
-        case AppRoute.manufacturing:
-          if (!_settings
-              .isModuleEnabled(BusinessSettings.moduleManufacturing)) {
-            return false;
-          }
-          break;
-        case AppRoute.fruitMandi:
-          if (!_settings.isModuleEnabled(BusinessSettings.moduleFruitMandi)) {
-            return false;
-          }
-          break;
-        case AppRoute.poultryBusiness:
-          if (!_settings.isModuleEnabled(BusinessSettings.modulePoultry)) {
-            return false;
-          }
-          break;
-        case AppRoute.notificationTemplates:
-          if (!_settings.isModuleEnabled(BusinessSettings.moduleMessaging)) {
-            return false;
-          }
-          break;
-        case AppRoute.cloudSync:
-          if (!_settings.isModuleEnabled(BusinessSettings.moduleCloudSync)) {
-            return false;
-          }
-          break;
-        case AppRoute.paymentAccounts:
-        case AppRoute.chequeManagement:
-        case AppRoute.accountingCrm:
-          if (!_settings
-              .isModuleEnabled(BusinessSettings.moduleAccountingCrm)) {
-            return false;
-          }
-          break;
-        case AppRoute.salesOrders:
-        case AppRoute.purchaseOrders:
-        case AppRoute.sellingPriceGroups:
-        case AppRoute.discountRules:
-        case AppRoute.commissionAgents:
-          if (!_settings
-              .isModuleEnabled(BusinessSettings.moduleWholesaleTools)) {
-            return false;
-          }
-          break;
-        case AppRoute.printLabels:
-        case AppRoute.importProducts:
-          if (!_settings.isModuleEnabled(BusinessSettings.modulePrintLabels)) {
-            return false;
-          }
-          break;
-        case AppRoute.stockTransfers:
-          if (!_settings
-              .isModuleEnabled(BusinessSettings.moduleStockTransfers)) {
-            return false;
-          }
-          break;
-        case AppRoute.stockAdjustments:
-        case AppRoute.inventoryAudit:
-          if (!_settings.isModuleEnabled(BusinessSettings.moduleStockAudit)) {
-            return false;
-          }
-          break;
-        case AppRoute.expenses:
-          if (!_settings.isModuleEnabled(BusinessSettings.moduleExpenses)) {
-            return false;
-          }
-          break;
-        case AppRoute.salesReturn:
-        case AppRoute.purchaseReturn:
-          if (!_settings.isModuleEnabled(BusinessSettings.moduleReturns)) {
-            return false;
-          }
-          break;
-        case AppRoute.annualClosing:
-          if (!_settings
-              .isModuleEnabled(BusinessSettings.moduleFiscalClosing)) {
-            return false;
-          }
-          break;
-        case AppRoute.hrmEmployee:
-          if (!_settings.isModuleEnabled(BusinessSettings.moduleHrm)) {
-            return false;
-          }
-          break;
-        case AppRoute.wooCommerceSync:
-          if (!_settings.isModuleEnabled(BusinessSettings.moduleWooCommerce)) {
-            return false;
-          }
-          break;
-        case AppRoute.reports:
-          if (!_settings.isModuleEnabled(BusinessSettings.moduleReporting)) {
-            return false;
-          }
-          break;
-        default:
-          break;
-      }
-    }
-    if (user == null || user.isAdmin) return true;
-    switch (route) {
-      case AppRoute.dashboard:
-        return true;
-      case AppRoute.posTerminal:
-      case AppRoute.restaurantCafe:
-      case AppRoute.repairService:
-      case AppRoute.hotelManagement:
-      case AppRoute.gymFitness:
-      case AppRoute.fruitMandi:
-      case AppRoute.poultryBusiness:
-      case AppRoute.businessModulesHub:
-      case AppRoute.manufacturing:
-      case AppRoute.hrmEmployee:
-      case AppRoute.accountingCrm:
-      case AppRoute.wooCommerceSync:
-        return user.hasPermission('pos.access');
-      case AppRoute.productsList:
-      case AppRoute.categories:
-      case AppRoute.units:
-      case AppRoute.brands:
-      case AppRoute.warranties:
-        return user.hasPermission('product.view');
-      case AppRoute.addProduct:
-        return _productToEdit != null
-            ? user.hasPermission('product.edit')
-            : user.hasPermission('product.create');
-      case AppRoute.printLabels:
-        return user.hasPermission('product.print_labels');
-      case AppRoute.importProducts:
-        return user.hasPermission('product.import');
-      case AppRoute.salesList:
-      case AppRoute.salesOrders:
-      case AppRoute.commissionAgents:
-        return user.hasPermission('sale.view');
-      case AppRoute.salesReturn:
-        return user.hasPermission('sale.return');
-      case AppRoute.purchasesList:
-      case AppRoute.purchaseOrders:
-        return user.hasPermission('purchase.view');
-      case AppRoute.addPurchase:
-        return user.hasPermission('purchase.create');
-      case AppRoute.purchaseReturn:
-        return user.hasPermission('purchase.return');
-      case AppRoute.customers:
-        return user.hasPermission('customer.view');
-      case AppRoute.suppliers:
-        return user.hasPermission('supplier.view');
-      case AppRoute.expenses:
-        return user.hasPermission('expense.view');
-      case AppRoute.paymentAccounts:
-      case AppRoute.chequeManagement:
-        return user.hasPermission('account.manage');
-      case AppRoute.reports:
-        return user.isSuperAdmin;
-      case AppRoute.stockTransfers:
-        return user.hasPermission('inventory.transfer');
-      case AppRoute.stockAdjustments:
-      case AppRoute.variationTemplates:
-      case AppRoute.sellingPriceGroups:
-      case AppRoute.discountRules:
-        return user.hasPermission('inventory.adjust');
-      case AppRoute.inventoryAudit:
-        return user.hasPermission('inventory.audit');
-      case AppRoute.annualClosing:
-        return user.hasPermission('fiscal.close');
-      case AppRoute.userManagement:
-        return user.hasPermission('user.manage') ||
-            user.hasPermission('role.manage');
-      case AppRoute.settings:
-      case AppRoute.moduleSettings:
-      case AppRoute.cloudSync:
-      case AppRoute.notificationTemplates:
-        return user.hasPermission('settings.manage');
-    }
+    return RoutePermissions.canAccess(
+      user,
+      route,
+      settings: _settings,
+      enforceConfiguredModulesOnly: true,
+      isEditingProduct: _productToEdit != null,
+    );
   }
 
   Widget _buildAccessDeniedView() {
@@ -762,10 +593,18 @@ class _MainShellState extends ConsumerState<MainShell> {
                   children: [
                     SmartSidebar(
                       selectedRoute: selectedRoute,
-                      onSelect: (route) => _navigateTo(
-                        route,
-                        collapseOnCompact: route == AppRoute.posTerminal,
-                      ),
+                      onSelect: (route) {
+                        if (route == AppRoute.addProduct) {
+                          setState(() {
+                            _productToEdit = null;
+                            _isDuplicateProduct = false;
+                          });
+                        }
+                        _navigateTo(
+                          route,
+                          collapseOnCompact: route == AppRoute.posTerminal,
+                        );
+                      },
                       isCollapsed: _sidebarCollapsed,
                       settings: _settings,
                     ),

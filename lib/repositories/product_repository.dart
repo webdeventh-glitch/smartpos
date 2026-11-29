@@ -17,16 +17,19 @@ class ProductRepository extends BaseRepository {
   }
 
   Future<int> addUnit(Unit unit) async {
+    requirePermission('product.edit', anyOf: const ['product.create']);
     return await db.insert('units', unit.toMap());
   }
 
   Future<int> updateUnit(Unit unit) async {
+    requirePermission('product.edit', anyOf: const ['product.create']);
     if (unit.id == null) return 0;
     return await db
         .update('units', unit.toMap(), where: 'id = ?', whereArgs: [unit.id]);
   }
 
   Future<void> deleteUnit(int id) async {
+    requirePermission('product.delete', anyOf: const ['product.edit']);
     await db.delete('units', where: 'id = ?', whereArgs: [id]);
   }
 
@@ -399,16 +402,19 @@ class ProductRepository extends BaseRepository {
   }
 
   Future<int> addSellingPriceGroup(SellingPriceGroup group) async {
+    requirePermission('product.edit', anyOf: const ['product.create']);
     return await db.insert('selling_price_groups', group.toMap());
   }
 
   Future<int> updateSellingPriceGroup(SellingPriceGroup group) async {
+    requirePermission('product.edit', anyOf: const ['product.create']);
     if (group.id == null) return 0;
     return await db.update('selling_price_groups', group.toMap(),
         where: 'id = ?', whereArgs: [group.id]);
   }
 
   Future<void> deleteSellingPriceGroup(int id) async {
+    requirePermission('product.delete', anyOf: const ['product.edit']);
     await db.delete('selling_price_groups', where: 'id = ?', whereArgs: [id]);
   }
 
@@ -419,16 +425,19 @@ class ProductRepository extends BaseRepository {
   }
 
   Future<int> addWarranty(Warranty warranty) async {
+    requirePermission('product.edit', anyOf: const ['product.create']);
     return await db.insert('warranties', warranty.toMap());
   }
 
   Future<int> updateWarranty(Warranty warranty) async {
+    requirePermission('product.edit', anyOf: const ['product.create']);
     if (warranty.id == null) return 0;
     return await db.update('warranties', warranty.toMap(),
         where: 'id = ?', whereArgs: [warranty.id]);
   }
 
   Future<void> deleteWarranty(int id) async {
+    requirePermission('product.delete', anyOf: const ['product.edit']);
     await db.delete('warranties', where: 'id = ?', whereArgs: [id]);
   }
 
@@ -461,6 +470,7 @@ class ProductRepository extends BaseRepository {
 
   Future<int> addProductWithVariations(
       Product product, List<ProductVariation> variations) async {
+    requirePermission('product.create', anyOf: const ['product.import']);
     return await db.transaction((txn) async {
       String uniqueSku = product.sku.trim();
       if (uniqueSku.isEmpty) {
@@ -499,18 +509,128 @@ class ProductRepository extends BaseRepository {
     });
   }
 
+  Future<void> _assertNoProductCollision(
+    DatabaseExecutor txn,
+    Product product,
+  ) async {
+    final sku = product.sku.trim();
+    if (sku.isNotEmpty) {
+      final skuCollision = await txn.query(
+        'products',
+        columns: ['id', 'name'],
+        where: 'sku = ? COLLATE NOCASE AND id != ?',
+        whereArgs: [sku, product.id ?? -1],
+        limit: 1,
+      );
+      if (skuCollision.isNotEmpty) {
+        throw StateError(
+          'SKU "$sku" is already used by product "${skuCollision.first['name']}".',
+        );
+      }
+    }
+    final barcode = product.barcode.trim();
+    if (barcode.isNotEmpty) {
+      final bcCollision = await txn.query(
+        'products',
+        columns: ['id', 'name'],
+        where: 'barcode = ? COLLATE NOCASE AND id != ?',
+        whereArgs: [barcode, product.id ?? -1],
+        limit: 1,
+      );
+      if (bcCollision.isNotEmpty) {
+        throw StateError(
+          'Barcode "$barcode" is already used by product "${bcCollision.first['name']}".',
+        );
+      }
+    }
+  }
+
   Future<void> updateProductWithVariations(
       Product product, List<ProductVariation> variations) async {
+    requirePermission('product.edit');
+    if (product.id == null) {
+      throw ArgumentError(
+          'Product ID is required for updateProductWithVariations.');
+    }
+    final prodId = product.id!;
     await db.transaction((txn) async {
-      await txn.update('products', product.toMap(),
-          where: 'id = ?',
-          whereArgs: [product.id],
-          conflictAlgorithm: ConflictAlgorithm.replace);
-      await txn.delete('variations',
-          where: 'product_id = ?', whereArgs: [product.id]);
-      for (var v in variations) {
-        await txn.insert('variations', v.toMap(product.id!),
-            conflictAlgorithm: ConflictAlgorithm.replace);
+      await _assertNoProductCollision(txn, product);
+
+      final oldProdRows = await txn.query(
+        'products',
+        columns: ['stock_quantity'],
+        where: 'id = ?',
+        whereArgs: [prodId],
+        limit: 1,
+      );
+      final oldStock = oldProdRows.isNotEmpty
+          ? ((oldProdRows.first['stock_quantity'] as num?)?.toDouble() ?? 0.0)
+          : 0.0;
+      final stockDiff = product.stockQuantity - oldStock;
+      if (stockDiff.abs() > 0.0001) {
+        await adjustLocationStock(
+          txn,
+          productId: prodId,
+          locationId: 1,
+          delta: stockDiff,
+        );
+      }
+
+      await txn.update(
+        'products',
+        product.toMap(),
+        where: 'id = ?',
+        whereArgs: [prodId],
+        conflictAlgorithm: ConflictAlgorithm.abort,
+      );
+
+      // Upsert variations in place to preserve historical sale_items.variation_id links
+      final existingVarRows = await txn.query(
+        'variations',
+        columns: ['id'],
+        where: 'product_id = ?',
+        whereArgs: [prodId],
+      );
+      final existingIds =
+          existingVarRows.map((r) => r['id'] as int?).whereType<int>().toSet();
+      final retainedIds = <int>{};
+
+      for (final v in variations) {
+        if (v.id != null && existingIds.contains(v.id)) {
+          retainedIds.add(v.id!);
+          await txn.update(
+            'variations',
+            v.toMap(prodId),
+            where: 'id = ? AND product_id = ?',
+            whereArgs: [v.id, prodId],
+            conflictAlgorithm: ConflictAlgorithm.abort,
+          );
+        } else {
+          final map = v.toMap(prodId)..remove('id');
+          await txn.insert(
+            'variations',
+            map,
+            conflictAlgorithm: ConflictAlgorithm.abort,
+          );
+        }
+      }
+
+      for (final removedId in existingIds.difference(retainedIds)) {
+        final usageRows = await txn.rawQuery(
+          'SELECT COUNT(*) AS cnt FROM sale_items WHERE variation_id = ?',
+          [removedId],
+        );
+        final usedInSales = (usageRows.first['cnt'] as num?)?.toInt() ?? 0;
+        if (usedInSales > 0) {
+          throw StateError(
+            'Cannot delete variation #$removedId because it is referenced in $usedInSales historical sale line(s).',
+          );
+        }
+        await txn.delete(
+          'variations',
+          where: 'id = ? AND product_id = ?',
+          whereArgs: [removedId, prodId],
+        );
       }
     });
   }
@@ -783,6 +903,7 @@ class ProductRepository extends BaseRepository {
   }
 
   Future<int> addProduct(Product product) async {
+    requirePermission('product.create', anyOf: const ['product.import']);
     String uniqueSku = product.sku.trim();
     if (uniqueSku.isEmpty) {
       uniqueSku = 'PRD-${DateTime.now().millisecondsSinceEpoch % 1000000}';
@@ -852,14 +973,55 @@ class ProductRepository extends BaseRepository {
   }
 
   Future<int> updateProduct(Product product) async {
+    requirePermission('product.edit');
     final oldRows = product.id != null
         ? await db.query('products',
             where: 'id = ?', whereArgs: [product.id], limit: 1)
         : const <Map<String, dynamic>>[];
-    final res = await db.update('products', product.toMap(),
+    final res = await db.transaction((txn) async {
+      await _assertNoProductCollision(txn, product);
+      if (product.id != null && oldRows.isNotEmpty) {
+        final oldStock =
+            (oldRows.first['stock_quantity'] as num?)?.toDouble() ?? 0.0;
+        final stockDiff = product.stockQuantity - oldStock;
+        if (stockDiff.abs() > 0.0001) {
+          await adjustLocationStock(
+            txn,
+            productId: product.id!,
+            locationId: 1,
+            delta: stockDiff,
+          );
+          await txn.insert('stock_adjustments', {
+            'ref_no':
+                'ADJ-EDIT-${product.id}-${DateTime.now().millisecondsSinceEpoch % 100000}',
+            'location_id': 1,
+            'location_name': 'Main Branch HQ',
+            'adjustment_type': stockDiff > 0 ? 'increase' : 'normal',
+            'total_amount': (stockDiff.abs() * product.purchasePrice),
+            'recovered_amount': 0.0,
+            'reason': 'Direct product catalog stock edit',
+            'date': DateTime.now().toIso8601String(),
+            'items_json': jsonEncode([
+              {
+                'product_id': product.id,
+                'product_name': product.name,
+                'sku': product.sku,
+                'quantity': stockDiff.abs(),
+                'unit_cost': product.purchasePrice,
+                'direction': stockDiff > 0 ? 'in' : 'out',
+              }
+            ]),
+          });
+        }
+      }
+      return await txn.update(
+        'products',
+        product.toMap(),
         where: 'id = ?',
         whereArgs: [product.id],
-        conflictAlgorithm: ConflictAlgorithm.replace);
+        conflictAlgorithm: ConflictAlgorithm.abort,
+      );
+    });
     try {
       await dbService.queueSyncItem(
         entityType: 'product',
@@ -892,40 +1054,92 @@ class ProductRepository extends BaseRepository {
     return res;
   }
 
-  /// Checks whether a product has any linked commercial transactions (sales or purchases)
+  /// Checks whether a product has any linked commercial or inventory transactions
   Future<Map<String, dynamic>> checkProductTransactionUsage(
       int productId) async {
     int salesCount = 0;
     int purchasesCount = 0;
+    int otherCount = 0;
 
-    try {
-      final sRows = await db.rawQuery(
-        'SELECT COUNT(*) as cnt FROM sale_items WHERE product_id = ?',
-        [productId],
-      );
-      if (sRows.isNotEmpty) {
-        salesCount = (sRows.first['cnt'] as num?)?.toInt() ?? 0;
-      }
-    } catch (_) {}
+    final sRows = await db.rawQuery(
+      'SELECT COUNT(*) as cnt FROM sale_items WHERE product_id = ?',
+      [productId],
+    );
+    if (sRows.isNotEmpty) {
+      salesCount = (sRows.first['cnt'] as num?)?.toInt() ?? 0;
+    }
 
-    try {
-      final pRows = await db.rawQuery(
-        'SELECT COUNT(*) as cnt FROM purchase_items WHERE product_id = ?',
-        [productId],
-      );
-      if (pRows.isNotEmpty) {
-        purchasesCount = (pRows.first['cnt'] as num?)?.toInt() ?? 0;
+    // Purchases store lines in purchases.items_json (no purchase_items table exists)
+    final pRows = await db.query(
+      'purchases',
+      columns: ['items_json'],
+      where: 'items_json LIKE ?',
+      whereArgs: ['%$productId%'],
+    );
+    for (final row in pRows) {
+      try {
+        final decoded = jsonDecode(row['items_json']?.toString() ?? '[]');
+        if (decoded is List &&
+            decoded.any((it) =>
+                it is Map &&
+                (it['product_id'] as num?)?.toInt() == productId)) {
+          purchasesCount++;
+        }
+      } catch (_) {}
+    }
+
+    for (final sql in [
+      'SELECT COUNT(*) as cnt FROM sale_return_items WHERE product_id = ?',
+      'SELECT COUNT(*) as cnt FROM purchase_return_items WHERE product_id = ?',
+    ]) {
+      final rows = await db.rawQuery(sql, [productId]);
+      if (rows.isNotEmpty) {
+        otherCount += (rows.first['cnt'] as num?)?.toInt() ?? 0;
       }
-    } catch (_) {}
+    }
+
+    // Block if used as a component inside another bundle product
+    final bundleRows = await db.rawQuery(
+      'SELECT COUNT(*) as cnt FROM product_bundles WHERE sub_product_id = ?',
+      [productId],
+    );
+    if (bundleRows.isNotEmpty) {
+      otherCount += (bundleRows.first['cnt'] as num?)?.toInt() ?? 0;
+    }
+
+    for (final table in ['stock_transfers', 'stock_adjustments']) {
+      final whereClause = table == 'stock_adjustments'
+          ? "items_json LIKE ? AND ref_no NOT LIKE 'ADJ-EDIT-%'"
+          : 'items_json LIKE ?';
+      final tRows = await db.query(
+        table,
+        columns: ['items_json'],
+        where: whereClause,
+        whereArgs: ['%$productId%'],
+      );
+      for (final row in tRows) {
+        try {
+          final decoded = jsonDecode(row['items_json']?.toString() ?? '[]');
+          if (decoded is List &&
+              decoded.any((it) =>
+                  it is Map &&
+                  (it['product_id'] as num?)?.toInt() == productId)) {
+            otherCount++;
+          }
+        } catch (_) {}
+      }
+    }
 
     return {
-      'hasTransactions': (salesCount + purchasesCount) > 0,
+      'hasTransactions': (salesCount + purchasesCount + otherCount) > 0,
       'salesCount': salesCount,
       'purchasesCount': purchasesCount,
+      'otherCount': otherCount,
     };
   }
 
   Future<int> deleteProduct(int id, {bool force = false}) async {
+    requirePermission('product.delete');
     if (!force) {
       final usage = await checkProductTransactionUsage(id);
       if (usage['hasTransactions'] == true) {
@@ -936,7 +1150,19 @@ class ProductRepository extends BaseRepository {
 
     final oldRows =
         await db.query('products', where: 'id = ?', whereArgs: [id], limit: 1);
-    final res = await db.delete('products', where: 'id = ?', whereArgs: [id]);
+    final res = await db.transaction((txn) async {
+      await txn.delete('product_locations',
+          where: 'product_id = ?', whereArgs: [id]);
+      await txn.delete('variations', where: 'product_id = ?', whereArgs: [id]);
+      await txn.delete('product_bundles',
+          where: 'parent_product_id = ?', whereArgs: [id]);
+      await txn.delete(
+        'stock_adjustments',
+        where: 'ref_no LIKE ?',
+        whereArgs: ['ADJ-EDIT-$id-%'],
+      );
+      return await txn.delete('products', where: 'id = ?', whereArgs: [id]);
+    });
     await recordActivity(
       action: 'deleted',
       entityType: 'product',
@@ -962,18 +1188,21 @@ class ProductRepository extends BaseRepository {
   }
 
   Future<int> addCategory(Category cat) async {
+    requirePermission('product.edit', anyOf: const ['product.create']);
     return await db.insert('categories', cat.toMap());
   }
 
   Future<int> insertCategory(Category cat) => addCategory(cat);
 
   Future<int> updateCategory(Category cat) async {
+    requirePermission('product.edit', anyOf: const ['product.create']);
     if (cat.id == null) return 0;
     return await db.update('categories', cat.toMap(),
         where: 'id = ?', whereArgs: [cat.id]);
   }
 
   Future<int> deleteCategory(int id) async {
+    requirePermission('product.delete', anyOf: const ['product.edit']);
     return await db.delete('categories', where: 'id = ?', whereArgs: [id]);
   }
 
@@ -983,18 +1212,21 @@ class ProductRepository extends BaseRepository {
   }
 
   Future<int> addBrand(Brand brand) async {
+    requirePermission('product.edit', anyOf: const ['product.create']);
     return await db.insert('brands', brand.toMap());
   }
 
   Future<int> insertBrand(Brand brand) => addBrand(brand);
 
   Future<int> updateBrand(Brand brand) async {
+    requirePermission('product.edit', anyOf: const ['product.create']);
     if (brand.id == null) return 0;
     return await db.update('brands', brand.toMap(),
         where: 'id = ?', whereArgs: [brand.id]);
   }
 
   Future<int> deleteBrand(int id) async {
+    requirePermission('product.delete', anyOf: const ['product.edit']);
     return await db.delete('brands', where: 'id = ?', whereArgs: [id]);
   }
 
@@ -1056,9 +1288,10 @@ class ProductRepository extends BaseRepository {
     try {
       final purchaseRows = await db.query(
         'purchases',
-        where: "status = 'received'",
+        where:
+            "status = 'received' AND COALESCE(is_purchase_order, 0) = 0 AND items_json LIKE ?",
+        whereArgs: ['%$productId%'],
         orderBy: 'created_at DESC',
-        limit: 200,
       );
       for (final p in purchaseRows) {
         final rawJson = p['items_json']?.toString() ?? '[]';
@@ -1068,11 +1301,13 @@ class ProductRepository extends BaseRepository {
             if (it is Map && (it['product_id'] as num?)?.toInt() == productId) {
               final q = (it['quantity'] as num?)?.toDouble() ?? 0.0;
               final bonus = (it['bonus_quantity'] as num?)?.toDouble() ?? 0.0;
+              final mult = (it['unit_multiplier'] as num?)?.toDouble() ?? 1.0;
+              final safeMult = mult > 0 ? mult : 1.0;
               entries.add({
                 'type': 'Purchase',
                 'refNo': p['ref_no'] ?? '',
                 'party': p['supplier_name'] ?? '',
-                'qtyChange': q + bonus,
+                'qtyChange': (q + bonus) * safeMult,
                 'unitPrice': (it['purchase_price'] as num?)?.toDouble() ??
                     (it['unit_cost'] as num?)?.toDouble() ??
                     0.0,
@@ -1113,20 +1348,23 @@ class ProductRepository extends BaseRepository {
     try {
       final adjRows = await db.query(
         'stock_adjustments',
+        where: 'items_json LIKE ?',
+        whereArgs: ['%$productId%'],
         orderBy: 'date DESC',
-        limit: 100,
       );
       for (final a in adjRows) {
         final rawJson = a['items_json']?.toString() ?? '[]';
         final decoded = jsonDecode(rawJson);
         if (decoded is List) {
+          final adjTypeRaw =
+              (a['adjustment_type']?.toString() ?? 'normal').toLowerCase();
+          final isIncrease =
+              adjTypeRaw == 'increase' || adjTypeRaw == 'addition';
           for (final it in decoded) {
             if (it is Map && (it['product_id'] as num?)?.toInt() == productId) {
               final q = (it['quantity'] as num?)?.toDouble() ?? 0.0;
-              final dir = it['direction']?.toString() ??
-                  (a['adjustment_type']?.toString() == 'addition'
-                      ? 'in'
-                      : 'out');
+              final dir =
+                  it['direction']?.toString() ?? (isIncrease ? 'in' : 'out');
               entries.add({
                 'type':
                     'Stock Adjustment (${a['adjustment_type'] ?? 'normal'})',
@@ -1146,26 +1384,39 @@ class ProductRepository extends BaseRepository {
     try {
       final trRows = await db.query(
         'stock_transfers',
+        where: "status IN ('in_transit', 'completed') AND items_json LIKE ?",
+        whereArgs: ['%$productId%'],
         orderBy: 'date DESC',
-        limit: 100,
       );
       for (final t in trRows) {
         final rawJson = t['items_json']?.toString() ?? '[]';
         final decoded = jsonDecode(rawJson);
+        final trStatus = (t['status']?.toString() ?? 'completed').toLowerCase();
         if (decoded is List) {
           for (final it in decoded) {
             if (it is Map && (it['product_id'] as num?)?.toInt() == productId) {
-              final q = (it['quantity'] as num?)?.toDouble() ?? 0.0;
+              final q = ((it['quantity'] as num?)?.toDouble() ?? 0.0).abs();
+              final unitCost = (it['unit_price'] as num?)?.toDouble() ?? 0.0;
               entries.add({
-                'type':
-                    'Transfer (${t['from_location_name']} → ${t['to_location_name']})',
+                'type': 'Transfer Out (${t['from_location_name']})',
                 'refNo': t['ref_no'] ?? '',
-                'party': t['status']?.toString() ?? 'completed',
-                'qtyChange': q,
-                'unitPrice': 0.0,
+                'party': 'To ${t['to_location_name']} ($trStatus)',
+                'qtyChange': -q,
+                'unitPrice': unitCost,
                 'batch': '',
                 'date': t['date']?.toString() ?? '',
               });
+              if (trStatus == 'completed') {
+                entries.add({
+                  'type': 'Transfer In (${t['to_location_name']})',
+                  'refNo': t['ref_no'] ?? '',
+                  'party': 'From ${t['from_location_name']}',
+                  'qtyChange': q,
+                  'unitPrice': unitCost,
+                  'batch': '',
+                  'date': t['date']?.toString() ?? '',
+                });
+              }
             }
           }
         }
@@ -1186,6 +1437,10 @@ class ProductRepository extends BaseRepository {
     double purchaseDelta = 0.0,
     bool updatePurchasePrice = false,
   }) async {
+    requirePermission('product.edit');
+    if (updatePurchasePrice) {
+      requirePermission('report.view_cost_price');
+    }
     final whereParts = <String>[];
     final whereArgs = <dynamic>[];
     if (categoryId != null) {
@@ -1234,6 +1489,42 @@ class ProductRepository extends BaseRepository {
           where: 'id = ?',
           whereArgs: [id],
         );
+
+        // Also update child variations so variable products stay consistent
+        final varRows = await txn.query(
+          'variations',
+          columns: ['id', 'purchase_price', 'selling_price'],
+          where: 'product_id = ?',
+          whereArgs: [id],
+        );
+        for (final vr in varRows) {
+          final vId = (vr['id'] as num?)?.toInt();
+          if (vId == null) continue;
+          final vOldPurchase =
+              (vr['purchase_price'] as num?)?.toDouble() ?? 0.0;
+          final vOldSelling = (vr['selling_price'] as num?)?.toDouble() ?? 0.0;
+          double vNewPurchase = vOldPurchase;
+          if (updatePurchasePrice) {
+            vNewPurchase = mode == 'percent'
+                ? vOldPurchase * (1 + purchaseDelta / 100.0)
+                : vOldPurchase + purchaseDelta;
+            if (vNewPurchase < 0) vNewPurchase = 0.0;
+          }
+          double vNewSelling = mode == 'percent'
+              ? vOldSelling * (1 + sellingDelta / 100.0)
+              : vOldSelling + sellingDelta;
+          if (vNewSelling < 0) vNewSelling = 0.0;
+          await txn.update(
+            'variations',
+            {
+              'purchase_price': double.parse(vNewPurchase.toStringAsFixed(2)),
+              'selling_price': double.parse(vNewSelling.toStringAsFixed(2)),
+            },
+            where: 'id = ?',
+            whereArgs: [vId],
+          );
+        }
+
         updated++;
       }
     });

@@ -37,42 +37,24 @@ class PosHotkeyManager {
             onPriceCheck,
       const SingleActivator(LogicalKeyboardKey.f11): onOpenCustomProductDialog,
       const SingleActivator(LogicalKeyboardKey.f12): onToggleWholesaleMode,
-      const SingleActivator(LogicalKeyboardKey.keyZ, control: true): onUndo,
-      const SingleActivator(LogicalKeyboardKey.keyY, control: true): onRedo,
-      const SingleActivator(LogicalKeyboardKey.numpadAdd): () {
-        if (isCartNotEmpty && !isEditingText) {
-          onIncrementLastItem();
-        }
-      },
-      const SingleActivator(LogicalKeyboardKey.equal): () {
-        if (isCartNotEmpty && !isEditingText) {
-          onIncrementLastItem();
-        }
-      },
-      const SingleActivator(LogicalKeyboardKey.numpadSubtract): () {
-        if (isCartNotEmpty && !isEditingText) {
-          onDecrementLastItem();
-        }
-      },
-      const SingleActivator(LogicalKeyboardKey.minus): () {
-        if (isCartNotEmpty && !isEditingText) {
-          onDecrementLastItem();
-        }
-      },
-      const SingleActivator(LogicalKeyboardKey.delete): () {
-        if (isCartNotEmpty && !isEditingText) {
-          onRemoveLastItem();
-        }
-      },
       const SingleActivator(LogicalKeyboardKey.escape): onEscape,
-      const SingleActivator(LogicalKeyboardKey.slash, shift: true): () {
-        if (!isEditingText) onShowShortcuts();
-      },
-      const SingleActivator(LogicalKeyboardKey.question, shift: true): () {
-        if (!isEditingText) onShowShortcuts();
-      },
-      const SingleActivator(LogicalKeyboardKey.question): () {
-        if (!isEditingText) onShowShortcuts();
+      if (!isEditingText) ...{
+        const SingleActivator(LogicalKeyboardKey.keyZ, control: true): onUndo,
+        const SingleActivator(LogicalKeyboardKey.keyY, control: true): onRedo,
+        if (isCartNotEmpty) ...{
+          const SingleActivator(LogicalKeyboardKey.numpadAdd):
+              onIncrementLastItem,
+          const SingleActivator(LogicalKeyboardKey.equal): onIncrementLastItem,
+          const SingleActivator(LogicalKeyboardKey.numpadSubtract):
+              onDecrementLastItem,
+          const SingleActivator(LogicalKeyboardKey.minus): onDecrementLastItem,
+          const SingleActivator(LogicalKeyboardKey.delete): onRemoveLastItem,
+        },
+        const SingleActivator(LogicalKeyboardKey.slash, shift: true):
+            onShowShortcuts,
+        const SingleActivator(LogicalKeyboardKey.question, shift: true):
+            onShowShortcuts,
+        const SingleActivator(LogicalKeyboardKey.question): onShowShortcuts,
       },
     };
 

@@ -90,11 +90,11 @@ void main() {
       gramItem.changeUnit('Gram (0.001Kg)', 0.001);
       expect(gramItem.subtotal, 83.25);
 
-      // Percentage discount + TaxGroup calculation (exact sum preservation)
+      // Percentage discount + TaxGroup calculation (exact sum preservation via half-up Money.round2)
       gramItem.setItemDiscount(
-          'percentage', 10.0); // 10% of 83.25 = 8.325 -> 8.32
-      expect(gramItem.calculatedDiscount, 8.32);
-      expect(gramItem.subtotal, 74.93);
+          'percentage', 10.0); // 10% of 83.25 = 8.325 -> 8.33 (half-up)
+      expect(gramItem.calculatedDiscount, 8.33);
+      expect(gramItem.subtotal, 74.92);
       expect(
           gramItem.calculatedDiscount + gramItem.subtotal, gramItem.packValue);
 

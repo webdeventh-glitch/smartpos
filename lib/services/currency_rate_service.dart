@@ -81,64 +81,92 @@ class CurrencyRateService {
   static const String fallbackApiUrl =
       'https://api.exchangerate-api.com/v4/latest/USD';
 
+  static const Map<String, double> _offlineUnitsPerUsd = {
+    'USD': 1.0,
+    'PKR': 277.50,
+    'SAR': 3.75,
+    'AED': 3.6725,
+    'EUR': 0.92,
+    'GBP': 0.7817,
+    'AFN': 67.68,
+    'CNY': 7.2078,
+    'CAD': 1.4015,
+    'INR': 84.0,
+    'BDT': 119.5,
+    'TRY': 34.2,
+    'MYR': 4.45,
+    'QAR': 3.64,
+    'OMR': 0.385,
+    'KWD': 0.307,
+    'BHD': 0.376,
+  };
+
   /// Standard curated trade currencies for cash counter checkout
   static List<CurrencyRate> defaultRatesForBase(String baseCurrency) {
-    final base = baseCurrency.toUpperCase();
+    final base = baseCurrency.trim().toUpperCase();
     final isPkr = base == 'PKR';
+    final basePerUsd = _offlineUnitsPerUsd[base] ?? 1.0;
 
-    // Baseline offline rates for PKR base
+    double pivotRate(String targetCode, double pkrLiveRate) {
+      if (isPkr) return pkrLiveRate;
+      if (targetCode == base) return 1.0;
+      final targetPerUsd = _offlineUnitsPerUsd[targetCode] ?? 1.0;
+      return double.parse((basePerUsd / targetPerUsd).toStringAsFixed(4));
+    }
+
+    // Baseline offline rates normalized cleanly for any base currency
     return [
       CurrencyRate(
         code: 'USD',
         symbol: '\$',
         name: 'US Dollar',
         country: 'United States',
-        liveRate: isPkr ? 277.50 : 1.0,
+        liveRate: pivotRate('USD', 277.50),
         customRate: isPkr ? 280.00 : null,
-        isEnabled: true,
+        isEnabled: base != 'USD',
       ),
       CurrencyRate(
         code: 'SAR',
         symbol: '﷼',
         name: 'Saudi Riyal',
         country: 'Saudi Arabia',
-        liveRate: isPkr ? 74.00 : 0.27,
+        liveRate: pivotRate('SAR', 74.00),
         customRate: isPkr ? 74.50 : null,
-        isEnabled: true,
+        isEnabled: base != 'SAR',
       ),
       CurrencyRate(
         code: 'AED',
         symbol: 'د.إ',
         name: 'UAE Dirham',
         country: 'United Arab Emirates',
-        liveRate: isPkr ? 75.50 : 0.27,
+        liveRate: pivotRate('AED', 75.50),
         customRate: isPkr ? 76.00 : null,
-        isEnabled: true,
+        isEnabled: base != 'AED',
       ),
       CurrencyRate(
         code: 'EUR',
         symbol: '€',
         name: 'Euro',
         country: 'European Union',
-        liveRate: isPkr ? 302.00 : 1.09,
+        liveRate: pivotRate('EUR', 302.00),
         customRate: isPkr ? 305.00 : null,
-        isEnabled: true,
+        isEnabled: base != 'EUR',
       ),
       CurrencyRate(
         code: 'GBP',
         symbol: '£',
         name: 'British Pound',
         country: 'United Kingdom',
-        liveRate: isPkr ? 355.00 : 1.30,
+        liveRate: pivotRate('GBP', 355.00),
         customRate: isPkr ? 360.00 : null,
-        isEnabled: true,
+        isEnabled: base != 'GBP',
       ),
       CurrencyRate(
         code: 'AFN',
         symbol: '؋',
         name: 'Afghan Afghani',
         country: 'Afghanistan',
-        liveRate: isPkr ? 4.10 : 0.015,
+        liveRate: pivotRate('AFN', 4.10),
         customRate: isPkr ? 4.25 : null,
         isEnabled: isPkr,
       ),
@@ -147,7 +175,7 @@ class CurrencyRateService {
         symbol: '¥',
         name: 'Chinese Yuan',
         country: 'China',
-        liveRate: isPkr ? 38.50 : 0.14,
+        liveRate: pivotRate('CNY', 38.50),
         customRate: isPkr ? 39.00 : null,
         isEnabled: false,
       ),
@@ -156,7 +184,7 @@ class CurrencyRateService {
         symbol: 'C\$',
         name: 'Canadian Dollar',
         country: 'Canada',
-        liveRate: isPkr ? 198.00 : 0.72,
+        liveRate: pivotRate('CAD', 198.00),
         customRate: isPkr ? 200.00 : null,
         isEnabled: false,
       ),

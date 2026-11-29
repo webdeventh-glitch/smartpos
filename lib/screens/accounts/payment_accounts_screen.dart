@@ -618,6 +618,9 @@ class _PaymentAccountsScreenState extends State<PaymentAccountsScreen>
                               double.tryParse(amountCtrl.text.trim()) ?? 0.0;
                           if (amount <= 0) return;
 
+                          if (!ctx.mounted) return;
+                          Navigator.pop(ctx);
+
                           final transfer = AccountTransfer(
                             fromAccountId: fromAcc.id!,
                             fromAccountName: fromAcc.name,
@@ -631,7 +634,6 @@ class _PaymentAccountsScreenState extends State<PaymentAccountsScreen>
                           );
 
                           await db.transferAccountFunds(transfer);
-                          if (ctx.mounted) Navigator.pop(ctx);
                           _load();
 
                           if (mounted) {
@@ -861,14 +863,16 @@ class _PaymentAccountsScreenState extends State<PaymentAccountsScreen>
                           final amt =
                               double.tryParse(amountCtrl.text.trim()) ?? 0.0;
                           if (amt <= 0) return;
+                          final noteVal = noteCtrl.text.trim();
+                          if (!ctx.mounted) return;
+                          Navigator.pop(ctx);
                           final db = await DatabaseService.initialize();
                           await db.depositToAccount(
                             accountId: acc.id!,
                             amount: amt,
-                            note: noteCtrl.text.trim(),
+                            note: noteVal,
                             paymentMethod: paymentMethod,
                           );
-                          if (ctx.mounted) Navigator.pop(ctx);
                           _load();
                           if (mounted) {
                             ScaffoldMessenger.of(context).showSnackBar(

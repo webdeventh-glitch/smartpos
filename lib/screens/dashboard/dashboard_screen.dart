@@ -610,30 +610,33 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       onTap: () => widget.onNavigateToRoute(AppRoute.salesList),
                     ),
 
-                    // 2. Net
-                    _smartPosCard(
-                      icon: Icons.payments_outlined,
-                      iconColor: const Color(0xFF16A34A),
-                      iconBg: const Color(0xFFDCFCE7),
-                      title:
-                          PosLocalization.tr('Net', settings: widget.settings),
-                      subtitle: netProfit.abs() >= 1000
-                          ? CurrencyFormatter.inActiveWords(netProfit,
-                              settings: widget.settings)
-                          : null,
-                      value: CurrencyFormatter.exact(netProfit,
-                          currency: '$currency '),
-                      showInfo: true,
-                      tooltip:
-                          'Net Profit = Total Sales - Cost of Goods - Expenses',
-                      onTap: () {
-                        if (AuthService.currentUser
-                                ?.hasPermission('report.view') ??
-                            true) {
-                          widget.onNavigateToRoute(AppRoute.reports);
-                        }
-                      },
-                    ),
+                    // 2. Net (only visible to roles with report.view_profit)
+                    if (RoutePermissions.canViewProfit(AuthService.currentUser))
+                      _smartPosCard(
+                        icon: Icons.payments_outlined,
+                        iconColor: const Color(0xFF16A34A),
+                        iconBg: const Color(0xFFDCFCE7),
+                        title: PosLocalization.tr('Net',
+                            settings: widget.settings),
+                        subtitle: netProfit.abs() >= 1000
+                            ? CurrencyFormatter.inActiveWords(netProfit,
+                                settings: widget.settings)
+                            : null,
+                        value: CurrencyFormatter.exact(netProfit,
+                            currency: '$currency '),
+                        showInfo: true,
+                        tooltip:
+                            'Net Profit = Total Sales - Cost of Goods - Expenses',
+                        onTap: () {
+                          if (RoutePermissions.canAccess(
+                            AuthService.currentUser,
+                            AppRoute.reports,
+                            settings: widget.settings,
+                          )) {
+                            widget.onNavigateToRoute(AppRoute.reports);
+                          }
+                        },
+                      ),
 
                     // 3. Invoice due
                     _smartPosCard(
@@ -793,8 +796,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   onTap: () =>
                       widget.onNavigateToRoute(AppRoute.inventoryAudit),
                 ),
-                if (AuthService.currentUser?.hasPermission('report.view') ??
-                    true)
+                if (RoutePermissions.canAccess(
+                  AuthService.currentUser,
+                  AppRoute.reports,
+                  settings: widget.settings,
+                ))
                   _actionPill(
                     icon: Icons.analytics_outlined,
                     label: PosLocalization.tr('Reports',

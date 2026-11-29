@@ -1180,44 +1180,63 @@ class _RepairServiceScreenState extends State<RepairServiceScreen> {
                         onPressed: selectedProduct == null
                             ? null
                             : () async {
+                                final prod = selectedProduct!;
+                                if (prod.id == null) return;
                                 final qty =
                                     double.tryParse(qtyCtrl.text.trim()) ?? 1.0;
                                 if (qty <= 0) return;
 
-                                // Atomically deduct stock from SQLite
-                                await db.db.rawUpdate(
-                                  'UPDATE products SET stock_quantity = stock_quantity - ? WHERE id = ?',
-                                  [qty, selectedProduct!.id],
-                                );
-
-                                final partCost =
-                                    selectedProduct!.sellingPrice * qty;
+                                final partCost = prod.sellingPrice * qty;
                                 final newEntry = {
-                                  'product_id': selectedProduct!.id,
-                                  'name': selectedProduct!.name,
+                                  'product_id': prod.id,
+                                  'name': prod.name,
                                   'quantity': qty,
                                   'cost': partCost,
                                 };
 
-                                currentParts.add(newEntry);
+                                final updatedParts =
+                                    List<Map<String, dynamic>>.from(
+                                        currentParts)
+                                      ..add(newEntry);
                                 final currentCost = (job['est_cost'] is num)
                                     ? (job['est_cost'] as num).toDouble()
                                     : (job['estCost'] is num)
                                         ? (job['estCost'] as num).toDouble()
                                         : 0.0;
                                 final updatedCost = currentCost + partCost;
-
+                                final updatedPartsJson =
+                                    jsonEncode(updatedParts);
                                 final id = job['id'] as int?;
-                                if (id != null) {
-                                  await db.updateRepairJob(id, {
-                                    'used_parts': jsonEncode(currentParts),
-                                    'est_cost': updatedCost,
-                                  });
-                                }
-                                job['used_parts'] = jsonEncode(currentParts);
+
+                                await db.db.transaction((txn) async {
+                                  await txn.rawUpdate(
+                                    'UPDATE products SET stock_quantity = stock_quantity - ? WHERE id = ?',
+                                    [qty, prod.id],
+                                  );
+                                  await txn.rawUpdate(
+                                    'UPDATE product_locations SET qty_available = qty_available - ? WHERE product_id = ? AND location_id = 1',
+                                    [qty, prod.id],
+                                  );
+                                  if (id != null) {
+                                    await txn.update(
+                                      'repair_jobs',
+                                      {
+                                        'used_parts': updatedPartsJson,
+                                        'est_cost': updatedCost,
+                                      },
+                                      where: 'id = ?',
+                                      whereArgs: [id],
+                                    );
+                                  }
+                                });
+
+                                currentParts
+                                  ..clear()
+                                  ..addAll(updatedParts);
+                                job['used_parts'] = updatedPartsJson;
                                 job['est_cost'] = updatedCost;
 
-                                setDlgState(() {});
+                                if (ctx.mounted) setDlgState(() {});
                                 await _loadJobs();
                                 if (!mounted) return;
                                 ScaffoldMessenger.of(context).showSnackBar(
@@ -1226,7 +1245,7 @@ class _RepairServiceScreenState extends State<RepairServiceScreen> {
                                         'Deducted {qty}x {name} from inventory! Attached to repair sheet.',
                                         {
                                           'qty': '${qty.toInt()}',
-                                          'name': selectedProduct!.name
+                                          'name': prod.name
                                         },
                                         settings: widget.settings)),
                                     backgroundColor: const Color(0xFF10B981),

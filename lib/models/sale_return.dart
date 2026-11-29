@@ -1,7 +1,52 @@
 import 'dart:convert';
+import 'sale.dart';
+import 'sale_item.dart';
 
 /// Sales Return Model
 class SaleReturn {
+  /// Computes the exact net refundable unit price for [item] on [sale],
+  /// prorating line discounts, invoice-level order/loyalty discounts, and tax
+  /// (excluding shipping charges).
+  static double calculateLineRefundableUnitPrice(
+    Sale sale,
+    SaleItem item,
+    List<SaleItem> allItems,
+  ) {
+    if (item.quantity <= 0) return item.unitPrice;
+    final lineNet = item.subtotal > 0
+        ? item.subtotal
+        : ((item.unitPrice * item.quantity) - item.discount)
+            .clamp(0.0, double.infinity);
+
+    final positiveItemsNet =
+        allItems.where((it) => it.quantity > 0).fold<double>(0.0, (sum, it) {
+      final net = it.subtotal > 0
+          ? it.subtotal
+          : ((it.unitPrice * it.quantity) - it.discount)
+              .clamp(0.0, double.infinity);
+      return sum + net;
+    });
+    final itemsNetSum = positiveItemsNet > 0 ? positiveItemsNet : sale.subtotal;
+    final lineShare =
+        itemsNetSum > 0 ? (lineNet / itemsNetSum).clamp(0.0, 1.0) : 0.0;
+
+    final allocatedOrderDisc = sale.discount * lineShare;
+    final lineAfterAllDisc =
+        (lineNet - allocatedOrderDisc).clamp(0.0, double.infinity);
+
+    final sumItemTaxes = allItems
+        .where((it) => it.quantity > 0)
+        .fold<double>(0.0, (sum, it) => sum + it.taxAmount);
+    final allocatedTax =
+        (sumItemTaxes > 0 && (sumItemTaxes - sale.taxAmount).abs() <= 0.05)
+            ? item.taxAmount
+            : (sale.taxAmount * lineShare);
+
+    final lineRefundableTotal = lineAfterAllDisc + allocatedTax;
+    return double.parse(
+        (lineRefundableTotal / item.quantity).toStringAsFixed(4));
+  }
+
   final int? id;
   final String returnNo;
   final int? saleId;
@@ -83,6 +128,7 @@ class SaleReturn {
 class SaleReturnItem {
   final int? id;
   final int returnId;
+  final int? saleItemId;
   final int productId;
   final int? variationId;
   final String? variationName;
@@ -99,6 +145,7 @@ class SaleReturnItem {
   SaleReturnItem({
     this.id,
     required this.returnId,
+    this.saleItemId,
     required this.productId,
     this.variationId,
     this.variationName,
@@ -116,6 +163,7 @@ class SaleReturnItem {
   Map<String, dynamic> toMap() => {
         if (id != null) 'id': id,
         'return_id': returnId,
+        if (saleItemId != null) 'sale_item_id': saleItemId,
         'product_id': productId,
         if (variationId != null) 'variation_id': variationId,
         if (variationName != null && variationName!.isNotEmpty)
@@ -134,6 +182,7 @@ class SaleReturnItem {
   factory SaleReturnItem.fromMap(Map<String, dynamic> map) => SaleReturnItem(
         id: map['id'] as int?,
         returnId: map['return_id'] as int? ?? 0,
+        saleItemId: map['sale_item_id'] as int?,
         productId: map['product_id'] as int? ?? 0,
         variationId: map['variation_id'] as int?,
         variationName: (map['variation_name'] as String?)?.isNotEmpty == true

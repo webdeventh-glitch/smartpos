@@ -834,9 +834,156 @@ class _LoginScreenState extends State<LoginScreen> {
     );
   }
 
+  Future<bool> _promptSuperAdminVerification(BuildContext context) async {
+    final userCtrl = TextEditingController();
+    final passCtrl = TextEditingController();
+    String? errorText;
+    bool verifying = false;
+
+    try {
+      final verified = await showDialog<bool>(
+        context: context,
+        barrierDismissible: false,
+        builder: (ctx) => StatefulBuilder(
+          builder: (ctx, setDlgState) => AlertDialog(
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+            title: Row(
+              children: [
+                const Icon(Icons.admin_panel_settings_rounded,
+                    color: Color(0xFFDC2626), size: 24),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    PosLocalization.tr('SuperAdmin Authorization Required',
+                        settings: widget.settings),
+                    style: const TextStyle(
+                        fontSize: 16, fontWeight: FontWeight.bold),
+                  ),
+                ),
+              ],
+            ),
+            content: SizedBox(
+              width: 420,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    PosLocalization.tr(
+                      'Enter an active Owner / SuperAdmin username and password to reconfigure settings or reset this database.',
+                      settings: widget.settings,
+                    ),
+                    style: const TextStyle(
+                        fontSize: 12.5, color: Color(0xFF64748B)),
+                  ),
+                  const SizedBox(height: 14),
+                  TextField(
+                    controller: userCtrl,
+                    autofocus: true,
+                    decoration: const InputDecoration(
+                      labelText: 'SuperAdmin Username',
+                      isDense: true,
+                      border: OutlineInputBorder(),
+                      prefixIcon: Icon(Icons.person_outline, size: 18),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: passCtrl,
+                    obscureText: true,
+                    decoration: const InputDecoration(
+                      labelText: 'SuperAdmin Password',
+                      isDense: true,
+                      border: OutlineInputBorder(),
+                      prefixIcon: Icon(Icons.lock_outline, size: 18),
+                    ),
+                  ),
+                  if (errorText != null) ...[
+                    const SizedBox(height: 10),
+                    Text(
+                      errorText!,
+                      style: const TextStyle(
+                          color: Color(0xFFDC2626),
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: verifying ? null : () => Navigator.pop(ctx, false),
+                child: Text(
+                    PosLocalization.tr('Cancel', settings: widget.settings)),
+              ),
+              ElevatedButton.icon(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFF4F46E5),
+                  foregroundColor: Colors.white,
+                ),
+                onPressed: verifying
+                    ? null
+                    : () async {
+                        final uName = userCtrl.text.trim();
+                        final uPass = passCtrl.text.trim();
+                        if (uName.isEmpty || uPass.isEmpty) {
+                          setDlgState(() => errorText =
+                              'SuperAdmin username and password are required.');
+                          return;
+                        }
+                        setDlgState(() {
+                          verifying = true;
+                          errorText = null;
+                        });
+                        final res =
+                            await AuthService.loginDetailed(uName, uPass);
+                        if (!res.success ||
+                            res.user == null ||
+                            !res.user!.isSuperAdmin) {
+                          if (res.success) {
+                            await AuthService.logout();
+                          }
+                          if (ctx.mounted) {
+                            setDlgState(() {
+                              verifying = false;
+                              errorText = res.success
+                                  ? 'Access denied: Only a SuperAdmin account can authorize system reconfiguration or reset.'
+                                  : (res.errorMessage ??
+                                      'Invalid SuperAdmin credentials.');
+                            });
+                          }
+                          return;
+                        }
+                        if (ctx.mounted) {
+                          Navigator.pop(ctx, true);
+                        }
+                      },
+                icon: const Icon(Icons.verified_user_rounded, size: 16),
+                label: Text(verifying ? 'Verifying...' : 'Verify & Continue'),
+              ),
+            ],
+          ),
+        ),
+      );
+      return verified == true;
+    } finally {
+      userCtrl.dispose();
+      passCtrl.dispose();
+    }
+  }
+
   Future<void> _handleReconfigureDatabase(BuildContext context) async {
     final db = DatabaseService.instance;
     if (!context.mounted) return;
+
+    final existingUsers = await db.getUsers();
+    if (!context.mounted) return;
+    if (existingUsers.isNotEmpty) {
+      final authorized = await _promptSuperAdminVerification(context);
+      if (!authorized || !context.mounted) return;
+    }
 
     final action = await showDialog<String>(
       context: context,

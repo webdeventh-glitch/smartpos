@@ -4,6 +4,12 @@ import '../models/models.dart';
 import 'database_service.dart';
 
 class AiAssistantService {
+  static String _redactSecrets(String message, String apiKey) {
+    final trimmed = apiKey.trim();
+    if (trimmed.isEmpty) return message;
+    return message.replaceAll(trimmed, '[REDACTED_API_KEY]');
+  }
+
   /// Calls Google Gemini API or OpenAI API based on the admin's configured credentials
   static Future<String> generate({
     required String prompt,
@@ -13,7 +19,7 @@ class AiAssistantService {
     final db = await DatabaseService.initialize();
     final aiSettings = settingsOverride ?? await db.getAiSettings();
 
-    if (!aiSettings.hasValidKey) {
+    if (!aiSettings.isEnabled || !aiSettings.hasValidKey) {
       return _generateOfflineFallback(prompt);
     }
 
@@ -24,21 +30,23 @@ class AiAssistantService {
         return await _callGemini(aiSettings, prompt, systemInstruction);
       }
     } catch (e) {
-      return 'AI Connection Error: ${e.toString()}\n\n'
+      final safeErr = _redactSecrets(e.toString(), aiSettings.apiKey);
+      return 'AI Connection Error: $safeErr\n\n'
           'Fallback Analysis:\n${_generateOfflineFallback(prompt)}';
     }
   }
 
-  /// Calls Google Gemini API (gemini-1.5-flash or gemini-1.5-pro)
+  /// Calls Google Gemini API using the `x-goog-api-key` header (never query string).
   static Future<String> _callGemini(
     AiSettings settings,
     String prompt,
     String? systemInstruction,
   ) async {
-    final model =
+    final rawModel =
         settings.modelName.isNotEmpty ? settings.modelName : 'gemini-1.5-flash';
+    final safeModel = rawModel.replaceAll(RegExp(r'[^a-zA-Z0-9._\-]'), '');
     final url = Uri.parse(
-      'https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=${settings.apiKey.trim()}',
+      'https://generativelanguage.googleapis.com/v1beta/models/$safeModel:generateContent',
     );
 
     final payload = {
@@ -64,7 +72,10 @@ class AiAssistantService {
     final response = await http
         .post(
           url,
-          headers: {'Content-Type': 'application/json'},
+          headers: {
+            'Content-Type': 'application/json',
+            'x-goog-api-key': settings.apiKey.trim(),
+          },
           body: jsonEncode(payload),
         )
         .timeout(const Duration(seconds: 25));

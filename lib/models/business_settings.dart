@@ -1,3 +1,4 @@
+import 'package:intl/intl.dart';
 import 'model_helpers.dart';
 
 /// Business settings and store configuration
@@ -147,7 +148,7 @@ class BusinessSettings {
     this.currencyPrecision = 2,
     this.quantityPrecision = 2,
     this.defaultProfitPercent = 25.0,
-    this.startDate = '01/01/2026',
+    String? startDate,
     this.isConfigured = false,
     this.logoPath = '',
     this.trialStartDate = '',
@@ -237,7 +238,9 @@ class BusinessSettings {
     this.enableBankTransfer = true,
     this.enableCreditSale = true,
     this.enableChequePayment = true,
-  });
+  }) : startDate = (startDate != null && startDate.isNotEmpty)
+            ? startDate
+            : '01/01/${DateTime.now().year}';
 
   String get effectiveLoginBanner {
     if (loginBannerPath.trim().isNotEmpty) {
@@ -1199,7 +1202,8 @@ class BusinessSettings {
         quantityPrecision: modelAsInt(map['quantity_precision'], 2),
         defaultProfitPercent:
             modelAsDouble(map['default_profit_percent'], 25.0),
-        startDate: modelAsString(map['start_date'], '01/01/2026'),
+        startDate:
+            modelAsString(map['start_date'], '01/01/${DateTime.now().year}'),
         isConfigured: modelAsBool(map['is_configured'], false),
         logoPath: modelAsString(map['logo_path']),
         trialStartDate: modelAsString(map['trial_start_date']),
@@ -1313,6 +1317,67 @@ class BusinessSettings {
         enableCreditSale: modelAsBool(map['enable_credit_sale'], true),
         enableChequePayment: modelAsBool(map['enable_cheque_payment'], true),
       );
+
+  /// Formats [amount] honoring [currencyPrecision] (`0..4`) and [currencyPlacement] (`before`/`after`).
+  String formatCurrency(double amount, {String? currencyOverride}) {
+    final sym = currencyOverride ?? currencySymbol;
+    final prec = currencyPrecision.clamp(0, 4);
+    final pattern = prec == 0 ? '#,##0' : '#,##0.${'0' * prec}';
+    final fmt = NumberFormat(pattern, 'en_US').format(amount.abs());
+    final sign = amount < 0 ? '-' : '';
+    if (sym.isEmpty) return '$sign$fmt';
+    if (currencyPlacement.trim().toLowerCase() == 'after') {
+      return '$sign$fmt ${sym.trim()}';
+    }
+    return '$sign$sym$fmt';
+  }
+
+  /// Formats [dt] according to [dateFormat] (`dd/mm/yyyy`, `mm/dd/yyyy`, `yyyy-mm-dd`).
+  String formatDate(DateTime dt) {
+    switch (dateFormat.trim().toLowerCase()) {
+      case 'mm/dd/yyyy':
+        return DateFormat('MM/dd/yyyy').format(dt);
+      case 'yyyy-mm-dd':
+        return DateFormat('yyyy-MM-dd').format(dt);
+      case 'dd-mm-yyyy':
+        return DateFormat('dd-MM-yyyy').format(dt);
+      case 'dd/mm/yyyy':
+      default:
+        return DateFormat('dd/MM/yyyy').format(dt);
+    }
+  }
+
+  /// Formats time of [dt] according to [timeFormat] (`12 Hour` or `24 Hour`).
+  String formatTime(DateTime dt) {
+    final is24 = timeFormat.trim().toLowerCase().startsWith('24');
+    return DateFormat(is24 ? 'HH:mm' : 'hh:mm a').format(dt);
+  }
+
+  /// Formats date and time of [dt] honoring both [dateFormat] and [timeFormat].
+  String formatDateTime(DateTime dt) => '${formatDate(dt)} ${formatTime(dt)}';
+
+  /// Resolves the start date of the active fiscal year from [financialYearStartMonth].
+  DateTime fiscalYearStartDate({DateTime? referenceDate}) {
+    final ref = referenceDate ?? DateTime.now();
+    const months = <String, int>{
+      'january': 1,
+      'february': 2,
+      'march': 3,
+      'april': 4,
+      'may': 5,
+      'june': 6,
+      'july': 7,
+      'august': 8,
+      'september': 9,
+      'october': 10,
+      'november': 11,
+      'december': 12,
+    };
+    final startMonth =
+        months[financialYearStartMonth.trim().toLowerCase()] ?? 1;
+    final fyYear = ref.month >= startMonth ? ref.year : ref.year - 1;
+    return DateTime(fyYear, startMonth, 1);
+  }
 }
 
 /// Canonical feature toggle registry matching UltimatePOS & SmartPOS modular SaaS tiers

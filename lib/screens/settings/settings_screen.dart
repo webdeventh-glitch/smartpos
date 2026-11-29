@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:path/path.dart' as p;
 import '../../models/models.dart';
+import '../../navigation/app_routes.dart';
 import '../../services/app_logger.dart';
 import '../../services/auth_service.dart';
 import '../../services/database_encryption_service.dart';
@@ -569,6 +570,16 @@ class _SettingsScreenState extends State<SettingsScreen>
 
   Future<void> _confirmAndRestoreBackup(FileSystemEntity entity) async {
     final fileName = entity.path.split(Platform.pathSeparator).last;
+    final needsPassphrase =
+        await DatabaseEncryptionService.isPortablePassphraseBackup(
+            File(entity.path));
+    final passCtrl = TextEditingController();
+    String? enteredPassphrase;
+    if (!mounted) {
+      passCtrl.dispose();
+      return;
+    }
+
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -579,10 +590,27 @@ class _SettingsScreenState extends State<SettingsScreen>
             Text('Confirm Database Restore'),
           ],
         ),
-        content: Text(
-          'Are you sure you want to restore from "$fileName"?\n\n'
-          'WARNING: This will overwrite current SQLite data with this backup copy. '
-          'Terminal restart is recommended after restore.',
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Are you sure you want to restore from "$fileName"?\n\n'
+              'WARNING: This will overwrite current SQLite data with this backup copy '
+              'and sign out the active session.',
+            ),
+            if (needsPassphrase) ...[
+              const SizedBox(height: 14),
+              TextField(
+                controller: passCtrl,
+                obscureText: true,
+                decoration: const InputDecoration(
+                  labelText: 'Backup Passphrase',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+            ],
+          ],
         ),
         actions: [
           TextButton(
@@ -591,26 +619,37 @@ class _SettingsScreenState extends State<SettingsScreen>
           ElevatedButton(
             style: ElevatedButton.styleFrom(
                 backgroundColor: Colors.red, foregroundColor: Colors.white),
-            onPressed: () => Navigator.pop(ctx, true),
+            onPressed: () {
+              enteredPassphrase = passCtrl.text;
+              Navigator.pop(ctx, true);
+            },
             child: const Text('Yes, Overwrite & Restore'),
           ),
         ],
       ),
     );
+    passCtrl.dispose();
 
     if (confirmed == true) {
+      if (!mounted) return;
       try {
-        final success =
-            await BackupUpdateService.instance.restoreFromBackup(entity.path);
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              backgroundColor: success ? const Color(0xFF10B981) : Colors.red,
-              content: Text(success
-                  ? 'Database restored successfully from backup!'
-                  : 'Failed to restore database.'),
-            ),
-          );
+        final messenger = ScaffoldMessenger.maybeOf(context);
+        final success = await BackupUpdateService.instance.restoreFromBackup(
+          entity.path,
+          passphrase: enteredPassphrase,
+          onSettingsReloaded: widget.onSettingsUpdated,
+        );
+        messenger?.showSnackBar(
+          SnackBar(
+            backgroundColor: success ? const Color(0xFF10B981) : Colors.red,
+            content: Text(success
+                ? 'Database restored successfully! Please sign in again.'
+                : 'Failed to restore database (invalid passphrase or corrupted backup).'),
+          ),
+        );
+        if (success && mounted) {
+          Navigator.of(context, rootNavigator: true)
+              .popUntil((route) => route.isFirst);
         }
       } catch (e) {
         if (mounted) {
@@ -977,7 +1016,9 @@ class _SettingsScreenState extends State<SettingsScreen>
       return;
     }
 
-    // Key is valid -> save to database and auto-unlock any newly licensed modules
+    // Key is valid -> update active license state BEFORE computing enforced modules
+    QulopService.qulopNotifier.value = verification;
+    QulopService.syncLicenseFeatureGate();
     final currentMods = Set<String>.from(widget.settings.activeModules);
     if (verification.isFullFeatured) {
       currentMods.addAll(BusinessSettings.commercialFeatureKeys);
@@ -1029,8 +1070,6 @@ class _SettingsScreenState extends State<SettingsScreen>
     );
 
     final db = await DatabaseService.initialize();
-    QulopService.syncLicenseFeatureGate();
-    QulopService.qulopNotifier.value = verification;
     await db.updateBusinessSettings(updated);
     widget.onSettingsUpdated(updated);
 
@@ -1134,7 +1173,21 @@ class _SettingsScreenState extends State<SettingsScreen>
   }
 
   Future<void> _saveGeneralSettings() async {
-    if (!_formKey.currentState!.validate()) return;
+    if (_isSaving) return;
+    final formState = _formKey.currentState;
+    if (formState != null) {
+      if (!formState.validate()) return;
+    } else if (_bizNameCtrl.text.trim().isEmpty) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Business Name cannot be empty.'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+      return;
+    }
     setState(() => _isSaving = true);
 
     try {
@@ -1353,29 +1406,12 @@ class _SettingsScreenState extends State<SettingsScreen>
         return;
       }
 
-      final sw = Stopwatch()..start();
-      try {
-        final socket = await Socket.connect(host, port,
-            timeout: const Duration(seconds: 4));
-        socket.destroy();
-        sw.stop();
-        setState(() {
-          _isTestingDbConnection = false;
-          _dbConnectionSuccess = true;
-          _dbConnectionResult =
-              'Connected to PostgreSQL Server at $host:$port (${sw.elapsedMilliseconds}ms)! Local SQLite sync buffer linked.';
-        });
-      } catch (e, st) {
-        sw.stop();
-        AppLogger.warning('SettingsScreen',
-            'PostgreSQL TCP check offline for $host:$port', e, st);
-        setState(() {
-          _isTestingDbConnection = false;
-          _dbConnectionSuccess = false;
-          _dbConnectionResult =
-              'Notice: PostgreSQL at $host:$port is currently offline. SQLite operates locally and auto-syncs when server reconnects.';
-        });
-      }
+      setState(() {
+        _isTestingDbConnection = false;
+        _dbConnectionSuccess = false;
+        _dbConnectionResult =
+            'PostgreSQL wire-protocol sync is not supported in this desktop build. Please select MySQL / MariaDB or SQLite Standalone.';
+      });
     } catch (e) {
       setState(() {
         _isTestingDbConnection = false;
@@ -1728,7 +1764,6 @@ class _SettingsScreenState extends State<SettingsScreen>
                     width: 85,
                     height: 32,
                     child: TextFormField(
-                      key: ValueKey('port_$_embeddedServerPort'),
                       initialValue: _embeddedServerPort.toString(),
                       keyboardType: TextInputType.number,
                       decoration: InputDecoration(
@@ -1740,8 +1775,8 @@ class _SettingsScreenState extends State<SettingsScreen>
                       ),
                       onChanged: (val) {
                         final p = int.tryParse(val.trim());
-                        if (p != null && p > 0) {
-                          setState(() => _embeddedServerPort = p);
+                        if (p != null && p > 0 && p <= 65535) {
+                          _embeddedServerPort = p;
                         }
                       },
                     ),
@@ -1924,6 +1959,35 @@ class _SettingsScreenState extends State<SettingsScreen>
   }
 
   Future<void> _seedMedicineAgencyData() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Row(
+          children: [
+            Icon(Icons.warning_amber_rounded, color: Colors.orange),
+            SizedBox(width: 8),
+            Text('Seed Demo Medicine Agency Dataset?'),
+          ],
+        ),
+        content: const Text(
+          'This will insert 2,500 sample medicines, 1,500 customer pharmacies, 100 suppliers, and 15 salesmen into your active database.\n\nOnly run this on a test/staging database, not a live production database.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.orange, foregroundColor: Colors.white),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Yes, Seed Demo Data'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
     setState(() {
       _isSeeding = true;
       _seedingStatus = 'Initializing SQLite batch transactions...';
@@ -1969,6 +2033,36 @@ class _SettingsScreenState extends State<SettingsScreen>
   }
 
   Future<void> _runBenchmark(int count) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Row(
+          children: [
+            Icon(Icons.speed_rounded, color: Color(0xFF0038B8)),
+            SizedBox(width: 8),
+            Text('Run Database Stress Benchmark?'),
+          ],
+        ),
+        content: Text(
+          'This benchmark will insert $count synthetic benchmark sales transactions into the database to measure write throughput.\n\nAre you sure you want to proceed?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF0038B8),
+                foregroundColor: Colors.white),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Run Benchmark'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
     setState(() {
       _isBenchmarking = true;
       _benchmarkStatus =
@@ -2915,7 +3009,7 @@ class _SettingsScreenState extends State<SettingsScreen>
         isDark ? const Color(0xFF818CF8) : const Color(0xFF0038B8);
 
     final currentUser = AuthService.currentUser;
-    if (currentUser != null && !currentUser.isSuperAdmin) {
+    if (!RoutePermissions.canAccess(currentUser, AppRoute.settings)) {
       return Scaffold(
         backgroundColor:
             isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC),
@@ -4135,7 +4229,7 @@ class _SettingsScreenState extends State<SettingsScreen>
                                       FontAwesomeIcons.sterlingSign,
                                       size: 11,
                                       color: Color(0xFF7C3AED)),
-                                  label: const Text('British Pound (Â£ / GBP)',
+                                  label: const Text('British Pound (£ / GBP)',
                                       style: TextStyle(
                                           fontSize: 11,
                                           fontWeight: FontWeight.bold)),
@@ -4151,7 +4245,7 @@ class _SettingsScreenState extends State<SettingsScreen>
                                           : Colors.transparent),
                                   onPressed: () {
                                     setState(() {
-                                      _currencySymCtrl.text = 'Â£';
+                                      _currencySymCtrl.text = '£';
                                       _currencyCodeCtrl.text = 'GBP';
                                       _selectedCurrencyInfo =
                                           RegionalDataService.findCurrency(
@@ -4166,7 +4260,7 @@ class _SettingsScreenState extends State<SettingsScreen>
                                       FontAwesomeIcons.euroSign,
                                       size: 11,
                                       color: Color(0xFF0D9488)),
-                                  label: const Text('Euro (â‚¬ / EUR)',
+                                  label: const Text('Euro (€ / EUR)',
                                       style: TextStyle(
                                           fontSize: 11,
                                           fontWeight: FontWeight.bold)),
@@ -4182,7 +4276,7 @@ class _SettingsScreenState extends State<SettingsScreen>
                                           : Colors.transparent),
                                   onPressed: () {
                                     setState(() {
-                                      _currencySymCtrl.text = 'â‚¬';
+                                      _currencySymCtrl.text = '€';
                                       _currencyCodeCtrl.text = 'EUR';
                                       _selectedCurrencyInfo =
                                           RegionalDataService.findCurrency(
@@ -7829,52 +7923,69 @@ class _SettingsScreenState extends State<SettingsScreen>
                                   onPressed: _isSavingBackupSchedule
                                       ? null
                                       : () async {
+                                          final messenger =
+                                              ScaffoldMessenger.of(context);
                                           setState(() =>
                                               _isSavingBackupSchedule = true);
-                                          final hrs = int.tryParse(
-                                                  _backupIntervalHoursCtrl.text
-                                                      .trim()) ??
-                                              24;
-                                          final keep = int.tryParse(
-                                                  _backupRetentionCtrl.text
-                                                      .trim()) ??
-                                              10;
-                                          final updated =
-                                              widget.settings.copyWith(
-                                            autoBackupEnabled:
-                                                _autoBackupEnabled,
-                                            backupFrequency: _backupFrequency,
-                                            backupIntervalHours:
-                                                hrs > 0 ? hrs : 24,
-                                            backupRetentionCount:
-                                                keep > 0 ? keep : 10,
-                                          );
-                                          final db = await DatabaseService
-                                              .initialize();
-                                          await db
-                                              .updateBusinessSettings(updated);
-                                          if (updated.autoBackupEnabled) {
-                                            await BackupUpdateService.instance
-                                                .runScheduledBackupIfDue(
-                                              settings: updated,
-                                              db: db,
+                                          try {
+                                            final hrs = int.tryParse(
+                                                    _backupIntervalHoursCtrl
+                                                        .text
+                                                        .trim()) ??
+                                                24;
+                                            final keep = int.tryParse(
+                                                    _backupRetentionCtrl.text
+                                                        .trim()) ??
+                                                10;
+                                            final updated =
+                                                widget.settings.copyWith(
+                                              autoBackupEnabled:
+                                                  _autoBackupEnabled,
+                                              backupFrequency: _backupFrequency,
+                                              backupIntervalHours:
+                                                  hrs > 0 ? hrs : 24,
+                                              backupRetentionCount:
+                                                  keep > 0 ? keep : 10,
                                             );
-                                            await _loadBackups();
-                                          }
-                                          widget.onSettingsUpdated(updated);
-                                          if (mounted) {
-                                            setState(() =>
-                                                _isSavingBackupSchedule =
-                                                    false);
-                                            ScaffoldMessenger.of(context)
-                                                .showSnackBar(
-                                              const SnackBar(
-                                                content: Text(
-                                                    'Automated backup schedule saved!'),
-                                                backgroundColor:
-                                                    Color(0xFF10B981),
-                                              ),
-                                            );
+                                            final db = await DatabaseService
+                                                .initialize();
+                                            await db.updateBusinessSettings(
+                                                updated);
+                                            if (updated.autoBackupEnabled) {
+                                              await BackupUpdateService.instance
+                                                  .runScheduledBackupIfDue(
+                                                settings: updated,
+                                                db: db,
+                                              );
+                                              await _loadBackups();
+                                            }
+                                            widget.onSettingsUpdated(updated);
+                                            if (mounted) {
+                                              messenger.showSnackBar(
+                                                const SnackBar(
+                                                  content: Text(
+                                                      'Automated backup schedule saved!'),
+                                                  backgroundColor:
+                                                      Color(0xFF10B981),
+                                                ),
+                                              );
+                                            }
+                                          } catch (e) {
+                                            if (mounted) {
+                                              messenger.showSnackBar(
+                                                SnackBar(
+                                                  content: Text(
+                                                      'Failed to save backup schedule: $e'),
+                                                  backgroundColor: Colors.red,
+                                                ),
+                                              );
+                                            }
+                                          } finally {
+                                            if (mounted) {
+                                              setState(() =>
+                                                  _isSavingBackupSchedule =
+                                                      false);
+                                            }
                                           }
                                         },
                                   child: Text(_isSavingBackupSchedule
@@ -7980,7 +8091,12 @@ class _SettingsScreenState extends State<SettingsScreen>
                                       final name = item.path
                                           .split(Platform.pathSeparator)
                                           .last;
-                                      final stat = item.statSync();
+                                      FileStat? stat;
+                                      try {
+                                        stat = item.statSync();
+                                      } catch (_) {
+                                        stat = null;
+                                      }
                                       return ListTile(
                                         dense: true,
                                         leading: const Icon(
@@ -7996,7 +8112,9 @@ class _SettingsScreenState extends State<SettingsScreen>
                                           overflow: TextOverflow.ellipsis,
                                         ),
                                         subtitle: Text(
-                                          'Size: ${_formatFileSize(stat.size)} • Date: ${_formatFileDate(stat.modified)}',
+                                          stat != null
+                                              ? 'Size: ${_formatFileSize(stat.size)} • Date: ${_formatFileDate(stat.modified)}'
+                                              : 'Backup file unavailable',
                                           style: const TextStyle(
                                               fontSize: 10, color: Colors.grey),
                                         ),
@@ -8204,10 +8322,7 @@ class _SettingsScreenState extends State<SettingsScreen>
                     label: const Text('Live A4 Preview',
                         style: TextStyle(
                             fontWeight: FontWeight.bold, fontSize: 12)),
-                    onPressed: () {
-                      setState(() => _receiptPaperSize = 'a4');
-                      _openUniversalPreviewDialog();
-                    },
+                    onPressed: _openUniversalPreviewDialog,
                   ),
                   const SizedBox(width: 10),
                   ElevatedButton.icon(
@@ -8223,10 +8338,7 @@ class _SettingsScreenState extends State<SettingsScreen>
                     label: const Text('Test Print',
                         style: TextStyle(
                             fontWeight: FontWeight.bold, fontSize: 12)),
-                    onPressed: () {
-                      setState(() => _receiptPaperSize = 'a4');
-                      _testPrintSampleReceipt();
-                    },
+                    onPressed: _testPrintSampleReceipt,
                   ),
                   const SizedBox(width: 10),
                   ElevatedButton.icon(
@@ -8431,246 +8543,243 @@ class _SettingsScreenState extends State<SettingsScreen>
               ),
             ],
           ),
-          if (_showTotalInWords) ...[
-            const SizedBox(height: 12),
-            Container(
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color:
-                    isDark ? const Color(0xFF1E293B) : const Color(0xFFF8FAFC),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(
-                    color: isDark
-                        ? const Color(0xFF334155)
-                        : const Color(0xFFE2E8F0)),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  // Row 1: Primary Language Selection
-                  Row(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.all(8),
-                        decoration: BoxDecoration(
-                          color:
-                              const Color(0xFF10B981).withValues(alpha: 0.12),
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: const Icon(Icons.language,
-                            size: 20, color: Color(0xFF10B981)),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              PosLocalization.tr(
-                                'Primary Language',
-                                primaryOverride: _primaryLanguage,
-                                secondaryOverride: _secondaryLanguage,
-                                enableSecondaryOverride:
-                                    _enableSecondaryLanguage,
-                              ),
-                              style: const TextStyle(
-                                  fontWeight: FontWeight.bold, fontSize: 13),
-                            ),
-                            Text(
-                              _primaryLanguage == 'en'
-                                  ? 'Default system language. Secondary language can optionally be enabled.'
-                                  : 'Pure single-language mode: 100% of menus, screens, and receipts run in this language.',
-                              style: TextStyle(
-                                  fontSize: 11,
-                                  color:
-                                      isDark ? Colors.white60 : Colors.black54),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      DropdownButton<String>(
-                        value: _primaryLanguage,
-                        underline: const SizedBox(),
-                        dropdownColor:
-                            isDark ? const Color(0xFF1E293B) : Colors.white,
-                        items: PosLocalization.supportedLanguages.map((l) {
-                          return DropdownMenuItem<String>(
-                            value: l.code,
-                            child: Text('${l.name} (${l.nativeName})',
-                                style: const TextStyle(
-                                    fontSize: 13, fontWeight: FontWeight.w600)),
-                          );
-                        }).toList(),
-                        onChanged: (val) {
-                          if (val != null) {
-                            setState(() {
-                              _primaryLanguage = val;
-                              _totalInWordsLanguage = val;
-                              if (_primaryLanguage != 'en') {
-                                _enableSecondaryLanguage = false;
-                              }
-                            });
-                            _saveReceiptSettings(showSnackbar: true);
-                          }
-                        },
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  const Divider(height: 1),
-                  const SizedBox(height: 10),
-
-                  // Row 2: Secondary Language (Only active when Primary is English)
-                  if (_primaryLanguage != 'en') ...[
+          const SizedBox(height: 12),
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: isDark ? const Color(0xFF1E293B) : const Color(0xFFF8FAFC),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                  color: isDark
+                      ? const Color(0xFF334155)
+                      : const Color(0xFFE2E8F0)),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // Row 1: Primary Language Selection
+                Row(
+                  children: [
                     Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 10, vertical: 8),
+                      padding: const EdgeInsets.all(8),
                       decoration: BoxDecoration(
-                        color: isDark
-                            ? const Color(0xFF0F172A).withValues(alpha: 0.5)
-                            : const Color(0xFFF1F5F9),
-                        borderRadius: BorderRadius.circular(6),
-                        border: Border.all(
-                          color: isDark
-                              ? const Color(0xFF334155)
-                              : const Color(0xFFE2E8F0),
-                        ),
+                        color: const Color(0xFF10B981).withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(8),
                       ),
-                      child: Row(
+                      child: const Icon(Icons.language,
+                          size: 20, color: Color(0xFF10B981)),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Icon(
-                            Icons.info_outline,
-                            size: 16,
-                            color: isDark
-                                ? const Color(0xFF94A3B8)
-                                : const Color(0xFF64748B),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              'Secondary language is not needed because Primary Language is set to ${_primaryLanguage.toUpperCase()}. The entire software runs purely in this language.',
-                              style: TextStyle(
-                                fontSize: 11,
-                                fontStyle: FontStyle.italic,
-                                color: isDark
-                                    ? const Color(0xFF94A3B8)
-                                    : const Color(0xFF64748B),
-                              ),
+                          Text(
+                            PosLocalization.tr(
+                              'Primary Language',
+                              primaryOverride: _primaryLanguage,
+                              secondaryOverride: _secondaryLanguage,
+                              enableSecondaryOverride: _enableSecondaryLanguage,
                             ),
+                            style: const TextStyle(
+                                fontWeight: FontWeight.bold, fontSize: 13),
+                          ),
+                          Text(
+                            _primaryLanguage == 'en'
+                                ? 'Default system language. Secondary language can optionally be enabled.'
+                                : 'Pure single-language mode: 100% of menus, screens, and receipts run in this language.',
+                            style: TextStyle(
+                                fontSize: 11,
+                                color:
+                                    isDark ? Colors.white60 : Colors.black54),
                           ),
                         ],
                       ),
                     ),
-                  ] else ...[
-                    Row(
-                      children: [
-                        Checkbox(
-                          value: _enableSecondaryLanguage,
-                          activeColor: const Color(0xFF4F46E5),
-                          shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(4)),
-                          onChanged: (val) {
-                            setState(
-                                () => _enableSecondaryLanguage = val ?? false);
-                            _saveReceiptSettings(showSnackbar: true);
-                          },
-                        ),
-                        Expanded(
-                          child: GestureDetector(
-                            onTap: () {
-                              setState(() => _enableSecondaryLanguage =
-                                  !_enableSecondaryLanguage);
-                              _saveReceiptSettings(showSnackbar: true);
-                            },
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Row(
-                                  children: [
-                                    const Text(
-                                      'Enable Secondary Language (Optional)',
-                                      style: TextStyle(
-                                          fontWeight: FontWeight.bold,
-                                          fontSize: 13),
-                                    ),
-                                    const SizedBox(width: 8),
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(
-                                          horizontal: 6, vertical: 1.5),
-                                      decoration: BoxDecoration(
-                                        color: _enableSecondaryLanguage
-                                            ? const Color(0xFF4F46E5)
-                                                .withValues(alpha: 0.12)
-                                            : (isDark
-                                                ? Colors.white10
-                                                : const Color(0xFFF1F5F9)),
-                                        borderRadius: BorderRadius.circular(4),
-                                      ),
-                                      child: Text(
-                                        _enableSecondaryLanguage
-                                            ? 'Active'
-                                            : 'Disabled (Clean UI)',
-                                        style: TextStyle(
-                                          fontSize: 10,
-                                          fontWeight: FontWeight.bold,
-                                          color: _enableSecondaryLanguage
-                                              ? const Color(0xFF4F46E5)
-                                              : (isDark
-                                                  ? Colors.white54
-                                                  : Colors.black45),
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                Text(
-                                  _enableSecondaryLanguage
-                                      ? 'Show bilingual subtitles on navigation sidebar and secondary receipt translations'
-                                      : 'When disabled, only primary language is displayed across the entire app with zero clutter',
-                                  style: TextStyle(
-                                      fontSize: 11,
-                                      color: isDark
-                                          ? Colors.white60
-                                          : Colors.black54),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                        if (_enableSecondaryLanguage) ...[
-                          const SizedBox(width: 12),
-                          DropdownButton<String>(
-                            value: _secondaryLanguage != 'en'
-                                ? _secondaryLanguage
-                                : 'ur',
-                            underline: const SizedBox(),
-                            dropdownColor:
-                                isDark ? const Color(0xFF1E293B) : Colors.white,
-                            // English is strictly excluded from secondary options!
-                            items: PosLocalization.secondaryLanguageOptions
-                                .map((l) {
-                              return DropdownMenuItem<String>(
-                                value: l.code,
-                                child: Text('${l.name} (${l.nativeName})',
-                                    style: const TextStyle(
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.w600)),
-                              );
-                            }).toList(),
-                            onChanged: (val) {
-                              if (val != null) {
-                                setState(() => _secondaryLanguage = val);
-                                _saveReceiptSettings(showSnackbar: true);
-                              }
-                            },
-                          ),
-                        ],
-                      ],
+                    const SizedBox(width: 12),
+                    DropdownButton<String>(
+                      value: _primaryLanguage,
+                      underline: const SizedBox(),
+                      dropdownColor:
+                          isDark ? const Color(0xFF1E293B) : Colors.white,
+                      items: PosLocalization.supportedLanguages.map((l) {
+                        return DropdownMenuItem<String>(
+                          value: l.code,
+                          child: Text('${l.name} (${l.nativeName})',
+                              style: const TextStyle(
+                                  fontSize: 13, fontWeight: FontWeight.w600)),
+                        );
+                      }).toList(),
+                      onChanged: (val) {
+                        if (val != null) {
+                          setState(() {
+                            _primaryLanguage = val;
+                            _totalInWordsLanguage = val;
+                            if (_primaryLanguage != 'en') {
+                              _enableSecondaryLanguage = false;
+                            }
+                          });
+                          _saveReceiptSettings(showSnackbar: true);
+                        }
+                      },
                     ),
                   ],
+                ),
+                const SizedBox(height: 12),
+                const Divider(height: 1),
+                const SizedBox(height: 10),
 
-                  // Row 3: Live Preview Banner
+                // Row 2: Secondary Language (Only active when Primary is English)
+                if (_primaryLanguage != 'en') ...[
+                  Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                    decoration: BoxDecoration(
+                      color: isDark
+                          ? const Color(0xFF0F172A).withValues(alpha: 0.5)
+                          : const Color(0xFFF1F5F9),
+                      borderRadius: BorderRadius.circular(6),
+                      border: Border.all(
+                        color: isDark
+                            ? const Color(0xFF334155)
+                            : const Color(0xFFE2E8F0),
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.info_outline,
+                          size: 16,
+                          color: isDark
+                              ? const Color(0xFF94A3B8)
+                              : const Color(0xFF64748B),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            'Secondary language is not needed because Primary Language is set to ${_primaryLanguage.toUpperCase()}. The entire software runs purely in this language.',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontStyle: FontStyle.italic,
+                              color: isDark
+                                  ? const Color(0xFF94A3B8)
+                                  : const Color(0xFF64748B),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ] else ...[
+                  Row(
+                    children: [
+                      Checkbox(
+                        value: _enableSecondaryLanguage,
+                        activeColor: const Color(0xFF4F46E5),
+                        shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(4)),
+                        onChanged: (val) {
+                          setState(
+                              () => _enableSecondaryLanguage = val ?? false);
+                          _saveReceiptSettings(showSnackbar: true);
+                        },
+                      ),
+                      Expanded(
+                        child: GestureDetector(
+                          onTap: () {
+                            setState(() => _enableSecondaryLanguage =
+                                !_enableSecondaryLanguage);
+                            _saveReceiptSettings(showSnackbar: true);
+                          },
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  const Text(
+                                    'Enable Secondary Language (Optional)',
+                                    style: TextStyle(
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 13),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 6, vertical: 1.5),
+                                    decoration: BoxDecoration(
+                                      color: _enableSecondaryLanguage
+                                          ? const Color(0xFF4F46E5)
+                                              .withValues(alpha: 0.12)
+                                          : (isDark
+                                              ? Colors.white10
+                                              : const Color(0xFFF1F5F9)),
+                                      borderRadius: BorderRadius.circular(4),
+                                    ),
+                                    child: Text(
+                                      _enableSecondaryLanguage
+                                          ? 'Active'
+                                          : 'Disabled (Clean UI)',
+                                      style: TextStyle(
+                                        fontSize: 10,
+                                        fontWeight: FontWeight.bold,
+                                        color: _enableSecondaryLanguage
+                                            ? const Color(0xFF4F46E5)
+                                            : (isDark
+                                                ? Colors.white54
+                                                : Colors.black45),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              Text(
+                                _enableSecondaryLanguage
+                                    ? 'Show bilingual subtitles on navigation sidebar and secondary receipt translations'
+                                    : 'When disabled, only primary language is displayed across the entire app with zero clutter',
+                                style: TextStyle(
+                                    fontSize: 11,
+                                    color: isDark
+                                        ? Colors.white60
+                                        : Colors.black54),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      if (_enableSecondaryLanguage) ...[
+                        const SizedBox(width: 12),
+                        DropdownButton<String>(
+                          value: _secondaryLanguage != 'en'
+                              ? _secondaryLanguage
+                              : 'ur',
+                          underline: const SizedBox(),
+                          dropdownColor:
+                              isDark ? const Color(0xFF1E293B) : Colors.white,
+                          // English is strictly excluded from secondary options!
+                          items:
+                              PosLocalization.secondaryLanguageOptions.map((l) {
+                            return DropdownMenuItem<String>(
+                              value: l.code,
+                              child: Text('${l.name} (${l.nativeName})',
+                                  style: const TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w600)),
+                            );
+                          }).toList(),
+                          onChanged: (val) {
+                            if (val != null) {
+                              setState(() => _secondaryLanguage = val);
+                              _saveReceiptSettings(showSnackbar: true);
+                            }
+                          },
+                        ),
+                      ],
+                    ],
+                  ),
+                ],
+
+                // Row 3: Live Preview Banner (when Show Amount in Words is enabled)
+                if (_showTotalInWords) ...[
                   const SizedBox(height: 10),
                   Container(
                     width: double.infinity,
@@ -8728,38 +8837,38 @@ class _SettingsScreenState extends State<SettingsScreen>
                       ],
                     ),
                   ),
-                  const SizedBox(height: 12),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.end,
-                    children: [
-                      ElevatedButton.icon(
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFF10B981),
-                          foregroundColor: Colors.white,
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 18, vertical: 10),
-                          shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(8)),
-                          elevation: 0,
-                        ),
-                        icon: const Icon(Icons.check_circle_rounded, size: 16),
-                        label: Text(
-                          _isSavingReceiptSettings
-                              ? 'Saving...'
-                              : 'Save Language & Invoice Settings',
-                          style: const TextStyle(
-                              fontWeight: FontWeight.bold, fontSize: 12),
-                        ),
-                        onPressed: _isSavingReceiptSettings
-                            ? null
-                            : () => _saveReceiptSettings(showSnackbar: true),
-                      ),
-                    ],
-                  ),
                 ],
-              ),
+                const SizedBox(height: 12),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    ElevatedButton.icon(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFF10B981),
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 18, vertical: 10),
+                        shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(8)),
+                        elevation: 0,
+                      ),
+                      icon: const Icon(Icons.check_circle_rounded, size: 16),
+                      label: Text(
+                        _isSavingReceiptSettings
+                            ? 'Saving...'
+                            : 'Save Language & Invoice Settings',
+                        style: const TextStyle(
+                            fontWeight: FontWeight.bold, fontSize: 12),
+                      ),
+                      onPressed: _isSavingReceiptSettings
+                          ? null
+                          : () => _saveReceiptSettings(showSnackbar: true),
+                    ),
+                  ],
+                ),
+              ],
             ),
-          ],
+          ),
           const SizedBox(height: 20),
           const Divider(height: 1),
           const SizedBox(height: 16),
@@ -10762,34 +10871,38 @@ class _SettingsScreenState extends State<SettingsScreen>
                                 setState(() {
                                   _isTestingAi = true;
                                 });
-
-                                final testSettings =
-                                    _aiSettings.copyWith(apiKey: key);
-                                final response =
-                                    await AiAssistantService.generate(
-                                  prompt:
-                                      'Hello! Please confirm in one short sentence that you are connected and ready to assist Smart POS.',
-                                  settingsOverride: testSettings,
-                                );
-
-                                if (mounted) {
-                                  setState(() {
-                                    _isTestingAi = false;
-                                  });
-
-                                  showDialog(
-                                    context: context,
-                                    builder: (ctx) => AlertDialog(
-                                      title: const Text(
-                                          'AI Connection Test Result'),
-                                      content: Text(response),
-                                      actions: [
-                                        ElevatedButton(
-                                            onPressed: () => Navigator.pop(ctx),
-                                            child: const Text('Done')),
-                                      ],
-                                    ),
+                                try {
+                                  final testSettings = _aiSettings.copyWith(
+                                    apiKey: key,
+                                    isEnabled: true,
                                   );
+                                  final response =
+                                      await AiAssistantService.generate(
+                                    prompt:
+                                        'Hello! Please confirm in one short sentence that you are connected and ready to assist Smart POS.',
+                                    settingsOverride: testSettings,
+                                  );
+
+                                  if (mounted) {
+                                    showDialog(
+                                      context: context,
+                                      builder: (ctx) => AlertDialog(
+                                        title: const Text(
+                                            'AI Connection Test Result'),
+                                        content: Text(response),
+                                        actions: [
+                                          ElevatedButton(
+                                              onPressed: () =>
+                                                  Navigator.pop(ctx),
+                                              child: const Text('Done')),
+                                        ],
+                                      ),
+                                    );
+                                  }
+                                } finally {
+                                  if (mounted) {
+                                    setState(() => _isTestingAi = false);
+                                  }
                                 }
                               },
                       ),

@@ -222,6 +222,30 @@ class DatabaseSchema {
         'performance_indexes_and_expense_categories',
       );
     }
+    if (fromVersion < 19 && toVersion >= 19) {
+      await _applyV19AuditReportFixes(db);
+      await _recordMigration(
+        db,
+        19,
+        'audit_report_v19_columns_and_return_tracking',
+      );
+    }
+  }
+
+  static Future<void> _applyV19AuditReportFixes(Database db) async {
+    await _addColumnIfMissing(
+        db, 'repair_jobs', 'checklist', "TEXT DEFAULT ''");
+    await _addColumnIfMissing(
+        db, 'repair_jobs', 'used_parts', "TEXT DEFAULT '[]'");
+    await _addColumnIfMissing(
+        db, 'restaurant_tables', 'modifiers', "TEXT DEFAULT ''");
+    await _addColumnIfMissing(
+        db, 'sale_return_items', 'sale_item_id', 'INTEGER');
+    await _addColumnIfMissing(
+        db, 'sale_returns', 'cash_register_id', 'INTEGER');
+    await _addColumnIfMissing(db, 'expenses', 'cash_register_id', 'INTEGER');
+    await _addColumnIfMissing(
+        db, 'products', 'manage_stock', 'INTEGER DEFAULT 1');
   }
 
   static Future<void> _applyV18PerformanceIndexesAndExpenseCategories(
@@ -2157,7 +2181,8 @@ class DatabaseSchema {
         order_total REAL DEFAULT 0.0,
         kot_time TEXT,
         guests INTEGER DEFAULT 0,
-        current_order_id TEXT
+        current_order_id TEXT,
+        modifiers TEXT DEFAULT ''
       );
     ''');
 
@@ -2229,7 +2254,9 @@ class DatabaseSchema {
         advance REAL DEFAULT 0.0,
         status TEXT DEFAULT 'Diagnosing',
         created_at TEXT,
-        date TEXT
+        date TEXT,
+        checklist TEXT DEFAULT '',
+        used_parts TEXT DEFAULT '[]'
       );
     ''');
 

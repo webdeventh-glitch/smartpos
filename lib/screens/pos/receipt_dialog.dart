@@ -373,7 +373,7 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
           );
         },
       ),
-    );
+    ).whenComplete(phoneCtrl.dispose);
   }
 
   String _generatePlainTextReceipt() {
@@ -1104,9 +1104,15 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    _a4MetaField('DATE:',
+                        widget.sale.createdAt.split(RegExp(r'[T ]')).first),
                     _a4MetaField(
-                        'DATE:', widget.sale.createdAt.split(' ').first),
-                    _a4MetaField('S/MAN.CODE:', '01'),
+                        'S/MAN.CODE:',
+                        widget.sale.commissionAgentId != null
+                            ? '${widget.sale.commissionAgentId}'
+                            : (widget.sale.cashRegisterId != null
+                                ? 'REG-${widget.sale.cashRegisterId}'
+                                : '-')),
                     _a4MetaField(
                         'NAME:',
                         (widget.sale.userName != null &&
@@ -1119,7 +1125,13 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
                         'TIME:',
                         widget.sale.createdAt.contains(' ')
                             ? widget.sale.createdAt.split(' ').last
-                            : '11:38:27'),
+                            : (widget.sale.createdAt.contains('T')
+                                ? widget.sale.createdAt
+                                    .split('T')
+                                    .last
+                                    .split('.')
+                                    .first
+                                : '-')),
                   ],
                 ),
               ),
@@ -1220,7 +1232,7 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
                             ? (widget.sale.taxBreakdownMap.isNotEmpty
                                 ? 'Taxes (${widget.sale.taxBreakdownMap.entries.map((e) => '${e.key}: $currency${e.value.toStringAsFixed(2)}').join(' + ')}) = $currency${widget.sale.taxAmount.toStringAsFixed(2)}'
                                 : (widget.settings.isPharmacy
-                                    ? 'Advance Tax Under Section(236H)= 0.50%    $currency${widget.sale.taxAmount.toStringAsFixed(2)}'
+                                    ? 'Advance Tax Under Section(236H)= ${(widget.sale.taxRate > 0 ? widget.sale.taxRate : widget.settings.defaultTaxRate).toStringAsFixed(2)}%    $currency${widget.sale.taxAmount.toStringAsFixed(2)}'
                                     : 'Tax Amount: $currency${widget.sale.taxAmount.toStringAsFixed(2)}'))
                             : 'Tax: Exempt (0.00%)',
                         style: const TextStyle(
@@ -1345,19 +1357,19 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
               border: Border.all(color: const Color(0xFFCBD5E1)),
               borderRadius: BorderRadius.circular(4),
             ),
-            child: const Column(
+            child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
+                const Text(
                   'WARRANTY :-',
                   style: TextStyle(fontWeight: FontWeight.bold, fontSize: 10),
                 ),
-                SizedBox(height: 2),
+                const SizedBox(height: 2),
                 Text(
                   'FORM 2A (SEE RULES 19 & 30). WARRANTY UNDER SECTION 23(i) OF DRUG ACT, 1976.\n'
-                  'I am being a resident of Pakistan carrying on business at Khuzdar. Do hereby give this warranty that the drug contained in this invoice, described as sold by us do not contravene in any way the provision of section 23 of the Drug Act, 1976.\n'
+                  'I am being a resident of Pakistan carrying on business at ${widget.settings.address.trim().isNotEmpty ? widget.settings.address.trim() : widget.settings.branchName}. Do hereby give this warranty that the drug contained in this invoice, described as sold by us do not contravene in any way the provision of section 23 of the Drug Act, 1976.\n'
                   'Note: This Warranty does not apply to Unani, Homeopathic, Bio Chemic, System of Medicine, Herbal and General Item.',
-                  style: TextStyle(
+                  style: const TextStyle(
                       fontSize: 9, color: Color(0xFF475569), height: 1.3),
                 ),
               ],

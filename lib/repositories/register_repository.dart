@@ -19,6 +19,7 @@ class RegisterRepository extends BaseRepository {
   }
 
   Future<void> openRegister(String cashierName, double openingAmount) async {
+    requirePermission('pos.register_manage', anyOf: const ['pos.access']);
     final now = DateFormat('yyyy-MM-dd HH:mm:ss').format(DateTime.now());
     await db.transaction((txn) async {
       // Close any lingering prior open register session
@@ -55,6 +56,7 @@ class RegisterRepository extends BaseRepository {
     Map<int, int>? denominations,
     double coinsAmount = 0.0,
   }) async {
+    requirePermission('pos.register_manage', anyOf: const ['pos.access']);
     final now = DateFormat('yyyy-MM-dd HH:mm:ss').format(DateTime.now());
     await db.transaction((txn) async {
       await txn.update(

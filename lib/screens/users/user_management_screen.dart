@@ -83,10 +83,21 @@ class _UserManagementScreenState extends State<UserManagementScreen>
     }).toList();
   }
 
+  bool get _actorIsSuperAdmin => AuthService.currentUser?.isSuperAdmin == true;
+
+  static bool _isPrivilegedRole(String role) {
+    final r = role.trim().toLowerCase();
+    return r == 'superadmin' || r == 'owner' || r == 'admin';
+  }
+
   // =========================================================================
   // 1. ADD NEW USER
   // =========================================================================
   void _showAddUserDialog() {
+    final actorIsSuperAdmin = _actorIsSuperAdmin;
+    final allowedRoles = _roles
+        .where((r) => actorIsSuperAdmin || !_isPrivilegedRole(r.name))
+        .toList();
     final nameCtrl = TextEditingController();
     final usernameCtrl = TextEditingController();
     final passwordCtrl = TextEditingController();
@@ -157,39 +168,43 @@ class _UserManagementScreenState extends State<UserManagementScreen>
                     children: [
                       Expanded(
                         child: DropdownButtonFormField<String>(
-                          initialValue: (_roles.isNotEmpty &&
-                                  _roles.any((r) => r.name == role))
+                          initialValue: (allowedRoles.isNotEmpty &&
+                                  allowedRoles.any((r) => r.name == role))
                               ? role
-                              : (_roles.isNotEmpty ? _roles.first.name : role),
+                              : (allowedRoles.isNotEmpty
+                                  ? allowedRoles.first.name
+                                  : role),
                           decoration: const InputDecoration(
                               labelText: 'Role / Designation',
                               isDense: true,
                               border: OutlineInputBorder()),
-                          items: _roles.isNotEmpty
-                              ? _roles
+                          items: allowedRoles.isNotEmpty
+                              ? allowedRoles
                                   .map((r) => DropdownMenuItem(
                                         value: r.name,
                                         child: Text(r.displayName),
                                       ))
                                   .toList()
-                              : const [
-                                  DropdownMenuItem(
+                              : [
+                                  const DropdownMenuItem(
                                       value: 'salesman',
                                       child:
                                           Text('Salesman (Counter / Field)')),
-                                  DropdownMenuItem(
+                                  const DropdownMenuItem(
                                       value: 'cashier',
                                       child: Text('Cashier (Front Desk)')),
-                                  DropdownMenuItem(
+                                  const DropdownMenuItem(
                                       value: 'manager',
                                       child:
                                           Text('Store Manager / Supervisor')),
-                                  DropdownMenuItem(
-                                      value: 'admin',
-                                      child: Text('Admin (Operations)')),
-                                  DropdownMenuItem(
-                                      value: 'superadmin',
-                                      child: Text('Owner / Super Admin')),
+                                  if (actorIsSuperAdmin)
+                                    const DropdownMenuItem(
+                                        value: 'admin',
+                                        child: Text('Admin (Operations)')),
+                                  if (actorIsSuperAdmin)
+                                    const DropdownMenuItem(
+                                        value: 'superadmin',
+                                        child: Text('Owner / Super Admin')),
                                 ],
                           onChanged: (val) {
                             if (val != null) setDlgState(() => role = val);
@@ -416,6 +431,28 @@ class _UserManagementScreenState extends State<UserManagementScreen>
   // 2. EDIT USER DETAILS & RESET PASSWORD
   // =========================================================================
   void _showEditUserDialog(User user) {
+    final actor = AuthService.currentUser;
+    final actorIsSuperAdmin = _actorIsSuperAdmin;
+    if (!actorIsSuperAdmin && _isPrivilegedRole(user.role)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+              'Permission denied: Only SuperAdmin can edit or reset Admin/SuperAdmin accounts.'),
+          backgroundColor: Colors.red,
+        ),
+      );
+      return;
+    }
+    final isEditingSelf = actor != null &&
+        (actor.id == user.id ||
+            actor.username.toLowerCase() == user.username.toLowerCase());
+    final allowedRoles = _roles
+        .where((r) =>
+            actorIsSuperAdmin ||
+            !_isPrivilegedRole(r.name) ||
+            r.name.toLowerCase() == user.role.toLowerCase())
+        .toList();
+
     final nameCtrl = TextEditingController(text: user.name);
     final emailCtrl = TextEditingController(text: user.email);
     final phoneCtrl = TextEditingController(text: user.phone);
@@ -464,39 +501,47 @@ class _UserManagementScreenState extends State<UserManagementScreen>
                     children: [
                       Expanded(
                         child: DropdownButtonFormField<String>(
-                          initialValue: (_roles.isNotEmpty &&
-                                  _roles.any((r) => r.name == role))
+                          initialValue: (allowedRoles.isNotEmpty &&
+                                  allowedRoles.any((r) => r.name == role))
                               ? role
-                              : (_roles.isNotEmpty ? _roles.first.name : role),
+                              : (allowedRoles.isNotEmpty
+                                  ? allowedRoles.first.name
+                                  : role),
                           decoration: const InputDecoration(
                               labelText: 'Role',
                               isDense: true,
                               border: OutlineInputBorder()),
-                          items: _roles.isNotEmpty
-                              ? _roles
+                          items: allowedRoles.isNotEmpty
+                              ? allowedRoles
                                   .map((r) => DropdownMenuItem(
                                         value: r.name,
                                         child: Text(r.displayName),
                                       ))
                                   .toList()
-                              : const [
-                                  DropdownMenuItem(
+                              : [
+                                  const DropdownMenuItem(
                                       value: 'salesman',
                                       child: Text('Salesman')),
-                                  DropdownMenuItem(
+                                  const DropdownMenuItem(
                                       value: 'cashier', child: Text('Cashier')),
-                                  DropdownMenuItem(
+                                  const DropdownMenuItem(
                                       value: 'manager',
                                       child: Text('Store Manager')),
-                                  DropdownMenuItem(
-                                      value: 'admin', child: Text('Admin')),
-                                  DropdownMenuItem(
-                                      value: 'superadmin',
-                                      child: Text('Owner / Superadmin')),
+                                  if (actorIsSuperAdmin)
+                                    const DropdownMenuItem(
+                                        value: 'admin', child: Text('Admin')),
+                                  if (actorIsSuperAdmin)
+                                    const DropdownMenuItem(
+                                        value: 'superadmin',
+                                        child: Text('Owner / Superadmin')),
                                 ],
-                          onChanged: (val) {
-                            if (val != null) setDlgState(() => role = val);
-                          },
+                          onChanged: (!actorIsSuperAdmin && isEditingSelf)
+                              ? null
+                              : (val) {
+                                  if (val != null) {
+                                    setDlgState(() => role = val);
+                                  }
+                                },
                         ),
                       ),
                       const SizedBox(width: 12),
@@ -515,9 +560,13 @@ class _UserManagementScreenState extends State<UserManagementScreen>
                                 value: 'inactive',
                                 child: Text('Disabled / Suspended')),
                           ],
-                          onChanged: (val) {
-                            if (val != null) setDlgState(() => status = val);
-                          },
+                          onChanged: isEditingSelf
+                              ? null
+                              : (val) {
+                                  if (val != null) {
+                                    setDlgState(() => status = val);
+                                  }
+                                },
                         ),
                       ),
                     ],
@@ -669,17 +718,26 @@ class _UserManagementScreenState extends State<UserManagementScreen>
                       : user.passwordChangedAt,
                 );
 
-                final db = await DatabaseService.initialize();
-                await db.updateUser(updated);
-                if (ctx.mounted) Navigator.pop(ctx);
-                _loadUsers();
+                try {
+                  final db = await DatabaseService.initialize();
+                  await db.updateUser(updated);
+                  if (ctx.mounted) Navigator.pop(ctx);
+                  _loadUsers();
 
-                if (!mounted) return;
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                      content: Text('User profile updated successfully!'),
-                      backgroundColor: Color(0xFF10B981)),
-                );
+                  if (!mounted) return;
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                        content: Text('User profile updated successfully!'),
+                        backgroundColor: Color(0xFF10B981)),
+                  );
+                } catch (e) {
+                  if (mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                          content: Text('$e'), backgroundColor: Colors.red),
+                    );
+                  }
+                }
               },
               child: const Text('Save Changes'),
             ),
@@ -693,11 +751,24 @@ class _UserManagementScreenState extends State<UserManagementScreen>
   // 3. DELETE USER
   // =========================================================================
   void _confirmDeleteUser(User user) {
-    if (user.isSuperAdmin) {
+    final actor = AuthService.currentUser;
+    if (actor != null &&
+        (actor.id == user.id ||
+            actor.username.toLowerCase() == user.username.toLowerCase())) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+            content:
+                Text('Cannot delete your own currently logged-in account!'),
+            backgroundColor: Colors.red),
+      );
+      return;
+    }
+    if (user.isSuperAdmin ||
+        (!_actorIsSuperAdmin && _isPrivilegedRole(user.role))) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
             content: Text(
-                'Cannot delete Primary Business Owner / Superadmin account!'),
+                'Cannot delete Owner / Admin account without SuperAdmin privileges!'),
             backgroundColor: Colors.red),
       );
       return;
@@ -717,16 +788,24 @@ class _UserManagementScreenState extends State<UserManagementScreen>
                 backgroundColor: Colors.red, foregroundColor: Colors.white),
             onPressed: () async {
               if (user.id != null) {
-                final db = await DatabaseService.initialize();
-                await db.deleteUser(user.id!);
-                if (ctx.mounted) Navigator.pop(ctx);
-                _loadUsers();
-                if (!mounted) return;
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                      content: Text('User ${user.name} removed.'),
-                      backgroundColor: Colors.red),
-                );
+                try {
+                  final db = await DatabaseService.initialize();
+                  await db.deleteUser(user.id!);
+                  if (ctx.mounted) Navigator.pop(ctx);
+                  _loadUsers();
+                  if (!mounted) return;
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                        content: Text('User ${user.name} removed.'),
+                        backgroundColor: Colors.red),
+                  );
+                } catch (e) {
+                  if (ctx.mounted) Navigator.pop(ctx);
+                  if (!mounted) return;
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text('$e'), backgroundColor: Colors.red),
+                  );
+                }
               }
             },
             child: const Text('Delete Permanently'),
@@ -740,6 +819,31 @@ class _UserManagementScreenState extends State<UserManagementScreen>
   // 4. KEY FEATURE: USER AUTHORIZATION & PERMISSIONS CONTROL CENTER
   // =========================================================================
   void _showPermissionsDialog(User user) {
+    final actor = AuthService.currentUser;
+    final actorIsSuperAdmin = _actorIsSuperAdmin;
+    if (!actorIsSuperAdmin && _isPrivilegedRole(user.role)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+              'Permission denied: Only SuperAdmin can modify Admin/SuperAdmin permissions.'),
+          backgroundColor: Colors.red,
+        ),
+      );
+      return;
+    }
+    if (!actorIsSuperAdmin &&
+        actor != null &&
+        (actor.id == user.id ||
+            actor.username.toLowerCase() == user.username.toLowerCase())) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+              'Self-escalation blocked: Non-SuperAdmin users cannot elevate their own permissions.'),
+          backgroundColor: Colors.red,
+        ),
+      );
+      return;
+    }
     bool canEditPrice = user.canEditPrice;
     bool canGiveDiscount = user.canGiveDiscount;
     double maxDiscount = user.maxDiscountPercent;
@@ -838,31 +942,33 @@ class _UserManagementScreenState extends State<UserManagementScreen>
                       Wrap(
                         spacing: 8,
                         children: [
-                          ActionChip(
-                            avatar: const Icon(
-                                Icons.admin_panel_settings_rounded,
-                                size: 16,
-                                color: Color(0xFF4F46E5)),
-                            label: const Text('Full Owner',
-                                style: TextStyle(
-                                    fontSize: 11, fontWeight: FontWeight.bold)),
-                            backgroundColor: const Color(0xFFEEF2FF),
-                            onPressed: () {
-                              setDlgState(() {
-                                canEditPrice = true;
-                                canGiveDiscount = true;
-                                maxDiscount = 100.0;
-                                canViewCostPrice = true;
-                                canDeleteSale = true;
-                                canProcessReturn = true;
-                                canAccessKhata = true;
-                                canAccessInventory = true;
-                                canAccessReports = true;
-                                canAccessSettings = true;
-                                canManageUsers = true;
-                              });
-                            },
-                          ),
+                          if (actorIsSuperAdmin)
+                            ActionChip(
+                              avatar: const Icon(
+                                  Icons.admin_panel_settings_rounded,
+                                  size: 16,
+                                  color: Color(0xFF4F46E5)),
+                              label: const Text('Full Owner',
+                                  style: TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.bold)),
+                              backgroundColor: const Color(0xFFEEF2FF),
+                              onPressed: () {
+                                setDlgState(() {
+                                  canEditPrice = true;
+                                  canGiveDiscount = true;
+                                  maxDiscount = 100.0;
+                                  canViewCostPrice = true;
+                                  canDeleteSale = true;
+                                  canProcessReturn = true;
+                                  canAccessKhata = true;
+                                  canAccessInventory = true;
+                                  canAccessReports = true;
+                                  canAccessSettings = true;
+                                  canManageUsers = true;
+                                });
+                              },
+                            ),
                           ActionChip(
                             avatar: const Icon(Icons.shield_outlined,
                                 size: 16, color: Color(0xFF059669)),
@@ -997,8 +1103,8 @@ class _UserManagementScreenState extends State<UserManagementScreen>
                                 child: Slider(
                                   value: maxDiscount.clamp(0.0, 100.0),
                                   min: 0,
-                                  max: 50,
-                                  divisions: 50,
+                                  max: 100,
+                                  divisions: 100,
                                   label: '${maxDiscount.toStringAsFixed(0)}%',
                                   onChanged: (val) =>
                                       setDlgState(() => maxDiscount = val),
@@ -1896,7 +2002,7 @@ class _UserManagementScreenState extends State<UserManagementScreen>
   // =========================================================================
   Future<void> _showRoleEditorDialog([AppRole? existing]) async {
     final canManageRoles =
-        AuthService.currentUser?.hasPermission('role.manage') ?? true;
+        AuthService.currentUser?.hasPermission('role.manage') ?? false;
     if (!canManageRoles) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -2305,16 +2411,56 @@ class _UserManagementScreenState extends State<UserManagementScreen>
                                   style: TextStyle(fontSize: 12)),
                               onPressed: () => _showRoleEditorDialog(role),
                             ),
-                            if (!role.isSystem)
+                            if (!role.isSystem &&
+                                (AuthService.currentUser
+                                        ?.hasPermission('role.manage') ??
+                                    false))
                               IconButton(
                                 icon: const Icon(Icons.delete_outline,
                                     color: Colors.redAccent),
                                 tooltip: 'Delete Custom Role',
                                 onPressed: () async {
                                   if (role.id == null) return;
-                                  final db = await DatabaseService.initialize();
-                                  await db.deleteRole(role.id!);
-                                  await _loadUsers();
+                                  final confirm = await showDialog<bool>(
+                                    context: context,
+                                    builder: (ctx) => AlertDialog(
+                                      title: Text(
+                                          'Delete Role: ${role.displayName}?'),
+                                      content: Text(
+                                          'Are you sure you want to permanently delete the custom role "${role.displayName}"?'),
+                                      actions: [
+                                        TextButton(
+                                          onPressed: () =>
+                                              Navigator.pop(ctx, false),
+                                          child: const Text('Cancel'),
+                                        ),
+                                        ElevatedButton(
+                                          style: ElevatedButton.styleFrom(
+                                            backgroundColor: Colors.red,
+                                            foregroundColor: Colors.white,
+                                          ),
+                                          onPressed: () =>
+                                              Navigator.pop(ctx, true),
+                                          child: const Text('Delete Role'),
+                                        ),
+                                      ],
+                                    ),
+                                  );
+                                  if (confirm != true || !mounted) return;
+                                  try {
+                                    final db =
+                                        await DatabaseService.initialize();
+                                    await db.deleteRole(role.id!);
+                                    await _loadUsers();
+                                  } catch (e) {
+                                    if (!mounted) return;
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(
+                                        content: Text('$e'),
+                                        backgroundColor: Colors.red,
+                                      ),
+                                    );
+                                  }
                                 },
                               ),
                           ],

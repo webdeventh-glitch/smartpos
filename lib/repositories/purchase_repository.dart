@@ -50,15 +50,19 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
     String bankName = '',
     String chequeDueDate = '',
   }) async {
+    requirePermission('contact.khata_payment',
+        anyOf: const ['purchase.edit', 'purchase.create']);
     await db.transaction((txn) async {
       final rows = await txn.query('purchases',
           where: 'id = ?', whereArgs: [purchaseId], limit: 1);
       if (rows.isEmpty) throw Exception('Purchase #$purchaseId not found');
       final purchase = Purchase.fromMap(rows.first);
 
-      final newPaidAmount = purchase.paidAmount + amountPaid;
-      final newStatus =
-          newPaidAmount >= purchase.totalAmount ? 'paid' : 'partial';
+      final newPaidPaisa = (purchase.paidAmount * 100 + 1e-9).round() +
+          (amountPaid * 100 + 1e-9).round();
+      final totalPaisa = (purchase.totalAmount * 100 + 1e-9).round();
+      final newPaidAmount = newPaidPaisa / 100.0;
+      final newStatus = newPaidPaisa >= totalPaisa ? 'paid' : 'partial';
 
       await txn.update(
         'purchases',
@@ -78,9 +82,25 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
         );
       }
 
+      // Debit payment account or open cash register when not a pending cheque
+      final methodLower = paymentMethod.toLowerCase();
+      final isCheque = methodLower == 'cheque';
+      if (!isCheque && amountPaid > 0) {
+        if (purchase.paymentAccountId != null) {
+          await txn.rawUpdate(
+            'UPDATE payment_accounts SET current_balance = current_balance - ? WHERE id = ?',
+            [amountPaid, purchase.paymentAccountId],
+          );
+        } else if (methodLower == 'cash') {
+          await txn.rawUpdate(
+            "UPDATE cash_registers SET total_sales_cash = total_sales_cash - ? WHERE status = 'open'",
+            [amountPaid],
+          );
+        }
+      }
+
       // Record in payment_transactions table
       final nowStr = DateTime.now().toIso8601String();
-      final isCheque = paymentMethod.toLowerCase() == 'cheque';
       await txn.insert('payment_transactions', {
         'transaction_type': 'purchase',
         'parent_id': purchaseId,
@@ -88,6 +108,7 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
         'contact_name': purchase.supplierName,
         'payment_method': paymentMethod,
         'amount': amountPaid,
+        'account_id': purchase.paymentAccountId,
         'account_name': accountName,
         'transaction_date': nowStr,
         'ref_no': refNo.isNotEmpty
@@ -109,7 +130,7 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
   Future<String> generateNextPurchaseRef() async {
     final rows = await db.rawQuery('SELECT MAX(id) as max_id FROM purchases');
     final maxId = (rows.first['max_id'] as int?) ?? 100;
-    return 'PO-2026-${maxId + 1}';
+    return 'PO-${DateTime.now().year}-${maxId + 1}';
   }
 
   @override
@@ -121,6 +142,7 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
     String bankName = '',
     String chequeDueDate = '',
   }) async {
+    requirePermission('purchase.create', anyOf: const ['inventory.adjust']);
     final purchaseId = await db.transaction((txn) async {
       final purchaseMap = purchase.toMap();
       if (purchase.itemsJson.isEmpty || purchase.itemsJson == '[]') {
@@ -180,6 +202,7 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
     String bankName = '',
     String chequeDueDate = '',
   }) async {
+    requirePermission('purchase.edit', anyOf: const ['purchase.create']);
     final purchaseId = purchase.id;
     if (purchaseId == null) return false;
 
@@ -191,8 +214,10 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
       final oldPurchase = Purchase.fromMap(rows.first);
       final wasReceived = oldPurchase.status == 'received';
 
-      // 1. Reverse prior stock if previously received
+      // 1. Reverse prior stock & branch location stock if previously received
       if (wasReceived) {
+        final oldLocId =
+            oldPurchase.locationId > 0 ? oldPurchase.locationId : 1;
         for (final item in oldPurchase.getItems()) {
           final productId = item['product_id'] as int?;
           final variationId = item['variation_id'] as int?;
@@ -201,12 +226,17 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
           final unitMult = (item['unit_multiplier'] as num?)?.toDouble() ?? 1.0;
           final stockDelta = (qty + bonusQty) * (unitMult > 0 ? unitMult : 1.0);
           if (productId != null) {
+            await adjustLocationStock(
+              txn,
+              productId: productId,
+              locationId: oldLocId,
+              delta: -stockDelta,
+            );
             await adjustProductAndVariationStock(
               txn,
               productId: productId,
               variationId: variationId,
               delta: -stockDelta,
-              clampAtZero: true,
             );
           }
         }
@@ -216,12 +246,12 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
       await txn.delete('product_serials_batches',
           where: 'purchase_id = ?', whereArgs: [purchaseId]);
 
-      // 3. Reverse prior supplier balance if previously received
+      // 3. Reverse prior supplier balance if previously received (preserve advance credit < 0)
       if (wasReceived &&
           oldPurchase.supplierId != null &&
           oldPurchase.dueAmount > 0) {
         await txn.rawUpdate(
-          'UPDATE contacts SET balance = MAX(0, balance - ?) WHERE id = ?',
+          'UPDATE contacts SET balance = balance - ? WHERE id = ?',
           [oldPurchase.dueAmount, oldPurchase.supplierId],
         );
       }
@@ -314,6 +344,19 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
     String chequeDueDate = '',
   }) async {
     final isReceived = purchase.status == 'received';
+    final bsMethodRows = await txn.query(
+      'business_settings',
+      columns: ['stock_accounting_method'],
+      orderBy: 'id DESC',
+      limit: 1,
+    );
+    final rawMethod = bsMethodRows.isNotEmpty
+        ? (bsMethodRows.first['stock_accounting_method'] as String? ?? 'FIFO')
+            .trim()
+            .toUpperCase()
+        : 'FIFO';
+    final useWeightedAverageCost =
+        rawMethod == 'AVCO' || rawMethod.contains('AVERAGE');
 
     for (var item in items) {
       final productId = item['product_id'] as int?;
@@ -333,31 +376,92 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
 
       if (productId != null) {
         if (isReceived) {
+          double? resolvedCost = unitCost;
+          if (unitCost != null && useWeightedAverageCost && stockDelta > 0) {
+            if (variationId != null) {
+              final vRows = await txn.query(
+                'variations',
+                columns: ['stock_quantity', 'purchase_price'],
+                where: 'id = ?',
+                whereArgs: [variationId],
+                limit: 1,
+              );
+              if (vRows.isNotEmpty) {
+                final oldQty =
+                    ((vRows.first['stock_quantity'] as num?)?.toDouble() ?? 0.0)
+                        .clamp(0.0, double.infinity);
+                final oldCost =
+                    (vRows.first['purchase_price'] as num?)?.toDouble() ??
+                        unitCost;
+                final totalQty = oldQty + stockDelta;
+                if (oldQty > 0 && totalQty > 0) {
+                  resolvedCost = double.parse(
+                    (((oldQty * oldCost) + (stockDelta * unitCost)) / totalQty)
+                        .toStringAsFixed(2),
+                  );
+                }
+              }
+            } else {
+              final pRows = await txn.query(
+                'products',
+                columns: ['stock_quantity', 'purchase_price'],
+                where: 'id = ?',
+                whereArgs: [productId],
+                limit: 1,
+              );
+              if (pRows.isNotEmpty) {
+                final oldQty =
+                    ((pRows.first['stock_quantity'] as num?)?.toDouble() ?? 0.0)
+                        .clamp(0.0, double.infinity);
+                final oldCost =
+                    (pRows.first['purchase_price'] as num?)?.toDouble() ??
+                        unitCost;
+                final totalQty = oldQty + stockDelta;
+                if (oldQty > 0 && totalQty > 0) {
+                  resolvedCost = double.parse(
+                    (((oldQty * oldCost) + (stockDelta * unitCost)) / totalQty)
+                        .toStringAsFixed(2),
+                  );
+                }
+              }
+            }
+          }
+
           if (variationId != null) {
-            if (unitCost != null && sellingPrice != null && sellingPrice > 0) {
+            if (resolvedCost != null &&
+                sellingPrice != null &&
+                sellingPrice > 0) {
               await txn.rawUpdate(
                 'UPDATE variations SET purchase_price = ?, selling_price = ? WHERE id = ?',
-                [unitCost, sellingPrice, variationId],
+                [resolvedCost, sellingPrice, variationId],
               );
-            } else if (unitCost != null) {
+            } else if (resolvedCost != null) {
               await txn.rawUpdate(
                 'UPDATE variations SET purchase_price = ? WHERE id = ?',
-                [unitCost, variationId],
+                [resolvedCost, variationId],
               );
             }
           } else {
-            if (unitCost != null && sellingPrice != null && sellingPrice > 0) {
+            if (resolvedCost != null &&
+                sellingPrice != null &&
+                sellingPrice > 0) {
               await txn.rawUpdate(
                 'UPDATE products SET purchase_price = ?, selling_price = ? WHERE id = ?',
-                [unitCost, sellingPrice, productId],
+                [resolvedCost, sellingPrice, productId],
               );
-            } else if (unitCost != null) {
+            } else if (resolvedCost != null) {
               await txn.rawUpdate(
                 'UPDATE products SET purchase_price = ? WHERE id = ?',
-                [unitCost, productId],
+                [resolvedCost, productId],
               );
             }
           }
+          await adjustLocationStock(
+            txn,
+            productId: productId,
+            locationId: purchase.locationId > 0 ? purchase.locationId : 1,
+            delta: stockDelta,
+          );
           await adjustProductAndVariationStock(
             txn,
             productId: productId,
@@ -512,6 +616,7 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
       if (oldStatus == newStatus) return true;
 
       final items = purchase.getItems();
+      final locId = purchase.locationId > 0 ? purchase.locationId : 1;
 
       // 1. Transitioning TO received from non-received:
       if (oldStatus != 'received' && newStatus == 'received') {
@@ -519,9 +624,17 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
           final productId = item['product_id'] as int?;
           final variationId = item['variation_id'] as int?;
           final qty = (item['quantity'] as num?)?.toDouble() ?? 1.0;
-          final bonusQty = (item['bonus_quantity'] as num?)?.toDouble() ?? 0.0;
+          final alreadyRecv = oldStatus == 'partial'
+              ? ((item['received_quantity'] as num?)?.toDouble() ?? 0.0)
+              : 0.0;
+          final remainingQty =
+              (qty - alreadyRecv).clamp(0.0, double.infinity).toDouble();
+          final bonusQty = alreadyRecv > 0
+              ? 0.0
+              : ((item['bonus_quantity'] as num?)?.toDouble() ?? 0.0);
           final unitMult = (item['unit_multiplier'] as num?)?.toDouble() ?? 1.0;
-          final stockDelta = (qty + bonusQty) * (unitMult > 0 ? unitMult : 1.0);
+          final stockDelta =
+              (remainingQty + bonusQty) * (unitMult > 0 ? unitMult : 1.0);
           final unitCost = (item['purchase_price'] as num?)?.toDouble() ??
               (item['unit_cost'] as num?)?.toDouble();
           final sellingPrice = (item['selling_price'] as num?)?.toDouble();
@@ -560,12 +673,21 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
                 );
               }
             }
-            await adjustProductAndVariationStock(
-              txn,
-              productId: productId,
-              variationId: variationId,
-              delta: stockDelta,
-            );
+            if (stockDelta > 0) {
+              await adjustLocationStock(
+                txn,
+                productId: productId,
+                locationId: locId,
+                delta: stockDelta,
+              );
+              await adjustProductAndVariationStock(
+                txn,
+                productId: productId,
+                variationId: variationId,
+                delta: stockDelta,
+              );
+            }
+            item['received_quantity'] = qty;
 
             if (expDate != null && expDate.isNotEmpty) {
               await txn.rawUpdate(
@@ -582,8 +704,10 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
           [purchaseId],
         );
 
-        // Add due amount to supplier balance
-        if (purchase.supplierId != null && purchase.dueAmount > 0) {
+        // Add due amount to supplier balance (skip if PO already billed via partial GRNs)
+        if (!purchase.isPurchaseOrder &&
+            purchase.supplierId != null &&
+            purchase.dueAmount > 0) {
           await txn.rawUpdate(
             'UPDATE contacts SET balance = balance + ? WHERE id = ?',
             [purchase.dueAmount, purchase.supplierId],
@@ -600,12 +724,17 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
           final unitMult = (item['unit_multiplier'] as num?)?.toDouble() ?? 1.0;
           final stockDelta = (qty + bonusQty) * (unitMult > 0 ? unitMult : 1.0);
           if (productId != null) {
+            await adjustLocationStock(
+              txn,
+              productId: productId,
+              locationId: locId,
+              delta: -stockDelta,
+            );
             await adjustProductAndVariationStock(
               txn,
               productId: productId,
               variationId: variationId,
               delta: -stockDelta,
-              clampAtZero: true,
             );
           }
         }
@@ -616,10 +745,12 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
           [newStatus, purchaseId],
         );
 
-        // Revert supplier balance
-        if (purchase.supplierId != null && purchase.dueAmount > 0) {
+        // Revert supplier balance without erasing advance credit
+        if (!purchase.isPurchaseOrder &&
+            purchase.supplierId != null &&
+            purchase.dueAmount > 0) {
           await txn.rawUpdate(
-            'UPDATE contacts SET balance = MAX(0, balance - ?) WHERE id = ?',
+            'UPDATE contacts SET balance = balance - ? WHERE id = ?',
             [purchase.dueAmount, purchase.supplierId],
           );
         }
@@ -628,7 +759,10 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
       // Update purchases table
       await txn.update(
         'purchases',
-        {'status': newStatus},
+        {
+          'status': newStatus,
+          'items_json': jsonEncode(items),
+        },
         where: 'id = ?',
         whereArgs: [purchaseId],
       );
@@ -659,6 +793,7 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
   }
 
   Future<bool> deletePurchase(int purchaseId) async {
+    requirePermission('purchase.delete');
     return await db.transaction((txn) async {
       final rows = await txn.query('purchases',
           where: 'id = ?', whereArgs: [purchaseId], limit: 1);
@@ -666,8 +801,9 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
       final purchase = Purchase.fromMap(rows.first);
       final wasReceived = purchase.status == 'received';
 
-      // 1. Reverse stock only if goods were actually received into inventory
+      // 1. Reverse stock & branch location stock if goods were received into inventory
       if (wasReceived) {
+        final locId = purchase.locationId > 0 ? purchase.locationId : 1;
         for (final item in purchase.getItems()) {
           final productId = item['product_id'] as int?;
           final variationId = item['variation_id'] as int?;
@@ -676,12 +812,17 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
           final unitMult = (item['unit_multiplier'] as num?)?.toDouble() ?? 1.0;
           final stockDelta = (qty + bonusQty) * (unitMult > 0 ? unitMult : 1.0);
           if (productId != null) {
+            await adjustLocationStock(
+              txn,
+              productId: productId,
+              locationId: locId,
+              delta: -stockDelta,
+            );
             await adjustProductAndVariationStock(
               txn,
               productId: productId,
               variationId: variationId,
               delta: -stockDelta,
-              clampAtZero: true,
             );
           }
         }
@@ -691,22 +832,74 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
       await txn.delete('product_serials_batches',
           where: 'purchase_id = ?', whereArgs: [purchaseId]);
 
-      // 3. Reverse supplier balance only if was received
+      // 3. Reverse supplier balance if received (without clamping advance credit to 0)
       if (wasReceived &&
           purchase.supplierId != null &&
           purchase.dueAmount > 0) {
         await txn.rawUpdate(
-          'UPDATE contacts SET balance = MAX(0, balance - ?) WHERE id = ?',
+          'UPDATE contacts SET balance = balance - ? WHERE id = ?',
           [purchase.dueAmount, purchase.supplierId],
         );
       }
 
-      // 4. Restore payment account balance if paid
-      if (purchase.paidAmount > 0 && purchase.paymentAccountId != null) {
-        await txn.rawUpdate(
-          'UPDATE payment_accounts SET current_balance = current_balance + ? WHERE id = ?',
-          [purchase.paidAmount, purchase.paymentAccountId],
+      // 4. Restore payment account OR cash register balance & remove payment_transactions
+      if (purchase.paidAmount > 0) {
+        if (purchase.paymentAccountId != null) {
+          await txn.rawUpdate(
+            'UPDATE payment_accounts SET current_balance = current_balance + ? WHERE id = ?',
+            [purchase.paidAmount, purchase.paymentAccountId],
+          );
+        } else if (purchase.paymentMethod.toLowerCase() == 'cash') {
+          await txn.rawUpdate(
+            "UPDATE cash_registers SET total_sales_cash = total_sales_cash + ? WHERE status = 'open'",
+            [purchase.paidAmount],
+          );
+        }
+        await txn.delete(
+          'payment_transactions',
+          where: "transaction_type = 'purchase' AND parent_id = ?",
+          whereArgs: [purchaseId],
         );
+      }
+
+      // 5. If deleting a GRN converted from a PO, revert received_quantity on parent PO
+      if (purchase.convertedFromPoId != null) {
+        final poRows = await txn.query(
+          'purchases',
+          where: 'id = ?',
+          whereArgs: [purchase.convertedFromPoId],
+          limit: 1,
+        );
+        if (poRows.isNotEmpty) {
+          final parentPo = Purchase.fromMap(poRows.first);
+          final poItems = parentPo.getItems();
+          for (final grnItem in purchase.getItems()) {
+            final grnProdId = grnItem['product_id'];
+            final grnVarId = grnItem['variation_id'];
+            final grnQty = (grnItem['quantity'] as num?)?.toDouble() ?? 0.0;
+            for (final poLine in poItems) {
+              if (poLine['product_id'] == grnProdId &&
+                  poLine['variation_id'] == grnVarId) {
+                final prevRecv =
+                    (poLine['received_quantity'] as num?)?.toDouble() ?? 0.0;
+                poLine['received_quantity'] =
+                    (prevRecv - grnQty).clamp(0.0, double.infinity);
+                break;
+              }
+            }
+          }
+          final anyRecv = poItems.any(
+              (l) => ((l['received_quantity'] as num?)?.toDouble() ?? 0.0) > 0);
+          await txn.update(
+            'purchases',
+            {
+              'status': anyRecv ? 'partial' : 'ordered',
+              'items_json': jsonEncode(poItems),
+            },
+            where: 'id = ?',
+            whereArgs: [purchase.convertedFromPoId],
+          );
+        }
       }
 
       // 5. Delete contact_payment associated with this purchase ref
@@ -876,8 +1069,31 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
     return 'PR-${DateTime.now().year}-${count.toString().padLeft(4, '0')}';
   }
 
-  Future<int> addPurchaseReturn(PurchaseReturn pr) async {
+  Future<int> addPurchaseReturn(PurchaseReturn pr, {int locationId = 1}) async {
+    requirePermission('purchase.return');
     return await db.transaction((txn) async {
+      int targetLocId = locationId > 0 ? locationId : 1;
+      if (pr.purchaseId != null && pr.purchaseId! > 0) {
+        final pRows = await txn.query(
+          'purchases',
+          columns: ['location_id'],
+          where: 'id = ?',
+          whereArgs: [pr.purchaseId],
+          limit: 1,
+        );
+        if (pRows.isNotEmpty) {
+          targetLocId = (pRows.first['location_id'] as int?) ?? targetLocId;
+        }
+      }
+
+      final resolvedMethod = pr.note.toLowerCase().contains('cash_refund')
+          ? 'cash'
+          : (pr.note.toLowerCase().contains('credit_note')
+              ? 'credit_note'
+              : (pr.refundMethod.trim().isNotEmpty
+                  ? pr.refundMethod.trim().toLowerCase()
+                  : 'credit_note'));
+
       final map = {
         if (pr.id != null) 'id': pr.id,
         'ref_no': pr.returnNo,
@@ -887,9 +1103,7 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
         'supplier_name': pr.supplierName,
         'total_amount': pr.totalAmount,
         'refund_amount': pr.refundAmount,
-        'refund_method': pr.note.toLowerCase().contains('credit_note')
-            ? 'credit_note'
-            : 'cash',
+        'refund_method': resolvedMethod,
         'status': pr.status,
         'date': pr.date,
         'reason': pr.reason,
@@ -902,22 +1116,81 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
         itemMap['return_id'] = id;
         await txn.insert('purchase_return_items', itemMap);
 
-        // Deduct returned quantity from stock
-        await txn.rawUpdate(
-          'UPDATE products SET stock_quantity = MAX(0, stock_quantity - ?) WHERE id = ?',
-          [item.quantity, item.productId],
+        final mult = item.unitMultiplier > 0 ? item.unitMultiplier : 1.0;
+        final deductBaseQty = item.quantity * mult;
+
+        // Deduct returned quantity from branch location stock AND global/variation stock
+        await adjustLocationStock(
+          txn,
+          productId: item.productId,
+          locationId: targetLocId,
+          delta: -deductBaseQty,
+        );
+        await adjustProductAndVariationStock(
+          txn,
+          productId: item.productId,
+          variationId: item.variationId,
+          delta: -deductBaseQty,
         );
       }
 
-      // Reduce supplier payable only on credit-note/payable adjustment (not cash refund)
-      final method = (map['refund_method'] as String? ?? 'cash').toLowerCase();
+      // Reduce supplier payable on credit_note / debit_note; otherwise credit cash/bank ledger
       if (pr.supplierId != null &&
           pr.refundAmount > 0 &&
-          method == 'credit_note') {
+          (resolvedMethod == 'credit_note' || resolvedMethod == 'debit_note')) {
         await txn.rawUpdate(
           'UPDATE contacts SET balance = balance - ? WHERE id = ?',
           [pr.refundAmount, pr.supplierId],
         );
+      } else if (pr.refundAmount > 0 &&
+          (resolvedMethod == 'cash' ||
+              resolvedMethod == 'bank' ||
+              resolvedMethod == 'bank_transfer')) {
+        if (resolvedMethod == 'cash') {
+          await txn.rawUpdate(
+            "UPDATE cash_registers SET total_sales_cash = total_sales_cash + ? WHERE status = 'open'",
+            [pr.refundAmount],
+          );
+        }
+        final acctRows = await txn.query(
+          'payment_accounts',
+          where: resolvedMethod == 'cash'
+              ? "LOWER(account_type) = 'cash'"
+              : "LOWER(account_type) != 'cash'",
+          orderBy: 'id ASC',
+          limit: 1,
+        );
+        int? acctId;
+        String acctName =
+            resolvedMethod == 'cash' ? 'Cash Register' : 'Main Bank Account';
+        if (acctRows.isNotEmpty) {
+          acctId = acctRows.first['id'] as int?;
+          acctName = acctRows.first['name'] as String? ?? acctName;
+          if (acctId != null) {
+            await txn.rawUpdate(
+              'UPDATE payment_accounts SET current_balance = current_balance + ? WHERE id = ?',
+              [pr.refundAmount, acctId],
+            );
+          }
+        }
+        final nowStr = DateTime.now().toIso8601String();
+        await txn.insert('payment_transactions', {
+          'transaction_type': 'purchase_return',
+          'parent_id': id,
+          'contact_id': pr.supplierId,
+          'contact_name': pr.supplierName,
+          'payment_method': resolvedMethod,
+          'amount': pr.refundAmount,
+          'account_id': acctId,
+          'account_name': acctName,
+          'transaction_date': pr.date.isNotEmpty ? pr.date : nowStr,
+          'ref_no': pr.returnNo,
+          'note': pr.note.isNotEmpty
+              ? pr.note
+              : 'Vendor refund for Purchase Return ${pr.returnNo}',
+          'created_by': 'System',
+          'created_at': nowStr,
+        });
       }
       return id;
     });
@@ -982,7 +1255,17 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
       }
 
       final grnItems = <Map<String, dynamic>>[];
-      double grnTotal = 0.0;
+      double grnGoodsSubtotal = 0.0;
+      double poTotalGoodsSubtotal = 0.0;
+      for (final l in poItems) {
+        final oq = (l['quantity'] as num?)?.toDouble() ?? 0.0;
+        final uc = (l['purchase_price'] as num?)?.toDouble() ??
+            (l['unit_cost'] as num?)?.toDouble() ??
+            0.0;
+        poTotalGoodsSubtotal += uc * oq;
+      }
+
+      final poLocId = po.locationId > 0 ? po.locationId : 1;
 
       for (int i = 0; i < poItems.length; i++) {
         final line = poItems[i];
@@ -1003,13 +1286,22 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
             (line['unit_cost'] as num?)?.toDouble() ??
             0.0;
         final sellingPrice = (line['selling_price'] as num?)?.toDouble();
+        final unitMult = (line['unit_multiplier'] as num?)?.toDouble() ?? 1.0;
+        final safeMult = unitMult > 0 ? unitMult : 1.0;
+        final poBonus = (line['bonus_quantity'] as num?)?.toDouble() ?? 0.0;
+        final proratedBonus =
+            orderedQty > 0 ? poBonus * (recvQty / orderedQty) : 0.0;
+        final stockDelta = (recvQty + proratedBonus) * safeMult;
+
         final subtotal = double.parse((unitCost * recvQty).toStringAsFixed(2));
-        grnTotal += subtotal;
+        grnGoodsSubtotal += subtotal;
 
         line['received_quantity'] = alreadyReceived + recvQty;
         grnItems.add({
           ...line,
           'quantity': recvQty,
+          'bonus_quantity': proratedBonus,
+          'unit_multiplier': safeMult,
           'subtotal': subtotal,
         });
 
@@ -1040,11 +1332,17 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
               );
             }
           }
+          await adjustLocationStock(
+            txn,
+            productId: productId,
+            locationId: poLocId,
+            delta: stockDelta,
+          );
           await adjustProductAndVariationStock(
             txn,
             productId: productId,
             variationId: variationId,
-            delta: recvQty,
+            delta: stockDelta,
           );
         }
       }
@@ -1052,6 +1350,27 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
       if (grnItems.isEmpty) {
         throw Exception('No remaining item quantity selected to receive.');
       }
+
+      // Prorate PO-level discounts, taxes, shipping, and additional expenses across GRNs
+      final ratio = poTotalGoodsSubtotal > 0
+          ? (grnGoodsSubtotal / poTotalGoodsSubtotal).clamp(0.0, 1.0)
+          : 1.0;
+      final proratedDisc =
+          double.parse((po.discountAmount * ratio).toStringAsFixed(2));
+      final netAfterDisc =
+          (grnGoodsSubtotal - proratedDisc).clamp(0.0, double.infinity);
+      final proratedTax = po.taxRate > 0
+          ? double.parse(
+              (netAfterDisc * (po.taxRate / 100.0)).toStringAsFixed(2))
+          : double.parse((po.taxAmount * ratio).toStringAsFixed(2));
+      final proratedShipping =
+          double.parse((po.shippingCharges * ratio).toStringAsFixed(2));
+      final proratedAddExp =
+          double.parse((po.additionalExpenses * ratio).toStringAsFixed(2));
+      final grnTotal = double.parse(
+        (netAfterDisc + proratedTax + proratedShipping + proratedAddExp)
+            .toStringAsFixed(2),
+      );
 
       final allReceived = poItems.every((line) {
         final orderedQty = (line['quantity'] as num?)?.toDouble() ?? 0.0;

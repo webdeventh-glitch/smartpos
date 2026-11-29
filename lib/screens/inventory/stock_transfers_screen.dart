@@ -2,6 +2,8 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../../models/models.dart';
+import '../../navigation/app_routes.dart';
+import '../../services/auth_service.dart';
 import '../../services/database_service.dart';
 import '../../services/localization_service.dart';
 import '../../widgets/searchable_select_dialog.dart';
@@ -27,12 +29,30 @@ class _StockTransfersScreenState extends State<StockTransfersScreen>
   List<Product> _products = [];
   bool _loading = true;
 
+  bool get _canTransfer =>
+      RoutePermissions.hasPerm(AuthService.currentUser, 'inventory.transfer');
+  bool get _canAdjust =>
+      RoutePermissions.hasPerm(AuthService.currentUser, 'inventory.adjust');
+
   @override
   void initState() {
     super.initState();
-    _tabController =
-        TabController(length: 2, vsync: this, initialIndex: widget.initialTab);
+    _tabController = TabController(
+      length: 2,
+      vsync: this,
+      initialIndex: widget.initialTab.clamp(0, 1),
+    );
     _loadData();
+  }
+
+  @override
+  void didUpdateWidget(covariant StockTransfersScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final nextTab = widget.initialTab.clamp(0, 1);
+    if (oldWidget.initialTab != widget.initialTab &&
+        _tabController.index != nextTab) {
+      _tabController.animateTo(nextTab);
+    }
   }
 
   @override
@@ -572,6 +592,50 @@ class _StockTransfersScreenState extends State<StockTransfersScreen>
                                 qty <= 0) {
                               return;
                             }
+                            if (fromLoc!.id == toLoc!.id) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text(
+                                      'Source and destination locations must be different!'),
+                                  backgroundColor: Colors.red,
+                                ),
+                              );
+                              return;
+                            }
+                            if (unitPrice < 0 || shipping < 0) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text(
+                                      'Unit price and shipping charges cannot be negative.'),
+                                  backgroundColor: Colors.red,
+                                ),
+                              );
+                              return;
+                            }
+                            if (!widget.settings.allowOverselling &&
+                                selectedProduct!.manageStock &&
+                                selectedProduct!.id != null) {
+                              final locStocks =
+                                  await db.getProductLocationStocks(
+                                      selectedProduct!.id!);
+                              final srcId = fromLoc!.id ?? 1;
+                              final avail = locStocks.containsKey(srcId)
+                                  ? locStocks[srcId]!
+                                  : (srcId == 1
+                                      ? selectedProduct!.stockQuantity
+                                      : 0.0);
+                              if (qty > avail) {
+                                if (!mounted) return;
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text(
+                                        'Insufficient stock at ${fromLoc!.name}: available ${avail.toStringAsFixed(2)}, requested ${qty.toStringAsFixed(2)}.'),
+                                    backgroundColor: Colors.red,
+                                  ),
+                                );
+                                return;
+                              }
+                            }
 
                             final items = [
                               StockTransferItem(
@@ -803,6 +867,13 @@ class _StockTransfersScreenState extends State<StockTransfersScreen>
                                           child: Text(
                                               PosLocalization.tr(
                                                   'Abnormal (Theft, Accident)'),
+                                              style: const TextStyle(
+                                                  fontSize: 13))),
+                                      DropdownMenuItem(
+                                          value: 'increase',
+                                          child: Text(
+                                              PosLocalization.tr(
+                                                  'Stock Addition / Surplus (+)'),
                                               style: const TextStyle(
                                                   fontSize: 13))),
                                     ],
@@ -1459,35 +1530,39 @@ class _StockTransfersScreenState extends State<StockTransfersScreen>
                 ),
                 Row(
                   children: [
-                    ElevatedButton.icon(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFF4F46E5),
-                        foregroundColor: Colors.white,
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 16, vertical: 12),
-                        shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(8)),
+                    if (_canTransfer)
+                      ElevatedButton.icon(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFF4F46E5),
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 16, vertical: 12),
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(8)),
+                        ),
+                        icon: const Icon(Icons.sync_alt_rounded, size: 18),
+                        label: Text(PosLocalization.tr('Add Transfer'),
+                            style:
+                                const TextStyle(fontWeight: FontWeight.bold)),
+                        onPressed: _showAddTransferDialog,
                       ),
-                      icon: const Icon(Icons.sync_alt_rounded, size: 18),
-                      label: Text(PosLocalization.tr('Add Transfer'),
-                          style: const TextStyle(fontWeight: FontWeight.bold)),
-                      onPressed: _showAddTransferDialog,
-                    ),
-                    const SizedBox(width: 10),
-                    ElevatedButton.icon(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFFDC2626),
-                        foregroundColor: Colors.white,
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 16, vertical: 12),
-                        shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(8)),
+                    if (_canTransfer && _canAdjust) const SizedBox(width: 10),
+                    if (_canAdjust)
+                      ElevatedButton.icon(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFFDC2626),
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 16, vertical: 12),
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(8)),
+                        ),
+                        icon: const Icon(Icons.tune_rounded, size: 18),
+                        label: Text(PosLocalization.tr('Add Adjustment'),
+                            style:
+                                const TextStyle(fontWeight: FontWeight.bold)),
+                        onPressed: _showAddAdjustmentDialog,
                       ),
-                      icon: const Icon(Icons.tune_rounded, size: 18),
-                      label: Text(PosLocalization.tr('Add Adjustment'),
-                          style: const TextStyle(fontWeight: FontWeight.bold)),
-                      onPressed: _showAddAdjustmentDialog,
-                    ),
                   ],
                 ),
               ],
@@ -1743,27 +1818,29 @@ class _StockTransfersScreenState extends State<StockTransfersScreen>
                                                     }
                                                   },
                                                 ),
-                                              IconButton(
-                                                icon: const Icon(
-                                                    Icons.edit_note_rounded,
-                                                    size: 20,
-                                                    color: Color(0xFF4F46E5)),
-                                                onPressed: () =>
-                                                    _showUpdateTransferStatusDialog(
-                                                        t),
-                                                tooltip: PosLocalization.tr(
-                                                    'Update Status (Pending / In Transit / Completed)'),
-                                              ),
-                                              IconButton(
-                                                icon: const Icon(
-                                                    Icons.delete_outline,
-                                                    size: 18,
-                                                    color: Colors.red),
-                                                onPressed: () =>
-                                                    _deleteTransfer(t),
-                                                tooltip: PosLocalization.tr(
-                                                    'Delete Transfer'),
-                                              ),
+                                              if (_canTransfer) ...[
+                                                IconButton(
+                                                  icon: const Icon(
+                                                      Icons.edit_note_rounded,
+                                                      size: 20,
+                                                      color: Color(0xFF4F46E5)),
+                                                  onPressed: () =>
+                                                      _showUpdateTransferStatusDialog(
+                                                          t),
+                                                  tooltip: PosLocalization.tr(
+                                                      'Update Status (Pending / In Transit / Completed)'),
+                                                ),
+                                                IconButton(
+                                                  icon: const Icon(
+                                                      Icons.delete_outline,
+                                                      size: 18,
+                                                      color: Colors.red),
+                                                  onPressed: () =>
+                                                      _deleteTransfer(t),
+                                                  tooltip: PosLocalization.tr(
+                                                      'Delete Transfer'),
+                                                ),
+                                              ],
                                             ],
                                           ),
                                         ),
@@ -1887,16 +1964,18 @@ class _StockTransfersScreenState extends State<StockTransfersScreen>
                                                 color: Colors.green))),
                                         DataCell(Text(a.reason)),
                                         DataCell(
-                                          IconButton(
-                                            icon: const Icon(
-                                                Icons.delete_outline,
-                                                size: 18,
-                                                color: Colors.red),
-                                            onPressed: () =>
-                                                _deleteAdjustment(a),
-                                            tooltip: PosLocalization.tr(
-                                                'Delete Adjustment'),
-                                          ),
+                                          _canAdjust
+                                              ? IconButton(
+                                                  icon: const Icon(
+                                                      Icons.delete_outline,
+                                                      size: 18,
+                                                      color: Colors.red),
+                                                  onPressed: () =>
+                                                      _deleteAdjustment(a),
+                                                  tooltip: PosLocalization.tr(
+                                                      'Delete Adjustment'),
+                                                )
+                                              : const SizedBox.shrink(),
                                         ),
                                       ]);
                                     }).toList(),

@@ -175,6 +175,11 @@ class ContactsRepository extends BaseRepository implements IContactsRepository {
   @override
   Future<int> deleteContact(int id) async {
     final existing = await getContactById(id);
+    if (existing?.type == 'supplier') {
+      requirePermission('supplier.manage');
+    } else {
+      requirePermission('customer.manage');
+    }
     final count = await db.delete('contacts', where: 'id = ?', whereArgs: [id]);
     if (count > 0) {
       await recordActivity(
@@ -195,6 +200,11 @@ class ContactsRepository extends BaseRepository implements IContactsRepository {
 
   @override
   Future<int> addContact(Contact contact) async {
+    if (contact.type == 'supplier') {
+      requirePermission('supplier.manage');
+    } else {
+      requirePermission('customer.manage', anyOf: const ['pos.access']);
+    }
     final effectiveBalance =
         (contact.balance == 0.0 && contact.openingBalance != 0.0)
             ? contact.openingBalance
@@ -234,6 +244,11 @@ class ContactsRepository extends BaseRepository implements IContactsRepository {
 
   @override
   Future<int> updateContact(Contact contact) async {
+    if (contact.type == 'supplier') {
+      requirePermission('supplier.manage');
+    } else {
+      requirePermission('customer.manage');
+    }
     final existing =
         contact.id != null ? await getContactById(contact.id!) : null;
     final res = await db.update('contacts', contact.toMap(),
@@ -294,6 +309,7 @@ class ContactsRepository extends BaseRepository implements IContactsRepository {
     String bankName = '',
     String chequeDueDate = '',
   }) async {
+    requirePermission('contact.khata_payment');
     await db.transaction((txn) async {
       final rows = await txn.query('contacts',
           where: 'id = ?', whereArgs: [contactId], limit: 1);
@@ -313,13 +329,55 @@ class ContactsRepository extends BaseRepository implements IContactsRepository {
       final actualNote = note.isNotEmpty
           ? note
           : 'Direct ledger settlement for ${contact.name}';
-      final isCheque = paymentMethod.toLowerCase() == 'cheque';
+      final methodKey = paymentMethod.toLowerCase();
+      final isCheque = methodKey == 'cheque';
+      final isReceive = transactionType == 'customer_payment' ||
+          transactionType == 'contact_payment';
+
+      int? resolvedAccountId;
+      if (methodKey == 'cash') {
+        final delta = isReceive ? amount : -amount;
+        await txn.rawUpdate(
+          "UPDATE cash_registers SET total_sales_cash = total_sales_cash + ? WHERE status = 'open'",
+          [delta],
+        );
+      } else {
+        List<Map<String, Object?>> bankRows = const [];
+        if (accountName.trim().isNotEmpty &&
+            accountName.trim().toLowerCase() != 'cash register') {
+          bankRows = await txn.query(
+            'payment_accounts',
+            columns: ['id'],
+            where: 'LOWER(name) = ?',
+            whereArgs: [accountName.trim().toLowerCase()],
+            limit: 1,
+          );
+        }
+        if (bankRows.isEmpty) {
+          bankRows = await txn.query(
+            'payment_accounts',
+            columns: ['id'],
+            where: "LOWER(account_type) != 'cash'",
+            orderBy: 'id ASC',
+            limit: 1,
+          );
+        }
+        if (bankRows.isNotEmpty) {
+          resolvedAccountId = bankRows.first['id'] as int?;
+          if (!isCheque && resolvedAccountId != null) {
+            final delta = isReceive ? amount : -amount;
+            await txn.rawUpdate(
+              'UPDATE payment_accounts SET current_balance = current_balance + ? WHERE id = ?',
+              [delta, resolvedAccountId],
+            );
+          }
+        }
+      }
 
       final paymentId = await txn.insert('contact_payments', {
         'contact_id': contactId,
         'contact_name': contact.name,
-        'payment_type':
-            transactionType == 'customer_payment' ? 'receive' : 'pay',
+        'payment_type': isReceive ? 'receive' : 'pay',
         'amount': amount,
         'payment_method': paymentMethod,
         'date': nowStr,
@@ -338,6 +396,7 @@ class ContactsRepository extends BaseRepository implements IContactsRepository {
         'contact_name': contact.name,
         'payment_method': paymentMethod,
         'amount': amount,
+        if (resolvedAccountId != null) 'account_id': resolvedAccountId,
         'account_name': accountName,
         'transaction_date': nowStr,
         'ref_no': actualRef,
@@ -357,7 +416,7 @@ class ContactsRepository extends BaseRepository implements IContactsRepository {
     final rows =
         await db.rawQuery('SELECT MAX(id) as max_id FROM contact_payments');
     final maxId = (rows.first['max_id'] as int?) ?? 0;
-    return 'PAY-2026-${(maxId + 1).toString().padLeft(4, '0')}';
+    return 'PAY-${DateTime.now().year}-${(maxId + 1).toString().padLeft(4, '0')}';
   }
 
   @override
@@ -371,35 +430,49 @@ class ContactsRepository extends BaseRepository implements IContactsRepository {
         [payment.amount, payment.contactId],
       );
 
-      // If customer paid due in cash, update active register total cash; if supplier paid in cash, deduct till cash
-      if (payment.paymentType == 'receive' && payment.paymentMethod == 'cash') {
+      final methodKey = payment.paymentMethod.toLowerCase();
+      final isCheque = methodKey == 'cheque';
+      final isReceive = payment.paymentType == 'receive';
+      int? resolvedAccountId;
+
+      if (methodKey == 'cash') {
+        final delta = isReceive ? payment.amount : -payment.amount;
         await txn.rawUpdate(
-          'UPDATE cash_registers SET total_sales_cash = total_sales_cash + ? WHERE status = \'open\'',
-          [payment.amount],
+          "UPDATE cash_registers SET total_sales_cash = total_sales_cash + ? WHERE status = 'open'",
+          [delta],
         );
-      } else if (payment.paymentType == 'pay' &&
-          payment.paymentMethod == 'cash') {
-        await txn.rawUpdate(
-          'UPDATE cash_registers SET total_sales_cash = total_sales_cash - ? WHERE status = \'open\'',
-          [payment.amount],
+      } else {
+        final bankRows = await txn.query(
+          'payment_accounts',
+          columns: ['id'],
+          where: "LOWER(account_type) != 'cash'",
+          orderBy: 'id ASC',
+          limit: 1,
         );
+        if (bankRows.isNotEmpty) {
+          resolvedAccountId = bankRows.first['id'] as int?;
+          if (!isCheque && resolvedAccountId != null) {
+            final delta = isReceive ? payment.amount : -payment.amount;
+            await txn.rawUpdate(
+              'UPDATE payment_accounts SET current_balance = current_balance + ? WHERE id = ?',
+              [delta, resolvedAccountId],
+            );
+          }
+        }
       }
 
       // Record in payment_transactions table for unified ledger history
       final nowStr = DateTime.now().toIso8601String();
-      final isCheque = payment.paymentMethod.toLowerCase() == 'cheque';
       await txn.insert('payment_transactions', {
-        'transaction_type': payment.paymentType == 'receive'
-            ? 'customer_payment'
-            : 'supplier_payment',
+        'transaction_type': isReceive ? 'customer_payment' : 'supplier_payment',
         'parent_id': paymentId,
         'contact_id': payment.contactId,
         'contact_name': payment.contactName,
         'payment_method': payment.paymentMethod,
         'amount': payment.amount,
-        'account_name': (payment.paymentMethod == 'cash')
-            ? 'Cash Register'
-            : 'Main Bank Account',
+        if (resolvedAccountId != null) 'account_id': resolvedAccountId,
+        'account_name':
+            (methodKey == 'cash') ? 'Cash Register' : 'Main Bank Account',
         'transaction_date': payment.date.isNotEmpty ? payment.date : nowStr,
         'ref_no': payment.refNo,
         'note': payment.note,

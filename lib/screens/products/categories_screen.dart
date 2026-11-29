@@ -1,6 +1,8 @@
 import 'dart:math';
 import 'package:flutter/material.dart';
 import '../../models/models.dart';
+import '../../navigation/app_routes.dart';
+import '../../services/auth_service.dart';
 import '../../services/database_service.dart';
 import '../../widgets/data_table_pagination_bar.dart';
 import '../../widgets/searchable_select_dialog.dart';
@@ -50,7 +52,25 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
     }
   }
 
+  bool get _canWriteCatalog => RoutePermissions.hasAnyPerm(
+        AuthService.currentUser,
+        const ['product.create', 'product.edit'],
+      );
+  bool get _canDeleteCatalog => RoutePermissions.hasAnyPerm(
+        AuthService.currentUser,
+        const ['product.delete', 'product.edit'],
+      );
+
   void _openCategoryDialog([Category? toEdit]) {
+    if (!_canWriteCatalog) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Access Denied: Missing product edit permission.'),
+          backgroundColor: Color(0xFFEF4444),
+        ),
+      );
+      return;
+    }
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final nameCtrl = TextEditingController(text: toEdit?.name ?? '');
     final codeCtrl = TextEditingController(text: toEdit?.code ?? '');
@@ -395,21 +415,22 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
                   ),
                 ),
                 const SizedBox(width: 12),
-                ElevatedButton.icon(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF4F46E5),
-                    foregroundColor: Colors.white,
-                    elevation: 0,
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 18, vertical: 12),
-                    shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(8)),
+                if (_canWriteCatalog)
+                  ElevatedButton.icon(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFF4F46E5),
+                      foregroundColor: Colors.white,
+                      elevation: 0,
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 18, vertical: 12),
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(8)),
+                    ),
+                    icon: const Icon(Icons.add_rounded, size: 18),
+                    label: Text(PosLocalization.tr('Add Category'),
+                        style: const TextStyle(fontWeight: FontWeight.w700)),
+                    onPressed: () => _openCategoryDialog(),
                   ),
-                  icon: const Icon(Icons.add_rounded, size: 18),
-                  label: Text(PosLocalization.tr('Add Category'),
-                      style: const TextStyle(fontWeight: FontWeight.w700)),
-                  onPressed: () => _openCategoryDialog(),
-                ),
               ],
             ),
             const SizedBox(height: 20),
@@ -783,34 +804,37 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
                                             mainAxisAlignment:
                                                 MainAxisAlignment.end,
                                             children: [
-                                              IconButton(
-                                                tooltip: PosLocalization.tr(
-                                                    'Edit Category'),
-                                                icon: Icon(Icons.edit_outlined,
-                                                    size: 18,
-                                                    color: isDark
-                                                        ? const Color(
-                                                            0xFF818CF8)
-                                                        : const Color(
-                                                            0xFF4F46E5)),
-                                                onPressed: () =>
-                                                    _openCategoryDialog(c),
-                                              ),
-                                              IconButton(
-                                                tooltip: PosLocalization.tr(
-                                                    'Delete Category'),
-                                                icon: Icon(
-                                                    Icons
-                                                        .delete_outline_rounded,
-                                                    size: 18,
-                                                    color: isDark
-                                                        ? const Color(
-                                                            0xFFF87171)
-                                                        : const Color(
-                                                            0xFFDC2626)),
-                                                onPressed: () =>
-                                                    _deleteCategory(c),
-                                              ),
+                                              if (_canWriteCatalog)
+                                                IconButton(
+                                                  tooltip: PosLocalization.tr(
+                                                      'Edit Category'),
+                                                  icon: Icon(
+                                                      Icons.edit_outlined,
+                                                      size: 18,
+                                                      color: isDark
+                                                          ? const Color(
+                                                              0xFF818CF8)
+                                                          : const Color(
+                                                              0xFF4F46E5)),
+                                                  onPressed: () =>
+                                                      _openCategoryDialog(c),
+                                                ),
+                                              if (_canDeleteCatalog)
+                                                IconButton(
+                                                  tooltip: PosLocalization.tr(
+                                                      'Delete Category'),
+                                                  icon: Icon(
+                                                      Icons
+                                                          .delete_outline_rounded,
+                                                      size: 18,
+                                                      color: isDark
+                                                          ? const Color(
+                                                              0xFFF87171)
+                                                          : const Color(
+                                                              0xFFDC2626)),
+                                                  onPressed: () =>
+                                                      _deleteCategory(c),
+                                                ),
                                             ],
                                           ),
                                         ),

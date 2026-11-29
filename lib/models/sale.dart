@@ -1,4 +1,5 @@
 import 'dart:convert';
+import '../core/money.dart';
 import '../services/app_logger.dart';
 import 'sale_item.dart';
 
@@ -73,10 +74,7 @@ class Sale {
 
   final String cashierName;
 
-  double get dueAmount {
-    final raw = (totalAmount - paidAmount).clamp(0.0, double.infinity);
-    return raw.isFinite ? double.parse(raw.toStringAsFixed(2)) : 0.0;
-  }
+  double get dueAmount => Money.clampNonNegative(totalAmount - paidAmount);
 
   bool get isQuotation => saleStatus == 'quotation';
   bool get isSalesOrder => saleStatus == 'sales_order';
@@ -110,8 +108,8 @@ class Sale {
         'tax_rate': taxRate,
         'shipping': shipping,
         'total_amount': totalAmount,
-        'paid_amount': paidAmount,
-        'due_amount': (totalAmount - paidAmount).clamp(0.0, double.infinity),
+        'paid_amount': Money.round2(paidAmount),
+        'due_amount': Money.clampNonNegative(totalAmount - paidAmount),
         'payment_method': paymentMethod,
         'payment_status': paymentStatus,
         'sale_status': saleStatus,

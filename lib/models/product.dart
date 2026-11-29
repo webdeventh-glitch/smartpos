@@ -28,6 +28,7 @@ class Product {
   final int? taxRateId;
   final int? taxGroupId;
   final bool isFeatured;
+  final bool manageStock;
   final bool? _isExpirableFlag;
   final String? rackLocation;
   final String?
@@ -62,6 +63,7 @@ class Product {
     this.taxRateId,
     this.taxGroupId,
     this.isFeatured = false,
+    this.manageStock = true,
     bool isExpirable = false,
     this.rackLocation,
     this.subUnitIds,
@@ -72,8 +74,9 @@ class Product {
       (_isExpirableFlag ?? false) || (expiryDate?.trim().isNotEmpty ?? false);
 
   bool get isVariable => type == 'variable';
-  bool get isLowStock => stockQuantity <= alertQuantity && stockQuantity > 0;
-  bool get isOutOfStock => stockQuantity <= 0;
+  bool get isLowStock =>
+      manageStock && stockQuantity <= alertQuantity && stockQuantity > 0;
+  bool get isOutOfStock => manageStock && stockQuantity <= 0;
 
   String? get resolvedImagePath {
     final direct = imagePath?.trim() ?? '';
@@ -109,6 +112,7 @@ class Product {
         'tax_rate_id': taxRateId,
         'tax_group_id': taxGroupId,
         'is_featured': isFeatured ? 1 : 0,
+        'manage_stock': manageStock ? 1 : 0,
         'is_expirable': isExpirable ? 1 : 0,
         if (rackLocation != null) 'rack_location': rackLocation,
         if (subUnitIds != null) 'sub_unit_ids': subUnitIds,
@@ -144,6 +148,7 @@ class Product {
         taxRateId: map['tax_rate_id'] as int?,
         taxGroupId: map['tax_group_id'] as int?,
         isFeatured: (map['is_featured'] as int? ?? 0) == 1,
+        manageStock: (map['manage_stock'] as int? ?? 1) == 1,
         isExpirable: (map['is_expirable'] as int? ?? 0) == 1 ||
             ((map['expiry_date'] as String?)?.trim().isNotEmpty ?? false),
         rackLocation: map['rack_location'] as String?,
@@ -179,6 +184,7 @@ class Product {
     int? taxRateId,
     int? taxGroupId,
     bool? isFeatured,
+    bool? manageStock,
     bool? isExpirable,
     String? rackLocation,
     String? subUnitIds,
@@ -211,6 +217,7 @@ class Product {
         taxRateId: taxRateId ?? this.taxRateId,
         taxGroupId: taxGroupId ?? this.taxGroupId,
         isFeatured: isFeatured ?? this.isFeatured,
+        manageStock: manageStock ?? this.manageStock,
         isExpirable: isExpirable ?? this.isExpirable,
         rackLocation: rackLocation ?? this.rackLocation,
         subUnitIds: subUnitIds ?? this.subUnitIds,

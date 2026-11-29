@@ -31,6 +31,9 @@ class SettingsRepository extends BaseRepository {
     bool allowBusinessTypeChange = false,
   }) async {
     final current = await getBusinessSettings();
+    if (current.isConfigured) {
+      requirePermission('settings.manage');
+    }
     final map = settings.toMap();
     if (!allowBusinessTypeChange &&
         current.isConfigured &&
@@ -89,6 +92,7 @@ class SettingsRepository extends BaseRepository {
   }
 
   Future<int> addBusinessLocation(BusinessLocation location) async {
+    requirePermission('settings.manage');
     final map = location.toMap();
     final id = await db.insert('business_locations', map);
     await recordActivity(
@@ -101,6 +105,7 @@ class SettingsRepository extends BaseRepository {
   }
 
   Future<void> updateBusinessLocation(BusinessLocation location) async {
+    requirePermission('settings.manage');
     if (location.id != null) {
       final map = location.toMap();
       await db.update('business_locations', map,
@@ -115,7 +120,52 @@ class SettingsRepository extends BaseRepository {
   }
 
   Future<void> deleteBusinessLocation(int id) async {
-    await db.delete('business_locations', where: 'id = ?', whereArgs: [id]);
+    requirePermission('settings.manage');
+    if (id == 1) {
+      throw StateError('Cannot delete primary default location (ID 1).');
+    }
+    final salesRef = await db.rawQuery(
+      'SELECT COUNT(*) as c FROM sales WHERE location_id = ?',
+      [id],
+    );
+    if (((salesRef.first['c'] as num?)?.toInt() ?? 0) > 0) {
+      throw StateError(
+        'Cannot delete business location: existing sales reference this branch.',
+      );
+    }
+    final purchRef = await db.rawQuery(
+      'SELECT COUNT(*) as c FROM purchases WHERE location_id = ?',
+      [id],
+    );
+    if (((purchRef.first['c'] as num?)?.toInt() ?? 0) > 0) {
+      throw StateError(
+        'Cannot delete business location: existing purchases reference this branch.',
+      );
+    }
+    final stockRef = await db.rawQuery(
+      'SELECT COUNT(*) as c FROM product_locations WHERE location_id = ? AND ABS(COALESCE(qty_available, 0)) > 0.0001',
+      [id],
+    );
+    if (((stockRef.first['c'] as num?)?.toInt() ?? 0) > 0) {
+      throw StateError(
+        'Cannot delete business location: branch still holds non-zero product stock.',
+      );
+    }
+    final transferRef = await db.rawQuery(
+      'SELECT COUNT(*) as c FROM stock_transfers WHERE from_location_id = ? OR to_location_id = ?',
+      [id, id],
+    );
+    if (((transferRef.first['c'] as num?)?.toInt() ?? 0) > 0) {
+      throw StateError(
+        'Cannot delete business location: stock transfers reference this branch.',
+      );
+    }
+
+    await db.transaction((txn) async {
+      await txn.delete('product_locations',
+          where: 'location_id = ?', whereArgs: [id]);
+      await txn.delete('business_locations', where: 'id = ?', whereArgs: [id]);
+    });
     await recordActivity(
       action: 'deleted',
       entityType: 'business_location',
@@ -149,6 +199,15 @@ class SettingsRepository extends BaseRepository {
           'Cannot delete tax rate: it is used in Tax Group "${group.name}".',
         );
       }
+    }
+    final prodRef = await db.rawQuery(
+      'SELECT COUNT(*) as c FROM products WHERE tax_rate_id = ?',
+      [id],
+    );
+    if (((prodRef.first['c'] as num?)?.toInt() ?? 0) > 0) {
+      throw StateError(
+        'Cannot delete tax rate: one or more products are assigned to this tax rate.',
+      );
     }
     await db.delete('tax_rates', where: 'id = ?', whereArgs: [id]);
     await recordActivity(
@@ -212,6 +271,24 @@ class SettingsRepository extends BaseRepository {
   }
 
   Future<void> deleteTaxGroup(int id) async {
+    final prodRef = await db.rawQuery(
+      'SELECT COUNT(*) as c FROM products WHERE tax_group_id = ?',
+      [id],
+    );
+    if (((prodRef.first['c'] as num?)?.toInt() ?? 0) > 0) {
+      throw StateError(
+        'Cannot delete tax group: one or more products reference this tax group.',
+      );
+    }
+    final salesRef = await db.rawQuery(
+      'SELECT COUNT(*) as c FROM sales WHERE tax_group_id = ?',
+      [id],
+    );
+    if (((salesRef.first['c'] as num?)?.toInt() ?? 0) > 0) {
+      throw StateError(
+        'Cannot delete tax group: historical sales reference this tax group.',
+      );
+    }
     await db.delete('tax_groups', where: 'id = ?', whereArgs: [id]);
     await recordActivity(
       action: 'deleted',
@@ -262,11 +339,13 @@ class SettingsRepository extends BaseRepository {
   }
 
   Future<int> addSmsGateway(SmsGateway gateway) async {
+    requirePermission('settings.manage');
     final map = await _encryptSmsMap(gateway.toMap());
     return await db.insert('sms_gateways', map);
   }
 
   Future<void> updateSmsGateway(SmsGateway gateway) async {
+    requirePermission('settings.manage');
     if (gateway.id != null) {
       final map = await _encryptSmsMap(gateway.toMap());
       await db.update('sms_gateways', map,
@@ -275,6 +354,7 @@ class SettingsRepository extends BaseRepository {
   }
 
   Future<void> deleteSmsGateway(int id) async {
+    requirePermission('settings.manage');
     await db.delete('sms_gateways', where: 'id = ?', whereArgs: [id]);
   }
 
@@ -327,6 +407,7 @@ class SettingsRepository extends BaseRepository {
   }
 
   Future<void> saveAiSettings(AiSettings settings) async {
+    requirePermission('settings.manage');
     final map = Map<String, dynamic>.from(settings.toMap());
     final rawKey = map['api_key'] as String? ?? '';
     if (rawKey.isNotEmpty) {
@@ -348,10 +429,12 @@ class SettingsRepository extends BaseRepository {
   }
 
   Future<int> addInvoiceScheme(InvoiceScheme scheme) async {
+    requirePermission('settings.manage');
     return await db.insert('invoice_schemes', scheme.toMap());
   }
 
   Future<void> updateInvoiceScheme(InvoiceScheme scheme) async {
+    requirePermission('settings.manage');
     if (scheme.id != null) {
       await db.update('invoice_schemes', scheme.toMap(),
           where: 'id = ?', whereArgs: [scheme.id]);
@@ -359,36 +442,48 @@ class SettingsRepository extends BaseRepository {
   }
 
   Future<void> deleteInvoiceScheme(int id) async {
+    requirePermission('settings.manage');
     await db.delete('invoice_schemes', where: 'id = ?', whereArgs: [id]);
   }
 
   Future<String> generateNextInvoiceNumber({int? schemeId}) async {
-    List<Map<String, dynamic>> schemes;
-    if (schemeId != null) {
-      schemes = await db.query('invoice_schemes',
-          where: 'id = ?', whereArgs: [schemeId], limit: 1);
-    } else {
-      schemes =
-          await db.query('invoice_schemes', where: 'is_default = 1', limit: 1);
-    }
-    if (schemes.isEmpty) {
-      schemes = await db.query('invoice_schemes', limit: 1);
-    }
+    return await db.transaction((txn) async {
+      List<Map<String, dynamic>> schemes;
+      if (schemeId != null) {
+        schemes = await txn.query('invoice_schemes',
+            where: 'id = ?', whereArgs: [schemeId], limit: 1);
+      } else {
+        schemes = await txn.query('invoice_schemes',
+            where: 'is_default = 1', limit: 1);
+      }
+      if (schemes.isEmpty) {
+        schemes = await txn.query('invoice_schemes', limit: 1);
+      }
 
-    if (schemes.isNotEmpty) {
-      final s = InvoiceScheme.fromMap(schemes.first);
-      final nextNumber = s.startNumber + s.invoiceCount;
-      final padded = nextNumber.toString().padLeft(s.totalDigits, '0');
-      final code = s.schemeType == 'year'
-          ? '${s.prefix}${DateTime.now().year}-$padded'
-          : '${s.prefix}$padded';
-      // Increment count
-      await db.rawUpdate(
-          'UPDATE invoice_schemes SET invoice_count = invoice_count + 1 WHERE id = ?',
-          [s.id]);
-      return code;
-    }
-    return 'INV-${DateTime.now().millisecondsSinceEpoch % 100000}';
+      if (schemes.isNotEmpty) {
+        final s = InvoiceScheme.fromMap(schemes.first);
+        final nextNumber = s.startNumber + s.invoiceCount;
+        final padded = nextNumber.toString().padLeft(s.totalDigits, '0');
+        final code = s.schemeType == 'year'
+            ? '${s.prefix}${DateTime.now().year}-$padded'
+            : '${s.prefix}$padded';
+        await txn.rawUpdate(
+            'UPDATE invoice_schemes SET invoice_count = invoice_count + 1 WHERE id = ?',
+            [s.id]);
+        return code;
+      }
+      final settingsRows = await txn.query(
+        'business_settings',
+        columns: ['invoice_prefix'],
+        orderBy: 'id DESC',
+        limit: 1,
+      );
+      final rawPrefix = settingsRows.isNotEmpty
+          ? (settingsRows.first['invoice_prefix'] as String? ?? 'INV-')
+          : 'INV-';
+      final prefix = rawPrefix.trim().isNotEmpty ? rawPrefix.trim() : 'INV-';
+      return '$prefix${DateTime.now().microsecondsSinceEpoch % 1000000}';
+    });
   }
 
   // ===================== THERMAL PRINTERS (ESC/POS) =====================

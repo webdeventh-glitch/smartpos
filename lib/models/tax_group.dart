@@ -1,4 +1,5 @@
 import 'dart:convert';
+import '../core/money.dart';
 import '../services/app_logger.dart';
 import 'tax_rate.dart';
 
@@ -60,11 +61,10 @@ class TaxGroup {
     for (final tid in subTaxIds) {
       final rate = byId[tid];
       if (rate == null) continue;
-      final amt = double.parse(
-          (runningBase * (rate.amount / 100.0)).toStringAsFixed(2));
-      result[rate.name] = (result[rate.name] ?? 0.0) + amt;
+      final amt = Money.round2(runningBase * (rate.amount / 100.0));
+      result[rate.name] = Money.round2((result[rate.name] ?? 0.0) + amt);
       if (isCompound) {
-        runningBase += amt;
+        runningBase = Money.round2(runningBase + amt);
       }
     }
     return result;
@@ -74,13 +74,14 @@ class TaxGroup {
     double taxableAmount,
     List<TaxRate> availableRates,
   ) {
-    if (taxableAmount <= 0) return 0.0;
+    if (Money.lte(taxableAmount, 0)) return 0.0;
     if (subTaxIds.isEmpty) {
-      return double.parse(
-          (taxableAmount * (effectiveRate / 100.0)).toStringAsFixed(2));
+      return Money.round2(taxableAmount * (effectiveRate / 100.0));
     }
     final breakdown = calculateBreakdown(taxableAmount, availableRates);
-    return breakdown.values.fold(0.0, (sum, v) => sum + v);
+    final totalPaisa =
+        breakdown.values.fold<int>(0, (sum, v) => sum + Money.toPaisa(v));
+    return Money.fromPaisa(totalPaisa);
   }
 
   Map<String, dynamic> toMap() => {

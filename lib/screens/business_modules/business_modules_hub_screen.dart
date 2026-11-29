@@ -4,6 +4,7 @@ import '../../navigation/app_routes.dart';
 import '../../services/app_logger.dart';
 import '../../services/database_service.dart';
 import '../../services/localization_service.dart';
+import '../../services/qulop_service.dart';
 import 'restaurant_cafe_screen.dart';
 import 'repair_service_screen.dart';
 import 'hotel_management_screen.dart';
@@ -255,6 +256,47 @@ class _BusinessModulesHubScreenState extends State<BusinessModulesHubScreen> {
                 backgroundColor: const Color(0xFF4F46E5),
                 foregroundColor: Colors.white,
               ),
+              onPressed: () => Navigator.pop(ctx),
+              child: Text(PosLocalization.tr('OK', settings: widget.settings)),
+            ),
+          ],
+        ),
+      );
+      return;
+    }
+
+    final licenseStatus = QulopService.qulopNotifier.value;
+    if (licenseStatus != null && !licenseStatus.isFeatureLicensed(modId)) {
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Row(
+            children: [
+              const Icon(Icons.workspace_premium_rounded,
+                  color: Color(0xFFD97706), size: 24),
+              const SizedBox(width: 10),
+              Flexible(
+                child: Text(
+                  PosLocalization.tr('License Upgrade Required',
+                      settings: widget.settings),
+                ),
+              ),
+            ],
+          ),
+          content: Text(
+            PosLocalization.trParams(
+              'The "{title}" module is not included in your current license package ({pkg}). Please upgrade your license key in Settings to unlock this module.',
+              {
+                'title': PosLocalization.tr(mod['title'] as String,
+                    settings: widget.settings),
+                'pkg': licenseStatus.packageTierLabel,
+              },
+              settings: widget.settings,
+            ),
+            style: const TextStyle(fontSize: 13, height: 1.4),
+          ),
+          actions: [
+            ElevatedButton(
               onPressed: () => Navigator.pop(ctx),
               child: Text(PosLocalization.tr('OK', settings: widget.settings)),
             ),

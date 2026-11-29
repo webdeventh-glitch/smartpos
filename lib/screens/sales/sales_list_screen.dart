@@ -324,7 +324,10 @@ class _SalesListScreenState extends State<SalesListScreen> {
           ],
         ),
       ),
-    );
+    ).whenComplete(() {
+      paidCtrl.dispose();
+      noteCtrl.dispose();
+    });
   }
 
   void _deleteSaleRecord(Sale s) async {
@@ -447,6 +450,7 @@ class _SalesListScreenState extends State<SalesListScreen> {
     );
 
     if (customerPhone.isNotEmpty) {
+      phoneCtrl.dispose();
       MessagingService.sendWhatsAppDirect(
           to: customerPhone, message: text, recipientName: s.customerName);
       if (mounted) {
@@ -459,7 +463,10 @@ class _SalesListScreenState extends State<SalesListScreen> {
       return;
     }
 
-    if (!mounted) return;
+    if (!mounted) {
+      phoneCtrl.dispose();
+      return;
+    }
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -511,7 +518,7 @@ class _SalesListScreenState extends State<SalesListScreen> {
           ),
         ],
       ),
-    );
+    ).whenComplete(phoneCtrl.dispose);
   }
 
   Future<void> _showTransferSaleDialog(Sale s) async {
@@ -784,7 +791,7 @@ class _SalesListScreenState extends State<SalesListScreen> {
           },
         );
       },
-    );
+    ).whenComplete(searchCtrl.dispose);
 
     if (confirmed == true && selectedCustomer != null && s.id != null) {
       await db.transferSaleToCustomer(
@@ -887,9 +894,32 @@ class _SalesListScreenState extends State<SalesListScreen> {
     }
   }
 
+  Future<List<Sale>> _fetchAllFilteredSalesForExport() async {
+    final db = await DatabaseService.initialize();
+    final paged = await db.getSalesPaged(
+      status: _activeTab,
+      search: _search,
+      conversionFilter: _activeTab == 'quotation' ? _quotationFilter : 'all',
+      locationId: _selectedLocationId,
+      customerId: _selectedCustomerId,
+      paymentStatus: _selectedPaymentStatus,
+      page: 1,
+      pageSize: math.max(_totalFilteredCount, 10000),
+    );
+    return paged.items;
+  }
+
+  static String _htmlEsc(String input) => input
+      .replaceAll('&', '&amp;')
+      .replaceAll('<', '&lt;')
+      .replaceAll('>', '&gt;')
+      .replaceAll('"', '&quot;')
+      .replaceAll("'", '&#39;');
+
   Future<void> _exportSalesCsv({bool isExcel = false}) async {
     final messenger = ScaffoldMessenger.of(context);
-    if (_sales.isEmpty) {
+    final allSales = await _fetchAllFilteredSalesForExport();
+    if (allSales.isEmpty) {
       messenger.showSnackBar(const SnackBar(
           content: Text('No sales records to export.'),
           backgroundColor: Colors.orange));
@@ -899,7 +929,7 @@ class _SalesListScreenState extends State<SalesListScreen> {
     final buf = StringBuffer()
       ..writeln(
           'Date,Invoice No,Customer,Contact Number,Location,Payment Status,Payment Method,Total,Paid,Due');
-    for (final s in _sales) {
+    for (final s in allSales) {
       final phone = _customerPhonesById[s.customerId] ?? '';
       final loc =
           _locationNamesById[s.locationId] ?? widget.settings.businessName;
@@ -921,10 +951,11 @@ class _SalesListScreenState extends State<SalesListScreen> {
         '${dir.path}${Platform.pathSeparator}sales_${_activeTab}_${DateTime.now().millisecondsSinceEpoch}.csv');
     await file.writeAsString(buf.toString());
     await PdfExportService.openPdfFile(file);
+    if (!mounted) return;
     messenger.showSnackBar(
       SnackBar(
         content: Text(
-            '${isExcel ? 'Excel-ready CSV' : 'CSV'} exported: ${file.path}'),
+            '${isExcel ? 'Excel-ready CSV' : 'CSV'} exported (${allSales.length} records): ${file.path}'),
         backgroundColor: const Color(0xFF10B981),
       ),
     );
@@ -932,7 +963,8 @@ class _SalesListScreenState extends State<SalesListScreen> {
 
   Future<void> _exportSalesListPdf({bool previewPrint = false}) async {
     final messenger = ScaffoldMessenger.of(context);
-    if (_sales.isEmpty) {
+    final allSales = await _fetchAllFilteredSalesForExport();
+    if (allSales.isEmpty) {
       messenger.showSnackBar(const SnackBar(
           content: Text('No sales records to export.'),
           backgroundColor: Colors.orange));
@@ -949,7 +981,7 @@ class _SalesListScreenState extends State<SalesListScreen> {
       'Paid',
       'Due'
     ];
-    final rows = _sales
+    final rows = allSales
         .map((s) => <String>[
               s.createdAt,
               s.invoiceNo,
@@ -961,17 +993,21 @@ class _SalesListScreenState extends State<SalesListScreen> {
               '$currency${s.dueAmount.toStringAsFixed(2)}',
             ])
         .toList();
-    final totalSum = _sales.fold<double>(0.0, (sum, s) => sum + s.totalAmount);
-    final dueSum = _sales.fold<double>(0.0, (sum, s) => sum + s.dueAmount);
+    final totalSum =
+        allSales.fold<double>(0.0, (sum, s) => sum + s.totalAmount);
+    final dueSum = allSales.fold<double>(0.0, (sum, s) => sum + s.dueAmount);
 
     if (previewPrint && mounted) {
       final htmlBuf = StringBuffer()
-        ..write('<h2>Sales Register (${_activeTab.toUpperCase()})</h2>')
+        ..write(
+            '<h2>Sales Register (${_htmlEsc(_activeTab.toUpperCase())})</h2>')
         ..write(
             '<table border="1" cellspacing="0" cellpadding="6" width="100%">')
-        ..write('<tr>${headers.map((h) => '<th>$h</th>').join()}</tr>');
+        ..write(
+            '<tr>${headers.map((h) => '<th>${_htmlEsc(h)}</th>').join()}</tr>');
       for (final r in rows) {
-        htmlBuf.write('<tr>${r.map((c) => '<td>$c</td>').join()}</tr>');
+        htmlBuf.write(
+            '<tr>${r.map((c) => '<td>${_htmlEsc(c)}</td>').join()}</tr>');
       }
       htmlBuf.write('</table>');
       showDialog(
@@ -984,12 +1020,12 @@ class _SalesListScreenState extends State<SalesListScreen> {
           pdfGenerator: (_) => PdfExportService.generateReportPdf(
             title: 'Sales List Report (${_activeTab.toUpperCase()})',
             subtitle:
-                '${widget.settings.businessName} • ${_sales.length} invoices',
+                '${widget.settings.businessName} • ${allSales.length} invoices',
             headers: headers,
             rows: rows,
             settings: widget.settings,
             summaryMetrics: {
-              'Invoices': '${_sales.length}',
+              'Invoices': '${allSales.length}',
               'Total Sales': '$currency${totalSum.toStringAsFixed(2)}',
               'Total Due': '$currency${dueSum.toStringAsFixed(2)}',
             },
@@ -1001,12 +1037,12 @@ class _SalesListScreenState extends State<SalesListScreen> {
 
     final bytes = await PdfExportService.generateReportPdf(
       title: 'Sales List Report (${_activeTab.toUpperCase()})',
-      subtitle: '${widget.settings.businessName} • ${_sales.length} invoices',
+      subtitle: '${widget.settings.businessName} • ${allSales.length} invoices',
       headers: headers,
       rows: rows,
       settings: widget.settings,
       summaryMetrics: {
-        'Invoices': '${_sales.length}',
+        'Invoices': '${allSales.length}',
         'Total Sales': '$currency${totalSum.toStringAsFixed(2)}',
         'Total Due': '$currency${dueSum.toStringAsFixed(2)}',
       },
@@ -1014,9 +1050,11 @@ class _SalesListScreenState extends State<SalesListScreen> {
     final saved =
         await PdfExportService.savePdfFile(bytes, 'Sales_List_$_activeTab');
     await PdfExportService.openPdfFile(saved);
+    if (!mounted) return;
     messenger.showSnackBar(
       SnackBar(
-        content: Text('PDF saved & opened: ${saved.path}'),
+        content: Text(
+            'PDF saved & opened (${allSales.length} records): ${saved.path}'),
         backgroundColor: const Color(0xFF10B981),
       ),
     );
@@ -1961,10 +1999,10 @@ class _SalesListScreenState extends State<SalesListScreen> {
                   itemBuilder: (ctx) {
                     final canDel =
                         AuthService.currentUser?.hasPermission('sale.delete') ??
-                            true;
+                            false;
                     final canConvert = AuthService.currentUser
                             ?.hasPermission('quotation.convert') ??
-                        true;
+                        false;
                     return [
                       if (canConvert &&
                           s.saleStatus == 'quotation' &&
@@ -1994,18 +2032,19 @@ class _SalesListScreenState extends State<SalesListScreen> {
                             ],
                           ),
                         ),
-                      const PopupMenuItem(
-                        value: 'delete',
-                        child: Row(
-                          children: [
-                            Icon(Icons.delete_outline,
-                                size: 16, color: Color(0xFFEF4444)),
-                            SizedBox(width: 8),
-                            Text('Delete',
-                                style: TextStyle(color: Color(0xFFEF4444))),
-                          ],
+                      if (canDel)
+                        const PopupMenuItem(
+                          value: 'delete',
+                          child: Row(
+                            children: [
+                              Icon(Icons.delete_outline,
+                                  size: 16, color: Color(0xFFEF4444)),
+                              SizedBox(width: 8),
+                              Text('Delete',
+                                  style: TextStyle(color: Color(0xFFEF4444))),
+                            ],
+                          ),
                         ),
-                      ),
                     ];
                   },
                   child: Container(
@@ -2064,7 +2103,7 @@ class _SalesListScreenState extends State<SalesListScreen> {
               itemBuilder: (ctx) {
                 final canDel =
                     AuthService.currentUser?.hasPermission('sale.delete') ??
-                        true;
+                        false;
                 return [
                   const PopupMenuItem(
                       value: 'receipt', child: Text('Print Receipt')),
@@ -2121,18 +2160,19 @@ class _SalesListScreenState extends State<SalesListScreen> {
                         ],
                       ),
                     ),
-                  const PopupMenuItem(
-                    value: 'delete',
-                    child: Row(
-                      children: [
-                        Icon(Icons.delete_outline,
-                            size: 16, color: Color(0xFFEF4444)),
-                        SizedBox(width: 8),
-                        Text('Delete Sale',
-                            style: TextStyle(color: Color(0xFFEF4444))),
-                      ],
+                  if (canDel)
+                    const PopupMenuItem(
+                      value: 'delete',
+                      child: Row(
+                        children: [
+                          Icon(Icons.delete_outline,
+                              size: 16, color: Color(0xFFEF4444)),
+                          SizedBox(width: 8),
+                          Text('Delete Sale',
+                              style: TextStyle(color: Color(0xFFEF4444))),
+                        ],
+                      ),
                     ),
-                  ),
                 ];
               },
               child: FittedBox(

@@ -36,8 +36,22 @@ class WeightScaleService {
   String get activePort => _activePort;
   int get activeBaudRate => _activeBaudRate;
 
+  static final RegExp _validWindowsComPortRegex =
+      RegExp(r'^COM[1-9][0-9]{0,2}$', caseSensitive: false);
+
+  /// Validates that [port] is a strict Windows serial port identifier (`COM1`..`COM999`).
+  static bool isValidWindowsComPort(String port) =>
+      _validWindowsComPortRegex.hasMatch(port.trim());
+
   void configure({String? port, int? baudRate}) {
-    if (port != null && port.isNotEmpty) _activePort = port;
+    if (port != null && port.isNotEmpty) {
+      final clean = port.trim().toUpperCase();
+      if (clean == 'AUTO' || isValidWindowsComPort(clean)) {
+        _activePort = clean;
+      } else {
+        throw ArgumentError('Invalid serial COM port identifier: "$port".');
+      }
+    }
     if (baudRate != null && baudRate > 0) _activeBaudRate = baudRate;
   }
 
@@ -154,7 +168,7 @@ class WeightScaleService {
       return null;
     }
 
-    String portToUse = port;
+    String portToUse = port.trim().toUpperCase();
     if (portToUse == 'AUTO') {
       final available = await getAvailableComPorts();
       if (available.isEmpty) {
@@ -162,32 +176,47 @@ class WeightScaleService {
             'No active COM ports detected for weighing scale');
         return null;
       }
-      portToUse = available.first;
+      portToUse = available.first.trim().toUpperCase();
     }
 
+    if (!isValidWindowsComPort(portToUse)) {
+      AppLogger.warning(
+        'WeightScaleService',
+        'Blocked unsafe or invalid COM port identifier: "$portToUse"',
+      );
+      throw ArgumentError('Invalid COM port identifier: "$portToUse".');
+    }
+    final safeBaud = baud.clamp(300, 921600);
+    final safeTimeout = timeoutMs.clamp(50, 15000);
+
     try {
-      // Execute standard .NET SerialPort poll command via PowerShell
-      // Opens port, transmits query command 'W\r' (common for CAS/Toledo), reads line
-      final psScript = '''
-\$port = New-Object System.IO.Ports.SerialPort '$portToUse', $baud, 'None', 8, 'One';
-\$port.ReadTimeout = $timeoutMs;
-\$port.WriteTimeout = 600;
+      // Pass validated COM port and numeric parameters via environment variables
+      // so zero string interpolation occurs inside the PowerShell command.
+      const psScript = r'''
+$port = New-Object System.IO.Ports.SerialPort $env:SMARTPOS_COM_PORT, ([int]$env:SMARTPOS_BAUD), 'None', 8, 'One';
+$port.ReadTimeout = ([int]$env:SMARTPOS_TIMEOUT_MS);
+$port.WriteTimeout = 600;
 try {
-  \$port.Open();
-  try { \$port.WriteLine("W`r"); } catch {}
+  $port.Open();
+  try { $port.WriteLine("W`r"); } catch {}
   Start-Sleep -Milliseconds 120;
-  \$line = \$port.ReadLine();
-  \$port.Close();
-  Write-Output \$line;
+  $line = $port.ReadLine();
+  $port.Close();
+  Write-Output $line;
 } catch {
-  try { \$port.Close(); } catch {}
-  Write-Error \$_.Exception.Message;
+  try { $port.Close(); } catch {}
+  Write-Error $_.Exception.Message;
 }
 ''';
 
       final res = await Process.run(
         'powershell',
-        ['-NoProfile', '-Command', psScript],
+        ['-NoProfile', '-NonInteractive', '-Command', psScript],
+        environment: {
+          'SMARTPOS_COM_PORT': portToUse,
+          'SMARTPOS_BAUD': safeBaud.toString(),
+          'SMARTPOS_TIMEOUT_MS': safeTimeout.toString(),
+        },
       );
 
       final out = res.stdout.toString().trim();

@@ -12,6 +12,7 @@ import 'auth_service.dart';
 import 'database_encryption_service.dart';
 import 'database_service.dart';
 import 'embedded_database_service.dart';
+import 'localization_service.dart';
 import 'qulop_service.dart';
 
 /// Enterprise Software Update & Encrypted Database Backup Center Service
@@ -258,11 +259,59 @@ class BackupUpdateService {
     return backupDir;
   }
 
-  /// Creates a timestamped AES-256-GCM encrypted backup copy of the SQLite database
+  static final List<int> _sqliteMagicBytes = utf8.encode('SQLite format 3\x00');
+
+  static bool _isSecureUpdateUri(Uri uri) {
+    final scheme = uri.scheme.toLowerCase();
+    if (scheme == 'https') return true;
+    final host = uri.host.toLowerCase();
+    return scheme == 'http' && (host == '127.0.0.1' || host == 'localhost');
+  }
+
+  static Future<bool> _validateStagedSqliteFile(File stagedFile) async {
+    if (!stagedFile.existsSync()) return false;
+    final len = await stagedFile.length();
+    if (len < 100) return false;
+
+    final raf = await stagedFile.open();
+    try {
+      final header = await raf.read(16);
+      if (header.length < 16) return false;
+      for (int i = 0; i < 16; i++) {
+        if (header[i] != _sqliteMagicBytes[i]) return false;
+      }
+    } finally {
+      await raf.close();
+    }
+
+    sqfliteFfiInit();
+    Database? checkDb;
+    try {
+      checkDb = await databaseFactoryFfi.openDatabase(
+        stagedFile.path,
+        options: OpenDatabaseOptions(readOnly: true),
+      );
+      final rows = await checkDb.rawQuery('PRAGMA integrity_check;');
+      if (rows.isEmpty) return false;
+      final firstVal = rows.first.values.first?.toString().trim().toLowerCase();
+      return firstVal == 'ok';
+    } catch (_) {
+      return false;
+    } finally {
+      try {
+        await checkDb?.close();
+      } catch (_) {}
+    }
+  }
+
+  /// Creates a timestamped AES-256-GCM encrypted backup copy of the SQLite database.
+  /// Uses `VACUUM INTO` when the database is currently open for a transaction-safe snapshot,
+  /// and supports optional [passphrase] for cross-PC portable encrypted backups.
   Future<File> createBackup({
     String? customNote,
     Directory? targetDir,
     String? dbPathOverride,
+    String? passphrase,
   }) async {
     final backupDir = targetDir ?? await getBackupDirectory();
     if (!backupDir.existsSync()) {
@@ -287,16 +336,69 @@ class BackupUpdateService {
             ? openFilePath
             : getActiveDatabasePath());
 
-    if (openInst != null &&
+    final isLiveOpenDb = openInst != null &&
+        openInst.db.isOpen &&
         openInst.dbFilePath != null &&
         path.normalize(openInst.dbFilePath!).toLowerCase() ==
-            path.normalize(effectivePath).toLowerCase()) {
-      await openInst.checkpointWal();
-    }
+            path.normalize(effectivePath).toLowerCase();
 
     final activeDbFile = File(effectivePath);
     if (activeDbFile.existsSync()) {
-      await DatabaseEncryptionService.encryptFile(activeDbFile, destFile);
+      final stageFile = File(
+        path.join(
+            backupDir.path, '.stage_backup_${now.microsecondsSinceEpoch}.db'),
+      );
+      bool snapshottedToStage = false;
+      try {
+        if (isLiveOpenDb) {
+          try {
+            if (stageFile.existsSync()) await stageFile.delete();
+            final escapedStagePath = stageFile.path.replaceAll("'", "''");
+            await openInst.db.execute("VACUUM INTO '$escapedStagePath'");
+            snapshottedToStage = stageFile.existsSync();
+          } catch (_) {
+            await openInst.checkpointWal();
+          }
+        }
+        if (!snapshottedToStage &&
+            passphrase != null &&
+            passphrase.trim().isNotEmpty) {
+          await activeDbFile.copy(stageFile.path);
+          snapshottedToStage = true;
+        }
+
+        if (snapshottedToStage &&
+            passphrase != null &&
+            passphrase.trim().isNotEmpty) {
+          // Strip machine-bound enc:gcm1: secrets inside staging DB before whole-file
+          // Argon2id + AES-256-GCM encryption so the backup restores cleanly on any PC.
+          sqfliteFfiInit();
+          Database? stageDb;
+          try {
+            stageDb = await databaseFactoryFfi.openDatabase(stageFile.path);
+            await DatabaseEncryptionService.prepareStagingDbForPortableBackup(
+                stageDb);
+          } catch (_) {
+          } finally {
+            try {
+              await stageDb?.close();
+            } catch (_) {}
+          }
+        }
+
+        final sourceToEncrypt = snapshottedToStage ? stageFile : activeDbFile;
+        await DatabaseEncryptionService.encryptFile(
+          sourceToEncrypt,
+          destFile,
+          passphrase: passphrase,
+        );
+      } finally {
+        if (stageFile.existsSync()) {
+          try {
+            await stageFile.delete();
+          } catch (_) {}
+        }
+      }
       AppLogger.info(
         'BackupUpdateService',
         'Created encrypted backup at $backupPath${customNote != null ? ' ($customNote)' : ''}',
@@ -305,6 +407,7 @@ class BackupUpdateService {
     } else {
       final encryptedPlaceholder = await DatabaseEncryptionService.encryptBytes(
         Uint8List.fromList(utf8.encode('Smart POS Schema Backup $stamp')),
+        passphrase: passphrase,
       );
       await destFile.writeAsBytes(encryptedPlaceholder, flush: true);
       AppLogger.warning(
@@ -326,10 +429,14 @@ class BackupUpdateService {
     return list;
   }
 
-  /// Restores database from a selected backup file (handles both encrypted and legacy unencrypted)
+  /// Restores database from a selected backup file after verifying decryption,
+  /// SQLite header magic, and `PRAGMA integrity_check == 'ok'` on a staging copy
+  /// BEFORE closing or modifying the live database.
   Future<bool> restoreFromBackup(
     String backupFilePath, {
     String? dbPathOverride,
+    String? passphrase,
+    void Function(BusinessSettings restoredSettings)? onSettingsReloaded,
   }) async {
     final backupFile = File(backupFilePath);
     if (!backupFile.existsSync()) {
@@ -340,8 +447,38 @@ class BackupUpdateService {
 
     final targetPath = dbPathOverride ?? getActiveDatabasePath();
     final activeDbFile = File(targetPath);
+    if (!activeDbFile.parent.existsSync()) {
+      await activeDbFile.parent.create(recursive: true);
+    }
+    final stageFile = File(
+      '$targetPath.restore_stage_${DateTime.now().microsecondsSinceEpoch}.tmp',
+    );
+    final preRestoreBak = File('$targetPath.pre_restore.bak');
+
     try {
-      // Close live SQLite handle and delete stale WAL/SHM files before replacing DB on Windows
+      // 1. Decrypt/copy into isolated staging file FIRST (live DB remains untouched!)
+      if (await DatabaseEncryptionService.isEncryptedFile(backupFile)) {
+        await DatabaseEncryptionService.decryptFile(
+          backupFile,
+          stageFile,
+          passphrase: passphrase,
+        );
+      } else {
+        await backupFile.copy(stageFile.path);
+      }
+
+      // 2. Verify SQLite magic header + PRAGMA integrity_check == 'ok' BEFORE touching live DB
+      final isHealthy = await _validateStagedSqliteFile(stageFile);
+      if (!isHealthy) {
+        AppLogger.error(
+          'BackupUpdateService',
+          'Rejected restore of $backupFilePath: staged file failed SQLite header or PRAGMA integrity_check.',
+        );
+        if (stageFile.existsSync()) await stageFile.delete();
+        return false;
+      }
+
+      // 3. Close live SQLite handle, preserve rollback copy, and atomically swap verified DB
       await DatabaseService.closeOpenInstanceIfPathMatches(targetPath);
       for (final suffix in ['-wal', '-shm']) {
         final sidecar = File('$targetPath$suffix');
@@ -350,22 +487,32 @@ class BackupUpdateService {
         }
       }
 
-      if (await DatabaseEncryptionService.isEncryptedFile(backupFile)) {
-        await DatabaseEncryptionService.decryptFile(backupFile, activeDbFile);
-      } else {
-        await backupFile.copy(activeDbFile.path);
+      if (activeDbFile.existsSync()) {
+        await activeDbFile.copy(preRestoreBak.path);
       }
-      await DatabaseService.initialize(customPath: activeDbFile.path);
+      await stageFile.copy(activeDbFile.path);
+      if (stageFile.existsSync()) {
+        await stageFile.delete();
+      }
+
+      final restoredDb =
+          await DatabaseService.initialize(customPath: activeDbFile.path);
+      final restoredSettings = await restoredDb.getBusinessSettings();
+      PosLocalization.setActiveSettings(restoredSettings);
+      onSettingsReloaded?.call(restoredSettings);
       await DatabaseEncryptionService.sealVaultSnapshot(activeDbFile.path);
-      if (AuthService.isAuthenticated) {
-        await AuthService.logout(
-          reason: 'Database was restored from backup. Please sign in again.',
-        );
-      }
+      await AuthService.logout(
+        reason: 'Database was restored from backup. Please sign in again.',
+      );
       AppLogger.info(
           'BackupUpdateService', 'Restored database from $backupFilePath');
       return true;
     } catch (e, st) {
+      if (stageFile.existsSync()) {
+        try {
+          await stageFile.delete();
+        } catch (_) {}
+      }
       AppLogger.error('BackupUpdateService',
           'Failed restoring backup $backupFilePath', e, st);
       return false;
@@ -424,11 +571,15 @@ class BackupUpdateService {
     }
 
     final uri = Uri.tryParse(feedUrl);
-    if (uri == null || !uri.hasScheme || !uri.hasAuthority) {
+    if (uri == null ||
+        !uri.hasScheme ||
+        !uri.hasAuthority ||
+        !_isSecureUpdateUri(uri)) {
       return {
         'has_update': false,
         'update_allowed': true,
-        'error': 'Invalid update manifest URL: $feedUrl',
+        'error':
+            'Invalid or insecure update manifest URL (HTTPS required): $feedUrl',
         'current_version': currentAppVersion,
         'current_build': currentBuildNumber,
       };
@@ -575,8 +726,23 @@ class BackupUpdateService {
         (updateInfo['latest_version'] ?? 'latest').toString().trim();
 
     final uri = Uri.tryParse(downloadUrl);
-    if (uri == null || !uri.hasScheme || !uri.hasAuthority) {
-      return {'success': false, 'error': 'Invalid download_url in manifest.'};
+    if (uri == null ||
+        !uri.hasScheme ||
+        !uri.hasAuthority ||
+        !_isSecureUpdateUri(uri)) {
+      return {
+        'success': false,
+        'error':
+            'Invalid or insecure download_url in manifest (HTTPS required).',
+      };
+    }
+
+    if (!RegExp(r'^[0-9a-f]{64}$').hasMatch(expectedSha256)) {
+      return {
+        'success': false,
+        'error':
+            'SHA-256 verification failed! Manifest is missing a valid 64-character SHA-256 digest. Update aborted.',
+      };
     }
 
     final client = httpClient ?? http.Client();
@@ -600,7 +766,7 @@ class BackupUpdateService {
       }
 
       final actualSha256 = sha256.convert(bytes).toString().toLowerCase();
-      if (expectedSha256.isNotEmpty && actualSha256 != expectedSha256) {
+      if (actualSha256 != expectedSha256) {
         return {
           'success': false,
           'error':

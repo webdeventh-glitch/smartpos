@@ -1,5 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
+import 'dart:typed_data';
 import '../models/models.dart';
 import 'app_logger.dart';
 import 'database_service.dart';
@@ -139,8 +141,42 @@ class LocalApiService {
     _startedAt = null;
   }
 
-  bool _isAuthorized(HttpRequest request, String configuredKey) {
-    if (configuredKey.isEmpty) return true;
+  static const int maxRequestBodyBytes = 1024 * 1024; // 1 MB cap
+
+  /// Generates a cryptographically strong 32-hex LAN API key.
+  static String generateSecureApiKey() {
+    final rng = Random.secure();
+    return List<int>.generate(16, (_) => rng.nextInt(256))
+        .map((b) => b.toRadixString(16).padLeft(2, '0'))
+        .join();
+  }
+
+  static bool _constantTimeEquals(String a, String b) {
+    final aBytes = utf8.encode(a);
+    final bBytes = utf8.encode(b);
+    if (aBytes.length != bBytes.length) return false;
+    int diff = 0;
+    for (int i = 0; i < aBytes.length; i++) {
+      diff |= aBytes[i] ^ bBytes[i];
+    }
+    return diff == 0;
+  }
+
+  static bool _isLoopbackRequest(HttpRequest request) {
+    final addr = request.connectionInfo?.remoteAddress.address ?? '';
+    return addr == '127.0.0.1' || addr == '::1' || addr == 'localhost';
+  }
+
+  bool _isAuthorized(
+    HttpRequest request,
+    String configuredKey, {
+    bool requireNonEmptyKey = false,
+  }) {
+    if (configuredKey.isEmpty) {
+      if (requireNonEmptyKey) return false;
+      // Never allow remote non-loopback LAN access without an explicit API key
+      return _isLoopbackRequest(request);
+    }
     final authHeader =
         request.headers.value(HttpHeaders.authorizationHeader) ?? '';
     final xApiKey = request.headers.value('x-api-key') ?? '';
@@ -148,7 +184,44 @@ class LocalApiService {
     final provided = authHeader.toLowerCase().startsWith('bearer ')
         ? authHeader.substring(7).trim()
         : (xApiKey.trim().isNotEmpty ? xApiKey.trim() : queryToken.trim());
-    return provided == configuredKey;
+    if (provided.isEmpty) return false;
+    return _constantTimeEquals(provided, configuredKey);
+  }
+
+  Future<Map<String, dynamic>?> _readJsonBody(
+    HttpRequest request,
+    HttpResponse response,
+  ) async {
+    final builder = BytesBuilder(copy: false);
+    int total = 0;
+    await for (final chunk in request) {
+      total += chunk.length;
+      if (total > maxRequestBodyBytes) {
+        await _sendJson(response, HttpStatus.requestEntityTooLarge, {
+          'success': false,
+          'error': 'Payload exceeds maximum allowed size (1 MB).',
+        });
+        return null;
+      }
+      builder.add(chunk);
+    }
+    try {
+      final decoded = jsonDecode(utf8.decode(builder.takeBytes()));
+      if (decoded is Map<String, dynamic>) {
+        return decoded;
+      }
+      await _sendJson(response, HttpStatus.badRequest, {
+        'success': false,
+        'error': 'Expected JSON object body.',
+      });
+      return null;
+    } catch (_) {
+      await _sendJson(response, HttpStatus.badRequest, {
+        'success': false,
+        'error': 'Malformed JSON payload.',
+      });
+      return null;
+    }
   }
 
   Future<void> _sendJson(
@@ -247,6 +320,12 @@ class LocalApiService {
       if (method == 'GET' &&
           (path == '/customer-display' ||
               normalizedPath == '/customer-display')) {
+        if (!_isLoopbackRequest(request) &&
+            !_isAuthorized(request, configuredKey, requireNonEmptyKey: true)) {
+          await _sendJson(response, HttpStatus.unauthorized,
+              {'success': false, 'error': 'Unauthorized'});
+          return;
+        }
         response.headers.contentType = ContentType.html;
         response.statusCode = HttpStatus.ok;
         response.write(_renderCustomerDisplayHtml());
@@ -258,6 +337,11 @@ class LocalApiService {
       if (method == 'GET' &&
           (path == '/waiter-ordering' ||
               normalizedPath == '/waiter-ordering')) {
+        if (!_isAuthorized(request, configuredKey, requireNonEmptyKey: true)) {
+          await _sendJson(response, HttpStatus.unauthorized,
+              {'success': false, 'error': 'Unauthorized'});
+          return;
+        }
         response.headers.contentType = ContentType.html;
         response.statusCode = HttpStatus.ok;
         response.write(_renderWaiterOrderingHtml());
@@ -269,14 +353,36 @@ class LocalApiService {
       if (method == 'GET' &&
           (path == '/api/customer-display' ||
               normalizedPath == '/customer-display-data')) {
+        if (!_isLoopbackRequest(request) &&
+            !_isAuthorized(request, configuredKey, requireNonEmptyKey: true)) {
+          await _sendJson(response, HttpStatus.unauthorized,
+              {'success': false, 'error': 'Unauthorized'});
+          return;
+        }
         await _sendJson(response, HttpStatus.ok, customerDisplayState);
         return;
       }
 
-      // Route: GET /api/waiter/menu (Returns public menu for waiter mobile ordering on LAN)
+      // Waiter endpoints ALWAYS require explicit Bearer / X-Api-Key / ?token= authentication
+      final isWaiterEndpoint = path == '/api/waiter/menu' ||
+          normalizedPath == '/waiter/menu' ||
+          path == '/api/waiter/order' ||
+          normalizedPath == '/waiter/order';
+      if (!_isAuthorized(
+        request,
+        configuredKey,
+        requireNonEmptyKey: isWaiterEndpoint,
+      )) {
+        AppLogger.warning(
+            'LocalApiService', 'Unauthorized API call to $normalizedPath');
+        await _sendJson(response, HttpStatus.unauthorized,
+            {'success': false, 'error': 'Unauthorized'});
+        return;
+      }
+
+      // Route: GET /api/waiter/menu (Authenticated menu for waiter mobile ordering on LAN)
       if (method == 'GET' &&
-          (path == '/api/waiter/menu' ||
-              normalizedPath == '/api/waiter/menu')) {
+          (path == '/api/waiter/menu' || normalizedPath == '/waiter/menu')) {
         final products = await db.getProducts();
         final list = products
             .map((p) => {
@@ -291,37 +397,55 @@ class LocalApiService {
         return;
       }
 
-      // Route: POST /api/waiter/order (Submits KOT order from mobile waiter)
+      // Route: POST /api/waiter/order (Submits & persists KOT order from mobile waiter)
       if (method == 'POST' &&
-          (path == '/api/waiter/order' ||
-              normalizedPath == '/api/waiter/order')) {
-        final content = await utf8.decoder.bind(request).join();
-        final body = jsonDecode(content) as Map<String, dynamic>;
-        final tableNo = body['tableNo']?.toString() ?? 'Table 1';
+          (path == '/api/waiter/order' || normalizedPath == '/waiter/order')) {
+        final body = await _readJsonBody(request, response);
+        if (body == null) return;
+        final tableNo = (body['tableNo']?.toString() ?? 'Table 1').trim();
         final items = (body['items'] as List?) ?? [];
+        if (items.isEmpty) {
+          await _sendJson(response, HttpStatus.badRequest,
+              {'success': false, 'error': 'Order items cannot be empty'});
+          return;
+        }
 
-        // Broadcast KOT event to local LAN POS & KDS
+        final now = DateTime.now();
+        final kotNo = 'KOT-${now.millisecondsSinceEpoch % 1000000}';
+        final itemsSummary = items
+            .whereType<Map>()
+            .map((it) => '${it['qty'] ?? 1}x ${it['name'] ?? 'Item'}')
+            .join(', ');
+        final kotId = await db.addRestaurantKotOrder({
+          'kot_no': kotNo,
+          'table_name': tableNo.isEmpty ? 'Table 1' : tableNo,
+          'order_type': tableNo == 'Takeaway' ? 'Takeaway' : 'Dine-In',
+          'items': itemsSummary.isEmpty ? '1x Item' : itemsSummary,
+          'status': 'Cooking',
+          'time':
+              '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}',
+          'server_name': (body['serverName'] ?? 'Mobile Waiter').toString(),
+          'items_json': jsonEncode(items),
+          'created_at': now.toIso8601String(),
+          'special_notes': (body['notes'] ?? '').toString(),
+        });
+
         broadcastEvent('kot_order_received', {
+          'id': kotId,
+          'kot_no': kotNo,
           'table': tableNo,
-          'diningMode': 'Dine-In',
+          'diningMode': tableNo == 'Takeaway' ? 'Takeaway' : 'Dine-In',
           'items': items,
-          'timestamp': DateTime.now().toIso8601String(),
+          'timestamp': now.toIso8601String(),
         });
 
         await _sendJson(response, HttpStatus.created, {
           'success': true,
+          'kot_id': kotId,
+          'kot_no': kotNo,
           'message':
               'KOT order received for $tableNo and dispatched to kitchen!',
         });
-        return;
-      }
-
-      // Enforce API key authentication on protected LAN endpoints when configured
-      if (!_isAuthorized(request, configuredKey)) {
-        AppLogger.warning(
-            'LocalApiService', 'Unauthorized API call to $normalizedPath');
-        await _sendJson(response, HttpStatus.unauthorized,
-            {'success': false, 'error': 'Unauthorized'});
         return;
       }
 
@@ -372,8 +496,8 @@ class LocalApiService {
       if (method == 'POST' &&
           (normalizedPath == '/stock/delta' ||
               normalizedPath == '/products/stock/delta')) {
-        final content = await utf8.decoder.bind(request).join();
-        final data = jsonDecode(content) as Map<String, dynamic>;
+        final data = await _readJsonBody(request, response);
+        if (data == null) return;
         final productId = (data['product_id'] as num?)?.toInt();
         if (productId == null) {
           await _sendJson(response, HttpStatus.badRequest,
@@ -383,6 +507,7 @@ class LocalApiService {
         final delta = (data['delta'] as num?)?.toDouble() ?? 0.0;
         final variationId = (data['variation_id'] as num?)?.toInt();
         final locationId = (data['location_id'] as num?)?.toInt();
+        final originClientId = data['origin_client_id'] as String?;
 
         final newStock = await db.applyRemoteStockDelta(
           productId: productId,
@@ -397,6 +522,7 @@ class LocalApiService {
           'delta': delta,
           'location_id': locationId,
           'new_stock': newStock,
+          if (originClientId != null) 'origin_client_id': originClientId,
         });
 
         await _sendJson(response, HttpStatus.ok, {
@@ -457,8 +583,8 @@ class LocalApiService {
 
       // Route: POST /drafts (Salesman Counter sends bill token to Main Payment Counter)
       if (method == 'POST' && normalizedPath == '/drafts') {
-        final content = await utf8.decoder.bind(request).join();
-        final data = jsonDecode(content) as Map<String, dynamic>;
+        final data = await _readJsonBody(request, response);
+        if (data == null) return;
         final rawNote = (data['note'] as String? ?? '').trim();
         final counterLabel = (data['counter_name'] as String? ?? '').trim();
         final generatedToken =
@@ -556,9 +682,10 @@ class LocalApiService {
 
       // Route: POST /orders (Secondary LAN Counter or Mobile Waiter checkout on Primary Server)
       if (method == 'POST' && normalizedPath == '/orders') {
-        final content = await utf8.decoder.bind(request).join();
-        final data = jsonDecode(content) as Map<String, dynamic>;
+        final data = await _readJsonBody(request, response);
+        if (data == null) return;
 
+        final originClientId = data['origin_client_id'] as String?;
         final customerName = data['customer_name'] as String? ?? 'Mobile Order';
         final customerId = data['customer_id'] as int?;
         final locationId = (data['location_id'] as num?)?.toInt() ?? 1;
@@ -599,18 +726,22 @@ class LocalApiService {
         final cartItems = <CartItem>[];
         for (final item in itemsData) {
           final pMap = item as Map<String, dynamic>;
+          final prodId = (pMap['product_id'] as num?)?.toInt();
+          final storedProd =
+              prodId != null ? await db.getProductById(prodId) : null;
           cartItems.add(CartItem(
-            product: Product(
-              id: pMap['product_id'] as int?,
-              name: pMap['product_name'] as String? ?? 'Item',
-              sku: pMap['sku'] as String? ?? 'SKU',
-              barcode: pMap['barcode'] as String? ?? 'BC',
-              purchasePrice:
-                  (pMap['purchase_price'] as num?)?.toDouble() ?? 0.0,
-              sellingPrice: (pMap['unit_price'] as num?)?.toDouble() ?? 0.0,
-              stockQuantity: 100.0,
-            ),
-            variationId: pMap['variation_id'] as int?,
+            product: storedProd ??
+                Product(
+                  id: prodId,
+                  name: pMap['product_name'] as String? ?? 'Item',
+                  sku: pMap['sku'] as String? ?? 'SKU',
+                  barcode: pMap['barcode'] as String? ?? 'BC',
+                  purchasePrice:
+                      (pMap['purchase_price'] as num?)?.toDouble() ?? 0.0,
+                  sellingPrice: (pMap['unit_price'] as num?)?.toDouble() ?? 0.0,
+                  stockQuantity: 100.0,
+                ),
+            variationId: (pMap['variation_id'] as num?)?.toInt(),
             variationName: pMap['variation_name'] as String?,
             selectedUnitName: pMap['unit_name'] as String?,
             unitMultiplier:
@@ -640,6 +771,7 @@ class LocalApiService {
                 'variation_id': item.variationId,
                 'delta': -itemQty,
                 'location_id': locationId,
+                if (originClientId != null) 'origin_client_id': originClientId,
               });
             }
           }
@@ -648,6 +780,7 @@ class LocalApiService {
             'location_id': locationId,
             'product_ids':
                 cartItems.map((i) => i.product.id).whereType<int>().toList(),
+            if (originClientId != null) 'origin_client_id': originClientId,
           });
         }
 
@@ -774,14 +907,26 @@ class LocalApiService {
     </div>
   </div>
   <script>
+    function esc(v) {
+      return String(v == null ? '' : v)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+    const apiToken = new URLSearchParams(window.location.search).get('token') || '';
+    const authHeaders = apiToken ? { 'Authorization': 'Bearer ' + apiToken } : {};
+
     async function updateDisplay() {
       try {
-        const res = await fetch('/api/customer-display');
+        const res = await fetch('/api/customer-display', { headers: authHeaders });
         if (res.ok) {
           const d = await res.json();
           document.getElementById('storeName').textContent = d.businessName || 'Smart POS';
           document.getElementById('customerGreeting').textContent = (d.customerName ? 'Customer: ' + d.customerName : 'Welcome Customer');
           const cur = d.currency || 'Rs.';
+          const safeCur = esc(cur);
           document.getElementById('grandTotal').textContent = cur + ' ' + Number(d.grandTotal || 0).toFixed(2);
           document.getElementById('subtotal').textContent = cur + ' ' + Number(d.subtotal || 0).toFixed(2);
           
@@ -829,12 +974,12 @@ class LocalApiService {
             let html = '';
             for (const it of d.items) {
               const q = Number(it.quantity || 1);
-              const qStr = (q % 1 === 0 ? q : q.toFixed(2)) + (it.unit ? ' ' + it.unit : '');
+              const qStr = (q % 1 === 0 ? q : q.toFixed(2)) + (it.unit ? ' ' + esc(it.unit) : '');
               html += '<div class="item-row">' +
-                '<div class="col-name">' + (it.name || 'Item') + '</div>' +
+                '<div class="col-name">' + esc(it.name || 'Item') + '</div>' +
                 '<div class="col-qty">' + qStr + '</div>' +
-                '<div class="col-price">' + cur + ' ' + Number(it.price || 0).toFixed(2) + '</div>' +
-                '<div class="col-total">' + cur + ' ' + Number(it.subtotal || 0).toFixed(2) + '</div>' +
+                '<div class="col-price">' + safeCur + ' ' + Number(it.price || 0).toFixed(2) + '</div>' +
+                '<div class="col-total">' + safeCur + ' ' + Number(it.subtotal || 0).toFixed(2) + '</div>' +
                 '</div>';
             }
             listEl.innerHTML = html;
@@ -921,28 +1066,45 @@ class LocalApiService {
   </div>
 
   <script>
+    function esc(v) {
+      return String(v == null ? '' : v)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+    const apiToken = new URLSearchParams(window.location.search).get('token') || '';
+    const authHeaders = apiToken ? { 'Authorization': 'Bearer ' + apiToken } : {};
+
     let allProducts = [];
     let cart = {};
     let activeCategory = 'All';
 
     async function loadMenu() {
       try {
-        const res = await fetch('/api/waiter/menu');
+        const res = await fetch('/api/waiter/menu', { headers: authHeaders });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
         const data = await res.json();
         allProducts = data.products || [];
         renderCategories();
         renderMenu();
       } catch (e) {
-        document.getElementById('menuContainer').innerHTML = '<div style="grid-column:1/-1;text-align:center;color:#ef4444;">Failed to load menu. Ensure POS server is running on LAN.</div>';
+        document.getElementById('menuContainer').innerHTML = '<div style="grid-column:1/-1;text-align:center;color:#ef4444;">Failed to load menu. Check LAN connection &amp; API token.</div>';
       }
     }
 
     function renderCategories() {
       const cats = ['All', ...new Set(allProducts.map(p => p.category_name || 'General'))];
       const container = document.getElementById('categoryContainer');
-      container.innerHTML = cats.map(c =>
-        '<div class="category-chip ' + (c === activeCategory ? 'active' : '') + '" onclick="filterCat(\\'' + c + '\\')">' + c + '</div>'
-      ).join('');
+      container.innerHTML = '';
+      cats.forEach(c => {
+        const chip = document.createElement('div');
+        chip.className = 'category-chip ' + (c === activeCategory ? 'active' : '');
+        chip.textContent = c === 'All' ? 'All Items' : c;
+        chip.addEventListener('click', () => filterCat(c));
+        container.appendChild(chip);
+      });
     }
 
     function filterCat(cat) {
@@ -959,11 +1121,12 @@ class LocalApiService {
         return;
       }
       container.innerHTML = filtered.map(p => {
-        const qty = cart[p.id]?.qty || 0;
-        return '<div class="item-card" onclick="addToCart(' + p.id + ')">' +
+        const idNum = Number(p.id || 0);
+        const qty = cart[idNum]?.qty || 0;
+        return '<div class="item-card" onclick="addToCart(' + idNum + ')">' +
           '<div>' +
-            '<div class="item-name">' + p.name + '</div>' +
-            '<div class="item-cat">' + (p.category_name || 'General') + '</div>' +
+            '<div class="item-name">' + esc(p.name) + '</div>' +
+            '<div class="item-cat">' + esc(p.category_name || 'General') + '</div>' +
           '</div>' +
           '<div>' +
             '<div class="item-price">Rs. ' + Number(p.selling_price || 0).toFixed(2) + '</div>' +
@@ -974,7 +1137,7 @@ class LocalApiService {
     }
 
     function addToCart(id) {
-      const p = allProducts.find(x => x.id === id);
+      const p = allProducts.find(x => Number(x.id) === Number(id));
       if (!p) return;
       if (!cart[id]) {
         cart[id] = { id: p.id, name: p.name, price: Number(p.selling_price || 0), qty: 1 };
@@ -1009,7 +1172,7 @@ class LocalApiService {
       try {
         const res = await fetch('/api/waiter/order', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: Object.assign({ 'Content-Type': 'application/json' }, authHeaders),
           body: JSON.stringify({
             tableNo: table,
             items: itemsList

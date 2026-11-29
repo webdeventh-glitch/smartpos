@@ -14,11 +14,33 @@ class AuthRepository extends BaseRepository {
     return rows.map((r) => User.fromMap(r)).toList();
   }
 
+  static bool _isPrivilegedRole(String role) {
+    final r = role.trim().toLowerCase();
+    return r == 'superadmin' || r == 'owner' || r == 'admin';
+  }
+
+  static bool _isSuperAdminRole(String role) {
+    final r = role.trim().toLowerCase();
+    return r == 'superadmin' || r == 'owner';
+  }
+
   Future<int> addUser(User user, {bool replaceExisting = false}) async {
     final cleanUsername = user.username.trim();
     if (cleanUsername.isEmpty) {
       throw ArgumentError('Username cannot be empty.');
     }
+
+    final actor = AuthService.currentUser;
+    if (actor != null && !actor.isSuperAdmin) {
+      if (_isPrivilegedRole(user.role)) {
+        throw StateError(
+            'Privilege escalation blocked: Only SuperAdmin can create Admin or SuperAdmin accounts.');
+      }
+      if (replaceExisting) {
+        throw StateError('Only SuperAdmin can overwrite an existing user.');
+      }
+    }
+
     final existing = await db.query(
       'users',
       where: 'LOWER(username) = ?',
@@ -28,6 +50,13 @@ class AuthRepository extends BaseRepository {
     if (existing.isNotEmpty) {
       if (!replaceExisting) {
         throw StateError('Username "$cleanUsername" already exists.');
+      }
+      final existingUser = User.fromMap(existing.first);
+      if (actor != null &&
+          !actor.isSuperAdmin &&
+          _isPrivilegedRole(existingUser.role)) {
+        throw StateError(
+            'Only SuperAdmin can overwrite an existing privileged account.');
       }
       final existingId = existing.first['id'] as int;
       final map = user.toMap();
@@ -52,6 +81,55 @@ class AuthRepository extends BaseRepository {
 
   Future<void> updateUser(User user) async {
     if (user.id != null) {
+      final existingRows = await db.query(
+        'users',
+        where: 'id = ?',
+        whereArgs: [user.id],
+        limit: 1,
+      );
+      if (existingRows.isNotEmpty) {
+        final existingTarget = User.fromMap(existingRows.first);
+        final actor = AuthService.currentUser;
+
+        if (actor != null && !actor.isSuperAdmin) {
+          if (_isPrivilegedRole(existingTarget.role) ||
+              _isPrivilegedRole(user.role)) {
+            throw StateError(
+                'Privilege escalation blocked: Only SuperAdmin can modify or assign Admin/SuperAdmin accounts.');
+          }
+          final isSelf = actor.id == user.id ||
+              actor.username.toLowerCase() ==
+                  existingTarget.username.toLowerCase();
+          if (isSelf) {
+            if (user.role.trim().toLowerCase() !=
+                existingTarget.role.trim().toLowerCase()) {
+              throw StateError('Users cannot change their own role.');
+            }
+            if (user.status.trim().toLowerCase() != 'active') {
+              throw StateError('Users cannot suspend their own account.');
+            }
+          }
+        }
+
+        // Prevent demoting or deactivating the last active SuperAdmin
+        final wasActiveSuperAdmin = _isSuperAdminRole(existingTarget.role) &&
+            existingTarget.status.trim().toLowerCase() == 'active';
+        final remainsActiveSuperAdmin = _isSuperAdminRole(user.role) &&
+            user.status.trim().toLowerCase() == 'active';
+        if (wasActiveSuperAdmin && !remainsActiveSuperAdmin) {
+          final countRes = await db.rawQuery(
+            "SELECT COUNT(*) AS cnt FROM users WHERE LOWER(role) IN ('superadmin', 'owner') AND LOWER(status) = 'active' AND id != ?",
+            [user.id],
+          );
+          final otherActiveSuperAdmins =
+              (countRes.first['cnt'] as num?)?.toInt() ?? 0;
+          if (otherActiveSuperAdmins == 0) {
+            throw StateError(
+                'Cannot demote or deactivate the last active SuperAdmin account.');
+          }
+        }
+      }
+
       await db
           .update('users', user.toMap(), where: 'id = ?', whereArgs: [user.id]);
       await recordActivity(
@@ -69,6 +147,34 @@ class AuthRepository extends BaseRepository {
   }
 
   Future<void> deleteUser(int id) async {
+    final actor = AuthService.currentUser;
+    if (actor != null && actor.id == id) {
+      throw StateError('Cannot delete the currently logged-in user.');
+    }
+
+    final existingRows =
+        await db.query('users', where: 'id = ?', whereArgs: [id], limit: 1);
+    if (existingRows.isNotEmpty) {
+      final target = User.fromMap(existingRows.first);
+      if (actor != null &&
+          !actor.isSuperAdmin &&
+          _isPrivilegedRole(target.role)) {
+        throw StateError(
+            'Only SuperAdmin can delete Admin or SuperAdmin accounts.');
+      }
+      if (_isSuperAdminRole(target.role)) {
+        final countRes = await db.rawQuery(
+          "SELECT COUNT(*) AS cnt FROM users WHERE LOWER(role) IN ('superadmin', 'owner') AND LOWER(status) = 'active' AND id != ?",
+          [id],
+        );
+        final otherActiveSuperAdmins =
+            (countRes.first['cnt'] as num?)?.toInt() ?? 0;
+        if (otherActiveSuperAdmins == 0) {
+          throw StateError('Cannot delete the last active SuperAdmin account.');
+        }
+      }
+    }
+
     await db.delete('users', where: 'id = ?', whereArgs: [id]);
     await recordActivity(
       action: 'deleted',
@@ -130,6 +236,21 @@ class AuthRepository extends BaseRepository {
       final normalizedName =
           role.name.trim().toLowerCase().replaceAll(' ', '_');
       if (role.id != null) {
+        final existingRows = await txn.query(
+          'roles',
+          where: 'id = ?',
+          whereArgs: [role.id],
+          limit: 1,
+        );
+        if (existingRows.isNotEmpty) {
+          final isSys = (existingRows.first['is_system'] as int? ?? 0) == 1;
+          final prevName = (existingRows.first['name'] as String? ?? '')
+              .trim()
+              .toLowerCase();
+          if (isSys && prevName != normalizedName) {
+            throw StateError('System default roles cannot be renamed.');
+          }
+        }
         await txn.update(
           'roles',
           {
@@ -217,11 +338,26 @@ class AuthRepository extends BaseRepository {
   }
 
   Future<bool> deleteRole(int roleId) async {
+    final actor = AuthService.currentUser;
+    if (actor != null && !actor.hasPermission('role.manage')) {
+      throw StateError(
+          'Permission denied: "role.manage" is required to delete roles.');
+    }
     final rows =
         await db.query('roles', where: 'id = ?', whereArgs: [roleId], limit: 1);
     if (rows.isEmpty) return false;
     if ((rows.first['is_system'] as int? ?? 0) == 1) {
       throw StateError('System default roles cannot be deleted.');
+    }
+    final roleName = (rows.first['name'] as String? ?? '').trim().toLowerCase();
+    final assignedRes = await db.rawQuery(
+      'SELECT COUNT(*) AS cnt FROM users WHERE role_id = ? OR LOWER(role) = ?',
+      [roleId, roleName],
+    );
+    final assignedCount = (assignedRes.first['cnt'] as num?)?.toInt() ?? 0;
+    if (assignedCount > 0) {
+      throw StateError(
+          'Cannot delete role "${rows.first['display_name'] ?? roleName}" because it is assigned to $assignedCount user(s).');
     }
     await db
         .delete('role_permissions', where: 'role_id = ?', whereArgs: [roleId]);

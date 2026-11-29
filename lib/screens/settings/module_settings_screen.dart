@@ -273,6 +273,8 @@ class _ModuleSettingsScreenState extends State<ModuleSettingsScreen> {
                         return;
                       }
 
+                      QulopService.qulopNotifier.value = verified;
+                      QulopService.syncLicenseFeatureGate();
                       final nextMods = Set<String>.from(_activeModules);
                       if (verified.isFullFeatured) {
                         nextMods.addAll(BusinessSettings.commercialFeatureKeys);
@@ -284,8 +286,6 @@ class _ModuleSettingsScreenState extends State<ModuleSettingsScreen> {
                         enabledModules: widget.settings
                             .enforceSingleBusinessModules(nextMods.join(',')),
                       );
-                      QulopService.syncLicenseFeatureGate();
-                      QulopService.qulopNotifier.value = verified;
                       final db = await DatabaseService.initialize();
                       await db.updateBusinessSettings(updated);
                       widget.onSettingsUpdated?.call();

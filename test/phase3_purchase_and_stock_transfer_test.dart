@@ -332,7 +332,7 @@ void main() {
               .stockQuantity,
           40.0);
 
-      // Step C: Mark as 'completed' -> Status completed, stock stays deducted from source
+      // Step C: Mark as 'completed' -> Destination credited, company-wide stock restored to 50.0 (40 at Loc 1 + 10 at Loc 2)
       final okCompleted =
           await dbService.updateStockTransferStatus(trfId, 'completed');
       expect(okCompleted, isTrue);
@@ -340,15 +340,22 @@ void main() {
           (await dbService.getProducts())
               .firstWhere((p) => p.id == prodId)
               .stockQuantity,
-          40.0);
+          50.0);
+      final locStocksCompleted =
+          await dbService.getProductLocationStocks(prodId);
+      expect(locStocksCompleted[1], 40.0);
+      expect(locStocksCompleted[2], 10.0);
 
-      // Step D: Delete completed transfer -> Restores stock back to 50.0
+      // Step D: Delete completed transfer -> Restores Loc 1 to 50.0, Loc 2 to 0.0, Global 50.0
       await dbService.deleteStockTransfer(trfId);
       expect(
           (await dbService.getProducts())
               .firstWhere((p) => p.id == prodId)
               .stockQuantity,
           50.0);
+      final locStocksDeleted = await dbService.getProductLocationStocks(prodId);
+      expect(locStocksDeleted[1], 50.0);
+      expect(locStocksDeleted[2], 0.0);
     });
   });
 }

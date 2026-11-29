@@ -82,17 +82,29 @@ class _CloudSyncScreenState extends State<CloudSyncScreen> {
       _testSuccess = false;
     });
 
-    final res = await CloudSyncService.testConnection(
-      serverUrl: _urlCtrl.text.trim(),
-      apiKey: _apiKeyCtrl.text.trim(),
-    );
+    try {
+      final res = await CloudSyncService.testConnection(
+        serverUrl: _urlCtrl.text.trim(),
+        apiKey: _apiKeyCtrl.text.trim(),
+      );
 
-    if (mounted) {
-      setState(() {
-        _isTesting = false;
-        _testSuccess = res['success'] as bool? ?? false;
-        _testResult = res['message'] as String? ?? 'No response';
-      });
+      if (mounted) {
+        setState(() {
+          _testSuccess = res['success'] as bool? ?? false;
+          _testResult = res['message'] as String? ?? 'No response';
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _testSuccess = false;
+          _testResult = 'Connection error: $e';
+        });
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isTesting = false);
+      }
     }
   }
 
@@ -103,32 +115,37 @@ class _CloudSyncScreenState extends State<CloudSyncScreen> {
           settings: widget.settings);
     });
 
-    // Create current settings snapshot
-    final currentSettings = widget.settings.copyWith(
-      syncMode: _syncMode,
-      syncServerUrl: _urlCtrl.text.trim(),
-      syncApiKey: _apiKeyCtrl.text.trim(),
-      syncBranchId: int.tryParse(_branchIdCtrl.text.trim()) ?? 1,
-      syncAutoIntervalMinutes: _intervalMinutes,
-    );
-
-    final res = await CloudSyncService.syncNow(currentSettings);
-    await _loadQueueData();
-
-    if (mounted) {
-      setState(() {
-        _isSyncing = false;
-        _syncResult = res['message'] as String? ?? '';
-      });
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(_syncResult),
-          backgroundColor: (res['success'] as bool? ?? false)
-              ? const Color(0xFF10B981)
-              : Colors.redAccent,
-        ),
+    try {
+      // Create current settings snapshot
+      final currentSettings = widget.settings.copyWith(
+        syncMode: _syncMode,
+        syncServerUrl: _urlCtrl.text.trim(),
+        syncApiKey: _apiKeyCtrl.text.trim(),
+        syncBranchId: int.tryParse(_branchIdCtrl.text.trim()) ?? 1,
+        syncAutoIntervalMinutes: _intervalMinutes,
       );
+
+      final res = await CloudSyncService.syncNow(currentSettings);
+      await _loadQueueData();
+
+      if (mounted) {
+        setState(() {
+          _syncResult = res['message'] as String? ?? '';
+        });
+
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(_syncResult),
+            backgroundColor: (res['success'] as bool? ?? false)
+                ? const Color(0xFF10B981)
+                : Colors.redAccent,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isSyncing = false);
+      }
     }
   }
 
@@ -594,7 +611,10 @@ class _CloudSyncScreenState extends State<CloudSyncScreen> {
                         Expanded(
                           flex: 1,
                           child: DropdownButtonFormField<int>(
-                            initialValue: _intervalMinutes,
+                            initialValue: const {0, 1, 5, 15, 30}
+                                    .contains(_intervalMinutes)
+                                ? _intervalMinutes
+                                : _intervalMinutes.clamp(0, 1440),
                             decoration: InputDecoration(
                               labelText: PosLocalization.tr(
                                   'Auto-Sync Interval',
@@ -602,30 +622,35 @@ class _CloudSyncScreenState extends State<CloudSyncScreen> {
                               prefixIcon: const Icon(Icons.timer_rounded),
                               border: const OutlineInputBorder(),
                             ),
-                            items: [
-                              DropdownMenuItem(
-                                  value: 0,
-                                  child: Text(PosLocalization.tr('Manual Only',
-                                      settings: widget.settings))),
-                              DropdownMenuItem(
-                                  value: 1,
-                                  child: Text(PosLocalization.tr('Every 1 min',
-                                      settings: widget.settings))),
-                              DropdownMenuItem(
-                                  value: 5,
-                                  child: Text(PosLocalization.tr('Every 5 mins',
-                                      settings: widget.settings))),
-                              DropdownMenuItem(
-                                  value: 15,
-                                  child: Text(PosLocalization.tr(
-                                      'Every 15 mins',
-                                      settings: widget.settings))),
-                              DropdownMenuItem(
-                                  value: 30,
-                                  child: Text(PosLocalization.tr(
-                                      'Every 30 mins',
-                                      settings: widget.settings))),
-                            ],
+                            items: ({
+                              0,
+                              1,
+                              5,
+                              15,
+                              30,
+                              _intervalMinutes.clamp(0, 1440)
+                            }.toList()
+                                  ..sort())
+                                .map(
+                                  (mins) => DropdownMenuItem<int>(
+                                    value: mins,
+                                    child: Text(
+                                      mins == 0
+                                          ? PosLocalization.tr('Manual Only',
+                                              settings: widget.settings)
+                                          : (mins == 1
+                                              ? PosLocalization.tr(
+                                                  'Every 1 min',
+                                                  settings: widget.settings)
+                                              : PosLocalization.trParams(
+                                                  'Every {mins} mins',
+                                                  {'mins': '$mins'},
+                                                  settings: widget.settings,
+                                                )),
+                                    ),
+                                  ),
+                                )
+                                .toList(),
                             onChanged: (val) {
                               if (val != null) {
                                 setState(() => _intervalMinutes = val);

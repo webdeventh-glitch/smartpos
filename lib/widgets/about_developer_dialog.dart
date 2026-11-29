@@ -66,8 +66,22 @@ class _AboutDeveloperDialogState extends State<AboutDeveloperDialog> {
 
   void _openUrl(String url) {
     try {
+      final parsed = Uri.tryParse(url);
+      if (parsed == null ||
+          !const {'http', 'https', 'mailto'}.contains(parsed.scheme)) {
+        throw ArgumentError('Unsupported URI scheme');
+      }
       if (Platform.isWindows) {
-        Process.run('cmd.exe', ['/c', 'start', '', url]);
+        Process.run(
+          'powershell',
+          [
+            '-NoProfile',
+            '-NonInteractive',
+            '-Command',
+            r'Start-Process -FilePath $env:SMARTPOS_TARGET_URI',
+          ],
+          environment: {'SMARTPOS_TARGET_URI': url},
+        );
       } else if (Platform.isMacOS) {
         Process.run('open', [url]);
       } else {

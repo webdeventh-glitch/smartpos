@@ -352,8 +352,20 @@ class MessagingService {
     final waUrl = 'https://wa.me/$cleanPhone?text=$encodedMsg';
 
     try {
+      if (!waUrl.startsWith('https://wa.me/')) {
+        throw ArgumentError('Invalid WhatsApp target URL.');
+      }
       if (Platform.isWindows) {
-        await Process.run('cmd', ['/c', 'start', '', waUrl]);
+        await Process.run(
+          'powershell',
+          [
+            '-NoProfile',
+            '-NonInteractive',
+            '-Command',
+            r'Start-Process -FilePath $env:SMARTPOS_TARGET_URI',
+          ],
+          environment: {'SMARTPOS_TARGET_URI': waUrl},
+        );
       } else {
         await Process.run('open', [waUrl]);
       }

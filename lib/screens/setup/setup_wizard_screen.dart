@@ -2,7 +2,6 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../models/models.dart';
-import '../../services/app_logger.dart';
 import '../../services/database_service.dart';
 import '../../services/auth_service.dart';
 import '../../services/qulop_service.dart';
@@ -107,6 +106,8 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
       'offline_server'; // 'offline_server', 'lan_secondary', 'cloud_hybrid'
   String _primaryDbType = 'mysql'; // 'mysql', 'postgresql', 'sqlite'
   late TextEditingController _serverPortCtrl;
+  late TextEditingController _lanClientHostCtrl;
+  late TextEditingController _lanClientPortCtrl;
   late TextEditingController _lanHostCtrl;
   late TextEditingController _lanPortCtrl;
   late TextEditingController _lanDbNameCtrl;
@@ -219,14 +220,26 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
     }
 
     // Step 3 controllers
+    _seedSampleData = !widget.settings.isConfigured;
     _deploymentMode = widget.settings.deploymentMode.isNotEmpty
         ? widget.settings.deploymentMode
         : 'offline_server';
-    _primaryDbType = widget.settings.primaryDbType.isNotEmpty
+    _primaryDbType = widget.settings.primaryDbType.isNotEmpty &&
+            widget.settings.primaryDbType != 'postgresql'
         ? widget.settings.primaryDbType
         : 'mysql';
     _serverPortCtrl =
         TextEditingController(text: widget.settings.serverPort.toString());
+    _lanClientHostCtrl = TextEditingController(
+      text: widget.settings.serverHost.isNotEmpty &&
+              widget.settings.serverHost != '127.0.0.1'
+          ? widget.settings.serverHost
+          : '192.168.1.100',
+    );
+    _lanClientPortCtrl = TextEditingController(
+      text: (widget.settings.serverPort > 0 ? widget.settings.serverPort : 8080)
+          .toString(),
+    );
     _lanHostCtrl = TextEditingController(
         text: widget.settings.dbHost.isNotEmpty
             ? widget.settings.dbHost
@@ -280,6 +293,8 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
     _currencySymCtrl.dispose();
     _currencyCodeCtrl.dispose();
     _serverPortCtrl.dispose();
+    _lanClientHostCtrl.dispose();
+    _lanClientPortCtrl.dispose();
     _lanHostCtrl.dispose();
     _lanPortCtrl.dispose();
     _lanDbNameCtrl.dispose();
@@ -481,29 +496,12 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
         return;
       }
 
-      final sw = Stopwatch()..start();
-      try {
-        final socket = await Socket.connect(host, port,
-            timeout: const Duration(seconds: 4));
-        socket.destroy();
-        sw.stop();
-        setState(() {
-          _isTestingConnection = false;
-          _connectionSuccess = true;
-          _connectionTestResult =
-              'Connected to PostgreSQL Server at $host:$port (${sw.elapsedMilliseconds}ms)! Local SQLite offline sync buffer linked.';
-        });
-      } catch (e, st) {
-        sw.stop();
-        AppLogger.warning(
-            'SetupWizard', 'PostgreSQL TCP probe failed at $host:$port', e, st);
-        setState(() {
-          _isTestingConnection = false;
-          _connectionSuccess = false;
-          _connectionTestResult =
-              'Notice: PostgreSQL at $host:$port is currently offline. SQLite will capture sales locally and sync queued records automatically when online.';
-        });
-      }
+      setState(() {
+        _isTestingConnection = false;
+        _connectionSuccess = false;
+        _connectionTestResult =
+            'PostgreSQL wire-protocol sync is not supported in this desktop build. Please select MySQL / MariaDB or SQLite Standalone.';
+      });
     } catch (e) {
       setState(() {
         _isTestingConnection = false;
@@ -653,8 +651,11 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
       // Normalize dbHost if localhost or empty on Windows
       final rawHost = _lanHostCtrl.text.trim();
       final effectiveDbHost = MySqlService.normalizeHost(rawHost);
+      final effectiveLanServerHost = _lanClientHostCtrl.text.trim().isNotEmpty
+          ? _lanClientHostCtrl.text.trim()
+          : '192.168.1.100';
 
-      var updated = BusinessSettings(
+      var updated = widget.settings.copyWith(
         id: widget.settings.id,
         businessName: _bizNameCtrl.text.trim().isNotEmpty
             ? _bizNameCtrl.text.trim()
@@ -682,22 +683,23 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
         industryPresets: _selectedPresets.join(','),
         enabledModules: enabledModsList.join(','),
         deploymentMode: _deploymentMode,
-        serverHost:
-            _deploymentMode == 'lan_secondary' ? effectiveDbHost : '127.0.0.1',
+        serverHost: _deploymentMode == 'lan_secondary'
+            ? effectiveLanServerHost
+            : '127.0.0.1',
         serverPort: int.tryParse(_deploymentMode == 'lan_secondary'
-                ? _lanPortCtrl.text.trim()
+                ? _lanClientPortCtrl.text.trim()
                 : _serverPortCtrl.text.trim()) ??
             8080,
-        primaryDbType: _primaryDbType,
+        primaryDbType:
+            _primaryDbType == 'postgresql' ? 'sqlite' : _primaryDbType,
         dbHost: effectiveDbHost,
-        dbPort: int.tryParse(_lanPortCtrl.text.trim()) ??
-            (_primaryDbType == 'postgresql' ? 5432 : 3306),
+        dbPort: int.tryParse(_lanPortCtrl.text.trim()) ?? 3306,
         dbName: _lanDbNameCtrl.text.trim().isNotEmpty
             ? _lanDbNameCtrl.text.trim()
             : 'smartpos',
         dbUser: _lanDbUserCtrl.text.trim().isNotEmpty
             ? _lanDbUserCtrl.text.trim()
-            : (_primaryDbType == 'postgresql' ? 'postgres' : 'root'),
+            : 'root',
         dbPassword: _lanDbPassCtrl.text,
         syncMode: _deploymentMode == 'cloud_hybrid' &&
                 (_licenseStatus?.allowsHybridSync ?? false)
@@ -708,7 +710,7 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
         syncBranchId: int.tryParse(_cloudBranchIdCtrl.text.trim()) ?? 1,
         timeZone: _timeZone,
         logoPath: _logoPath ?? '',
-        isConfigured: true,
+        isConfigured: widget.settings.isConfigured,
         multiCurrencyEnabled: true,
         showTotalInWords: true,
         primaryLanguage: _primaryLanguage,
@@ -730,49 +732,76 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
       await db.updateBusinessSettings(updated);
 
       // Save superadmin user with Argon2id + unique random salt (sole initial superadmin).
-      // Only purge pre-existing non-superadmin residual records during fresh initial setup.
-      if (!widget.settings.isConfigured) {
-        final existingUsers = await db.getUsers();
-        final hadSuperAdmin = existingUsers.any((u) => u.isSuperAdmin);
-        if (!hadSuperAdmin) {
-          for (final existing in existingUsers) {
-            if (existing.id != null &&
-                existing.username.toLowerCase() !=
-                    adminUsername.toLowerCase()) {
-              await db.deleteUser(existing.id!);
-            }
+      // Refuse unauthenticated creation or overwrite if a SuperAdmin already exists in `users`.
+      final existingUsers = await db.getUsers();
+      final existingSuperAdmins =
+          existingUsers.where((u) => u.isSuperAdmin).toList();
+      if (existingSuperAdmins.isNotEmpty) {
+        final sessionAdmin = AuthService.currentUser;
+        final isAuthorizedSession =
+            sessionAdmin != null && sessionAdmin.isSuperAdmin;
+        final matchesExistingSuperAdmin = existingSuperAdmins.any(
+          (sa) =>
+              sa.isActive &&
+              sa.username.toLowerCase() == adminUsername.toLowerCase() &&
+              AuthService.verifyPassword(pass, sa.password),
+        );
+        if (!isAuthorizedSession && !matchesExistingSuperAdmin) {
+          throw StateError(
+            'A SuperAdmin account already exists. Authenticate as SuperAdmin before reconfiguring.',
+          );
+        }
+      } else if (!widget.settings.isConfigured) {
+        for (final existing in existingUsers) {
+          if (existing.id != null &&
+              existing.username.toLowerCase() != adminUsername.toLowerCase()) {
+            await db.deleteUser(existing.id!);
           }
         }
       }
-      final hashedPassword = AuthService.hashPassword(pass);
-      final adminUser = User(
-        name: _adminNameCtrl.text.trim().isNotEmpty
-            ? _adminNameCtrl.text.trim()
-            : 'Super Administrator',
-        username: adminUsername,
-        password: hashedPassword,
-        email: _adminEmailCtrl.text.trim(),
-        phone: _adminPhoneCtrl.text.trim(),
-        role: 'superadmin',
-        status: 'active',
-        branchId: 1,
-        branchName: updated.branchName,
-        canEditPrice: true,
-        canGiveDiscount: true,
-        maxDiscountPercent: 100.0,
-        canViewCostPrice: true,
-        canDeleteSale: true,
-        canProcessReturn: true,
-        canAccessKhata: true,
-        canAccessInventory: true,
-        canAccessReports: true,
-        canAccessSettings: true,
-        canManageUsers: true,
-        mustChangePassword: false,
-        passwordChangedAt: DateTime.now().toIso8601String(),
-      );
-      final savedUserId = await db.addUser(adminUser, replaceExisting: true);
-      final activeUser = adminUser.copyWith(id: savedUserId);
+
+      User activeUser;
+      if (existingSuperAdmins.isNotEmpty &&
+          existingSuperAdmins.every((sa) =>
+              sa.username.toLowerCase() != adminUsername.toLowerCase())) {
+        // Preserve existing primary superadmin without creating a second unapproved superadmin
+        activeUser = AuthService.currentUser?.isSuperAdmin == true
+            ? AuthService.currentUser!
+            : existingSuperAdmins.first;
+      } else {
+        final hashedPassword = AuthService.hashPassword(pass);
+        final adminUser = User(
+          name: _adminNameCtrl.text.trim().isNotEmpty
+              ? _adminNameCtrl.text.trim()
+              : 'Super Administrator',
+          username: adminUsername,
+          password: hashedPassword,
+          email: _adminEmailCtrl.text.trim(),
+          phone: _adminPhoneCtrl.text.trim(),
+          role: 'superadmin',
+          status: 'active',
+          branchId: 1,
+          branchName: updated.branchName,
+          canEditPrice: true,
+          canGiveDiscount: true,
+          maxDiscountPercent: 100.0,
+          canViewCostPrice: true,
+          canDeleteSale: true,
+          canProcessReturn: true,
+          canAccessKhata: true,
+          canAccessInventory: true,
+          canAccessReports: true,
+          canAccessSettings: true,
+          canManageUsers: true,
+          mustChangePassword: false,
+          passwordChangedAt: DateTime.now().toIso8601String(),
+        );
+        final savedUserId = await db.addUser(
+          adminUser,
+          replaceExisting: existingSuperAdmins.isNotEmpty,
+        );
+        activeUser = adminUser.copyWith(id: savedUserId);
+      }
 
       // Audit initial setup event
       try {
@@ -780,7 +809,7 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
           action: 'system_initialized',
           entityType: 'settings',
           entityId: '1',
-          userName: adminUser.username,
+          userName: activeUser.username,
           details:
               'Smart POS initial installation wizard completed. Presets: ${_selectedPresets.join(", ")}.',
         );
@@ -3148,7 +3177,7 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
                         children: [
                           _fieldLabel('Primary Server Local IP *', isDark),
                           TextFormField(
-                            controller: _lanHostCtrl,
+                            controller: _lanClientHostCtrl,
                             decoration: const InputDecoration(
                                 hintText: '192.168.1.100', isDense: true),
                           ),
@@ -3163,7 +3192,7 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
                         children: [
                           _fieldLabel('API Port', isDark),
                           TextFormField(
-                            controller: _lanPortCtrl,
+                            controller: _lanClientPortCtrl,
                             decoration: const InputDecoration(
                                 hintText: '8080', isDense: true),
                           ),

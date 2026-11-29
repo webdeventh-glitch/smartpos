@@ -52,10 +52,10 @@ class ReportRepository extends BaseRepository {
     }
 
     if (startDate != null && endDate != null) {
-      final startStr = DateFormat('yyyy-MM-dd 00:00:00').format(startDate);
-      final endStr = DateFormat('yyyy-MM-dd 23:59:59').format(endDate);
-      conditions.add('opened_at >= ? AND opened_at <= ?');
-      args.addAll([startStr, endStr]);
+      final df = DateFormat('yyyy-MM-dd');
+      conditions.add(
+          'substr(opened_at, 1, 10) >= ? AND substr(opened_at, 1, 10) <= ?');
+      args.addAll([df.format(startDate), df.format(endDate)]);
     }
 
     final whereClause =
@@ -211,9 +211,11 @@ class ReportRepository extends BaseRepository {
   }) async {
     try {
       final args = <dynamic>[];
-      var whereClause = '';
+      var whereClause =
+          " WHERE COALESCE(sri.is_damaged, 0) = 0 AND COALESCE(sri.destination, 'active') != 'damaged'";
       if (startDate != null && endDate != null) {
-        whereClause = ' WHERE sr.date >= ? AND sr.date <= ?';
+        whereClause +=
+            ' AND substr(sr.date, 1, 10) >= ? AND substr(sr.date, 1, 10) <= ?';
         args.addAll([startDate, endDate]);
       }
       final rows = await db.rawQuery(
@@ -235,6 +237,41 @@ class ReportRepository extends BaseRepository {
     }
   }
 
+  Future<({double totalLoss, double recovered, double netLoss})>
+      _getStockShrinkageSummary({
+    String? startDay,
+    String? endDay,
+  }) async {
+    try {
+      final args = <dynamic>[];
+      var whereClause =
+          " WHERE LOWER(COALESCE(adjustment_type, 'normal')) != 'increase' "
+          "AND COALESCE(location_name, '') != 'Damaged Stock Quarantine' "
+          "AND COALESCE(ref_no, '') NOT LIKE 'ADJ-EDIT-%'";
+      if (startDay != null && endDay != null) {
+        whereClause +=
+            ' AND substr(date, 1, 10) >= ? AND substr(date, 1, 10) <= ?';
+        args.addAll([startDay, endDay]);
+      }
+      final rows = await db.rawQuery(
+        'SELECT COALESCE(SUM(total_amount), 0) as total_loss, '
+        'COALESCE(SUM(recovered_amount), 0) as total_recovered, '
+        'COALESCE(SUM(MAX(0, total_amount - COALESCE(recovered_amount, 0))), 0) as net_loss '
+        'FROM stock_adjustments$whereClause',
+        args,
+      );
+      final totalLoss = (rows.first['total_loss'] as num?)?.toDouble() ?? 0.0;
+      final recovered =
+          (rows.first['total_recovered'] as num?)?.toDouble() ?? 0.0;
+      final netLoss = (rows.first['net_loss'] as num?)?.toDouble() ?? 0.0;
+      return (totalLoss: totalLoss, recovered: recovered, netLoss: netLoss);
+    } catch (e, st) {
+      AppLogger.warning(
+          'ReportRepository', 'Failed loading stock shrinkage summary', e, st);
+      return (totalLoss: 0.0, recovered: 0.0, netLoss: 0.0);
+    }
+  }
+
   // Dashboard Aggregates (Step 7.1: Date Range Aware + Step 7.5 Cache)
   Future<Map<String, dynamic>> getDashboardMetrics({
     DateTime? startDate,
@@ -243,9 +280,6 @@ class ReportRepository extends BaseRepository {
   }) async {
     final dfDay = DateFormat('yyyy-MM-dd');
     final startStr = startDate != null ? dfDay.format(startDate) : null;
-    final endExclusiveStr = endDate != null
-        ? dfDay.format(endDate.add(const Duration(days: 1)))
-        : null;
     final expStartStr = startStr;
     final expEndStr = endDate != null ? dfDay.format(endDate) : null;
 
@@ -258,22 +292,25 @@ class ReportRepository extends BaseRepository {
 
     final salesArgs = <dynamic>[];
     String salesDateClause = '';
-    if (startStr != null && endExclusiveStr != null) {
-      salesDateClause = ' AND created_at >= ? AND created_at < ?';
-      salesArgs.addAll([startStr, endExclusiveStr]);
+    if (startStr != null && expEndStr != null) {
+      salesDateClause =
+          ' AND substr(created_at, 1, 10) >= ? AND substr(created_at, 1, 10) <= ?';
+      salesArgs.addAll([startStr, expEndStr]);
     }
 
     final purchaseArgs = <dynamic>[];
-    String purchaseDateClause = '';
-    if (startStr != null && endExclusiveStr != null) {
-      purchaseDateClause = ' WHERE created_at >= ? AND created_at < ?';
-      purchaseArgs.addAll([startStr, endExclusiveStr]);
+    String purchaseDateClause = ' WHERE COALESCE(is_purchase_order, 0) = 0';
+    if (startStr != null && expEndStr != null) {
+      purchaseDateClause +=
+          ' AND substr(created_at, 1, 10) >= ? AND substr(created_at, 1, 10) <= ?';
+      purchaseArgs.addAll([startStr, expEndStr]);
     }
 
     final expArgs = <dynamic>[];
     String expDateClause = '';
     if (expStartStr != null && expEndStr != null) {
-      expDateClause = ' WHERE date >= ? AND date <= ?';
+      expDateClause =
+          ' WHERE substr(date, 1, 10) >= ? AND substr(date, 1, 10) <= ?';
       expArgs.addAll([expStartStr, expEndStr]);
     }
 
@@ -282,7 +319,7 @@ class ReportRepository extends BaseRepository {
       SELECT 
         COUNT(*) as total_invoices,
         SUM(total_amount) as total_sales,
-        SUM(total_amount - paid_amount) as total_invoice_due
+        SUM(MAX(0, total_amount - paid_amount)) as total_invoice_due
       FROM sales WHERE sale_status = 'final'$salesDateClause
     ''', salesArgs);
 
@@ -291,20 +328,20 @@ class ReportRepository extends BaseRepository {
       SELECT 
         COUNT(*) as total_purchases_count,
         SUM(total_amount) as total_purchases,
-        SUM(total_amount - paid_amount) as total_purchase_due
+        SUM(MAX(0, total_amount - paid_amount)) as total_purchase_due
       FROM purchases$purchaseDateClause
     ''', purchaseArgs);
 
-    // Total Expenses
+    // Total Expenses (subtracting refunded expenses)
     final expenseResult = await db.rawQuery('''
-      SELECT SUM(amount) as total_expenses FROM expenses$expDateClause
+      SELECT SUM(CASE WHEN COALESCE(is_refund, 0) = 1 THEN -amount ELSE amount END) as total_expenses FROM expenses$expDateClause
     ''', expArgs);
 
-    // Product Count & Low Stock Count
+    // Product Count & Low Stock Count (managed stock only)
     final productResult = await db.rawQuery('''
       SELECT 
         COUNT(*) as total_products,
-        SUM(CASE WHEN stock_quantity <= alert_quantity THEN 1 ELSE 0 END) as low_stock_count
+        SUM(CASE WHEN COALESCE(manage_stock, 1) != 0 AND stock_quantity <= alert_quantity THEN 1 ELSE 0 END) as low_stock_count
       FROM products
     ''');
 
@@ -335,7 +372,7 @@ class ReportRepository extends BaseRepository {
     try {
       final sRetRes = await db.rawQuery(
         expStartStr != null && expEndStr != null
-            ? 'SELECT SUM(total_amount) as total FROM sale_returns WHERE date >= ? AND date <= ?'
+            ? 'SELECT SUM(total_amount) as total FROM sale_returns WHERE substr(date, 1, 10) >= ? AND substr(date, 1, 10) <= ?'
             : 'SELECT SUM(total_amount) as total FROM sale_returns',
         expStartStr != null && expEndStr != null
             ? [expStartStr, expEndStr]
@@ -351,7 +388,7 @@ class ReportRepository extends BaseRepository {
     try {
       final pRetRes = await db.rawQuery(
         expStartStr != null && expEndStr != null
-            ? 'SELECT SUM(total_amount) as total FROM purchase_returns WHERE date >= ? AND date <= ?'
+            ? 'SELECT SUM(total_amount) as total FROM purchase_returns WHERE substr(date, 1, 10) >= ? AND substr(date, 1, 10) <= ?'
             : 'SELECT SUM(total_amount) as total FROM purchase_returns',
         expStartStr != null && expEndStr != null
             ? [expStartStr, expEndStr]
@@ -376,6 +413,10 @@ class ReportRepository extends BaseRepository {
       endDate: expEndStr,
     );
     final periodCogs = (grossCogs - retCogs).clamp(0.0, double.infinity);
+    final shrinkage = await _getStockShrinkageSummary(
+      startDay: expStartStr,
+      endDay: expEndStr,
+    );
 
     final result = {
       'totalSales': totalSales,
@@ -386,7 +427,10 @@ class ReportRepository extends BaseRepository {
       'totalSellReturn': totalSellReturn,
       'totalPurchaseReturn': totalPurchaseReturn,
       'cogs': periodCogs,
-      'netProfit': (totalSales - totalSellReturn) - periodCogs - totalExpenses,
+      'netProfit': (totalSales - totalSellReturn) -
+          periodCogs -
+          totalExpenses -
+          shrinkage.netLoss,
       'totalProducts': totalProducts,
       'lowStockCount': lowStockCount,
       'customerCount': customerCount,
@@ -397,50 +441,93 @@ class ReportRepository extends BaseRepository {
   }
 
   // Phase 7: Profit & Loss and Stock Valuation Reports
-  Future<Map<String, dynamic>> getProfitAndLossReport() async {
+  Future<Map<String, dynamic>> getProfitAndLossReport({
+    DateTime? startDate,
+    DateTime? endDate,
+  }) async {
+    final dfDay = DateFormat('yyyy-MM-dd');
+    final startDay = startDate != null ? dfDay.format(startDate) : null;
+    final endDay = endDate != null ? dfDay.format(endDate) : null;
+    final hasRange = startDay != null && endDay != null;
+
+    final salesArgs = hasRange ? [startDay, endDay] : const <dynamic>[];
+    final salesDateClause = hasRange
+        ? ' AND substr(created_at, 1, 10) >= ? AND substr(created_at, 1, 10) <= ?'
+        : '';
+    final joinedSalesDateClause = hasRange
+        ? ' AND substr(s.created_at, 1, 10) >= ? AND substr(s.created_at, 1, 10) <= ?'
+        : '';
+    final dateColClause = hasRange
+        ? ' WHERE substr(date, 1, 10) >= ? AND substr(date, 1, 10) <= ?'
+        : '';
+
     final salesRes = await db.rawQuery(
-        "SELECT SUM(total_amount) as total_sales FROM sales WHERE sale_status = 'final'");
+      "SELECT SUM(total_amount) as total_sales, SUM(COALESCE(tax_amount, 0)) as output_tax "
+      "FROM sales WHERE sale_status = 'final'$salesDateClause",
+      salesArgs,
+    );
     final cogsRes = await db.rawQuery(
       "SELECT SUM((si.quantity + COALESCE(si.bonus_quantity, 0)) * (CASE WHEN si.unit_multiplier > 0 THEN si.unit_multiplier ELSE 1.0 END) * COALESCE(p.purchase_price, 0)) as cogs "
       "FROM sale_items si "
       "JOIN sales s ON si.sale_id = s.id "
       "LEFT JOIN products p ON si.product_id = p.id "
-      "WHERE s.sale_status = 'final'",
+      "WHERE s.sale_status = 'final'$joinedSalesDateClause",
+      salesArgs,
     );
-    final expRes =
-        await db.rawQuery("SELECT SUM(amount) as total_expenses FROM expenses");
-    final adjRecoveryRes = await db.rawQuery(
-        "SELECT SUM(recovered_amount) as total_recovered FROM stock_adjustments");
+    final expRes = await db.rawQuery(
+      "SELECT SUM(CASE WHEN COALESCE(is_refund, 0) = 1 THEN -amount ELSE amount END) as total_expenses "
+      "FROM expenses$dateColClause",
+      salesArgs,
+    );
     double saleReturnsTotal = 0.0;
     try {
-      final retRes = await db
-          .rawQuery('SELECT SUM(total_amount) as total_ret FROM sale_returns');
+      final retRes = await db.rawQuery(
+        'SELECT SUM(total_amount) as total_ret FROM sale_returns$dateColClause',
+        salesArgs,
+      );
       saleReturnsTotal = (retRes.first['total_ret'] as num?)?.toDouble() ?? 0.0;
     } catch (_) {}
 
-    final totalSales =
+    final grossSales =
         (salesRes.first['total_sales'] as num?)?.toDouble() ?? 0.0;
-    final netSales =
-        (totalSales - saleReturnsTotal).clamp(0.0, double.infinity);
+    final outputTax = (salesRes.first['output_tax'] as num?)?.toDouble() ?? 0.0;
+    final netSalesExTax = double.parse(
+      (grossSales - outputTax - saleReturnsTotal)
+          .clamp(0.0, double.infinity)
+          .toStringAsFixed(2),
+    );
     final grossCogs = (cogsRes.first['cogs'] as num?)?.toDouble() ?? 0.0;
-    final returnedCogs = await _getReturnedCogs();
-    final cogs = (grossCogs - returnedCogs).clamp(0.0, double.infinity);
-    final totalExpenses =
-        (expRes.first['total_expenses'] as num?)?.toDouble() ?? 0.0;
-    final recoveredAmount =
-        (adjRecoveryRes.first['total_recovered'] as num?)?.toDouble() ?? 0.0;
+    final returnedCogs = await _getReturnedCogs(
+      startDate: startDay,
+      endDate: endDay,
+    );
+    final cogs = double.parse((grossCogs - returnedCogs)
+        .clamp(0.0, double.infinity)
+        .toStringAsFixed(2));
+    final totalExpenses = double.parse(
+        ((expRes.first['total_expenses'] as num?)?.toDouble() ?? 0.0)
+            .toStringAsFixed(2));
+    final shrinkage = await _getStockShrinkageSummary(
+      startDay: startDay,
+      endDay: endDay,
+    );
 
-    final grossProfit = netSales - cogs;
-    final netProfit = grossProfit - totalExpenses + recoveredAmount;
+    final grossProfit = double.parse((netSalesExTax - cogs).toStringAsFixed(2));
+    final netProfit = double.parse(
+      (grossProfit - totalExpenses - shrinkage.netLoss).toStringAsFixed(2),
+    );
 
     return {
-      'totalSales': netSales,
-      'grossSales': totalSales,
+      'totalSales': netSalesExTax,
+      'netSalesExTax': netSalesExTax,
+      'grossSales': grossSales,
+      'outputTax': outputTax,
       'totalSellReturn': saleReturnsTotal,
       'cogs': cogs,
       'grossProfit': grossProfit,
       'totalExpenses': totalExpenses,
-      'recoveredAmount': recoveredAmount,
+      'stockAdjustmentLoss': shrinkage.netLoss,
+      'recoveredAmount': shrinkage.recovered,
       'netProfit': netProfit,
     };
   }
@@ -485,24 +572,27 @@ class ReportRepository extends BaseRepository {
     final List<dynamic> purchasesArgs = [];
     final List<dynamic> expensesArgs = [];
 
+    String? expStartDay;
+    String? expEndDay;
     if (startDate != null && endDate != null) {
-      final startStr = DateFormat('yyyy-MM-dd HH:mm:ss').format(startDate);
-      final endStr = DateFormat('yyyy-MM-dd HH:mm:ss').format(endDate);
-      final expStartStr = DateFormat('yyyy-MM-dd').format(startDate);
-      final expEndStr = DateFormat('yyyy-MM-dd').format(endDate);
+      expStartDay = DateFormat('yyyy-MM-dd').format(startDate);
+      expEndDay = DateFormat('yyyy-MM-dd').format(endDate);
 
-      salesDateClause = ' AND s.created_at >= ? AND s.created_at <= ?';
-      purchasesDateClause = ' AND p.created_at >= ? AND p.created_at <= ?';
-      expensesDateClause = ' WHERE date >= ? AND date <= ?';
+      salesDateClause =
+          ' AND substr(s.created_at, 1, 10) >= ? AND substr(s.created_at, 1, 10) <= ?';
+      purchasesDateClause =
+          ' AND substr(p.created_at, 1, 10) >= ? AND substr(p.created_at, 1, 10) <= ?';
+      expensesDateClause =
+          ' WHERE substr(date, 1, 10) >= ? AND substr(date, 1, 10) <= ?';
 
-      salesArgs.addAll([startStr, endStr]);
-      purchasesArgs.addAll([startStr, endStr]);
-      expensesArgs.addAll([expStartStr, expEndStr]);
+      salesArgs.addAll([expStartDay, expEndDay]);
+      purchasesArgs.addAll([expStartDay, expEndDay]);
+      expensesArgs.addAll([expStartDay, expEndDay]);
     }
 
     // 1. Sales Summary
     final salesRes = await db.rawQuery(
-      "SELECT COUNT(*) as invoice_count, SUM(total_amount) as total_sales, SUM(paid_amount) as total_paid, SUM(CASE WHEN COALESCE(due_amount, 0) > 0 THEN due_amount ELSE MAX(total_amount - paid_amount, 0) END) as total_due, SUM(tax_amount) as output_tax FROM sales s WHERE s.sale_status = 'final'$salesDateClause",
+      "SELECT COUNT(*) as invoice_count, SUM(total_amount) as total_sales, SUM(paid_amount) as total_paid, SUM(MAX(total_amount - paid_amount, 0)) as total_due, SUM(tax_amount) as output_tax FROM sales s WHERE s.sale_status = 'final'$salesDateClause",
       salesArgs,
     );
     final invoiceCount = (salesRes.first['invoice_count'] as int?) ?? 0;
@@ -514,7 +604,7 @@ class ReportRepository extends BaseRepository {
         (salesRes.first['total_due'] as num?)?.toDouble() ?? 0.0;
     final outputTax = (salesRes.first['output_tax'] as num?)?.toDouble() ?? 0.0;
 
-    // 2. COGS (Cost of goods sold with unit_multiplier & bonus qty, net of sale returns)
+    // 2. COGS (Cost of goods sold with unit_multiplier & bonus qty, net of good-stock sale returns)
     final cogsRes = await db.rawQuery(
       "SELECT SUM((si.quantity + COALESCE(si.bonus_quantity, 0)) * (CASE WHEN si.unit_multiplier > 0 THEN si.unit_multiplier ELSE 1.0 END) * COALESCE(p.purchase_price, 0)) as cogs FROM sale_items si JOIN sales s ON si.sale_id = s.id LEFT JOIN products p ON si.product_id = p.id WHERE s.sale_status = 'final'$salesDateClause",
       salesArgs,
@@ -523,32 +613,28 @@ class ReportRepository extends BaseRepository {
     double saleReturnsTotal = 0.0;
     try {
       final retRes = await db.rawQuery(
-        startDate != null && endDate != null
-            ? 'SELECT SUM(total_amount) as total_ret FROM sale_returns WHERE date >= ? AND date <= ?'
+        expStartDay != null && expEndDay != null
+            ? 'SELECT SUM(total_amount) as total_ret FROM sale_returns WHERE substr(date, 1, 10) >= ? AND substr(date, 1, 10) <= ?'
             : 'SELECT SUM(total_amount) as total_ret FROM sale_returns',
-        startDate != null && endDate != null
-            ? [
-                DateFormat('yyyy-MM-dd').format(startDate),
-                DateFormat('yyyy-MM-dd').format(endDate),
-              ]
+        expStartDay != null && expEndDay != null
+            ? [expStartDay, expEndDay]
             : const [],
       );
       saleReturnsTotal = (retRes.first['total_ret'] as num?)?.toDouble() ?? 0.0;
     } catch (_) {}
     final returnedCogs = await _getReturnedCogs(
-      startDate:
-          startDate != null ? DateFormat('yyyy-MM-dd').format(startDate) : null,
-      endDate:
-          endDate != null ? DateFormat('yyyy-MM-dd').format(endDate) : null,
+      startDate: expStartDay,
+      endDate: expEndDay,
     );
     final cogs = (grossCogs - returnedCogs).clamp(0.0, double.infinity);
     final netSales =
         (totalSales - saleReturnsTotal).clamp(0.0, double.infinity);
+    final netSalesExTax = (netSales - outputTax).clamp(0.0, double.infinity);
     final grossProfit = netSales - cogs;
 
-    // 3. Purchases Summary & Real Input Tax
+    // 3. Purchases Summary & Real Input Tax (exclude unconverted/converted PO headers)
     final purchasesRes = await db.rawQuery(
-      "SELECT COUNT(*) as po_count, SUM(total_amount) as total_purchases, SUM(paid_amount) as total_paid, SUM(total_amount - paid_amount) as total_due, SUM(tax_amount) as input_tax FROM purchases p WHERE p.status = 'received'$purchasesDateClause",
+      "SELECT COUNT(*) as po_count, SUM(total_amount) as total_purchases, SUM(paid_amount) as total_paid, SUM(MAX(total_amount - paid_amount, 0)) as total_due, SUM(tax_amount) as input_tax FROM purchases p WHERE COALESCE(p.is_purchase_order, 0) = 0 AND p.status = 'received'$purchasesDateClause",
       purchasesArgs,
     );
     final poCount = (purchasesRes.first['po_count'] as int?) ?? 0;
@@ -561,16 +647,16 @@ class ReportRepository extends BaseRepository {
     final inputTax =
         (purchasesRes.first['input_tax'] as num?)?.toDouble() ?? 0.0;
 
-    // 4. Expenses Summary & Breakdown
+    // 4. Expenses Summary & Breakdown (subtracting expense refunds)
     final expRes = await db.rawQuery(
-      "SELECT SUM(amount) as total_expenses FROM expenses$expensesDateClause",
+      "SELECT SUM(CASE WHEN COALESCE(is_refund, 0) = 1 THEN -amount ELSE amount END) as total_expenses FROM expenses$expensesDateClause",
       expensesArgs,
     );
     final totalExpenses =
         (expRes.first['total_expenses'] as num?)?.toDouble() ?? 0.0;
 
     final expCatRows = await db.rawQuery(
-      "SELECT category, SUM(amount) as cat_total, COUNT(*) as cat_count FROM expenses$expensesDateClause GROUP BY category ORDER BY cat_total DESC",
+      "SELECT category, SUM(CASE WHEN COALESCE(is_refund, 0) = 1 THEN -amount ELSE amount END) as cat_total, COUNT(*) as cat_count FROM expenses$expensesDateClause GROUP BY category ORDER BY cat_total DESC",
       expensesArgs,
     );
     final expenseCategories = expCatRows
@@ -581,13 +667,14 @@ class ReportRepository extends BaseRepository {
             })
         .toList();
 
-    // 5. Stock Adjustments Recovery
-    final adjRecoveryRes = await db.rawQuery(
-        "SELECT SUM(recovered_amount) as total_recovered FROM stock_adjustments");
-    final recoveredAmount =
-        (adjRecoveryRes.first['total_recovered'] as num?)?.toDouble() ?? 0.0;
+    // 5. Stock Adjustments Net Shrinkage Loss (date-filtered)
+    final shrinkage = await _getStockShrinkageSummary(
+      startDay: expStartDay,
+      endDay: expEndDay,
+    );
+    final recoveredAmount = shrinkage.recovered;
 
-    final netProfit = grossProfit - totalExpenses + recoveredAmount;
+    final netProfit = grossProfit - totalExpenses - shrinkage.netLoss;
     final netTaxPayable = outputTax - inputTax;
 
     // 6. Top 50 Best-Selling / Trending Products
@@ -645,6 +732,7 @@ class ReportRepository extends BaseRepository {
     return {
       'invoiceCount': invoiceCount,
       'totalSales': netSales,
+      'netSalesExTax': netSalesExTax,
       'grossSales': totalSales,
       'totalSellReturn': saleReturnsTotal,
       'totalPaidSales': totalPaidSales,
@@ -659,6 +747,7 @@ class ReportRepository extends BaseRepository {
       'inputTax': inputTax,
       'netTaxPayable': netTaxPayable,
       'totalExpenses': totalExpenses,
+      'stockAdjustmentLoss': shrinkage.netLoss,
       'recoveredAmount': recoveredAmount,
       'netProfit': netProfit,
       'expenseCategories': expenseCategories,
@@ -673,17 +762,22 @@ class ReportRepository extends BaseRepository {
 
   // Dead Stock & Expiring Products
   Future<List<Product>> getDeadStockProducts({int daysThreshold = 30}) async {
-    final query = '''
+    final cutoffStr = DateFormat('yyyy-MM-dd')
+        .format(DateTime.now().subtract(Duration(days: daysThreshold)));
+    const query = '''
       SELECT p.* FROM products p
       WHERE p.stock_quantity > 0
-      AND p.id NOT IN (
-        SELECT DISTINCT si.product_id FROM sale_items si
+      AND COALESCE(p.manage_stock, 1) != 0
+      AND NOT EXISTS (
+        SELECT 1 FROM sale_items si
         JOIN sales s ON si.sale_id = s.id
-        WHERE datetime(s.created_at) >= datetime('now', '-$daysThreshold days')
+        WHERE si.product_id = p.id
+          AND s.sale_status = 'final'
+          AND substr(s.created_at, 1, 10) >= ?
       )
       ORDER BY p.stock_quantity DESC
     ''';
-    final rows = await db.rawQuery(query);
+    final rows = await db.rawQuery(query, [cutoffStr]);
     return rows.map((e) => Product.fromMap(e)).toList();
   }
 
@@ -763,10 +857,11 @@ class ReportRepository extends BaseRepository {
     String dateClause = '';
     if (startDate != null && endDate != null) {
       final dfDay = DateFormat('yyyy-MM-dd');
-      dateClause = ' AND created_at >= ? AND created_at < ?';
+      dateClause =
+          ' AND substr(created_at, 1, 10) >= ? AND substr(created_at, 1, 10) <= ?';
       args.addAll([
         dfDay.format(startDate),
-        dfDay.format(endDate.add(const Duration(days: 1))),
+        dfDay.format(endDate),
       ]);
     }
     final rows = await db.rawQuery('''
@@ -799,10 +894,11 @@ class ReportRepository extends BaseRepository {
     String dateClause = '';
     if (startDate != null && endDate != null) {
       final dfDay = DateFormat('yyyy-MM-dd');
-      dateClause = ' AND s.created_at >= ? AND s.created_at < ?';
+      dateClause =
+          ' AND substr(s.created_at, 1, 10) >= ? AND substr(s.created_at, 1, 10) <= ?';
       args.addAll([
         dfDay.format(startDate),
-        dfDay.format(endDate.add(const Duration(days: 1))),
+        dfDay.format(endDate),
       ]);
     }
     args.add(limit);
@@ -859,10 +955,10 @@ class ReportRepository extends BaseRepository {
     String whereClause = "sale_status = 'quotation'";
     final List<dynamic> whereArgs = [];
     if (startDate != null && endDate != null) {
-      final startStr = DateFormat('yyyy-MM-dd HH:mm:ss').format(startDate);
-      final endStr = DateFormat('yyyy-MM-dd HH:mm:ss').format(endDate);
-      whereClause += ' AND created_at >= ? AND created_at <= ?';
-      whereArgs.addAll([startStr, endStr]);
+      final dfDay = DateFormat('yyyy-MM-dd');
+      whereClause +=
+          ' AND substr(created_at, 1, 10) >= ? AND substr(created_at, 1, 10) <= ?';
+      whereArgs.addAll([dfDay.format(startDate), dfDay.format(endDate)]);
     }
     final rows = await db.query(
       'sales',

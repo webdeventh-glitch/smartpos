@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import '../models/models.dart';
@@ -17,6 +18,9 @@ class LanRealtimeService {
       _instance ??= LanRealtimeService._();
 
   LanRealtimeService._();
+
+  final String clientId =
+      'lan_${DateTime.now().microsecondsSinceEpoch}_${Random.secure().nextInt(0x7FFFFFFF)}';
 
   final StreamController<Map<String, dynamic>> _eventController =
       StreamController<Map<String, dynamic>>.broadcast();
@@ -165,7 +169,13 @@ class LanRealtimeService {
               final delta = (data['delta'] as num?)?.toDouble();
               final varId = (data['variation_id'] as num?)?.toInt();
               final locId = (data['location_id'] as num?)?.toInt();
-              if (prodId != null &&
+              final originClientId = data['origin_client_id'] as String?;
+              // Skip applying our own stock_delta echo when this Secondary terminal
+              // already persists its own local sale record on checkout!
+              final isSelfEcho =
+                  originClientId != null && originClientId == clientId;
+              if (!isSelfEcho &&
+                  prodId != null &&
                   delta != null &&
                   delta != 0.0 &&
                   !LocalApiService.instance.isRunning) {
@@ -376,6 +386,7 @@ class LanRealtimeService {
     try {
       final uri = _buildUri('/api/v1/orders', host: host, port: port);
       final body = {
+        'origin_client_id': clientId,
         'customer_id': sale.customerId,
         'customer_name': sale.customerName,
         'location_id': sale.locationId,
@@ -451,6 +462,7 @@ class LanRealtimeService {
     try {
       final uri = _buildUri('/api/v1/stock/delta', host: host, port: port);
       final body = {
+        'origin_client_id': clientId,
         'product_id': productId,
         'variation_id': variationId,
         'delta': delta,

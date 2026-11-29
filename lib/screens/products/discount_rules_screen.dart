@@ -42,8 +42,19 @@ class _DiscountRulesScreenState extends State<DiscountRulesScreen> {
     if (!mounted) return;
 
     final nameCtrl = TextEditingController(text: existing?.name ?? '');
-    String ruleType = existing?.ruleType ?? 'standard';
-    String discountType = existing?.discountType ?? 'percentage';
+    const validRuleTypes = {
+      'standard',
+      'buy_x_get_y',
+      'quantity_break',
+      'time_based',
+    };
+    const validDiscountTypes = {'percentage', 'fixed'};
+    String ruleType = validRuleTypes.contains(existing?.ruleType)
+        ? existing!.ruleType
+        : 'standard';
+    String discountType = validDiscountTypes.contains(existing?.discountType)
+        ? existing!.discountType
+        : 'percentage';
     final amountCtrl = TextEditingController(
       text: (existing?.discountAmount ?? 10.0).toStringAsFixed(2),
     );
@@ -67,8 +78,14 @@ class _DiscountRulesScreenState extends State<DiscountRulesScreen> {
         text: (existing?.freeQuantity ?? 1).toStringAsFixed(0));
     final priorityCtrl =
         TextEditingController(text: '${existing?.priority ?? 1}');
-    int? categoryId = existing?.categoryId;
-    int? brandId = existing?.brandId;
+    int? categoryId = existing?.categoryId != null &&
+            categories.any((c) => c.id == existing!.categoryId)
+        ? existing!.categoryId
+        : null;
+    int? brandId = existing?.brandId != null &&
+            brands.any((b) => b.id == existing!.brandId)
+        ? existing!.brandId
+        : null;
     final selectedDays =
         existing != null && existing.daysOfWeek.trim().isNotEmpty
             ? existing.daysOfWeek
@@ -381,48 +398,66 @@ class _DiscountRulesScreenState extends State<DiscountRulesScreen> {
                       final name = nameCtrl.text.trim();
                       if (name.isEmpty) return;
                       setDlg(() => saving = true);
-                      final rule = DiscountRule(
-                        id: existing?.id,
-                        name: name,
-                        ruleType: ruleType,
-                        discountType: discountType,
-                        discountAmount:
-                            double.tryParse(amountCtrl.text.trim()) ?? 0.0,
-                        startsAt: startsCtrl.text.trim(),
-                        endsAt: endsCtrl.text.trim(),
-                        categoryId: categoryId,
-                        brandId: brandId,
-                        daysOfWeek: (selectedDays.toList()..sort()).join(','),
-                        startTime: startTimeCtrl.text.trim(),
-                        endTime: endTimeCtrl.text.trim(),
-                        minQuantity: ruleType == 'quantity_break'
-                            ? (double.tryParse(minQtyCtrl.text.trim()) ?? 0.0)
-                            : 0.0,
-                        buyQuantity: ruleType == 'buy_x_get_y'
-                            ? (double.tryParse(buyQtyCtrl.text.trim()) ?? 0.0)
-                            : 0.0,
-                        freeQuantity: ruleType == 'buy_x_get_y'
-                            ? (double.tryParse(freeQtyCtrl.text.trim()) ?? 0.0)
-                            : 0.0,
-                        priority: int.tryParse(priorityCtrl.text.trim()) ?? 1,
-                        isActive: isActive,
-                        createdAt: existing?.createdAt ??
-                            DateTime.now().toIso8601String(),
-                      );
-                      if (existing == null) {
-                        await db.addDiscountRule(rule);
-                      } else {
-                        await db.updateDiscountRule(rule);
+                      try {
+                        final rule = DiscountRule(
+                          id: existing?.id,
+                          name: name,
+                          ruleType: ruleType,
+                          discountType: discountType,
+                          discountAmount:
+                              double.tryParse(amountCtrl.text.trim()) ?? 0.0,
+                          startsAt: startsCtrl.text.trim(),
+                          endsAt: endsCtrl.text.trim(),
+                          categoryId: categoryId,
+                          brandId: brandId,
+                          daysOfWeek: (selectedDays.toList()..sort()).join(','),
+                          startTime: startTimeCtrl.text.trim(),
+                          endTime: endTimeCtrl.text.trim(),
+                          minQuantity: ruleType == 'quantity_break'
+                              ? (double.tryParse(minQtyCtrl.text.trim()) ?? 0.0)
+                              : 0.0,
+                          buyQuantity: ruleType == 'buy_x_get_y'
+                              ? (double.tryParse(buyQtyCtrl.text.trim()) ?? 0.0)
+                              : 0.0,
+                          freeQuantity: ruleType == 'buy_x_get_y'
+                              ? (double.tryParse(freeQtyCtrl.text.trim()) ??
+                                  0.0)
+                              : 0.0,
+                          priority: int.tryParse(priorityCtrl.text.trim()) ?? 1,
+                          isActive: isActive,
+                          createdAt: existing?.createdAt ??
+                              DateTime.now().toIso8601String(),
+                        );
+                        if (existing == null) {
+                          await db.addDiscountRule(rule);
+                        } else {
+                          await db.updateDiscountRule(rule);
+                        }
+                        if (ctx.mounted) Navigator.pop(ctx);
+                        await _load();
+                      } finally {
+                        if (ctx.mounted) {
+                          setDlg(() => saving = false);
+                        }
                       }
-                      if (ctx.mounted) Navigator.pop(ctx);
-                      await _load();
                     },
               child: Text(saving ? 'Saving...' : 'Save Rule'),
             ),
           ],
         ),
       ),
-    );
+    ).whenComplete(() {
+      nameCtrl.dispose();
+      amountCtrl.dispose();
+      startsCtrl.dispose();
+      endsCtrl.dispose();
+      startTimeCtrl.dispose();
+      endTimeCtrl.dispose();
+      minQtyCtrl.dispose();
+      buyQtyCtrl.dispose();
+      freeQtyCtrl.dispose();
+      priorityCtrl.dispose();
+    });
   }
 
   String _describeRule(DiscountRule r) {

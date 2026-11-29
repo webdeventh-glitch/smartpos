@@ -343,34 +343,49 @@ class _PurchaseOrdersScreenState extends State<PurchaseOrdersScreen> {
                           return;
                         }
                         setDlg(() => saving = true);
-                        final nowStr = DateTime.now().toIso8601String();
-                        final po = Purchase(
-                          refNo: refCtrl.text.trim().isEmpty
-                              ? nextRef
-                              : refCtrl.text.trim(),
-                          supplierId: selectedSupplier?.id,
-                          supplierName:
-                              selectedSupplier?.name ?? 'General Supplier',
-                          totalAmount: total,
-                          paidAmount: 0.0,
-                          status: 'ordered',
-                          paymentStatus: 'due',
-                          createdAt: nowStr,
-                          note: noteCtrl.text.trim(),
-                          itemsJson: jsonEncode(lines),
-                          purchaseDate: nowStr,
-                          isPurchaseOrder: true,
-                        );
-                        await db.createPurchase(purchase: po, items: lines);
-                        if (ctx.mounted) Navigator.pop(ctx);
-                        await _load();
+                        try {
+                          final nowStr = DateTime.now().toIso8601String();
+                          final po = Purchase(
+                            refNo: refCtrl.text.trim().isEmpty
+                                ? nextRef
+                                : refCtrl.text.trim(),
+                            supplierId: selectedSupplier?.id,
+                            supplierName:
+                                selectedSupplier?.name ?? 'General Supplier',
+                            totalAmount: total,
+                            paidAmount: 0.0,
+                            status: 'ordered',
+                            paymentStatus: 'due',
+                            createdAt: nowStr,
+                            note: noteCtrl.text.trim(),
+                            itemsJson: jsonEncode(lines),
+                            purchaseDate: nowStr,
+                            isPurchaseOrder: true,
+                          );
+                          await db.createPurchase(purchase: po, items: lines);
+                          if (ctx.mounted) Navigator.pop(ctx);
+                          await _load();
+                        } catch (e) {
+                          if (ctx.mounted) {
+                            setDlg(() => err = '$e');
+                          }
+                        } finally {
+                          if (ctx.mounted) {
+                            setDlg(() => saving = false);
+                          }
+                        }
                       },
               ),
             ],
           );
         },
       ),
-    );
+    ).whenComplete(() {
+      refCtrl.dispose();
+      noteCtrl.dispose();
+      qtyCtrl.dispose();
+      costCtrl.dispose();
+    });
   }
 
   Future<void> _showReceiveGoodsDialog(Purchase po) async {

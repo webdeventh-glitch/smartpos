@@ -1,4 +1,6 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 import '../../models/models.dart';
 import '../../services/database_service.dart';
 import '../../services/pdf_export_service.dart';
@@ -36,7 +38,7 @@ class _FruitMandiScreenState extends State<FruitMandiScreen>
       'commissionAmount': 16200.0,
       'mazdoori': 3000.0,
       'netZamindarPayable': 250800.0,
-      'date': '21 Oct 2026',
+      'date': '21 Oct',
       'status': 'Billed',
     },
     {
@@ -54,7 +56,7 @@ class _FruitMandiScreenState extends State<FruitMandiScreen>
       'commissionAmount': 12960.0,
       'mazdoori': 4500.0,
       'netZamindarPayable': 198540.0,
-      'date': '21 Oct 2026',
+      'date': '21 Oct',
       'status': 'Billed',
     },
     {
@@ -72,7 +74,7 @@ class _FruitMandiScreenState extends State<FruitMandiScreen>
       'commissionAmount': 22500.0,
       'mazdoori': 6000.0,
       'netZamindarPayable': 421500.0,
-      'date': '20 Oct 2026',
+      'date': '20 Oct',
       'status': 'Pending Payment',
     },
   ];
@@ -87,7 +89,7 @@ class _FruitMandiScreenState extends State<FruitMandiScreen>
   Future<void> _loadAuctions() async {
     final db = await DatabaseService.initialize();
     var rows = await db.getModuleRecords('fruit_mandi', recordType: 'auction');
-    if (rows.isEmpty) {
+    if (rows.isEmpty && !widget.settings.isConfigured) {
       for (final item in _seedAuctions.reversed) {
         await db.saveModuleRecord(
           moduleKey: 'fruit_mandi',
@@ -105,16 +107,22 @@ class _FruitMandiScreenState extends State<FruitMandiScreen>
   }
 
   void _openBikriSlip(Map<String, dynamic> a) {
-    final currency = widget.settings.currencySymbol;
+    const esc = HtmlEscape();
+    final currency = esc.convert(widget.settings.currencySymbol);
     final gross = (a['grossTotal'] as num).toDouble();
     final comm = (a['commissionAmount'] as num).toDouble();
     final maz = (a['mazdoori'] as num).toDouble();
     final net = (a['netZamindarPayable'] as num).toDouble();
+    final lotNo = esc.convert('${a['lotNo'] ?? ''}');
+    final zamindar = esc.convert('${a['zamindar'] ?? ''}');
+    final buyer = esc.convert('${a['buyer'] ?? ''}');
+    final item = esc.convert('${a['item'] ?? ''}');
+    final unitType = esc.convert('${a['unitType'] ?? ''}');
     final html = '''
-      <h2>Bikri Parchi / Zamindar Settlement Slip (${a['lotNo']})</h2>
-      <p><strong>Zamindar:</strong> ${a['zamindar']}<br>
-      <strong>Buyer:</strong> ${a['buyer']}<br>
-      <strong>Commodity:</strong> ${a['item']} (${a['naga']} ${a['unitType']})<br>
+      <h2>Bikri Parchi / Zamindar Settlement Slip ($lotNo)</h2>
+      <p><strong>Zamindar:</strong> $zamindar<br>
+      <strong>Buyer:</strong> $buyer<br>
+      <strong>Commodity:</strong> $item (${a['naga']} $unitType)<br>
       <strong>Weight:</strong> ${(a['grossWeight'] as num).toStringAsFixed(1)} kg (${(a['netWeightMuns'] as num).toStringAsFixed(2)} Muns @ $currency${(a['ratePerMun'] as num).toStringAsFixed(0)}/Mun)</p>
       <table border="1" cellspacing="0" cellpadding="6" width="100%">
         <tr><td>Gross Boli Total</td><td align="right">$currency${gross.toStringAsFixed(0)}</td></tr>
@@ -180,6 +188,8 @@ class _FruitMandiScreenState extends State<FruitMandiScreen>
     final nagaCtrl = TextEditingController(text: '100');
     final weightKgCtrl = TextEditingController(text: '1200');
     final ratePerMunCtrl = TextEditingController(text: '3500');
+    final commPctCtrl = TextEditingController(text: '6.0');
+    final mazdooriCtrl = TextEditingController(text: '2000');
 
     showDialog(
       context: context,
@@ -298,6 +308,49 @@ class _FruitMandiScreenState extends State<FruitMandiScreen>
                       ),
                     ],
                   ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: commPctCtrl,
+                          keyboardType: const TextInputType.numberWithOptions(
+                              decimal: true),
+                          style: TextStyle(
+                              color: isDark
+                                  ? Colors.white
+                                  : const Color(0xFF0F172A)),
+                          decoration: InputDecoration(
+                            labelText:
+                                PosLocalization.tr('Arhat Commission (%)'),
+                            labelStyle: TextStyle(
+                                color: isDark
+                                    ? const Color(0xFF94A3B8)
+                                    : const Color(0xFF64748B)),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: TextField(
+                          controller: mazdooriCtrl,
+                          keyboardType: const TextInputType.numberWithOptions(
+                              decimal: true),
+                          style: TextStyle(
+                              color: isDark
+                                  ? Colors.white
+                                  : const Color(0xFF0F172A)),
+                          decoration: InputDecoration(
+                            labelText: PosLocalization.tr('Mazdoori / Labor'),
+                            labelStyle: TextStyle(
+                                color: isDark
+                                    ? const Color(0xFF94A3B8)
+                                    : const Color(0xFF64748B)),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ],
               ),
             ),
@@ -320,10 +373,13 @@ class _FruitMandiScreenState extends State<FruitMandiScreen>
                     buyerCtrl.text.trim().isNotEmpty) {
                   final kg = double.tryParse(weightKgCtrl.text) ?? 1000.0;
                   final rate = double.tryParse(ratePerMunCtrl.text) ?? 3000.0;
+                  final commPct = (double.tryParse(commPctCtrl.text) ?? 6.0)
+                      .clamp(0.0, 50.0);
+                  final maz = (double.tryParse(mazdooriCtrl.text) ?? 2000.0)
+                      .clamp(0.0, double.infinity);
                   final muns = kg / 40.0;
                   final gross = muns * rate;
-                  final comm = gross * 0.06;
-                  const maz = 2000.0;
+                  final comm = gross * (commPct / 100.0);
 
                   final record = <String, dynamic>{
                     'lotNo': 'LOT-${404 + _auctions.length}',
@@ -338,11 +394,11 @@ class _FruitMandiScreenState extends State<FruitMandiScreen>
                     'netWeightMuns': muns,
                     'ratePerMun': rate,
                     'grossTotal': gross,
-                    'commissionPct': 6.0,
+                    'commissionPct': commPct,
                     'commissionAmount': comm,
                     'mazdoori': maz,
                     'netZamindarPayable': gross - comm - maz,
-                    'date': 'Today',
+                    'date': DateFormat('dd MMM yyyy').format(DateTime.now()),
                     'status': 'Billed',
                   };
                   final db = await DatabaseService.initialize();
@@ -366,7 +422,16 @@ class _FruitMandiScreenState extends State<FruitMandiScreen>
           ],
         );
       },
-    );
+    ).whenComplete(() {
+      zamindarCtrl.dispose();
+      buyerCtrl.dispose();
+      itemCtrl.dispose();
+      nagaCtrl.dispose();
+      weightKgCtrl.dispose();
+      ratePerMunCtrl.dispose();
+      commPctCtrl.dispose();
+      mazdooriCtrl.dispose();
+    });
   }
 
   @override
@@ -580,19 +645,104 @@ class _FruitMandiScreenState extends State<FruitMandiScreen>
             ),
           ),
 
-          // Tab 2: Zamindar Slips
+          // Tab 2: Zamindar Slips & Settlement Summary
           SingleChildScrollView(
             padding: const EdgeInsets.all(24),
-            child: Center(
-              child: Text(
-                PosLocalization.tr(
-                    'Consignor & Zamindar Settlement ledgers are ready.'),
-                style: TextStyle(
-                    color: isDark
-                        ? const Color(0xFF94A3B8)
-                        : const Color(0xFF64748B)),
-              ),
-            ),
+            child: _auctions.isEmpty
+                ? Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(32),
+                      child: Text(
+                        PosLocalization.tr(
+                            'No Zamindar auction settlements recorded yet. Add a Boli entry to generate Bikri slips.'),
+                        style: TextStyle(
+                            color: isDark
+                                ? const Color(0xFF94A3B8)
+                                : const Color(0xFF64748B)),
+                      ),
+                    ),
+                  )
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: _auctions.map((a) {
+                      final gross = (a['grossTotal'] as num?)?.toDouble() ?? 0;
+                      final comm =
+                          (a['commissionAmount'] as num?)?.toDouble() ?? 0;
+                      final maz = (a['mazdoori'] as num?)?.toDouble() ?? 0;
+                      final net =
+                          (a['netZamindarPayable'] as num?)?.toDouble() ?? 0;
+                      return Container(
+                        margin: const EdgeInsets.only(bottom: 12),
+                        padding: const EdgeInsets.all(16),
+                        decoration: BoxDecoration(
+                          color:
+                              isDark ? const Color(0xFF1E293B) : Colors.white,
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(
+                            color: isDark
+                                ? const Color(0xFF334155)
+                                : const Color(0xFFE2E8F0),
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    '${a['zamindar']} • ${a['lotNo']} (${a['item']})',
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 14,
+                                      color: isDark
+                                          ? Colors.white
+                                          : const Color(0xFF0F172A),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    'Gross: $currency${gross.toStringAsFixed(0)}  •  Arhat (${a['commissionPct']}%): -$currency${comm.toStringAsFixed(0)}  •  Mazdoori: -$currency${maz.toStringAsFixed(0)}',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      color: isDark
+                                          ? const Color(0xFF94A3B8)
+                                          : const Color(0xFF64748B),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            Row(
+                              children: [
+                                Text(
+                                  '$currency${net.toStringAsFixed(0)}',
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w900,
+                                    fontSize: 15,
+                                    color: Color(0xFF16A34A),
+                                  ),
+                                ),
+                                const SizedBox(width: 12),
+                                ElevatedButton.icon(
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor: const Color(0xFF84CC16),
+                                    foregroundColor: Colors.black,
+                                    visualDensity: VisualDensity.compact,
+                                  ),
+                                  onPressed: () => _openBikriSlip(a),
+                                  icon:
+                                      const Icon(Icons.print_rounded, size: 15),
+                                  label: Text(PosLocalization.tr('Bikri Slip')),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      );
+                    }).toList(),
+                  ),
           ),
         ],
       ),

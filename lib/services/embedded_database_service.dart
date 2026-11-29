@@ -118,16 +118,22 @@ class EmbeddedDatabaseService {
   }
 
   /// Generates a tailored my.ini configuration file for the embedded server
-  static File _ensureConfigFile(String engineExe, int port, Directory dataDir) {
+  static File _ensureConfigFile(
+    String engineExe,
+    int port,
+    Directory dataDir, {
+    bool allowLanAccess = false,
+  }) {
     final parentDir = dataDir.parent;
     final configFile = File(p.join(parentDir.path, 'my.ini'));
     final basedir = File(engineExe).parent.parent.path.replaceAll(r'\', '/');
     final datadirPath = dataDir.path.replaceAll(r'\', '/');
+    final bindAddr = allowLanAccess ? '0.0.0.0' : '127.0.0.1';
 
     final configContent = '''
 [mysqld]
 port=$port
-bind-address=0.0.0.0
+bind-address=$bindAddr
 basedir="$basedir"
 datadir="$datadirPath"
 default_storage_engine=InnoDB
@@ -193,7 +199,10 @@ sql_mode=NO_ENGINE_SUBSTITUTION
   }
 
   /// Starts the embedded MySQL/MariaDB server as a background service
-  static Future<bool> startServer({int port = 3307}) async {
+  static Future<bool> startServer({
+    int port = 3307,
+    bool allowLanAccess = false,
+  }) async {
     _activePort = port;
 
     // 1. Check if server is already running on this port
@@ -222,12 +231,18 @@ sql_mode=NO_ENGINE_SUBSTITUTION
     // 3. Ensure data directory is initialized
     await _ensureInitialized(engineExe, dataDir);
 
-    // 4. Generate my.ini config
-    final configFile = _ensureConfigFile(engineExe, port, dataDir);
+    // 4. Generate my.ini config (bound to 127.0.0.1 unless LAN Primary Server is active)
+    final bindAddr = allowLanAccess ? '0.0.0.0' : '127.0.0.1';
+    final configFile = _ensureConfigFile(
+      engineExe,
+      port,
+      dataDir,
+      allowLanAccess: allowLanAccess,
+    );
 
     statusText.value = 'Starting on port $port...';
     AppLogger.info('EmbeddedDatabase',
-        'Launching $engineExe on port $port with config ${configFile.path}...');
+        'Launching $engineExe on $bindAddr:$port with config ${configFile.path}...');
 
     try {
       // Start as standalone detached background process
@@ -236,7 +251,7 @@ sql_mode=NO_ENGINE_SUBSTITUTION
         [
           '--defaults-file=${configFile.path}',
           '--port=$port',
-          '--bind-address=0.0.0.0',
+          '--bind-address=$bindAddr',
           '--standalone',
         ],
         mode: ProcessStartMode.detached,
@@ -256,10 +271,12 @@ sql_mode=NO_ENGINE_SUBSTITUTION
         isRunning.value = true;
         statusText.value = 'Running (Port $port)';
         AppLogger.info('EmbeddedDatabase',
-            'Embedded database server successfully started and accepting connections on port $port');
+            'Embedded database server successfully started and accepting connections on $bindAddr:$port');
         _startHealthCheck(port);
         await _ensureDatabaseExists(port: port);
-        allowWindowsFirewall(port: port);
+        if (allowLanAccess) {
+          allowWindowsFirewall(port: port);
+        }
         return true;
       } else {
         isRunning.value = false;
@@ -326,6 +343,9 @@ sql_mode=NO_ENGINE_SUBSTITUTION
   /// Automatically ensures the default smartpos database exists
   static Future<void> _ensureDatabaseExists(
       {int port = 3307, String dbName = 'smartpos'}) async {
+    final cleanDb = RegExp(r'^[a-zA-Z0-9_]{1,64}$').hasMatch(dbName.trim())
+        ? dbName.trim()
+        : 'smartpos';
     try {
       final conn = await MySQLConnection.createConnection(
         host: '127.0.0.1',
@@ -336,13 +356,13 @@ sql_mode=NO_ENGINE_SUBSTITUTION
       );
       await conn.connect();
       await conn.execute(
-          "CREATE DATABASE IF NOT EXISTS `$dbName` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;");
+          'CREATE DATABASE IF NOT EXISTS `$cleanDb` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;');
       await conn.close();
       AppLogger.info('EmbeddedDatabase',
-          'Ensured database `$dbName` is ready on embedded MySQL port $port');
+          'Ensured database `$cleanDb` is ready on embedded MySQL port $port');
     } catch (e) {
       AppLogger.warning('EmbeddedDatabase',
-          'Could not auto-create database `$dbName` (may already exist or requires password): $e');
+          'Could not auto-create database `$cleanDb` (may already exist or requires password): $e');
     }
   }
 
@@ -393,7 +413,7 @@ sql_mode=NO_ENGINE_SUBSTITUTION
           'action=allow',
           'protocol=TCP',
           'localport=$port',
-          'profile=any',
+          'profile=private',
         ],
         runInShell: true,
       );

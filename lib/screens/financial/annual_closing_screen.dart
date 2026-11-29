@@ -40,12 +40,35 @@ class _AnnualClosingScreenState extends State<AnnualClosingScreen> {
     super.dispose();
   }
 
+  DateTime _resolveFiscalStartDate(String raw) {
+    final fyByMonth = widget.settings.fiscalYearStartDate();
+    if (widget.settings.financialYearStartMonth.trim().toLowerCase() !=
+        'january') {
+      return fyByMonth;
+    }
+    final clean = raw.trim();
+    final iso = DateTime.tryParse(clean);
+    if (iso != null) return DateTime(iso.year, iso.month, iso.day);
+    final slashParts = clean.split('/');
+    if (slashParts.length == 3) {
+      final d = int.tryParse(slashParts[0]);
+      final m = int.tryParse(slashParts[1]);
+      final y = int.tryParse(slashParts[2]);
+      if (d != null && m != null && y != null && y >= 1970) {
+        return DateTime(y, m, d);
+      }
+    }
+    return fyByMonth;
+  }
+
   Future<void> _loadData() async {
     setState(() => _loading = true);
     final db = await DatabaseService.initialize();
     final years = await db.getFinancialYears();
+    final fyStartDay = DateFormat('yyyy-MM-dd')
+        .format(_resolveFiscalStartDate(widget.settings.startDate));
 
-    // Calculate real metrics from active database
+    // Calculate date-scoped fiscal year metrics from active database
     final sales = await db.getSales();
     final purchases = await db.getPurchases();
     final expenses = await db.getExpenses();
@@ -54,18 +77,32 @@ class _AnnualClosingScreenState extends State<AnnualClosingScreen> {
     final suppliers = await db.getContacts(type: 'supplier');
 
     double sTotal = 0.0;
+    int finalOrderCount = 0;
     for (final s in sales) {
-      if (s.saleStatus == 'final') sTotal += s.totalAmount;
+      final day = s.createdAt.length >= 10 ? s.createdAt.substring(0, 10) : '';
+      if (s.saleStatus == 'final' &&
+          (day.isEmpty || day.compareTo(fyStartDay) >= 0)) {
+        sTotal += s.totalAmount;
+        finalOrderCount++;
+      }
     }
 
     double pTotal = 0.0;
     for (final p in purchases) {
-      pTotal += p.finalTotal;
+      final day = p.createdAt.length >= 10 ? p.createdAt.substring(0, 10) : '';
+      if (!p.isPurchaseOrder &&
+          p.status.toLowerCase() == 'received' &&
+          (day.isEmpty || day.compareTo(fyStartDay) >= 0)) {
+        pTotal += p.finalTotal;
+      }
     }
 
     double eTotal = 0.0;
     for (final e in expenses) {
-      eTotal += e.amount;
+      final day = e.date.length >= 10 ? e.date.substring(0, 10) : '';
+      if (day.isEmpty || day.compareTo(fyStartDay) >= 0) {
+        eTotal += e.isRefund ? -e.amount : e.amount;
+      }
     }
 
     double stockVal = 0.0;
@@ -92,13 +129,16 @@ class _AnnualClosingScreenState extends State<AnnualClosingScreen> {
         _currStockVal = stockVal;
         _currReceivables = recv;
         _currPayables = pay;
-        _ordersCount = sales.length;
+        _ordersCount = finalOrderCount;
         _loading = false;
       });
     }
   }
 
+  bool _isClosingYear = false;
+
   Future<void> _performAnnualClosing() async {
+    if (_isClosingYear) return;
     final netProfit = _currSales - _currPurchases - _currExpenses;
     final currency = widget.settings.currencySymbol;
     final currentYear = DateTime.now().year;
@@ -119,9 +159,11 @@ class _AnnualClosingScreenState extends State<AnnualClosingScreen> {
                   color: Color(0xFFD97706), size: 24),
             ),
             const SizedBox(width: 12),
-            Text(PosLocalization.tr('Confirm Annual Year Closing'),
-                style:
-                    const TextStyle(fontWeight: FontWeight.bold, fontSize: 17)),
+            Flexible(
+              child: Text(PosLocalization.tr('Confirm Annual Year Closing'),
+                  style: const TextStyle(
+                      fontWeight: FontWeight.bold, fontSize: 17)),
+            ),
           ],
         ),
         content: Column(
@@ -174,40 +216,47 @@ class _AnnualClosingScreenState extends State<AnnualClosingScreen> {
       ),
     );
 
-    if (confirm != true) return;
+    if (confirm != true || _isClosingYear) return;
+    setState(() => _isClosingYear = true);
+    try {
+      final db = await DatabaseService.initialize();
+      final currentUser =
+          AuthService.currentUser?.name ?? 'System Administrator';
 
-    final db = await DatabaseService.initialize();
-    final currentUser = AuthService.currentUser?.name ?? 'System Administrator';
-
-    final fy = FinancialYear(
-      yearTitle: yearTitle,
-      startDate: widget.settings.startDate,
-      endDate: DateFormat('dd/MM/yyyy').format(DateTime.now()),
-      closingDate: DateFormat('yyyy-MM-dd HH:mm:ss').format(DateTime.now()),
-      totalSales: _currSales,
-      totalPurchases: _currPurchases,
-      totalExpenses: _currExpenses,
-      netProfit: netProfit,
-      stockValuation: _currStockVal,
-      receivables: _currReceivables,
-      payables: _currPayables,
-      closedBy: currentUser,
-      status: 'closed',
-      notes:
-          'Formally closed by $currentUser. Balances successfully carried forward to FY ${currentYear + 1}.',
-    );
-
-    await db.closeFinancialYear(fy);
-    _loadData();
-
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-              'Annual fiscal year closing for $yearTitle completed successfully!'),
-          backgroundColor: const Color(0xFF10B981),
-        ),
+      final fyStartIso = DateFormat('yyyy-MM-dd')
+          .format(_resolveFiscalStartDate(widget.settings.startDate));
+      final fy = FinancialYear(
+        yearTitle: yearTitle,
+        startDate: fyStartIso,
+        endDate: DateFormat('yyyy-MM-dd').format(DateTime.now()),
+        closingDate: DateFormat('yyyy-MM-dd HH:mm:ss').format(DateTime.now()),
+        totalSales: _currSales,
+        totalPurchases: _currPurchases,
+        totalExpenses: _currExpenses,
+        netProfit: netProfit,
+        stockValuation: _currStockVal,
+        receivables: _currReceivables,
+        payables: _currPayables,
+        closedBy: currentUser,
+        status: 'closed',
+        notes:
+            'Formally closed by $currentUser. Balances successfully carried forward to FY ${currentYear + 1}.',
       );
+
+      await db.closeFinancialYear(fy);
+      _loadData();
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+                'Annual fiscal year closing for $yearTitle completed successfully!'),
+            backgroundColor: const Color(0xFF10B981),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isClosingYear = false);
     }
   }
 

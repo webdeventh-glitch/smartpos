@@ -273,11 +273,12 @@ void main() {
           itemsJson: jsonEncode(adjItems.map((e) => e.toMap()).toList()),
         ),
       );
+      // Global stock was 9.0 (7.0 in Branch 1 + 2.0 in Branch 2); +4.0 adjustment = 13.0
       expect((await db.getProductById(prodId))!.stockQuantity,
-          closeTo(11.0, 0.01));
+          closeTo(13.0, 0.01));
       await db.deleteStockAdjustment(adjId);
       expect(
-          (await db.getProductById(prodId))!.stockQuantity, closeTo(7.0, 0.01));
+          (await db.getProductById(prodId))!.stockQuantity, closeTo(9.0, 0.01));
       expect(sale.id, isNotNull);
     },
   );

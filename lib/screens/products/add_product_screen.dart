@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p_path;
 import '../../models/models.dart';
+import '../../navigation/app_routes.dart';
 import '../../services/app_logger.dart';
 import '../../services/auth_service.dart';
 import '../../services/database_service.dart';
@@ -190,6 +191,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
           _openingStockCtrl.text = isDup ? '0' : p.stockQuantity.toString();
           _barcodeType = BarcodeTypeBadge.normalize(p.barcodeType);
           _productType = p.type;
+          _manageStock = p.manageStock;
           _isFeatured = p.isFeatured;
           _selectedUnit = p.unit;
           if (_units.isNotEmpty && !_units.contains(_selectedUnit)) {
@@ -1449,7 +1451,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
       final db = await DatabaseService.initialize();
       final stock = _manageStock
           ? (double.tryParse(_openingStockCtrl.text.trim()) ?? 0.0)
-          : 999.0;
+          : 0.0;
       final alert = double.tryParse(_alertQtyCtrl.text.trim()) ?? 5.0;
 
       final totalVarStock =
@@ -1498,6 +1500,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
         taxRateId: _selectedTaxRateId,
         taxGroupId: _selectedTaxGroupId,
         isFeatured: _isFeatured,
+        manageStock: _manageStock,
         isExpirable: _isExpirable,
       );
 
@@ -1538,6 +1541,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
           taxGroupId: _selectedTaxGroupId,
           isFeatured: _isFeatured,
           isExpirable: _isExpirable,
+          manageStock: _manageStock,
         );
         if (_productType == 'variable' && _variations.isNotEmpty) {
           await db.updateProductWithVariations(toUpdate, _variations);
@@ -2885,9 +2889,8 @@ class _AddProductScreenState extends State<AddProductScreen> {
                       ],
                       if (_productType == 'single') ...[
                         Builder(builder: (context) {
-                          final canViewCost = AuthService.currentUser
-                                  ?.hasPermission('report.view_cost_price') ??
-                              true;
+                          final canViewCost = RoutePermissions.canViewCostPrice(
+                              AuthService.currentUser);
                           return Row(
                             children: [
                               if (canViewCost) ...[
@@ -3087,41 +3090,45 @@ class _AddProductScreenState extends State<AddProductScreen> {
                               5: FixedColumnWidth(60),
                             },
                             children: [
-                              const TableRow(
-                                decoration:
-                                    BoxDecoration(color: Color(0xFFF1F5F9)),
+                              TableRow(
+                                decoration: const BoxDecoration(
+                                    color: Color(0xFFF1F5F9)),
                                 children: [
-                                  Padding(
+                                  const Padding(
                                       padding: EdgeInsets.all(10),
                                       child: Text('Variation',
                                           style: TextStyle(
                                               fontWeight: FontWeight.bold,
                                               fontSize: 13))),
-                                  Padding(
+                                  const Padding(
                                       padding: EdgeInsets.all(10),
                                       child: Text('Sub-SKU',
                                           style: TextStyle(
                                               fontWeight: FontWeight.bold,
                                               fontSize: 13))),
                                   Padding(
-                                      padding: EdgeInsets.all(10),
-                                      child: Text('Purchase Price',
-                                          style: TextStyle(
+                                      padding: const EdgeInsets.all(10),
+                                      child: Text(
+                                          RoutePermissions.canViewCostPrice(
+                                                  AuthService.currentUser)
+                                              ? 'Purchase Price'
+                                              : 'Cost',
+                                          style: const TextStyle(
                                               fontWeight: FontWeight.bold,
                                               fontSize: 13))),
-                                  Padding(
+                                  const Padding(
                                       padding: EdgeInsets.all(10),
                                       child: Text('Selling Price',
                                           style: TextStyle(
                                               fontWeight: FontWeight.bold,
                                               fontSize: 13))),
-                                  Padding(
+                                  const Padding(
                                       padding: EdgeInsets.all(10),
                                       child: Text('Opening Stock',
                                           style: TextStyle(
                                               fontWeight: FontWeight.bold,
                                               fontSize: 13))),
-                                  Padding(
+                                  const Padding(
                                       padding: EdgeInsets.all(10),
                                       child: Text('Action',
                                           style: TextStyle(
@@ -3132,6 +3139,9 @@ class _AddProductScreenState extends State<AddProductScreen> {
                               ..._variations.asMap().entries.map((entry) {
                                 final idx = entry.key;
                                 final v = entry.value;
+                                final showVarCost =
+                                    RoutePermissions.canViewCostPrice(
+                                        AuthService.currentUser);
                                 return TableRow(
                                   children: [
                                     Padding(
@@ -3146,8 +3156,9 @@ class _AddProductScreenState extends State<AddProductScreen> {
                                                 fontFamily: 'monospace'))),
                                     Padding(
                                         padding: const EdgeInsets.all(10),
-                                        child: Text(
-                                            '$currency${v.purchasePrice.toStringAsFixed(2)}')),
+                                        child: Text(showVarCost
+                                            ? '$currency${v.purchasePrice.toStringAsFixed(2)}'
+                                            : '—')),
                                     Padding(
                                         padding: const EdgeInsets.all(10),
                                         child: Text(

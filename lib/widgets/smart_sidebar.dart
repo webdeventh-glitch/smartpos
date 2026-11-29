@@ -26,6 +26,7 @@ class SmartSidebar extends StatefulWidget {
 class _SmartSidebarState extends State<SmartSidebar> {
   final TextEditingController _menuSearchCtrl = TextEditingController();
   String _filter = '';
+  bool _renderCompact = false;
 
   // Expandable sections matching Smart POS structure
   bool _userMgmtExpanded = false;
@@ -124,7 +125,7 @@ class _SmartSidebarState extends State<SmartSidebar> {
   }
 
   Widget _sectionHeader(String title) {
-    if (widget.isCollapsed) {
+    if (_renderCompact) {
       return const Padding(
         padding: EdgeInsets.symmetric(vertical: 8, horizontal: 16),
         child: Divider(height: 1, thickness: 1, color: Color(0xFFE2E8F0)),
@@ -211,7 +212,7 @@ class _SmartSidebarState extends State<SmartSidebar> {
     final inactiveIcon =
         isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B);
 
-    if (widget.isCollapsed) {
+    if (_renderCompact) {
       return Padding(
         padding: const EdgeInsets.symmetric(vertical: 3, horizontal: 8),
         child: Tooltip(
@@ -498,27 +499,29 @@ class _SmartSidebarState extends State<SmartSidebar> {
 
   List<Widget> _buildMenuItems() {
     final user = AuthService.currentUser;
-    bool can(String perm) => user?.hasPermission(perm) ?? true;
-    final canPos = can('pos.access');
-    final canProducts = can('product.view');
-    final canAddProduct = can('product.create');
-    final canPrintLabels = can('product.print_labels');
-    final canSales = can('sale.view');
-    final canReturns = can('sale.return');
-    final canPurchases = can('purchase.view') || can('purchase.create');
-    final canAddPurchase = can('purchase.create');
-    final canExpenses = can('expense.view') || can('expense.add');
-    final canInventory = can('inventory.transfer') ||
-        can('inventory.adjust') ||
-        can('inventory.audit') ||
+    bool can(String perm) => RoutePermissions.hasPerm(user, perm);
+    bool canRoute(AppRoute route) =>
+        RoutePermissions.canAccess(user, route, settings: widget.settings);
+    final canPos = canRoute(AppRoute.posTerminal);
+    final canProducts = canRoute(AppRoute.productsList);
+    final canAddProduct = canRoute(AppRoute.addProduct);
+    final canPrintLabels = canRoute(AppRoute.printLabels);
+    final canSales = canRoute(AppRoute.salesList);
+    final canReturns = canRoute(AppRoute.salesReturn);
+    final canPurchases =
+        canRoute(AppRoute.purchasesList) || canRoute(AppRoute.addPurchase);
+    final canAddPurchase = canRoute(AppRoute.addPurchase);
+    final canExpenses = canRoute(AppRoute.expenses);
+    final canInventory = canRoute(AppRoute.stockTransfers) ||
+        canRoute(AppRoute.stockAdjustments) ||
+        canRoute(AppRoute.inventoryAudit) ||
         can('inventory.manage');
-    final canReports = can('report.view');
-    final canKhata = can('customer.view') ||
-        can('customer.manage') ||
-        can('supplier.manage') ||
-        can('contact.khata_payment');
-    final canManageUsers = can('user.manage') || can('role.manage');
-    final canSettings = can('settings.manage');
+    final canReports = canRoute(AppRoute.reports);
+    final canCustomers = canRoute(AppRoute.customers);
+    final canSuppliers = canRoute(AppRoute.suppliers);
+    final canKhata = canCustomers || canSuppliers;
+    final canManageUsers = canRoute(AppRoute.userManagement);
+    final canSettings = canRoute(AppRoute.settings);
 
     // Check if parent sections are active
     final isProductsActive = const [
@@ -563,17 +566,16 @@ class _SmartSidebarState extends State<SmartSidebar> {
       AppRoute.moduleSettings,
       AppRoute.cloudSync
     ].contains(widget.selectedRoute);
-    final hasDirectModuleItems =
-        _isModEnabled(BusinessSettings.moduleRestaurant) ||
-            _isModEnabled(BusinessSettings.moduleRepair) ||
-            _isModEnabled(BusinessSettings.moduleHotel) ||
-            _isModEnabled(BusinessSettings.moduleGym) ||
-            _isModEnabled(BusinessSettings.moduleManufacturing) ||
-            _isModEnabled(BusinessSettings.moduleWooCommerce) ||
-            _isModEnabled(BusinessSettings.moduleHrm) ||
-            _isModEnabled(BusinessSettings.moduleAccountingCrm) ||
-            _isModEnabled(BusinessSettings.moduleFruitMandi) ||
-            _isModEnabled(BusinessSettings.modulePoultry);
+    final hasDirectModuleItems = canRoute(AppRoute.restaurantCafe) ||
+        canRoute(AppRoute.repairService) ||
+        canRoute(AppRoute.hotelManagement) ||
+        canRoute(AppRoute.gymFitness) ||
+        canRoute(AppRoute.manufacturing) ||
+        canRoute(AppRoute.wooCommerceSync) ||
+        canRoute(AppRoute.hrmEmployee) ||
+        canRoute(AppRoute.accountingCrm) ||
+        canRoute(AppRoute.fruitMandi) ||
+        canRoute(AppRoute.poultryBusiness);
 
     return [
       // ==========================================
@@ -617,7 +619,7 @@ class _SmartSidebarState extends State<SmartSidebar> {
                 setState(() => _productsExpanded = !_productsExpanded),
             onTapDirect: () => widget.onSelect(AppRoute.productsList),
           ),
-          if (!widget.isCollapsed && _productsExpanded) ...[
+          if (!_renderCompact && _productsExpanded) ...[
             _subItem(title: 'List Products', route: AppRoute.productsList),
             if (canAddProduct)
               _subItem(title: 'Add Product', route: AppRoute.addProduct),
@@ -659,7 +661,7 @@ class _SmartSidebarState extends State<SmartSidebar> {
               setState(() => _transfersExpanded = !_transfersExpanded),
           onTapDirect: () => widget.onSelect(AppRoute.stockTransfers),
         ),
-        if (!widget.isCollapsed && _transfersExpanded) ...[
+        if (!_renderCompact && _transfersExpanded) ...[
           _subItem(title: 'List Transfers', route: AppRoute.stockTransfers),
           _subItem(title: 'Add Transfer', route: AppRoute.stockTransfers),
         ],
@@ -678,7 +680,7 @@ class _SmartSidebarState extends State<SmartSidebar> {
               setState(() => _adjustmentsExpanded = !_adjustmentsExpanded),
           onTapDirect: () => widget.onSelect(AppRoute.stockAdjustments),
         ),
-        if (!widget.isCollapsed && _adjustmentsExpanded) ...[
+        if (!_renderCompact && _adjustmentsExpanded) ...[
           _subItem(title: 'Adjustments List', route: AppRoute.stockAdjustments),
           _subItem(title: 'Add Adjustment', route: AppRoute.stockAdjustments),
         ],
@@ -702,7 +704,7 @@ class _SmartSidebarState extends State<SmartSidebar> {
           onToggleSubmenu: () => setState(() => _sellExpanded = !_sellExpanded),
           onTapDirect: () => widget.onSelect(AppRoute.salesList),
         ),
-        if (!widget.isCollapsed && _sellExpanded) ...[
+        if (!_renderCompact && _sellExpanded) ...[
           if (canSales) _subItem(title: 'All Sales', route: AppRoute.salesList),
           if (canSales && _isModEnabled(BusinessSettings.moduleWholesaleTools))
             _subItem(title: 'Sales Orders', route: AppRoute.salesOrders),
@@ -730,7 +732,7 @@ class _SmartSidebarState extends State<SmartSidebar> {
               setState(() => _purchasesExpanded = !_purchasesExpanded),
           onTapDirect: () => widget.onSelect(AppRoute.purchasesList),
         ),
-        if (!widget.isCollapsed && _purchasesExpanded) ...[
+        if (!_renderCompact && _purchasesExpanded) ...[
           _subItem(title: 'Purchases List', route: AppRoute.purchasesList),
           if (_isModEnabled(BusinessSettings.moduleWholesaleTools))
             _subItem(title: 'Purchase Orders', route: AppRoute.purchaseOrders),
@@ -754,7 +756,7 @@ class _SmartSidebarState extends State<SmartSidebar> {
               setState(() => _expensesExpanded = !_expensesExpanded),
           onTapDirect: () => widget.onSelect(AppRoute.expenses),
         ),
-        if (!widget.isCollapsed && _expensesExpanded) ...[
+        if (!_renderCompact && _expensesExpanded) ...[
           _subItem(title: 'List Expenses', route: AppRoute.expenses),
           _subItem(title: 'Add Expense', route: AppRoute.expenses),
         ],
@@ -778,14 +780,16 @@ class _SmartSidebarState extends State<SmartSidebar> {
               setState(() => _contactsExpanded = !_contactsExpanded),
           onTapDirect: () => widget.onSelect(AppRoute.customers),
         ),
-      if (!widget.isCollapsed && _contactsExpanded && canKhata) ...[
-        _subItem(title: 'Customers', route: AppRoute.customers),
-        _subItem(title: 'Suppliers', route: AppRoute.suppliers),
-        _subItem(title: 'Customer Groups', route: AppRoute.customers),
+      if (!_renderCompact && _contactsExpanded && canKhata) ...[
+        if (canCustomers)
+          _subItem(title: 'Customers', route: AppRoute.customers),
+        if (canSuppliers)
+          _subItem(title: 'Suppliers', route: AppRoute.suppliers),
+        if (canCustomers)
+          _subItem(title: 'Customer Groups', route: AppRoute.customers),
       ],
 
-      if (canSettings &&
-          _isModEnabled(BusinessSettings.moduleAccountingCrm)) ...[
+      if (canRoute(AppRoute.chequeManagement)) ...[
         _navItem(
           icon: Icons.account_balance_outlined,
           title: 'Cheques & Clearing',
@@ -806,7 +810,7 @@ class _SmartSidebarState extends State<SmartSidebar> {
               setState(() => _userMgmtExpanded = !_userMgmtExpanded),
           onTapDirect: () => widget.onSelect(AppRoute.userManagement),
         ),
-      if (!widget.isCollapsed && _userMgmtExpanded && canManageUsers) ...[
+      if (!_renderCompact && _userMgmtExpanded && canManageUsers) ...[
         _subItem(title: 'Users', route: AppRoute.userManagement),
         _subItem(title: 'Roles & Permissions', route: AppRoute.userManagement),
       ],
@@ -829,7 +833,7 @@ class _SmartSidebarState extends State<SmartSidebar> {
               setState(() => _reportsExpanded = !_reportsExpanded),
           onTapDirect: () => widget.onSelect(AppRoute.reports),
         ),
-        if (!widget.isCollapsed && _reportsExpanded) ...[
+        if (!_renderCompact && _reportsExpanded) ...[
           _subItem(title: 'Profit / Loss Report', route: AppRoute.reports),
           _subItem(title: 'Purchase & Sale', route: AppRoute.reports),
           if (_isModEnabled(BusinessSettings.moduleFiscalTax))
@@ -850,7 +854,7 @@ class _SmartSidebarState extends State<SmartSidebar> {
       ],
 
       // Notification Templates
-      if (_isModEnabled(BusinessSettings.moduleMessaging))
+      if (canRoute(AppRoute.notificationTemplates))
         _navItem(
           icon: Icons.mark_email_read_outlined,
           title: 'SMS & WhatsApp Alerts',
@@ -858,9 +862,86 @@ class _SmartSidebarState extends State<SmartSidebar> {
         ),
 
       // ==========================================
-      // SECTION 6: SYSTEM PREFERENCES
+      // SECTION 6: INSTALLED BUSINESS MODULES (CLIENT-SCOPED)
       // ==========================================
-      _sectionHeader('System Settings'),
+      if (hasDirectModuleItems) ...[
+        _sectionHeader('Business Operations'),
+        if (canRoute(AppRoute.restaurantCafe))
+          _navItem(
+            icon: Icons.restaurant_rounded,
+            title: 'Restaurant / Cafe',
+            route: AppRoute.restaurantCafe,
+            isActiveParent: widget.selectedRoute == AppRoute.restaurantCafe,
+          ),
+        if (canRoute(AppRoute.repairService))
+          _navItem(
+            icon: Icons.build_circle_outlined,
+            title: 'Repair Shop / Service',
+            route: AppRoute.repairService,
+            isActiveParent: widget.selectedRoute == AppRoute.repairService,
+          ),
+        if (canRoute(AppRoute.hotelManagement))
+          _navItem(
+            icon: Icons.hotel_outlined,
+            title: 'Hotel Management',
+            route: AppRoute.hotelManagement,
+            isActiveParent: widget.selectedRoute == AppRoute.hotelManagement,
+          ),
+        if (canRoute(AppRoute.gymFitness))
+          _navItem(
+            icon: Icons.fitness_center_rounded,
+            title: 'Gym & Fitness Center',
+            route: AppRoute.gymFitness,
+            isActiveParent: widget.selectedRoute == AppRoute.gymFitness,
+          ),
+        if (canRoute(AppRoute.manufacturing))
+          _navItem(
+            icon: Icons.precision_manufacturing_outlined,
+            title: 'Manufacturing / BOM',
+            route: AppRoute.manufacturing,
+            isActiveParent: widget.selectedRoute == AppRoute.manufacturing,
+          ),
+        if (canRoute(AppRoute.fruitMandi))
+          _navItem(
+            icon: Icons.agriculture_outlined,
+            title: 'Fruit Mandi (Arhat)',
+            route: AppRoute.fruitMandi,
+            isActiveParent: widget.selectedRoute == AppRoute.fruitMandi,
+          ),
+        if (canRoute(AppRoute.poultryBusiness))
+          _navItem(
+            icon: Icons.egg_outlined,
+            title: 'Poultry Farm & Trading',
+            route: AppRoute.poultryBusiness,
+            isActiveParent: widget.selectedRoute == AppRoute.poultryBusiness,
+          ),
+        if (canRoute(AppRoute.wooCommerceSync))
+          _navItem(
+            icon: Icons.shopping_bag_outlined,
+            title: 'Online Store (Woo)',
+            route: AppRoute.wooCommerceSync,
+            isActiveParent: widget.selectedRoute == AppRoute.wooCommerceSync,
+          ),
+        if (canRoute(AppRoute.hrmEmployee))
+          _navItem(
+            icon: Icons.badge_outlined,
+            title: 'HR & Employee (Payroll)',
+            route: AppRoute.hrmEmployee,
+            isActiveParent: widget.selectedRoute == AppRoute.hrmEmployee,
+          ),
+        if (canRoute(AppRoute.accountingCrm))
+          _navItem(
+            icon: Icons.account_balance_outlined,
+            title: 'Accounting & Ledgers',
+            route: AppRoute.accountingCrm,
+            isActiveParent: widget.selectedRoute == AppRoute.accountingCrm,
+          ),
+      ],
+
+      // ==========================================
+      // SECTION 7: SYSTEM PREFERENCES (ALWAYS LAST)
+      // ==========================================
+      if (canSettings) _sectionHeader('System Settings'),
 
       if (canSettings) ...[
         _navItem(
@@ -874,15 +955,15 @@ class _SmartSidebarState extends State<SmartSidebar> {
               setState(() => _settingsExpanded = !_settingsExpanded),
           onTapDirect: () => widget.onSelect(AppRoute.settings),
         ),
-        if (!widget.isCollapsed && _settingsExpanded) ...[
+        if (!_renderCompact && _settingsExpanded) ...[
           _subItem(title: 'Business Settings', route: AppRoute.settings),
-          if (_isModEnabled(BusinessSettings.moduleAccountingCrm))
+          if (canRoute(AppRoute.paymentAccounts))
             _subItem(
                 title: 'Payment Accounts', route: AppRoute.paymentAccounts),
-          if (_isModEnabled(BusinessSettings.moduleFiscalClosing))
+          if (canRoute(AppRoute.annualClosing))
             _subItem(
                 title: 'Annual Fiscal Closing', route: AppRoute.annualClosing),
-          if (_isModEnabled(BusinessSettings.moduleCloudSync))
+          if (canRoute(AppRoute.cloudSync))
             _subItem(title: 'Cloud & MySQL Sync', route: AppRoute.cloudSync),
           _subItem(title: 'Modular Features', route: AppRoute.moduleSettings),
           _subItem(
@@ -892,83 +973,6 @@ class _SmartSidebarState extends State<SmartSidebar> {
                 AboutDeveloperDialog.show(context, settings: widget.settings),
           ),
         ],
-      ],
-
-      // ==========================================
-      // SECTION 7: INSTALLED BUSINESS MODULES (CLIENT-SCOPED)
-      // ==========================================
-      if (hasDirectModuleItems) ...[
-        _sectionHeader('Business Operations'),
-        if (_isModEnabled(BusinessSettings.moduleRestaurant))
-          _navItem(
-            icon: Icons.restaurant_rounded,
-            title: 'Restaurant / Cafe',
-            route: AppRoute.restaurantCafe,
-            isActiveParent: widget.selectedRoute == AppRoute.restaurantCafe,
-          ),
-        if (_isModEnabled(BusinessSettings.moduleRepair))
-          _navItem(
-            icon: Icons.build_circle_outlined,
-            title: 'Repair Shop / Service',
-            route: AppRoute.repairService,
-            isActiveParent: widget.selectedRoute == AppRoute.repairService,
-          ),
-        if (_isModEnabled(BusinessSettings.moduleHotel))
-          _navItem(
-            icon: Icons.hotel_outlined,
-            title: 'Hotel Management',
-            route: AppRoute.hotelManagement,
-            isActiveParent: widget.selectedRoute == AppRoute.hotelManagement,
-          ),
-        if (_isModEnabled(BusinessSettings.moduleGym))
-          _navItem(
-            icon: Icons.fitness_center_rounded,
-            title: 'Gym & Fitness Center',
-            route: AppRoute.gymFitness,
-            isActiveParent: widget.selectedRoute == AppRoute.gymFitness,
-          ),
-        if (_isModEnabled(BusinessSettings.moduleManufacturing))
-          _navItem(
-            icon: Icons.precision_manufacturing_outlined,
-            title: 'Manufacturing / BOM',
-            route: AppRoute.manufacturing,
-            isActiveParent: widget.selectedRoute == AppRoute.manufacturing,
-          ),
-        if (_isModEnabled(BusinessSettings.moduleFruitMandi))
-          _navItem(
-            icon: Icons.agriculture_outlined,
-            title: 'Fruit Mandi (Arhat)',
-            route: AppRoute.fruitMandi,
-            isActiveParent: widget.selectedRoute == AppRoute.fruitMandi,
-          ),
-        if (_isModEnabled(BusinessSettings.modulePoultry))
-          _navItem(
-            icon: Icons.egg_outlined,
-            title: 'Poultry Farm & Trading',
-            route: AppRoute.poultryBusiness,
-            isActiveParent: widget.selectedRoute == AppRoute.poultryBusiness,
-          ),
-        if (_isModEnabled(BusinessSettings.moduleWooCommerce))
-          _navItem(
-            icon: Icons.shopping_bag_outlined,
-            title: 'Online Store (Woo)',
-            route: AppRoute.wooCommerceSync,
-            isActiveParent: widget.selectedRoute == AppRoute.wooCommerceSync,
-          ),
-        if (_isModEnabled(BusinessSettings.moduleHrm))
-          _navItem(
-            icon: Icons.badge_outlined,
-            title: 'HR & Employee (Payroll)',
-            route: AppRoute.hrmEmployee,
-            isActiveParent: widget.selectedRoute == AppRoute.hrmEmployee,
-          ),
-        if (_isModEnabled(BusinessSettings.moduleAccountingCrm))
-          _navItem(
-            icon: Icons.account_balance_outlined,
-            title: 'Accounting & Ledgers',
-            route: AppRoute.accountingCrm,
-            isActiveParent: widget.selectedRoute == AppRoute.accountingCrm,
-          ),
       ],
 
       const SizedBox(height: 24),
@@ -1003,314 +1007,335 @@ class _SmartSidebarState extends State<SmartSidebar> {
           ),
         ],
       ),
-      child: Column(
-        children: [
-          // 1. Search Box (Only when expanded)
-          if (!widget.isCollapsed)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 12, 12, 6),
-              child: Container(
-                height: 38,
-                decoration: BoxDecoration(
-                  color: isDark
-                      ? const Color(0xFF1E293B)
-                      : const Color(0xFFF1F5F9),
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(
-                    color: isDark
-                        ? const Color(0xFF334155)
-                        : const Color(0xFFE2E8F0),
-                  ),
-                ),
-                child: TextField(
-                  controller: _menuSearchCtrl,
-                  style: TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w500,
-                    color: isDark ? Colors.white : const Color(0xFF0F172A),
-                  ),
-                  onChanged: (val) =>
-                      setState(() => _filter = val.trim().toLowerCase()),
-                  decoration: InputDecoration(
-                    hintText: PosLocalization.tr('Search menu...',
-                        settings: widget.settings),
-                    hintStyle: TextStyle(
-                      fontSize: 12,
-                      color: isDark
-                          ? const Color(0xFF64748B)
-                          : const Color(0xFF94A3B8),
-                    ),
-                    prefixIcon: Icon(
-                      Icons.search_rounded,
-                      size: 17,
-                      color: isDark
-                          ? const Color(0xFF64748B)
-                          : const Color(0xFF94A3B8),
-                    ),
-                    suffixIcon: _filter.isNotEmpty
-                        ? IconButton(
-                            icon: const Icon(Icons.close_rounded, size: 14),
-                            onPressed: () {
-                              _menuSearchCtrl.clear();
-                              setState(() => _filter = '');
-                            },
-                          )
-                        : null,
-                    border: InputBorder.none,
-                    isDense: true,
-                    contentPadding: const EdgeInsets.symmetric(vertical: 9),
-                  ),
-                ),
-              ),
-            ),
-
-          // 2. High-Impact Fast Checkout Terminal Action Pill
-          Padding(
-            padding: EdgeInsets.symmetric(
-              horizontal: widget.isCollapsed ? 8 : 12,
-              vertical: 6,
-            ),
-            child: Material(
-              color: Colors.transparent,
-              child: InkWell(
-                onTap: () => widget.onSelect(AppRoute.posTerminal),
-                borderRadius: BorderRadius.circular(10),
-                child: Container(
-                  height: 42,
-                  decoration: BoxDecoration(
-                    gradient: const LinearGradient(
-                      colors: [Color(0xFF4F46E5), Color(0xFF6366F1)],
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                    ),
-                    borderRadius: BorderRadius.circular(10),
-                    boxShadow: [
-                      BoxShadow(
-                        color: const Color(0xFF4F46E5).withValues(alpha: 0.35),
-                        blurRadius: 8,
-                        offset: const Offset(0, 3),
+      child: ClipRect(
+        child: LayoutBuilder(
+          builder: (context, sidebarConstraints) {
+            _renderCompact =
+                widget.isCollapsed || sidebarConstraints.maxWidth < 170;
+            return Column(
+              children: [
+                // 1. Search Box (Only when expanded)
+                if (!_renderCompact)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 12, 12, 6),
+                    child: Container(
+                      height: 38,
+                      decoration: BoxDecoration(
+                        color: isDark
+                            ? const Color(0xFF1E293B)
+                            : const Color(0xFFF1F5F9),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(
+                          color: isDark
+                              ? const Color(0xFF334155)
+                              : const Color(0xFFE2E8F0),
+                        ),
                       ),
-                    ],
+                      child: TextField(
+                        controller: _menuSearchCtrl,
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w500,
+                          color:
+                              isDark ? Colors.white : const Color(0xFF0F172A),
+                        ),
+                        onChanged: (val) =>
+                            setState(() => _filter = val.trim().toLowerCase()),
+                        decoration: InputDecoration(
+                          hintText: PosLocalization.tr('Search menu...',
+                              settings: widget.settings),
+                          hintStyle: TextStyle(
+                            fontSize: 12,
+                            color: isDark
+                                ? const Color(0xFF64748B)
+                                : const Color(0xFF94A3B8),
+                          ),
+                          prefixIcon: Icon(
+                            Icons.search_rounded,
+                            size: 17,
+                            color: isDark
+                                ? const Color(0xFF64748B)
+                                : const Color(0xFF94A3B8),
+                          ),
+                          suffixIcon: _filter.isNotEmpty
+                              ? IconButton(
+                                  icon:
+                                      const Icon(Icons.close_rounded, size: 14),
+                                  onPressed: () {
+                                    _menuSearchCtrl.clear();
+                                    setState(() => _filter = '');
+                                  },
+                                )
+                              : null,
+                          border: InputBorder.none,
+                          isDense: true,
+                          contentPadding:
+                              const EdgeInsets.symmetric(vertical: 9),
+                        ),
+                      ),
+                    ),
                   ),
-                  child: widget.isCollapsed
-                      ? const Center(
-                          child: Icon(Icons.bolt_rounded,
-                              color: Colors.white, size: 22),
-                        )
-                      : Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 12),
-                          child: Row(
-                            children: [
-                              const Icon(Icons.bolt_rounded,
-                                  color: Colors.amberAccent, size: 20),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: Text(
-                                  PosLocalization.tr('POS Terminal',
-                                      settings: widget.settings),
-                                  style: const TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w800,
-                                    letterSpacing: -0.2,
-                                  ),
-                                ),
-                              ),
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                    horizontal: 6, vertical: 2),
-                                decoration: BoxDecoration(
-                                  color: Colors.white.withValues(alpha: 0.22),
-                                  borderRadius: BorderRadius.circular(4),
-                                ),
-                                child: const Text(
-                                  'F1',
-                                  style: TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 10,
-                                    fontWeight: FontWeight.w900,
-                                  ),
-                                ),
+
+                // 2. High-Impact Fast Checkout Terminal Action Pill
+                if (RoutePermissions.canAccess(user, AppRoute.posTerminal,
+                    settings: widget.settings))
+                  Padding(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: _renderCompact ? 8 : 12,
+                      vertical: 6,
+                    ),
+                    child: Material(
+                      color: Colors.transparent,
+                      child: InkWell(
+                        onTap: () => widget.onSelect(AppRoute.posTerminal),
+                        borderRadius: BorderRadius.circular(10),
+                        child: Container(
+                          height: 42,
+                          decoration: BoxDecoration(
+                            gradient: const LinearGradient(
+                              colors: [Color(0xFF4F46E5), Color(0xFF6366F1)],
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                            ),
+                            borderRadius: BorderRadius.circular(10),
+                            boxShadow: [
+                              BoxShadow(
+                                color: const Color(0xFF4F46E5)
+                                    .withValues(alpha: 0.35),
+                                blurRadius: 8,
+                                offset: const Offset(0, 3),
                               ),
                             ],
                           ),
-                        ),
-                ),
-              ),
-            ),
-          ),
-
-          // 3. Navigation Items Scrollable Tree
-          Expanded(
-            child: ListView(
-              padding: const EdgeInsets.symmetric(vertical: 4),
-              children: _buildMenuItems(),
-            ),
-          ),
-
-          // 4. Sleek Profile & Active Branch Footer Card
-          Container(
-            padding: EdgeInsets.symmetric(
-              horizontal: widget.isCollapsed ? 8 : 12,
-              vertical: 10,
-            ),
-            decoration: BoxDecoration(
-              color: isDark
-                  ? const Color(0xFF1E293B).withValues(alpha: 0.6)
-                  : const Color(0xFFF8FAFC),
-              border: Border(
-                top: BorderSide(
-                  color: isDark
-                      ? const Color(0xFF1E293B)
-                      : const Color(0xFFE2E8F0),
-                ),
-              ),
-            ),
-            child: widget.isCollapsed
-                ? Tooltip(
-                    message:
-                        '$userName ($userRole)\n$branchName\n● Smart POS Live',
-                    preferBelow: false,
-                    child: Center(
-                      child: Stack(
-                        clipBehavior: Clip.none,
-                        children: [
-                          CircleAvatar(
-                            radius: 16,
-                            backgroundColor: const Color(0xFF4F46E5),
-                            child: Text(
-                              userName.isNotEmpty
-                                  ? userName[0].toUpperCase()
-                                  : 'A',
-                              style: const TextStyle(
-                                  color: Colors.white,
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 13),
-                            ),
-                          ),
-                          Positioned(
-                            bottom: 0,
-                            right: -1,
-                            child: Container(
-                              width: 8,
-                              height: 8,
-                              decoration: BoxDecoration(
-                                color: const Color(0xFF10B981),
-                                shape: BoxShape.circle,
-                                border:
-                                    Border.all(color: Colors.white, width: 1.5),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  )
-                : Row(
-                    children: [
-                      CircleAvatar(
-                        radius: 17,
-                        backgroundColor: const Color(0xFF4F46E5),
-                        child: Text(
-                          userName.isNotEmpty ? userName[0].toUpperCase() : 'A',
-                          style: const TextStyle(
-                              color: Colors.white,
-                              fontWeight: FontWeight.bold,
-                              fontSize: 13),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              userName,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.w700,
-                                color: isDark
-                                    ? Colors.white
-                                    : const Color(0xFF0F172A),
-                              ),
-                            ),
-                            const SizedBox(height: 1),
-                            Row(
-                              children: [
-                                Container(
-                                  width: 6,
-                                  height: 6,
-                                  decoration: const BoxDecoration(
-                                    color: Color(0xFF10B981),
-                                    shape: BoxShape.circle,
+                          child: _renderCompact
+                              ? const Center(
+                                  child: Icon(Icons.bolt_rounded,
+                                      color: Colors.white, size: 22),
+                                )
+                              : Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 12),
+                                  child: Row(
+                                    children: [
+                                      const Icon(Icons.bolt_rounded,
+                                          color: Colors.amberAccent, size: 20),
+                                      const SizedBox(width: 8),
+                                      Expanded(
+                                        child: Text(
+                                          PosLocalization.tr('POS Terminal',
+                                              settings: widget.settings),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                            color: Colors.white,
+                                            fontSize: 13,
+                                            fontWeight: FontWeight.w800,
+                                            letterSpacing: -0.2,
+                                          ),
+                                        ),
+                                      ),
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                            horizontal: 6, vertical: 2),
+                                        decoration: BoxDecoration(
+                                          color: Colors.white
+                                              .withValues(alpha: 0.22),
+                                          borderRadius:
+                                              BorderRadius.circular(4),
+                                        ),
+                                        child: const Text(
+                                          'F1',
+                                          style: TextStyle(
+                                            color: Colors.white,
+                                            fontSize: 10,
+                                            fontWeight: FontWeight.w900,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
                                   ),
                                 ),
-                                const SizedBox(width: 5),
-                                Expanded(
+                        ),
+                      ),
+                    ),
+                  ),
+
+                // 3. Navigation Items Scrollable Tree
+                Expanded(
+                  child: ListView(
+                    padding: const EdgeInsets.symmetric(vertical: 4),
+                    children: _buildMenuItems(),
+                  ),
+                ),
+
+                // 4. Sleek Profile & Active Branch Footer Card
+                Container(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: _renderCompact ? 8 : 12,
+                    vertical: 10,
+                  ),
+                  decoration: BoxDecoration(
+                    color: isDark
+                        ? const Color(0xFF1E293B).withValues(alpha: 0.6)
+                        : const Color(0xFFF8FAFC),
+                    border: Border(
+                      top: BorderSide(
+                        color: isDark
+                            ? const Color(0xFF1E293B)
+                            : const Color(0xFFE2E8F0),
+                      ),
+                    ),
+                  ),
+                  child: _renderCompact
+                      ? Tooltip(
+                          message:
+                              '$userName ($userRole)\n$branchName\n● Smart POS Live',
+                          preferBelow: false,
+                          child: Center(
+                            child: Stack(
+                              clipBehavior: Clip.none,
+                              children: [
+                                CircleAvatar(
+                                  radius: 16,
+                                  backgroundColor: const Color(0xFF4F46E5),
                                   child: Text(
-                                    branchName,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      fontSize: 10.5,
-                                      fontWeight: FontWeight.w500,
-                                      color: isDark
-                                          ? const Color(0xFF94A3B8)
-                                          : const Color(0xFF64748B),
+                                    userName.isNotEmpty
+                                        ? userName[0].toUpperCase()
+                                        : 'A',
+                                    style: const TextStyle(
+                                        color: Colors.white,
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 13),
+                                  ),
+                                ),
+                                Positioned(
+                                  bottom: 0,
+                                  right: -1,
+                                  child: Container(
+                                    width: 8,
+                                    height: 8,
+                                    decoration: BoxDecoration(
+                                      color: const Color(0xFF10B981),
+                                      shape: BoxShape.circle,
+                                      border: Border.all(
+                                          color: Colors.white, width: 1.5),
                                     ),
                                   ),
                                 ),
                               ],
                             ),
-                          ],
-                        ),
-                      ),
-                      Tooltip(
-                        message: PosLocalization.tr(
-                            'About Developer & Support (Webdeventh)',
-                            settings: widget.settings),
-                        child: InkWell(
-                          onTap: () => AboutDeveloperDialog.show(context,
-                              settings: widget.settings),
-                          borderRadius: BorderRadius.circular(4),
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 6, vertical: 2),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFF4F46E5)
-                                  .withValues(alpha: 0.15),
-                              borderRadius: BorderRadius.circular(4),
-                              border: Border.all(
-                                color: const Color(0xFF4F46E5)
-                                    .withValues(alpha: 0.3),
+                          ),
+                        )
+                      : Row(
+                          children: [
+                            CircleAvatar(
+                              radius: 17,
+                              backgroundColor: const Color(0xFF4F46E5),
+                              child: Text(
+                                userName.isNotEmpty
+                                    ? userName[0].toUpperCase()
+                                    : 'A',
+                                style: const TextStyle(
+                                    color: Colors.white,
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 13),
                               ),
                             ),
-                            child: const Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(Icons.verified,
-                                    size: 10, color: Color(0xFF4F46E5)),
-                                SizedBox(width: 3),
-                                Text(
-                                  'v1.1',
-                                  style: TextStyle(
-                                    fontSize: 9.5,
-                                    fontWeight: FontWeight.bold,
-                                    color: Color(0xFF4F46E5),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    userName,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: isDark
+                                          ? Colors.white
+                                          : const Color(0xFF0F172A),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 1),
+                                  Row(
+                                    children: [
+                                      Container(
+                                        width: 6,
+                                        height: 6,
+                                        decoration: const BoxDecoration(
+                                          color: Color(0xFF10B981),
+                                          shape: BoxShape.circle,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 5),
+                                      Expanded(
+                                        child: Text(
+                                          branchName,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            fontSize: 10.5,
+                                            fontWeight: FontWeight.w500,
+                                            color: isDark
+                                                ? const Color(0xFF94A3B8)
+                                                : const Color(0xFF64748B),
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ],
+                              ),
+                            ),
+                            Tooltip(
+                              message: PosLocalization.tr(
+                                  'About Developer & Support (Webdeventh)',
+                                  settings: widget.settings),
+                              child: InkWell(
+                                onTap: () => AboutDeveloperDialog.show(context,
+                                    settings: widget.settings),
+                                borderRadius: BorderRadius.circular(4),
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 6, vertical: 2),
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFF4F46E5)
+                                        .withValues(alpha: 0.15),
+                                    borderRadius: BorderRadius.circular(4),
+                                    border: Border.all(
+                                      color: const Color(0xFF4F46E5)
+                                          .withValues(alpha: 0.3),
+                                    ),
+                                  ),
+                                  child: const Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(Icons.verified,
+                                          size: 10, color: Color(0xFF4F46E5)),
+                                      SizedBox(width: 3),
+                                      Text(
+                                        'v1.1',
+                                        style: TextStyle(
+                                          fontSize: 9.5,
+                                          fontWeight: FontWeight.bold,
+                                          color: Color(0xFF4F46E5),
+                                        ),
+                                      ),
+                                    ],
                                   ),
                                 ),
-                              ],
+                              ),
                             ),
-                          ),
+                          ],
                         ),
-                      ),
-                    ],
-                  ),
-          ),
-        ],
+                ),
+              ],
+            );
+          },
+        ),
       ),
     );
   }

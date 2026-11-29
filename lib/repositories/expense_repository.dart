@@ -17,14 +17,31 @@ class ExpenseRepository extends BaseRepository {
     String paymentNote = '',
     String accountName = 'Cash Register',
   }) async {
+    requirePermission('expense.add');
     final id = await db.transaction((txn) async {
-      final insertedId = await txn.insert('expenses', expense.toMap());
+      int? activeRegisterId;
+      final regRows = await txn.query(
+        'cash_registers',
+        columns: ['id'],
+        where: "status = 'open'",
+        orderBy: 'id DESC',
+        limit: 1,
+      );
+      if (regRows.isNotEmpty) {
+        activeRegisterId = regRows.first['id'] as int?;
+      }
+      final expMap = expense.toMap();
+      if (activeRegisterId != null) {
+        expMap['cash_register_id'] = activeRegisterId;
+      }
+      final insertedId = await txn.insert('expenses', expMap);
       if (expense.paidAmount > 0) {
         await _applyCashRegisterDelta(
           txn,
           paymentMethod: expense.paymentMethod,
           amount: expense.paidAmount,
           isRefund: expense.isRefund,
+          cashRegisterId: activeRegisterId,
         );
         await _insertExpensePaymentRow(
           txn,
@@ -37,6 +54,15 @@ class ExpenseRepository extends BaseRepository {
           accountName: accountName,
         );
       }
+      await txn.insert('sync_queue', {
+        'entity_type': 'expense',
+        'entity_id': insertedId.toString(),
+        'action': 'create',
+        'payload_json': '{"id":$insertedId}',
+        'status': 'pending',
+        'retry_count': 0,
+        'created_at': DateTime.now().toIso8601String(),
+      });
       return insertedId;
     });
     await recordActivity(
@@ -57,6 +83,7 @@ class ExpenseRepository extends BaseRepository {
   }
 
   Future<void> updateExpense(Expense expense) async {
+    requirePermission('expense.add');
     if (expense.id == null) return;
     await db.transaction((txn) async {
       final existingRows = await txn.query(
@@ -64,23 +91,34 @@ class ExpenseRepository extends BaseRepository {
         where: 'id = ?',
         whereArgs: [expense.id],
       );
+      int? origRegisterId;
       if (existingRows.isNotEmpty) {
+        origRegisterId = existingRows.first['cash_register_id'] as int?;
         final prev = Expense.fromMap(existingRows.first);
         if (prev.paidAmount > 0) {
-          // Reverse previous cash register impact before applying updated impact.
           await _applyCashRegisterDelta(
             txn,
             paymentMethod: prev.paymentMethod,
             amount: prev.paidAmount,
             isRefund: !prev.isRefund,
+            cashRegisterId: origRegisterId,
           );
         }
       }
+      final updateMap = expense.toMap();
+      if (origRegisterId != null) {
+        updateMap['cash_register_id'] = origRegisterId;
+      }
       await txn.update(
         'expenses',
-        expense.toMap(),
+        updateMap,
         where: 'id = ?',
         whereArgs: [expense.id],
+      );
+      await txn.delete(
+        'payment_transactions',
+        where: 'transaction_type = ? AND parent_id = ?',
+        whereArgs: ['expense', expense.id],
       );
       if (expense.paidAmount > 0) {
         await _applyCashRegisterDelta(
@@ -88,6 +126,19 @@ class ExpenseRepository extends BaseRepository {
           paymentMethod: expense.paymentMethod,
           amount: expense.paidAmount,
           isRefund: expense.isRefund,
+          cashRegisterId: origRegisterId,
+        );
+        await _insertExpensePaymentRow(
+          txn,
+          expenseId: expense.id!,
+          expense: expense,
+          amount: expense.paidAmount,
+          paymentMethod: expense.paymentMethod,
+          paidOn: expense.date,
+          note: expense.note,
+          accountName: expense.paymentMethod.toLowerCase() == 'cash'
+              ? 'Cash Register'
+              : 'Main Bank Account',
         );
       }
     });
@@ -107,18 +158,40 @@ class ExpenseRepository extends BaseRepository {
   }
 
   Future<void> deleteExpense(int id) async {
+    requirePermission('expense.add');
     Expense? deleted;
     await db.transaction((txn) async {
       final rows =
           await txn.query('expenses', where: 'id = ?', whereArgs: [id]);
       if (rows.isNotEmpty) {
+        final origRegisterId = rows.first['cash_register_id'] as int?;
         deleted = Expense.fromMap(rows.first);
-        if (deleted!.paidAmount > 0) {
+        final txns = await txn.query(
+          'payment_transactions',
+          where: 'transaction_type = ? AND parent_id = ?',
+          whereArgs: ['expense', id],
+        );
+        if (txns.isNotEmpty) {
+          for (final pt in txns) {
+            final ptAmt = (pt['amount'] as num?)?.toDouble() ?? 0.0;
+            final ptMethod = (pt['payment_method'] as String? ?? 'cash');
+            if (ptAmt > 0) {
+              await _applyCashRegisterDelta(
+                txn,
+                paymentMethod: ptMethod,
+                amount: ptAmt,
+                isRefund: !deleted!.isRefund,
+                cashRegisterId: origRegisterId,
+              );
+            }
+          }
+        } else if (deleted!.paidAmount > 0) {
           await _applyCashRegisterDelta(
             txn,
             paymentMethod: deleted!.paymentMethod,
             amount: deleted!.paidAmount,
             isRefund: !deleted!.isRefund,
+            cashRegisterId: origRegisterId,
           );
         }
       }
@@ -260,14 +333,38 @@ class ExpenseRepository extends BaseRepository {
     required String paymentMethod,
     required double amount,
     required bool isRefund,
+    int? cashRegisterId,
   }) async {
-    if (amount <= 0 || paymentMethod.toLowerCase() != 'cash') return;
-    // Normal expense deducts from cash register; refund adds back.
+    if (amount <= 0) return;
+    final method = paymentMethod.toLowerCase();
     final delta = isRefund ? amount : -amount;
-    await txn.rawUpdate(
-      "UPDATE cash_registers SET total_sales_cash = total_sales_cash + ? WHERE status = 'open'",
-      [delta],
-    );
+    if (method == 'cash') {
+      if (cashRegisterId != null && cashRegisterId > 0) {
+        final updated = await txn.rawUpdate(
+          'UPDATE cash_registers SET total_sales_cash = total_sales_cash + ? WHERE id = ?',
+          [delta, cashRegisterId],
+        );
+        if (updated > 0) return;
+      }
+      await txn.rawUpdate(
+        "UPDATE cash_registers SET total_sales_cash = total_sales_cash + ? WHERE status = 'open'",
+        [delta],
+      );
+    } else if (method != 'cheque') {
+      final bankRows = await txn.query(
+        'payment_accounts',
+        columns: ['id'],
+        where: "LOWER(account_type) != 'cash'",
+        orderBy: 'id ASC',
+        limit: 1,
+      );
+      if (bankRows.isNotEmpty) {
+        await txn.rawUpdate(
+          'UPDATE payment_accounts SET current_balance = current_balance + ? WHERE id = ?',
+          [delta, bankRows.first['id']],
+        );
+      }
+    }
   }
 
   Future<void> _insertExpensePaymentRow(

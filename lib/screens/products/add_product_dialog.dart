@@ -36,6 +36,25 @@ class _AddProductDialogState extends State<AddProductDialog> {
   late TextEditingController _packSizeController;
 
   String _selectedUnit = 'Pc';
+  List<String> _unitOptions = [
+    'Pc',
+    'Unit',
+    'Kg',
+    'Gm',
+    'Ltr',
+    'Ml',
+    'Meter',
+    'Ft',
+    'Hour',
+    'Box',
+    'Pack',
+    'Strip',
+    'Coil',
+    'Roll',
+    'Can',
+    'Bottle',
+    'Bag',
+  ];
   Category? _selectedCategory;
   Brand? _selectedBrand;
   List<Category> _categories = [];
@@ -117,6 +136,7 @@ class _AddProductDialogState extends State<AddProductDialog> {
     final db = await DatabaseService.initialize();
     final cats = await db.getCategories();
     final brs = await db.getBrands();
+    final dbUnits = await db.getUnits();
     final settings = await db.getBusinessSettings();
 
     if (mounted) {
@@ -124,6 +144,18 @@ class _AddProductDialogState extends State<AddProductDialog> {
         _categories = cats;
         _brands = brs;
         _settings = settings;
+        final mergedUnits = <String>{
+          ..._unitOptions,
+          for (final u in dbUnits)
+            if (u.shortName.trim().isNotEmpty) u.shortName.trim(),
+          for (final u in dbUnits)
+            if (u.actualName.trim().isNotEmpty) u.actualName.trim(),
+          if (_selectedUnit.trim().isNotEmpty) _selectedUnit.trim(),
+        };
+        _unitOptions = mergedUnits.toList();
+        if (!_unitOptions.contains(_selectedUnit)) {
+          _selectedUnit = _unitOptions.first;
+        }
         if (cats.isNotEmpty) {
           _selectedCategory = widget.productToEdit?.categoryId != null
               ? cats.firstWhere((c) => c.id == widget.productToEdit!.categoryId,
@@ -537,28 +569,16 @@ class _AddProductDialogState extends State<AddProductDialog> {
                               decoration: InputDecoration(
                                   labelText: PosLocalization.tr('Unit'),
                                   isDense: true),
-                              initialValue: _selectedUnit,
-                              items: [
-                                'Pc',
-                                'Unit',
-                                'Kg',
-                                'Gm',
-                                'Ltr',
-                                'Ml',
-                                'Meter',
-                                'Ft',
-                                'Hour',
-                                'Box',
-                                'Pack',
-                                'Strip',
-                                'Coil',
-                                'Roll',
-                                'Can',
-                                'Bottle',
-                                'Bag'
-                              ]
+                              initialValue: _unitOptions.contains(_selectedUnit)
+                                  ? _selectedUnit
+                                  : _unitOptions.first,
+                              items: _unitOptions
                                   .map((u) => DropdownMenuItem(
-                                      value: u, child: Text(u)))
+                                      value: u,
+                                      child: Text(
+                                        u,
+                                        overflow: TextOverflow.ellipsis,
+                                      )))
                                   .toList(),
                               onChanged: (val) =>
                                   setState(() => _selectedUnit = val ?? 'Pc'),

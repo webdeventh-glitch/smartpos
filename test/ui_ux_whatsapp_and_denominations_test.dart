@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:desktop_starter/models/models.dart';
 import 'package:desktop_starter/navigation/app_routes.dart';
+import 'package:desktop_starter/services/auth_service.dart';
 import 'package:desktop_starter/widgets/smart_sidebar.dart';
 import 'package:desktop_starter/screens/pos/receipt_dialog.dart';
 
@@ -10,6 +11,14 @@ void main() {
     testWidgets(
         '1. SmartSidebar renders modernized sections and quick POS button',
         (tester) async {
+      AuthService.switchUser(User(
+        id: 1,
+        name: 'Admin User',
+        username: 'admin',
+        password: 'x',
+        role: 'Superadmin',
+      ));
+      addTearDown(AuthService.logout);
       await tester.binding.setSurfaceSize(const Size(1280, 800));
 
       AppRoute selectedRoute = AppRoute.dashboard;

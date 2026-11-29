@@ -20,6 +20,7 @@ class _RegisterDetailsDialogState extends State<RegisterDetailsDialog> {
   double _cashExpenses = 0.0;
   double _cashRefunds = 0.0;
   bool _loading = true;
+  bool _isClosing = false;
   final TextEditingController _closingCashController = TextEditingController();
   final TextEditingController _closeNoteController = TextEditingController();
 
@@ -71,13 +72,12 @@ class _RegisterDetailsDialogState extends State<RegisterDetailsDialog> {
     double exp = 0.0;
     double ret = 0.0;
     if (reg != null) {
-      final openDay = reg.openedAt.length >= 10
-          ? reg.openedAt.substring(0, 10)
-          : reg.openedAt;
       try {
         final expRes = await db.db.rawQuery(
-          "SELECT SUM(amount) as total FROM expenses WHERE LOWER(payment_method) = 'cash' AND (datetime(date) >= datetime(?) OR substr(date, 1, 10) >= ?)",
-          [reg.openedAt, openDay],
+          "SELECT COALESCE(SUM(CASE WHEN COALESCE(is_refund, 0) = 1 THEN -COALESCE(paid_amount, amount) ELSE COALESCE(paid_amount, amount) END), 0) as total "
+          "FROM expenses WHERE LOWER(payment_method) = 'cash' "
+          "AND (cash_register_id = ? OR (cash_register_id IS NULL AND date >= ?))",
+          [reg.id ?? -1, reg.openedAt],
         );
         exp = (expRes.first['total'] as num?)?.toDouble() ?? 0.0;
       } catch (e, st) {
@@ -87,8 +87,10 @@ class _RegisterDetailsDialogState extends State<RegisterDetailsDialog> {
 
       try {
         final retRes = await db.db.rawQuery(
-          "SELECT SUM(refund_amount) as total FROM sale_returns WHERE LOWER(refund_method) = 'cash' AND (datetime(date) >= datetime(?) OR substr(date, 1, 10) >= ?)",
-          [reg.openedAt, openDay],
+          "SELECT COALESCE(SUM(refund_amount), 0) as total "
+          "FROM sale_returns WHERE LOWER(refund_method) = 'cash' "
+          "AND (cash_register_id = ? OR (cash_register_id IS NULL AND date >= ?))",
+          [reg.id ?? -1, reg.openedAt],
         );
         ret = (retRes.first['total'] as num?)?.toDouble() ?? 0.0;
       } catch (e, st) {
@@ -111,37 +113,46 @@ class _RegisterDetailsDialogState extends State<RegisterDetailsDialog> {
   }
 
   Future<void> _closeRegister() async {
-    if (_register == null) return;
-    final closingAmount =
-        double.tryParse(_closingCashController.text.trim()) ?? 0.0;
-    final closeNote = _closeNoteController.text.trim();
-    final denomCounts = <int, int>{};
-    for (final entry in _denomControllers.entries) {
-      final count = int.tryParse(entry.value.text.trim()) ?? 0;
-      if (count > 0) denomCounts[entry.key] = count;
-    }
-    final coinsAmt = double.tryParse(_coinsController.text.trim()) ?? 0.0;
-    final db = await DatabaseService.initialize();
-    await db.closeRegister(
-      _register!.id!,
-      closingAmount,
-      closeNote,
-      denominations: denomCounts,
-      coinsAmount: coinsAmt,
-    );
-    if (mounted) {
-      final reg = _register!;
-      Navigator.of(context).pop(true);
-      showDialog(
-        context: context,
-        builder: (_) => RegisterReportDialog(
-          isZReport: true,
-          register: reg,
-          settings: widget.settings,
-          actualCash: closingAmount,
-          closeNote: closeNote,
-        ),
+    if (_register == null || _isClosing) return;
+    setState(() => _isClosing = true);
+    try {
+      final closingAmount =
+          double.tryParse(_closingCashController.text.trim()) ?? 0.0;
+      final closeNote = _closeNoteController.text.trim();
+      final denomCounts = <int, int>{};
+      for (final entry in _denomControllers.entries) {
+        final count = int.tryParse(entry.value.text.trim()) ?? 0;
+        if (count > 0) denomCounts[entry.key] = count;
+      }
+      final coinsAmt = double.tryParse(_coinsController.text.trim()) ?? 0.0;
+      final db = await DatabaseService.initialize();
+      await db.closeRegister(
+        _register!.id!,
+        closingAmount,
+        closeNote,
+        denominations: denomCounts,
+        coinsAmount: coinsAmt,
       );
+      if (mounted) {
+        final reg = _register!;
+        final nav = Navigator.of(context);
+        final parentContext = nav.context;
+        nav.pop(true);
+        if (parentContext.mounted) {
+          showDialog(
+            context: parentContext,
+            builder: (_) => RegisterReportDialog(
+              isZReport: true,
+              register: reg,
+              settings: widget.settings,
+              actualCash: closingAmount,
+              closeNote: closeNote,
+            ),
+          );
+        }
+      }
+    } finally {
+      if (mounted) setState(() => _isClosing = false);
     }
   }
 
@@ -335,8 +346,8 @@ class _RegisterDetailsDialogState extends State<RegisterDetailsDialog> {
                                       '$currency${_register!.openingAmount.toStringAsFixed(2)}',
                                       isDark),
                                   _row(
-                                      'Cash Sales:',
-                                      '+$currency${_register!.totalSalesCash.toStringAsFixed(2)}',
+                                      'Gross Cash Sales:',
+                                      '+$currency${(_register!.totalSalesCash + _cashRefunds + _cashExpenses).toStringAsFixed(2)}',
                                       isDark),
                                   _row(
                                       'Card Sales:',

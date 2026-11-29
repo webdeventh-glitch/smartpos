@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../core/money.dart';
 import '../../models/business_settings.dart';
 import '../../services/auth_service.dart';
 import '../../services/currency_rate_service.dart';
@@ -59,18 +60,28 @@ class _PaymentModalState extends State<PaymentModal> {
       TextEditingController();
 
   bool _isSplitMode = false;
+  bool _isSubmittingPayment = false;
   String _selectedMethod =
       'cash'; // 'cash', 'card', 'bank_transfer', 'easypaisa', 'jazzcash', 'cheque', 'credit'
   String? _validationError;
   bool _isSupervisorApproved = false;
 
+  static int _toCents(double v) => Money.toPaisa(v);
+  static double _round2(double v) => Money.round2(v);
+
   // Loyalty Rewards Redemption (Strictly manual, default OFF)
   bool _redeemLoyalty = false;
   double _loyaltyDiscount = 0.0;
 
-  double get payableTotal =>
-      (widget.grandTotal - (_redeemLoyalty ? _loyaltyDiscount : 0.0))
-          .clamp(0.0, double.infinity);
+  double get payableTotal => Money.clampNonNegative(
+      widget.grandTotal - (_redeemLoyalty ? _loyaltyDiscount : 0.0));
+
+  void _applyFiftyFiftySplit(double total) {
+    final (half1, half2) = Money.splitHalf(total);
+    _splitCashController.text = half1.toStringAsFixed(2);
+    _splitCardController.text = half2.toStringAsFixed(2);
+    _splitBankController.clear();
+  }
 
   @override
   void initState() {
@@ -81,8 +92,7 @@ class _PaymentModalState extends State<PaymentModal> {
       text: widget.grandTotal.toStringAsFixed(2),
     );
     _foreignTenderedCtrl = TextEditingController();
-    _splitCashController.text = (widget.grandTotal / 2).toStringAsFixed(2);
-    _splitCardController.text = (widget.grandTotal / 2).toStringAsFixed(2);
+    _applyFiftyFiftySplit(widget.grandTotal);
   }
 
   @override
@@ -116,13 +126,15 @@ class _PaymentModalState extends State<PaymentModal> {
     return double.tryParse(_tenderedController.text.trim()) ?? 0.0;
   }
 
-  double get _changeReturn =>
-      _tendered > payableTotal ? _tendered - payableTotal : 0.0;
-  double get _foreignChangeReturn => (_isForeign && _effectiveRate > 0)
-      ? double.parse((_changeReturn / _effectiveRate).toStringAsFixed(2))
+  double get _changeReturn => Money.gt(_tendered, payableTotal)
+      ? Money.round2(_tendered - payableTotal)
       : 0.0;
-  double get _balanceDue =>
-      _tendered < payableTotal ? payableTotal - _tendered : 0.0;
+  double get _foreignChangeReturn => (_isForeign && _effectiveRate > 0)
+      ? Money.round2(_changeReturn / _effectiveRate)
+      : 0.0;
+  double get _balanceDue => Money.lt(_tendered, payableTotal)
+      ? Money.round2(payableTotal - _tendered)
+      : 0.0;
 
   // Split calculation getters
   double get _splitCash =>
@@ -131,11 +143,14 @@ class _PaymentModalState extends State<PaymentModal> {
       double.tryParse(_splitCardController.text.trim()) ?? 0.0;
   double get _splitBank =>
       double.tryParse(_splitBankController.text.trim()) ?? 0.0;
-  double get _splitTotalPaid => _splitCash + _splitCard + _splitBank;
-  double get _splitBalanceDue =>
-      _splitTotalPaid < payableTotal ? payableTotal - _splitTotalPaid : 0.0;
-  double get _splitChangeReturn =>
-      _splitTotalPaid > payableTotal ? _splitTotalPaid - payableTotal : 0.0;
+  double get _splitTotalPaid => Money.fromPaisa(
+      _toCents(_splitCash) + _toCents(_splitCard) + _toCents(_splitBank));
+  double get _splitBalanceDue => Money.lt(_splitTotalPaid, payableTotal)
+      ? Money.round2(payableTotal - _splitTotalPaid)
+      : 0.0;
+  double get _splitChangeReturn => Money.gt(_splitTotalPaid, payableTotal)
+      ? Money.round2(_splitTotalPaid - payableTotal)
+      : 0.0;
 
   void _selectTenderCurrency(CurrencyRate? rate) {
     setState(() {
@@ -342,11 +357,43 @@ class _PaymentModalState extends State<PaymentModal> {
   }
 
   void _confirmPayment() {
+    if (_isSubmittingPayment) return;
     setState(() => _validationError = null);
 
     if (_isSplitMode) {
+      final rawCash = _splitCashController.text.trim();
+      final rawCard = _splitCardController.text.trim();
+      final rawBank = _splitBankController.text.trim();
+      if (rawCash.startsWith('-') ||
+          rawCard.startsWith('-') ||
+          rawBank.startsWith('-') ||
+          _splitCash < 0 ||
+          _splitCard < 0 ||
+          _splitBank < 0) {
+        setState(() {
+          _validationError =
+              'Invalid Tender: Negative payment amounts are not allowed.';
+        });
+        return;
+      }
+
+      final payableCents = _toCents(payableTotal);
+      final cashCents = _toCents(_splitCash);
+      final cardCents = _toCents(_splitCard);
+      final bankCents = _toCents(_splitBank);
+      final totalSplitCents = cashCents + cardCents + bankCents;
+      final nonCashCents = cardCents + bankCents;
+
+      if (nonCashCents > payableCents) {
+        setState(() {
+          _validationError =
+              'Non-cash split tenders (Card + Bank) cannot exceed payable total (${widget.currencySymbol}${payableTotal.toStringAsFixed(2)}).';
+        });
+        return;
+      }
+
       // Split payment mode validation
-      if (widget.isWalkIn && _splitTotalPaid < payableTotal) {
+      if (widget.isWalkIn && totalSplitCents < payableCents) {
         setState(() {
           _validationError =
               'Strict Walk-in Rule: Walk-in customers must pay 100% upfront (${widget.currencySymbol}${payableTotal.toStringAsFixed(2)}). Partial split payments are disabled.';
@@ -354,7 +401,7 @@ class _PaymentModalState extends State<PaymentModal> {
         return;
       }
 
-      if (_splitTotalPaid <= 0 && widget.isWalkIn) {
+      if (totalSplitCents <= 0 && widget.isWalkIn) {
         setState(() {
           _validationError =
               'Please allocate payment amounts across Cash, Card, or Bank.';
@@ -362,19 +409,24 @@ class _PaymentModalState extends State<PaymentModal> {
         return;
       }
 
-      final effectivePaid =
-          _splitTotalPaid > payableTotal ? payableTotal : _splitTotalPaid;
+      final effectivePaidCents =
+          totalSplitCents > payableCents ? payableCents : totalSplitCents;
+      final effectivePaid = effectivePaidCents / 100.0;
+      final splitChangeCents =
+          totalSplitCents > payableCents ? (totalSplitCents - payableCents) : 0;
+      final splitChange = splitChangeCents / 100.0;
+
       String paymentStatus = 'paid';
-      if (_splitTotalPaid == 0.0) {
+      if (effectivePaidCents == 0 && payableCents > 0) {
         paymentStatus = 'due';
-      } else if (_splitTotalPaid < payableTotal) {
+      } else if (effectivePaidCents < payableCents) {
         paymentStatus = 'partial';
       }
 
-      final due = payableTotal - effectivePaid;
+      final due = _round2((payableCents - effectivePaidCents) / 100.0);
       if (!widget.isWalkIn && due > 0 && widget.customerCreditLimit > 0) {
-        final projectedBalance = widget.customerCurrentBalance + due;
-        if (projectedBalance > widget.customerCreditLimit &&
+        final projectedBalance = _round2(widget.customerCurrentBalance + due);
+        if (_toCents(projectedBalance) > _toCents(widget.customerCreditLimit) &&
             !_isSupervisorApproved) {
           setState(() {
             _validationError =
@@ -394,22 +446,26 @@ class _PaymentModalState extends State<PaymentModal> {
         return;
       }
 
+      // Net cash change out of the cash tender so SUM(splitTenders) == effectivePaid
+      final netCashCents = cashCents - splitChangeCents;
       final splitTenders = <Map<String, dynamic>>[];
-      if (_splitCash > 0) {
-        splitTenders.add({'method': 'cash', 'amount': _splitCash});
+      if (netCashCents > 0) {
+        splitTenders.add({'method': 'cash', 'amount': netCashCents / 100.0});
       }
-      if (_splitCard > 0) {
-        splitTenders.add({'method': 'card', 'amount': _splitCard});
+      if (cardCents > 0) {
+        splitTenders.add({'method': 'card', 'amount': cardCents / 100.0});
       }
-      if (_splitBank > 0) {
-        splitTenders.add({'method': 'bank_transfer', 'amount': _splitBank});
+      if (bankCents > 0) {
+        splitTenders
+            .add({'method': 'bank_transfer', 'amount': bankCents / 100.0});
       }
 
+      _isSubmittingPayment = true;
       Navigator.of(context).pop({
         'isSplit': true,
         'method': 'split',
-        'tendered': _splitTotalPaid,
-        'change': _splitChangeReturn,
+        'tendered': totalSplitCents / 100.0,
+        'change': splitChange,
         'paidAmount': effectivePaid,
         'paymentStatus': paymentStatus,
         'splitTenders': splitTenders,
@@ -418,6 +474,32 @@ class _PaymentModalState extends State<PaymentModal> {
         'loyaltyDiscount': _redeemLoyalty ? _loyaltyDiscount : 0.0,
         'customWalkInName': _walkInNameCtrl.text.trim(),
         'note': _noteController.text.trim(),
+      });
+      return;
+    }
+
+    final rawTenderedText = _isForeign
+        ? _foreignTenderedCtrl.text.trim()
+        : _tenderedController.text.trim();
+    if (rawTenderedText.startsWith('-') ||
+        _tendered < 0 ||
+        (_isForeign && _foreignTendered < 0)) {
+      setState(() {
+        _validationError =
+            'Invalid Tender: Negative payment amounts are not allowed.';
+      });
+      return;
+    }
+
+    final payableCents = _toCents(payableTotal);
+    final tenderedCents = _toCents(_tendered);
+
+    if (_selectedMethod != 'cash' &&
+        _selectedMethod != 'credit' &&
+        tenderedCents > payableCents) {
+      setState(() {
+        _validationError =
+            'Overpayment is only allowed for Cash tenders. Non-cash payment cannot exceed ${widget.currencySymbol}${payableTotal.toStringAsFixed(2)}.';
       });
       return;
     }
@@ -441,7 +523,7 @@ class _PaymentModalState extends State<PaymentModal> {
         return;
       }
 
-      if (_tendered < payableTotal) {
+      if (tenderedCents < payableCents) {
         setState(() {
           _validationError =
               'Strict Walk-in Rule: Walk-in customers must pay 100% upfront (${widget.currencySymbol}${payableTotal.toStringAsFixed(2)}). Partial balance due is strictly restricted.';
@@ -450,25 +532,26 @@ class _PaymentModalState extends State<PaymentModal> {
       }
     }
 
-    double paid = _tendered;
+    int paidCents = tenderedCents;
     if (_selectedMethod == 'credit') {
-      paid = 0.0;
-    } else if (paid > payableTotal) {
-      paid = payableTotal;
+      paidCents = 0;
+    } else if (paidCents > payableCents) {
+      paidCents = payableCents;
     }
+    final paid = paidCents / 100.0;
 
     String paymentStatus = 'paid';
-    if (paid == 0.0) {
+    if (paidCents == 0 && payableCents > 0) {
       paymentStatus = 'due';
-    } else if (paid < payableTotal) {
+    } else if (paidCents < payableCents) {
       paymentStatus = 'partial';
     }
 
     // Credit limit enforcement for registered customers
-    final due = payableTotal - paid;
+    final due = _round2((payableCents - paidCents) / 100.0);
     if (!widget.isWalkIn && due > 0 && widget.customerCreditLimit > 0) {
-      final projectedBalance = widget.customerCurrentBalance + due;
-      if (projectedBalance > widget.customerCreditLimit &&
+      final projectedBalance = _round2(widget.customerCurrentBalance + due);
+      if (_toCents(projectedBalance) > _toCents(widget.customerCreditLimit) &&
           !_isSupervisorApproved) {
         setState(() {
           _validationError =
@@ -484,6 +567,7 @@ class _PaymentModalState extends State<PaymentModal> {
     final foreignChangeVal = isForeign ? _foreignChangeReturn : 0.0;
     final tenderCode = isForeign ? _selectedRate!.code : widget.currencyCode;
 
+    _isSubmittingPayment = true;
     Navigator.of(context).pop({
       'isSplit': false,
       'method': _selectedMethod,
@@ -1898,11 +1982,8 @@ class _PaymentModalState extends State<PaymentModal> {
                             ),
                             onPressed: () {
                               setState(() {
-                                _splitCashController.text =
-                                    (payableTotal / 2).toStringAsFixed(2);
-                                _splitCardController.text =
-                                    (payableTotal / 2).toStringAsFixed(2);
-                                _splitBankController.clear();
+                                _validationError = null;
+                                _applyFiftyFiftySplit(payableTotal);
                               });
                             },
                             child: const Text('Split 50/50',

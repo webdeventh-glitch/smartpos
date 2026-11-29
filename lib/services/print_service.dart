@@ -509,6 +509,7 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
             pdfBytes: pdfBytes,
             documentName: title,
             printerName: printerName,
+            copies: (settings?.invoicePrintCopies ?? 1).clamp(1, 5),
             showDialogPrompt: showDialogPrompt,
           );
         }
@@ -663,7 +664,7 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
 <html>
 <head>
   <meta charset="utf-8">
-  <title>Invoice - ${sale.invoiceNo}</title>
+  <title>Invoice - ${_escape(sale.invoiceNo)}</title>
   <style>
     @page {
       size: $pageSizeCss;
@@ -869,7 +870,7 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
           <tr>
             <td style="text-align:center; padding: 6px;">${i + 1}</td>
             <td style="padding: 6px; font-weight:bold;">${_escape(item.productName)}</td>
-            <td style="text-align:center; padding: 6px;">$qStr$uLabel</td>
+            <td style="text-align:center; padding: 6px;">$qStr${_escape(uLabel)}</td>
             <td style="text-align:right; padding: 6px;">$cur${item.unitPrice.toStringAsFixed(2)}</td>
             <td style="text-align:right; padding: 6px;">${item.resolvedDiscountAmount > 0 ? item.formatDiscountTag(cur) : '-'}</td>
             <td style="text-align:right; padding: 6px; font-weight:bold;">$cur${item.subtotal.toStringAsFixed(2)}</td>
@@ -883,7 +884,7 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
 <html>
 <head>
   <meta charset="utf-8">
-  <title>Quotation - ${effectiveQuotation.invoiceNo}</title>
+  <title>Quotation - ${_escape(effectiveQuotation.invoiceNo)}</title>
   <style>
     @page { size: A4 portrait; margin: 12mm; }
     body { font-family: 'Segoe UI', Tahoma, sans-serif; font-size: 13px; color: #1e293b; line-height: 1.4; }
@@ -1009,7 +1010,7 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
 <html>
 <head>
   <meta charset="utf-8">
-  <title>Price List - ${settings.businessName}</title>
+  <title>Price List - ${_escape(settings.businessName)}</title>
   <style>
     @page { size: A4 portrait; margin: 10mm; }
     body { font-family: 'Segoe UI', Tahoma, sans-serif; font-size: 12px; color: #1e293b; margin: 0; padding: 0; }
@@ -1113,7 +1114,7 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
 <html>
 <head>
   <meta charset="utf-8">
-  <title>Stock Demand & Reorder Sheet - ${settings.businessName}</title>
+  <title>Stock Demand &amp; Reorder Sheet - ${_escape(settings.businessName)}</title>
   <style>
     @page { size: A4 portrait; margin: 10mm; }
     body { font-family: 'Segoe UI', Tahoma, sans-serif; font-size: 11.5px; color: #1e293b; margin: 0; padding: 0; }
@@ -1223,7 +1224,7 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
 <html>
 <head>
   <meta charset="utf-8">
-  <title>Defaulters Recovery Sheet - ${settings.businessName}</title>
+  <title>Defaulters Recovery Sheet - ${_escape(settings.businessName)}</title>
   <style>
     @page { size: A4 landscape; margin: 10mm; }
     body { font-family: 'Segoe UI', Tahoma, sans-serif; font-size: 12px; color: #1e293b; margin: 0; padding: 0; }
@@ -1311,7 +1312,7 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
 <html>
 <head>
   <meta charset="utf-8">
-  <title>$effectiveTitle - ${settings.businessName}</title>
+  <title>${_escape(effectiveTitle)} - ${_escape(settings.businessName)}</title>
   <style>
     @page { size: A4 portrait; margin: 12mm; }
     body { font-family: 'Segoe UI', Tahoma, sans-serif; font-size: 12.5px; color: #1e293b; margin: 0; padding: 0; line-height: 1.4; }
@@ -1334,8 +1335,8 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
   <div style="border-bottom: 3px solid #4f46e5; padding-bottom: 10px; display: flex; justify-content: space-between; align-items: flex-end;">
     <div>
       <h2 style="margin: 0; font-size: 22px; color: #4f46e5;">${_escape(settings.businessName.toUpperCase())}</h2>
-      <div style="font-size: 15px; font-weight: 900; color: #0f172a; margin-top: 2px;">$effectiveTitle</div>
-      <div style="font-size: 11.5px; color: #64748b;">${_escape(settings.branchName)} &bull; Date Period: ${effectiveDateRange.isNotEmpty ? effectiveDateRange : 'All-Time Analytics'}</div>
+      <div style="font-size: 15px; font-weight: 900; color: #0f172a; margin-top: 2px;">${_escape(effectiveTitle)}</div>
+      <div style="font-size: 11.5px; color: #64748b;">${_escape(settings.branchName)} &bull; Date Period: ${_escape(effectiveDateRange.isNotEmpty ? effectiveDateRange : 'All-Time Analytics')}</div>
     </div>
     <div style="text-align: right; font-size: 11px; color: #64748b;">
       <div>Generated: ${DateFormat('dd MMM yyyy, hh:mm a').format(DateTime.now())}</div>
@@ -1492,10 +1493,12 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
       ''');
     }
 
-    final dateStr = sale.createdAt.split(' ').first;
+    final dateStr = sale.createdAt.split(RegExp(r'[T ]')).first;
     final timeStr = sale.createdAt.contains(' ')
         ? sale.createdAt.split(' ').last
-        : '11:38:27';
+        : (sale.createdAt.contains('T')
+            ? sale.createdAt.split('T').last.split('.').first
+            : '-');
     final isWalkIn = sale.customerName.toLowerCase().contains('walk-in') ||
         sale.customerName.toLowerCase().contains('walk in') ||
         sale.customerName.toLowerCase() == 'cash customer' ||
@@ -1511,7 +1514,7 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
 <html>
 <head>
   <meta charset="utf-8">
-  <title>Invoice - ${sale.invoiceNo}</title>
+  <title>Invoice - ${_escape(sale.invoiceNo)}</title>
   <style>
     @page {
       size: A4 portrait;
@@ -2050,8 +2053,8 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
       <tr>
         <td style="vertical-align: top;">
           <div class="biz-title">${_escape(settings.businessName)}</div>
-          <div class="biz-sub">${_escape(settings.businessType.toUpperCase())} &bull; MAIN BRANCH HQ</div>
-          <div class="biz-sub">Cell / WhatsApp: +92 300 1234567 &bull; Commercial Market</div>
+          <div class="biz-sub">${_escape(settings.businessType.toUpperCase())} &bull; ${_escape(settings.branchName.isNotEmpty ? settings.branchName.toUpperCase() : 'MAIN BRANCH')}</div>
+          <div class="biz-sub">${settings.phone.isNotEmpty ? 'Cell / WhatsApp: ${_escape(settings.phone)}' : ''}${settings.phone.isNotEmpty && settings.address.isNotEmpty ? ' &bull; ' : ''}${settings.address.isNotEmpty ? _escape(settings.address) : ''}</div>
         </td>
         <td style="text-align: right; vertical-align: top;">
           <div class="doc-badge">OFFICIAL ACCOUNT STATEMENT</div>
@@ -2217,7 +2220,7 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
 <html>
 <head>
   <meta charset="utf-8">
-  <title>Cash Register Shifts Audit Report - ${settings.businessName}</title>
+  <title>Cash Register Shifts Audit Report - ${_escape(settings.businessName)}</title>
   <style>
     @page { size: A4 landscape; margin: 10mm; }
     body { font-family: 'Segoe UI', Tahoma, sans-serif; font-size: 11px; color: #0f172a; margin: 0; padding: 0; }
@@ -2240,8 +2243,8 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
 </head>
 <body>
   <div class="header">
-    <div class="title">${settings.businessName} - CASH REGISTER &amp; SHIFT REPORT</div>
-    <div class="subtitle">Location: ${settings.branchName} &bull; Period: ${period.isNotEmpty ? period : 'All Shifts'} &bull; Generated: $now</div>
+    <div class="title">${_escape(settings.businessName)} - CASH REGISTER &amp; SHIFT REPORT</div>
+    <div class="subtitle">Location: ${_escape(settings.branchName)} &bull; Period: ${_escape(period.isNotEmpty ? period : 'All Shifts')} &bull; Generated: $now</div>
   </div>
 
   <div class="kpi-row">
@@ -2355,7 +2358,7 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
           <td class="bold">$name</td>
           <td>$category</td>
           <td style="font-family: monospace;">$batch</td>
-          <td class="bold">$expDate</td>
+          <td class="bold">${_escape(expDate)}</td>
           <td style="text-align: center;">$badge</td>
           <td class="text-right bold">${qty.toInt()}</td>
           <td class="text-right">$cur${cost.toStringAsFixed(2)}</td>
@@ -2369,7 +2372,7 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
 <html>
 <head>
   <meta charset="utf-8">
-  <title>Stock Expiry &amp; Batch Traceability Report - ${settings.businessName}</title>
+  <title>Stock Expiry &amp; Batch Traceability Report - ${_escape(settings.businessName)}</title>
   <style>
     @page { size: A4 landscape; margin: 10mm; }
     body { font-family: 'Segoe UI', Tahoma, sans-serif; font-size: 11px; color: #0f172a; margin: 0; padding: 0; }
@@ -2392,8 +2395,8 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
 </head>
 <body>
   <div class="header">
-    <div class="title">${settings.businessName} - STOCK EXPIRY &amp; BATCH REPORT</div>
-    <div class="subtitle">Location: ${settings.branchName} &bull; Filter: $filterLabel &bull; Generated: $now</div>
+    <div class="title">${_escape(settings.businessName)} - STOCK EXPIRY &amp; BATCH REPORT</div>
+    <div class="subtitle">Location: ${_escape(settings.branchName)} &bull; Filter: ${_escape(filterLabel)} &bull; Generated: $now</div>
   </div>
 
   <div class="kpi-row">
@@ -2516,7 +2519,7 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
     <div class="meta-col">
       <div class="meta-row"><span class="meta-label">Category:</span> <span class="meta-val">${_escape(p.categoryName)}</span></div>
       <div class="meta-row"><span class="meta-label">Sub category:</span> <span class="meta-val">None</span></div>
-      <div class="meta-row"><span class="meta-label">Manage Stock?:</span> <span class="meta-val">Yes</span></div>
+      <div class="meta-row"><span class="meta-label">Manage Stock?:</span> <span class="meta-val">${p.manageStock ? 'Yes' : 'No'}</span></div>
       <div class="meta-row"><span class="meta-label">Alert quantity:</span> <span class="meta-val">${p.alertQuantity.toStringAsFixed(4)}</span></div>
     </div>
     <div class="meta-col">
@@ -2599,9 +2602,9 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
           <td>$cur ${v.sellingPrice.toStringAsFixed(2)}</td>
           <td class="bold">${v.stockQuantity.toStringAsFixed(2)} ${p.unit}</td>
           <td class="bold">$cur ${(v.stockQuantity * v.sellingPrice).toStringAsFixed(2)}</td>
-          <td>0.00 ${p.unit}</td>
-          <td>0.00 ${p.unit}</td>
-          <td>0.00 ${p.unit}</td>
+          <td>—</td>
+          <td>—</td>
+          <td>—</td>
         </tr>
         ''';
     }).join()}
@@ -2621,13 +2624,21 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
         .replaceAll("'", '&#39;');
   }
 
-  static String _formatDateTime(String? raw) {
+  static String _formatDateTime(String? raw, [BusinessSettings? settings]) {
+    final activeSettings = settings ?? PosLocalization.currentSettings;
     if (raw == null || raw.isEmpty) {
-      return DateFormat('dd/MM/yyyy, hh:mm a').format(DateTime.now());
+      final now = DateTime.now();
+      return activeSettings != null
+          ? activeSettings.formatDateTime(now)
+          : DateFormat('dd/MM/yyyy, hh:mm a').format(now);
     }
     try {
-      final dt = DateTime.parse(raw);
-      return DateFormat('dd/MM/yyyy, hh:mm a').format(dt);
+      final normalized =
+          raw.contains('T') ? raw : raw.trim().replaceFirst(' ', 'T');
+      final dt = DateTime.parse(normalized);
+      return activeSettings != null
+          ? activeSettings.formatDateTime(dt)
+          : DateFormat('dd/MM/yyyy, hh:mm a').format(dt);
     } catch (e, st) {
       AppLogger.warning('PrintService',
           'Invalid date format "$raw", rendering raw string', e, st);

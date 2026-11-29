@@ -528,6 +528,15 @@ void main() {
     testWidgets(
         'UserManagementScreen Roles & Permissions Matrix tab displays DB roles and opens editor',
         (tester) async {
+      AuthService.switchUser(
+        User(
+          id: 1,
+          name: 'Super Admin',
+          username: 'superadmin',
+          password: 'x',
+          role: 'superadmin',
+        ),
+      );
       tester.view.physicalSize = const Size(1400, 1000);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.resetPhysicalSize);

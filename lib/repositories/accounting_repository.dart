@@ -34,36 +34,95 @@ class AccountingRepository extends BaseRepository {
     final List<Map<String, dynamic>> rawItems = [];
 
     if (isCustomer) {
-      // 1. Sales for this customer
+      // 1. Finalized Sales for this customer (exclude drafts, quotations, sales orders)
       final sales = await db.query(
         'sales',
-        where: 'customer_id = ?',
+        where: "customer_id = ? AND sale_status = 'final'",
         whereArgs: [contactId],
-        orderBy: 'created_at ASC',
+        orderBy: 'created_at ASC, id ASC',
       );
       for (final s in sales) {
+        final saleId = s['id'] as int?;
         final total = (s['total_amount'] as num?)?.toDouble() ?? 0.0;
         final paid = (s['paid_amount'] as num?)?.toDouble() ?? 0.0;
-        final due = (s['due_amount'] as num?)?.toDouble() ?? 0.0;
+        final due = ((total - paid).clamp(0.0, double.infinity));
         final dateStr = s['created_at'] as String? ?? '';
         final inv = s['invoice_no'] as String? ?? '';
+        final noteStr = s['note'] as String? ?? '';
 
-        // Invoice Debit (Customer owes invoice total)
-        rawItems.add({
-          'date': dateStr,
-          'type': 'sale_invoice',
-          'refNo': inv,
-          'desc':
-              'Sales Invoice ($inv) - Due: ${due > 0 ? due.toStringAsFixed(2) : "Paid"}',
-          'method': s['payment_method'] ?? 'cash',
-          'account': 'Accounts Receivable',
-          'debit': total,
-          'credit': 0.0,
-          'id': s['id'],
-        });
+        if (total > 0) {
+          rawItems.add({
+            'date': dateStr,
+            'type': 'sale_invoice',
+            'refNo': inv,
+            'desc':
+                'Sales Invoice ($inv) - Due: ${due > 0 ? due.toStringAsFixed(2) : "Paid"}',
+            'method': s['payment_method'] ?? 'cash',
+            'account': 'Accounts Receivable',
+            'debit': total,
+            'credit': 0.0,
+            'id': saleId,
+          });
+        } else {
+          final exMatch = RegExp(
+            r'Exchange Net Refund:\s*[^\d]*([\d.]+)\s*\(CREDIT_NOTE\)',
+          ).firstMatch(noteStr);
+          if (exMatch != null) {
+            final exCredit = double.tryParse(exMatch.group(1)!) ?? 0.0;
+            if (exCredit > 0) {
+              rawItems.add({
+                'date': dateStr,
+                'type': 'sale_return',
+                'refNo': inv,
+                'desc': 'Exchange Credit Note ($inv)',
+                'method': 'credit_note',
+                'account': 'Sales Returns',
+                'debit': 0.0,
+                'credit': exCredit,
+                'id': saleId,
+              });
+            }
+          }
+        }
 
-        // If paid at time of sale, record immediate credit
-        if (paid > 0) {
+        // Emit actual payment_transactions installments with their real settlement dates
+        final saleTxns = saleId != null
+            ? await db.query(
+                'payment_transactions',
+                where:
+                    "transaction_type = 'sale' AND parent_id = ? AND LOWER(COALESCE(cheque_status, '')) NOT IN ('bounced', 'cancelled')",
+                whereArgs: [saleId],
+                orderBy: 'transaction_date ASC, id ASC',
+              )
+            : const <Map<String, Object?>>[];
+
+        if (saleTxns.isNotEmpty) {
+          for (final pt in saleTxns) {
+            final ptAmt = (pt['amount'] as num?)?.toDouble() ?? 0.0;
+            if (ptAmt <= 0) continue;
+            final ptDate =
+                (pt['transaction_date'] as String?)?.isNotEmpty == true
+                    ? pt['transaction_date'] as String
+                    : dateStr;
+            final ptMethod = pt['payment_method'] as String? ?? 'cash';
+            rawItems.add({
+              'date': ptDate,
+              'type': 'customer_payment',
+              'refNo': (pt['ref_no'] as String?)?.isNotEmpty == true
+                  ? pt['ref_no'] as String
+                  : inv,
+              'desc': (pt['note'] as String?)?.isNotEmpty == true
+                  ? pt['note'] as String
+                  : 'Payment received for $inv',
+              'method': ptMethod,
+              'account': pt['account_name'] as String? ??
+                  (ptMethod == 'cash' ? 'Cash Register' : 'Bank Account'),
+              'debit': 0.0,
+              'credit': ptAmt,
+              'id': pt['id'],
+            });
+          }
+        } else if (paid > 0) {
           rawItems.add({
             'date': dateStr,
             'type': 'customer_payment',
@@ -75,20 +134,22 @@ class AccountingRepository extends BaseRepository {
                 : 'Bank Account',
             'debit': 0.0,
             'credit': paid,
-            'id': s['id'],
+            'id': saleId,
           });
         }
       }
 
-      // 2. Customer Payments (subsequent recoveries)
+      // 2. Direct Customer Payments (excluding bounced/cancelled cheques)
       final payments = await db.query(
         'contact_payments',
-        where: 'contact_id = ? AND payment_type = ?',
+        where:
+            "contact_id = ? AND payment_type = ? AND LOWER(COALESCE(cheque_status, '')) NOT IN ('bounced', 'cancelled')",
         whereArgs: [contactId, 'receive'],
-        orderBy: 'date ASC',
+        orderBy: 'date ASC, id ASC',
       );
       for (final p in payments) {
         final amt = (p['amount'] as num?)?.toDouble() ?? 0.0;
+        if (amt <= 0) continue;
         final dateStr = p['date'] as String? ?? '';
         final ref = p['ref_no'] as String? ?? '';
         final note = p['note'] as String? ?? '';
@@ -107,44 +168,62 @@ class AccountingRepository extends BaseRepository {
         });
       }
 
-      // 3. Sales Returns
+      // 3. Sales Returns (with offsetting cash/bank payout leg so cash returns net to 0 on Khata)
       final returns = await db.query(
         'sale_returns',
         where: 'customer_id = ?',
         whereArgs: [contactId],
-        orderBy: 'date ASC',
+        orderBy: 'date ASC, id ASC',
       );
       for (final r in returns) {
         final refund = (r['refund_amount'] as num?)?.toDouble() ?? 0.0;
+        if (refund <= 0) continue;
         final dateStr = r['date'] as String? ?? '';
         final ref = r['ref_no'] as String? ?? '';
+        final rMethod =
+            (r['refund_method'] as String? ?? 'cash').trim().toLowerCase();
         rawItems.add({
           'date': dateStr,
           'type': 'sale_return',
           'refNo': ref,
-          'desc': 'Sales Return Credit Note ($ref)',
-          'method': r['refund_method'] ?? 'cash',
+          'desc': 'Sales Return ($ref)',
+          'method': rMethod,
           'account': 'Sales Returns',
           'debit': 0.0,
           'credit': refund,
           'id': r['id'],
         });
+        if (rMethod != 'credit_note' && rMethod != 'balance_adjustment') {
+          rawItems.add({
+            'date': dateStr,
+            'type': 'sale_return_refund',
+            'refNo': ref,
+            'desc':
+                'Immediate Refund Paid Out ($ref via ${rMethod.toUpperCase()})',
+            'method': rMethod,
+            'account': rMethod == 'cash' ? 'Cash Register' : 'Bank Account',
+            'debit': refund,
+            'credit': 0.0,
+            'id': r['id'],
+          });
+        }
       }
     } else {
-      // 1. Supplier Purchases
+      // 1. Supplier Received Purchases (exclude Purchase Orders & non-received)
       final purchases = await db.query(
         'purchases',
-        where: 'supplier_id = ?',
+        where:
+            "supplier_id = ? AND COALESCE(is_purchase_order, 0) = 0 AND LOWER(status) = 'received'",
         whereArgs: [contactId],
-        orderBy: 'created_at ASC',
+        orderBy: 'created_at ASC, id ASC',
       );
       for (final p in purchases) {
+        final purchaseId = p['id'] as int?;
         final total = (p['total_amount'] as num?)?.toDouble() ?? 0.0;
         final paid = (p['paid_amount'] as num?)?.toDouble() ?? 0.0;
         final dateStr = p['created_at'] as String? ?? '';
         final ref = p['ref_no'] as String? ?? '';
 
-        // Purchase Credit (We owe supplier bill total)
         rawItems.add({
           'date': dateStr,
           'type': 'purchase_bill',
@@ -154,34 +233,70 @@ class AccountingRepository extends BaseRepository {
           'account': 'Accounts Payable',
           'debit': 0.0,
           'credit': total,
-          'id': p['id'],
+          'id': purchaseId,
         });
 
-        // If paid at purchase time
-        if (paid > 0) {
+        final purTxns = purchaseId != null
+            ? await db.query(
+                'payment_transactions',
+                where:
+                    "transaction_type = 'purchase' AND parent_id = ? AND LOWER(COALESCE(cheque_status, '')) NOT IN ('bounced', 'cancelled')",
+                whereArgs: [purchaseId],
+                orderBy: 'transaction_date ASC, id ASC',
+              )
+            : const <Map<String, Object?>>[];
+
+        if (purTxns.isNotEmpty) {
+          for (final pt in purTxns) {
+            final ptAmt = (pt['amount'] as num?)?.toDouble() ?? 0.0;
+            if (ptAmt <= 0) continue;
+            final ptDate =
+                (pt['transaction_date'] as String?)?.isNotEmpty == true
+                    ? pt['transaction_date'] as String
+                    : dateStr;
+            final ptMethod = pt['payment_method'] as String? ?? 'cash';
+            rawItems.add({
+              'date': ptDate,
+              'type': 'supplier_payment',
+              'refNo': (pt['ref_no'] as String?)?.isNotEmpty == true
+                  ? pt['ref_no'] as String
+                  : ref,
+              'desc': (pt['note'] as String?)?.isNotEmpty == true
+                  ? pt['note'] as String
+                  : 'Payment made against bill $ref',
+              'method': ptMethod,
+              'account': pt['account_name'] as String? ?? 'Cash / Bank',
+              'debit': ptAmt,
+              'credit': 0.0,
+              'id': pt['id'],
+            });
+          }
+        } else if (paid > 0) {
           rawItems.add({
             'date': dateStr,
             'type': 'supplier_payment',
             'refNo': ref,
             'desc': 'Payment made against bill $ref',
-            'method': 'cash',
+            'method': p['payment_method'] ?? 'cash',
             'account': 'Cash / Bank',
             'debit': paid,
             'credit': 0.0,
-            'id': p['id'],
+            'id': purchaseId,
           });
         }
       }
 
-      // 2. Supplier Payments (subsequent payments)
+      // 2. Direct Supplier Payments (excluding bounced/cancelled cheques)
       final payments = await db.query(
         'contact_payments',
-        where: 'contact_id = ? AND payment_type = ?',
+        where:
+            "contact_id = ? AND payment_type = ? AND LOWER(COALESCE(cheque_status, '')) NOT IN ('bounced', 'cancelled')",
         whereArgs: [contactId, 'pay'],
-        orderBy: 'date ASC',
+        orderBy: 'date ASC, id ASC',
       );
       for (final p in payments) {
         final amt = (p['amount'] as num?)?.toDouble() ?? 0.0;
+        if (amt <= 0) continue;
         final dateStr = p['date'] as String? ?? '';
         final ref = p['ref_no'] as String? ?? '';
         final note = p['note'] as String? ?? '';
@@ -200,44 +315,64 @@ class AccountingRepository extends BaseRepository {
         });
       }
 
-      // 3. Purchase Returns
+      // 3. Purchase Returns (with offsetting cash/bank refund leg when settled in cash/bank)
       final returns = await db.query(
         'purchase_returns',
         where: 'supplier_id = ?',
         whereArgs: [contactId],
-        orderBy: 'date ASC',
+        orderBy: 'date ASC, id ASC',
       );
       for (final r in returns) {
         final refund = (r['refund_amount'] as num?)?.toDouble() ?? 0.0;
+        if (refund <= 0) continue;
         final dateStr = r['date'] as String? ?? '';
         final ref = r['ref_no'] as String? ?? '';
+        final rMethod = (r['refund_method'] as String? ?? 'credit_note')
+            .trim()
+            .toLowerCase();
         rawItems.add({
           'date': dateStr,
           'type': 'purchase_return',
           'refNo': ref,
           'desc': 'Purchase Return Debit Note ($ref)',
-          'method': r['refund_method'] ?? 'cash',
+          'method': rMethod,
           'account': 'Purchase Returns',
           'debit': refund,
           'credit': 0.0,
           'id': r['id'],
         });
+        if (rMethod != 'credit_note' && rMethod != 'balance_adjustment') {
+          rawItems.add({
+            'date': dateStr,
+            'type': 'purchase_return_refund',
+            'refNo': ref,
+            'desc': 'Vendor Cash/Bank Refund Received ($ref)',
+            'method': rMethod,
+            'account': rMethod == 'cash' ? 'Cash Register' : 'Bank Account',
+            'debit': 0.0,
+            'credit': refund,
+            'id': r['id'],
+          });
+        }
       }
     }
 
-    // Sort chronologically
-    rawItems
-        .sort((a, b) => (a['date'] as String).compareTo(b['date'] as String));
+    // Sort chronologically (normalizing space vs T timestamps)
+    rawItems.sort((a, b) {
+      final da = (a['date'] as String).replaceFirst(' ', 'T');
+      final dbStr = (b['date'] as String).replaceFirst(' ', 'T');
+      return da.compareTo(dbStr);
+    });
 
-    double openingBalance = 0.0;
+    double openingBalance = contact.openingBalance;
     final List<LedgerEntry> periodEntries = [];
-    double runningBalance = 0.0;
+    double runningBalance = contact.openingBalance;
 
     for (final item in rawItems) {
       final dateStr = item['date'] as String;
       DateTime? itemDate;
       try {
-        itemDate = DateTime.parse(dateStr);
+        itemDate = DateTime.parse(dateStr.replaceFirst(' ', 'T'));
       } catch (e, st) {
         AppLogger.warning(
             'DatabaseService', 'Invalid contact ledger date "$dateStr"', e, st);
@@ -250,16 +385,19 @@ class AccountingRepository extends BaseRepository {
       if (startDate != null &&
           itemDate != null &&
           itemDate.isBefore(startDate)) {
-        openingBalance += delta;
+        openingBalance =
+            double.parse((openingBalance + delta).toStringAsFixed(2));
       } else if (endDate != null &&
           itemDate != null &&
           itemDate.isAfter(endDate)) {
         // after period
       } else {
         if (periodEntries.isEmpty) {
-          runningBalance = openingBalance + delta;
+          runningBalance =
+              double.parse((openingBalance + delta).toStringAsFixed(2));
         } else {
-          runningBalance += delta;
+          runningBalance =
+              double.parse((runningBalance + delta).toStringAsFixed(2));
         }
 
         periodEntries.add(LedgerEntry(
@@ -308,12 +446,14 @@ class AccountingRepository extends BaseRepository {
 
     final rawItems = <Map<String, dynamic>>[];
 
-    // 1. Transactions from payment_transactions table
+    // 1. Transactions from payment_transactions table (strict account_id match, exact fallback only when account_id IS NULL)
     final txns = await db.query(
       'payment_transactions',
-      where: 'account_id = ? OR account_name LIKE ?',
-      whereArgs: [accountId, '%$accountName%'],
-      orderBy: 'transaction_date ASC',
+      where:
+          "(account_id = ? OR (account_id IS NULL AND LOWER(TRIM(account_name)) = LOWER(TRIM(?)))) "
+          "AND LOWER(COALESCE(cheque_status, '')) NOT IN ('pending', 'bounced', 'cancelled')",
+      whereArgs: [accountId, accountName],
+      orderBy: 'transaction_date ASC, id ASC',
     );
     for (final t in txns) {
       final amt = (t['amount'] as num?)?.toDouble() ?? 0.0;
@@ -496,7 +636,8 @@ class AccountingRepository extends BaseRepository {
     try {
       final retCogsRows = await db.rawQuery(
         'SELECT COALESCE(SUM(sri.quantity * (CASE WHEN sri.unit_multiplier > 0 THEN sri.unit_multiplier ELSE 1.0 END) * COALESCE(p.purchase_price, 0)), 0) as ret_cogs '
-        'FROM sale_return_items sri LEFT JOIN products p ON sri.product_id = p.id',
+        "FROM sale_return_items sri LEFT JOIN products p ON sri.product_id = p.id "
+        "WHERE COALESCE(sri.is_damaged, 0) = 0 AND COALESCE(sri.destination, 'active') != 'damaged'",
       );
       returnedCogsTotal =
           (retCogsRows.first['ret_cogs'] as num?)?.toDouble() ?? 0.0;
@@ -504,9 +645,10 @@ class AccountingRepository extends BaseRepository {
     final cogsTotal =
         (grossCogsTotal - returnedCogsTotal).clamp(0.0, double.infinity);
 
-    // 8. Operating Expenses
-    final expRows =
-        await db.rawQuery("SELECT SUM(amount) as total_exp FROM expenses");
+    // 8. Operating Expenses (subtracting expense refunds)
+    final expRows = await db.rawQuery(
+      "SELECT SUM(CASE WHEN COALESCE(is_refund, 0) = 1 THEN -amount ELSE amount END) as total_exp FROM expenses",
+    );
     final expensesTotal =
         (expRows.first['total_exp'] as num?)?.toDouble() ?? 0.0;
 
@@ -644,7 +786,7 @@ class AccountingRepository extends BaseRepository {
     final rows =
         await db.rawQuery('SELECT MAX(id) as max_id FROM account_transfers');
     final maxId = (rows.first['max_id'] as int?) ?? 0;
-    return 'TRF-2026-${(maxId + 1).toString().padLeft(4, '0')}';
+    return 'TRF-${DateTime.now().year}-${(maxId + 1).toString().padLeft(4, '0')}';
   }
 
   Future<List<PaymentAccount>> getPaymentAccounts() async {
@@ -653,6 +795,7 @@ class AccountingRepository extends BaseRepository {
   }
 
   Future<int> addPaymentAccount(PaymentAccount account) async {
+    requirePermission('account.manage');
     return await db.insert('payment_accounts', account.toMap());
   }
 
@@ -662,6 +805,7 @@ class AccountingRepository extends BaseRepository {
   }
 
   Future<int> transferAccountFunds(AccountTransfer transfer) async {
+    requirePermission('account.manage');
     return await db.transaction((txn) async {
       final transferId =
           await txn.insert('account_transfers', transfer.toMap());
@@ -695,6 +839,7 @@ class AccountingRepository extends BaseRepository {
 
   /// Reverses and deletes an inter-account fund transfer
   Future<bool> deleteAccountTransfer(int transferId) async {
+    requirePermission('account.manage');
     return await db.transaction((txn) async {
       final rows = await txn.query('account_transfers',
           where: 'id = ?', whereArgs: [transferId], limit: 1);
@@ -803,10 +948,10 @@ class AccountingRepository extends BaseRepository {
     return await db.transaction((txn) async {
       final id = await txn.insert('financial_years', fy.toMap());
 
-      // Advance start_date in business settings
+      // Advance start_date in business settings using ISO-8601 date
       final nextYear = DateTime.now().year + 1;
       await txn.rawUpdate(
-        "UPDATE business_settings SET start_date = '01/01/$nextYear'",
+        "UPDATE business_settings SET start_date = '$nextYear-01-01'",
       );
       return id;
     });

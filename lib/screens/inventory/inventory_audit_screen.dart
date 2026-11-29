@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../models/models.dart';
+import '../../navigation/app_routes.dart';
+import '../../services/auth_service.dart';
 import '../../services/database_service.dart';
 import '../../services/localization_service.dart';
 
@@ -21,6 +23,8 @@ class InventoryAuditScreen extends StatefulWidget {
 class _InventoryAuditScreenState extends State<InventoryAuditScreen>
     with SingleTickerProviderStateMixin {
   late TabController _tabController;
+  final List<ScrollController> _tabScrollControllers =
+      List.generate(4, (_) => ScrollController());
   List<Product> _allProducts = [];
   List<Product> _deadStock = [];
   List<Product> _expiringProducts = [];
@@ -39,31 +43,41 @@ class _InventoryAuditScreenState extends State<InventoryAuditScreen>
   @override
   void dispose() {
     _tabController.dispose();
+    for (final c in _tabScrollControllers) {
+      c.dispose();
+    }
     super.dispose();
   }
 
   Future<void> _loadInventoryData() async {
-    final db = await DatabaseService.initialize();
-    final prods = await db.getProducts();
-    final dead = await db.getDeadStockProducts();
-    final expiring = await db.getExpiringProducts(monthsAhead: 6);
-    final oos =
-        prods.where((p) => p.isOutOfStock || p.stockQuantity <= 0).toList();
+    try {
+      final db = await DatabaseService.initialize();
+      final prods = await db.getProducts();
+      final dead = await db.getDeadStockProducts();
+      final expiring = await db.getExpiringProducts(monthsAhead: 6);
+      final oos =
+          prods.where((p) => p.isOutOfStock || p.stockQuantity <= 0).toList();
 
-    if (mounted) {
-      setState(() {
-        _allProducts = prods;
-        _deadStock = dead;
-        _expiringProducts = expiring;
-        _outOfStock = oos;
-        _loading = false;
-      });
+      if (mounted) {
+        setState(() {
+          _allProducts = prods;
+          _deadStock = dead;
+          _expiringProducts = expiring;
+          _outOfStock = oos;
+        });
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _loading = false);
+      }
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final currency = widget.settings.currencySymbol;
+    final canViewCost =
+        RoutePermissions.canViewCostPrice(AuthService.currentUser);
     final totalUnits =
         _allProducts.fold(0.0, (sum, p) => sum + p.stockQuantity);
     final totalValuation = _allProducts.fold(
@@ -130,8 +144,9 @@ class _InventoryAuditScreenState extends State<InventoryAuditScreen>
                 _metricCard(
                   title: 'Total Stock In Hand',
                   value: '${totalUnits.toInt()} Units',
-                  subtitle:
-                      '$currency${totalValuation.toStringAsFixed(2)} Cost Value',
+                  subtitle: canViewCost
+                      ? '$currency${totalValuation.toStringAsFixed(2)} Cost Value'
+                      : 'Active catalog stock units',
                   icon: Icons.inventory_2_rounded,
                   color: const Color(0xFF4F46E5),
                   bgColor: const Color(0xFFEEF2FF),
@@ -140,8 +155,9 @@ class _InventoryAuditScreenState extends State<InventoryAuditScreen>
                 _metricCard(
                   title: 'Dead Stock (No Sales)',
                   value: '${_deadStock.length} Items',
-                  subtitle:
-                      '$currency${deadValuation.toStringAsFixed(2)} Tied Up',
+                  subtitle: canViewCost
+                      ? '$currency${deadValuation.toStringAsFixed(2)} Tied Up'
+                      : 'Items with zero recent movement',
                   icon: Icons.hourglass_disabled_rounded,
                   color: const Color(0xFFD97706),
                   bgColor: const Color(0xFFFEF3C7),
@@ -317,7 +333,8 @@ class _InventoryAuditScreenState extends State<InventoryAuditScreen>
       );
     }
 
-    final scrollCtrl = ScrollController();
+    final scrollCtrl = _tabScrollControllers[
+        isDeadTab ? 1 : (isExpiringTab ? 2 : (isOutOfStockTab ? 3 : 0))];
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Container(
@@ -359,9 +376,13 @@ class _InventoryAuditScreenState extends State<InventoryAuditScreen>
                   DataColumn(label: Text(PosLocalization.tr('SKU / BATCH'))),
                   DataColumn(label: Text(PosLocalization.tr('EXPIRY DATE'))),
                   DataColumn(label: Text(PosLocalization.tr('ON HAND STOCK'))),
-                  DataColumn(label: Text(PosLocalization.tr('COST PRICE'))),
+                  if (RoutePermissions.canViewCostPrice(
+                      AuthService.currentUser))
+                    DataColumn(label: Text(PosLocalization.tr('COST PRICE'))),
                   DataColumn(label: Text(PosLocalization.tr('SELLING PRICE'))),
-                  DataColumn(label: Text(PosLocalization.tr('STOCK VALUE'))),
+                  if (RoutePermissions.canViewCostPrice(
+                      AuthService.currentUser))
+                    DataColumn(label: Text(PosLocalization.tr('STOCK VALUE'))),
                   DataColumn(label: Text(PosLocalization.tr('ALERT STATUS'))),
                 ],
                 rows: products.map((p) {
@@ -450,21 +471,26 @@ class _InventoryAuditScreenState extends State<InventoryAuditScreen>
                           ),
                         ),
                       ),
-                      DataCell(Text(
-                          '$currency${p.purchasePrice.toStringAsFixed(2)}',
-                          style: const TextStyle(
-                              fontSize: 12, color: Color(0xFF475569)))),
+                      if (RoutePermissions.canViewCostPrice(
+                          AuthService.currentUser))
+                        DataCell(Text(
+                            '$currency${p.purchasePrice.toStringAsFixed(2)}',
+                            style: const TextStyle(
+                                fontSize: 12, color: Color(0xFF475569)))),
                       DataCell(Text(
                           '$currency${p.sellingPrice.toStringAsFixed(2)}',
                           style: const TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.bold,
                               color: Color(0xFF10B981)))),
-                      DataCell(Text('$currency${stockValue.toStringAsFixed(2)}',
-                          style: const TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w800,
-                              color: Color(0xFF4F46E5)))),
+                      if (RoutePermissions.canViewCostPrice(
+                          AuthService.currentUser))
+                        DataCell(Text(
+                            '$currency${stockValue.toStringAsFixed(2)}',
+                            style: const TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w800,
+                                color: Color(0xFF4F46E5)))),
                       DataCell(
                         _buildStockStatusBadge(p,
                             isDeadTab: isDeadTab, isExpiringTab: isExpiringTab),

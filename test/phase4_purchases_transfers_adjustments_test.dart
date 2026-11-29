@@ -110,9 +110,13 @@ void main() {
     final transferId = await dbService.createStockTransfer(transfer);
     expect(transferId, isNonZero);
 
-    // Stock should be deducted by 5
+    // Completed internal transfer keeps company-wide stock intact while moving 5 units Loc 1 -> Loc 2
     final afterTransferProd = await dbService.getProductById(targetProd.id!);
-    expect(afterTransferProd!.stockQuantity, equals(initialStock + 20.0 - 5.0));
+    expect(afterTransferProd!.stockQuantity, equals(initialStock + 20.0));
+    final afterTransferLocs =
+        await dbService.getProductLocationStocks(targetProd.id!);
+    expect(afterTransferLocs[1], equals(initialStock + 20.0 - 5.0));
+    expect(afterTransferLocs[2], equals(5.0));
 
     final transfersList = await dbService.getStockTransfers();
     expect(transfersList.any((t) => t.refNo == transferRef), isTrue);
@@ -146,10 +150,12 @@ void main() {
     final adjId = await dbService.createStockAdjustment(adjustment);
     expect(adjId, isNonZero);
 
-    // Stock should be further reduced by 2
+    // Global stock reduced by 2 (shrinkage), Loc 1 reduced by 5 (transfer) + 2 (shrinkage)
     final afterAdjProd = await dbService.getProductById(targetProd.id!);
-    expect(
-        afterAdjProd!.stockQuantity, equals(initialStock + 20.0 - 5.0 - 2.0));
+    expect(afterAdjProd!.stockQuantity, equals(initialStock + 20.0 - 2.0));
+    final afterAdjLocs =
+        await dbService.getProductLocationStocks(targetProd.id!);
+    expect(afterAdjLocs[1], equals(initialStock + 20.0 - 5.0 - 2.0));
 
     final adjustmentsList = await dbService.getStockAdjustments();
     expect(adjustmentsList.any((a) => a.refNo == adjRef), isTrue);

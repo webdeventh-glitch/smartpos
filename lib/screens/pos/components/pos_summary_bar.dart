@@ -665,7 +665,7 @@ class PosSummaryBar extends StatelessWidget {
                             _shortcutBadge('F2', onSolid: true, isDark: isDark),
                             const SizedBox(width: 6),
                             Text(
-                              '• $currency ${grandTotal.toStringAsFixed(0)}',
+                              '• ${CurrencyFormatter.exact(grandTotal, currency: '$currency ', settings: settings)}',
                               style: const TextStyle(
                                   fontSize: 14, fontWeight: FontWeight.w900),
                             ),

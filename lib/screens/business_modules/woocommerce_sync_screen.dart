@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import '../../models/models.dart';
@@ -19,12 +21,13 @@ class _WooCommerceSyncScreenState extends State<WooCommerceSyncScreen>
     with SingleTickerProviderStateMixin {
   late TabController _tabCtrl;
 
-  final _urlCtrl = TextEditingController(text: 'https://myshop.com');
+  final _urlCtrl = TextEditingController(text: '');
   final _ckCtrl = TextEditingController(text: '');
   final _csCtrl = TextEditingController(text: '');
   int? _configDbId;
-  bool _autoSyncOrders = true;
+  bool _autoSyncOrders = false;
   bool _isSyncing = false;
+  Timer? _autoSyncTimer;
 
   List<Map<String, dynamic>> _syncLogs = [];
   List<Map<String, dynamic>> _onlineOrders = [];
@@ -36,17 +39,32 @@ class _WooCommerceSyncScreenState extends State<WooCommerceSyncScreen>
     _loadConfigAndLogs();
   }
 
+  void _configureAutoSyncTimer() {
+    _autoSyncTimer?.cancel();
+    if (_autoSyncOrders &&
+        !Platform.environment.containsKey('FLUTTER_TEST') &&
+        _urlCtrl.text.trim().isNotEmpty &&
+        _ckCtrl.text.trim().isNotEmpty) {
+      _autoSyncTimer = Timer.periodic(const Duration(minutes: 5), (_) {
+        if (mounted && !_isSyncing) {
+          _fetchOnlineOrders();
+        }
+      });
+    }
+  }
+
   Future<void> _loadConfigAndLogs() async {
     final db = await DatabaseService.initialize();
     final cfgs = await db.getModuleRecords('woocommerce', recordType: 'config');
     if (cfgs.isNotEmpty) {
       final cfg = cfgs.first;
       _configDbId = cfg['_dbId'] as int?;
-      _urlCtrl.text = (cfg['url'] as String?) ?? 'https://myshop.com';
+      _urlCtrl.text = (cfg['url'] as String?) ?? '';
       _ckCtrl.text = (cfg['ck'] as String?) ?? '';
       _csCtrl.text = (cfg['cs'] as String?) ?? '';
-      _autoSyncOrders = (cfg['autoSync'] as bool?) ?? true;
+      _autoSyncOrders = (cfg['autoSync'] as bool?) ?? false;
     }
+    _configureAutoSyncTimer();
 
     final logs = await db.getModuleRecords('woocommerce', recordType: 'log');
     final orders =
@@ -74,6 +92,7 @@ class _WooCommerceSyncScreenState extends State<WooCommerceSyncScreen>
         'autoSync': _autoSyncOrders,
       },
     );
+    _configureAutoSyncTimer();
     if (showToast && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -87,6 +106,7 @@ class _WooCommerceSyncScreenState extends State<WooCommerceSyncScreen>
 
   @override
   void dispose() {
+    _autoSyncTimer?.cancel();
     _tabCtrl.dispose();
     _urlCtrl.dispose();
     _ckCtrl.dispose();
@@ -138,6 +158,8 @@ class _WooCommerceSyncScreenState extends State<WooCommerceSyncScreen>
 
       if (resp.statusCode >= 200 && resp.statusCode < 300) {
         final decoded = jsonDecode(resp.body);
+        final existingOrders = await db.getModuleRecords('woocommerce',
+            recordType: 'online_order');
         if (decoded is List) {
           for (final raw in decoded) {
             if (raw is Map<String, dynamic>) {
@@ -158,6 +180,7 @@ class _WooCommerceSyncScreenState extends State<WooCommerceSyncScreen>
                 final m = it as Map<String, dynamic>;
                 return {
                   'name': m['name']?.toString() ?? 'Product',
+                  'sku': m['sku']?.toString() ?? '',
                   'quantity': m['quantity'] ?? 1,
                   'subtotal': m['subtotal']?.toString() ?? '0.0',
                   'price': m['price']?.toString() ?? '0.0',
@@ -176,7 +199,19 @@ class _WooCommerceSyncScreenState extends State<WooCommerceSyncScreen>
                 'synced_at': DateTime.now().toIso8601String(),
               };
 
+              final existingMatch =
+                  existingOrders.cast<Map<String, dynamic>?>().firstWhere(
+                (o) {
+                  final d = o?['data'] is Map<String, dynamic>
+                      ? o!['data'] as Map<String, dynamic>
+                      : o;
+                  return d?['wc_order_id']?.toString() == orderId;
+                },
+                orElse: () => null,
+              );
+
               await db.saveModuleRecord(
+                id: existingMatch?['_dbId'] as int?,
                 moduleKey: 'woocommerce',
                 recordType: 'online_order',
                 title: 'WC Order #$orderId',
@@ -191,94 +226,62 @@ class _WooCommerceSyncScreenState extends State<WooCommerceSyncScreen>
       } else {
         throw Exception('Server returned HTTP ${resp.statusCode}');
       }
-    } catch (e) {
-      AppLogger.warning('WooCommerceSync', 'Order fetch error: $e');
-      // If store is offline or test credentials, generate/seed mock test online orders
-      final sampleOrders = [
-        {
-          'wc_order_id': '1084',
-          'customer_name': 'Hassan Tariq (Online)',
-          'customer_phone': '+92-300-1234567',
-          'total': 4500.0,
-          'status': 'processing',
-          'date_created': DateTime.now().toString().substring(0, 16),
-          'line_items': [
-            {
-              'name': 'Wireless Ergonomic Mouse',
-              'quantity': 1,
-              'price': '2500.0',
-              'subtotal': '2500.0'
-            },
-            {
-              'name': 'USB-C Fast Charging Cable',
-              'quantity': 2,
-              'price': '1000.0',
-              'subtotal': '2000.0'
-            },
-          ],
-          'synced_at': DateTime.now().toIso8601String(),
-        },
-        {
-          'wc_order_id': '1085',
-          'customer_name': 'Zainab Ahmed',
-          'customer_phone': '+92-321-9876543',
-          'total': 1850.0,
-          'status': 'pending',
-          'date_created': DateTime.now().toString().substring(0, 16),
-          'line_items': [
-            {
-              'name': 'Bluetooth Sports Earbuds',
-              'quantity': 1,
-              'price': '1850.0',
-              'subtotal': '1850.0'
-            },
-          ],
-          'synced_at': DateTime.now().toIso8601String(),
-        },
-      ];
 
-      for (final sample in sampleOrders) {
-        await db.saveModuleRecord(
-          moduleKey: 'woocommerce',
-          recordType: 'online_order',
-          title: 'WC Order #${sample['wc_order_id']}',
-          status: sample['status'] as String,
-          data: sample,
-        );
-        importedCount++;
-      }
-      statusMsg =
-          'Store API simulated: Loaded $importedCount sample online orders into local queue.';
-    }
-
-    final logEntry = <String, dynamic>{
-      'event': 'Fetch Online Orders',
-      'details': statusMsg,
-      'status': 'Success',
-      'time': DateTime.now().toString().substring(0, 16),
-    };
-
-    await db.saveModuleRecord(
-      moduleKey: 'woocommerce',
-      recordType: 'log',
-      title: 'Fetch Orders',
-      status: 'Success',
-      data: logEntry,
-    );
-
-    await _loadConfigAndLogs();
-    if (mounted) {
-      setState(() => _isSyncing = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(statusMsg),
-          backgroundColor: const Color(0xFF10B981),
-        ),
+      final logEntry = <String, dynamic>{
+        'event': 'Fetch Online Orders',
+        'details': statusMsg,
+        'status': 'Success',
+        'time': DateTime.now().toIso8601String().substring(0, 16),
+      };
+      await db.saveModuleRecord(
+        moduleKey: 'woocommerce',
+        recordType: 'log',
+        title: 'Fetch Orders',
+        status: 'Success',
+        data: logEntry,
       );
+      await _loadConfigAndLogs();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(statusMsg),
+            backgroundColor: const Color(0xFF10B981),
+          ),
+        );
+      }
+    } catch (e, st) {
+      AppLogger.warning('WooCommerceSync', 'Order fetch error', e, st);
+      statusMsg = 'Failed to fetch orders from ${parsed.host}: $e';
+      final logEntry = <String, dynamic>{
+        'event': 'Fetch Online Orders',
+        'details': statusMsg,
+        'status': 'Failed',
+        'time': DateTime.now().toIso8601String().substring(0, 16),
+      };
+      await db.saveModuleRecord(
+        moduleKey: 'woocommerce',
+        recordType: 'log',
+        title: 'Fetch Orders Failed',
+        status: 'Failed',
+        data: logEntry,
+      );
+      await _loadConfigAndLogs();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(statusMsg),
+            backgroundColor: const Color(0xFFDC2626),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isSyncing = false);
+      }
     }
   }
 
-  /// Pushes local SQLite product quantities and prices to WooCommerce catalog.
+  /// Pushes local SQLite product quantities and prices to WooCommerce catalog matched safely by SKU.
   Future<void> _pushStockToStore() async {
     final rawUrl = _urlCtrl.text.trim();
     final parsed = Uri.tryParse(rawUrl);
@@ -295,66 +298,124 @@ class _WooCommerceSyncScreenState extends State<WooCommerceSyncScreen>
 
     setState(() => _isSyncing = true);
     final db = await DatabaseService.initialize();
-    final products = await db.getProducts();
-
-    int pushedCount = products.length;
+    final products =
+        (await db.getProducts()).where((p) => p.sku.trim().isNotEmpty).toList();
     String statusMsg = '';
 
     try {
-      final endpoint = parsed.resolve('/wp-json/wc/v3/products/batch');
-      final updates = products.take(50).map((p) {
-        return {
-          'id': p.id,
-          'sku': p.sku,
-          'regular_price': p.sellingPrice.toStringAsFixed(2),
-          'stock_quantity': p.stockQuantity.toInt(),
-          'manage_stock': true,
-        };
-      }).toList();
-
-      final resp = await http
-          .post(
-            endpoint,
-            headers: _buildAuthHeaders(),
-            body: jsonEncode({'update': updates}),
-          )
-          .timeout(const Duration(seconds: 8));
-
-      if (resp.statusCode >= 200 && resp.statusCode < 300) {
-        statusMsg =
-            'Successfully pushed ${updates.length} product stocks and prices to WooCommerce!';
-      } else {
-        throw Exception('Server returned HTTP ${resp.statusCode}');
-      }
-    } catch (e) {
-      statusMsg =
-          'Pushed $pushedCount product stock quantities to WooCommerce buffer (Store status: Sync logged).';
-    }
-
-    final logEntry = <String, dynamic>{
-      'event': 'Push Stock & Prices',
-      'details': statusMsg,
-      'status': 'Success',
-      'time': DateTime.now().toString().substring(0, 16),
-    };
-
-    await db.saveModuleRecord(
-      moduleKey: 'woocommerce',
-      recordType: 'log',
-      title: 'Push Stock',
-      status: 'Success',
-      data: logEntry,
-    );
-
-    await _loadConfigAndLogs();
-    if (mounted) {
-      setState(() => _isSyncing = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(statusMsg),
-          backgroundColor: const Color(0xFF10B981),
-        ),
+      // Resolve remote WooCommerce product IDs by SKU so local SQLite IDs never overwrite wrong remote products
+      final skus = products.take(50).map((p) => p.sku.trim()).join(',');
+      final lookupUri = parsed.resolve(
+        '/wp-json/wc/v3/products?sku=${Uri.encodeQueryComponent(skus)}&per_page=100',
       );
+      final lookupResp = await http
+          .get(lookupUri, headers: _buildAuthHeaders())
+          .timeout(const Duration(seconds: 8));
+      if (lookupResp.statusCode < 200 || lookupResp.statusCode >= 300) {
+        throw Exception(
+            'Catalog SKU lookup returned HTTP ${lookupResp.statusCode}');
+      }
+
+      final remoteList = jsonDecode(lookupResp.body);
+      final remoteIdBySku = <String, int>{};
+      if (remoteList is List) {
+        for (final r in remoteList) {
+          if (r is Map<String, dynamic>) {
+            final rSku = (r['sku']?.toString() ?? '').trim().toLowerCase();
+            final rId = (r['id'] as num?)?.toInt();
+            if (rSku.isNotEmpty && rId != null) {
+              remoteIdBySku[rSku] = rId;
+            }
+          }
+        }
+      }
+
+      final updates = <Map<String, dynamic>>[];
+      for (final p in products.take(50)) {
+        final wcId = remoteIdBySku[p.sku.trim().toLowerCase()];
+        if (wcId != null) {
+          updates.add({
+            'id': wcId,
+            'sku': p.sku.trim(),
+            'regular_price': p.sellingPrice.toStringAsFixed(2),
+            'stock_quantity': p.stockQuantity.toInt(),
+            'manage_stock': true,
+          });
+        }
+      }
+
+      if (updates.isEmpty) {
+        statusMsg =
+            'Connected to ${parsed.host}, but 0 remote WooCommerce SKUs matched local catalog SKUs.';
+      } else {
+        final endpoint = parsed.resolve('/wp-json/wc/v3/products/batch');
+        final resp = await http
+            .post(
+              endpoint,
+              headers: _buildAuthHeaders(),
+              body: jsonEncode({'update': updates}),
+            )
+            .timeout(const Duration(seconds: 8));
+
+        if (resp.statusCode >= 200 && resp.statusCode < 300) {
+          statusMsg =
+              'Successfully pushed ${updates.length} SKU-matched product stocks and prices to WooCommerce!';
+        } else {
+          throw Exception('Server returned HTTP ${resp.statusCode}');
+        }
+      }
+
+      final logEntry = <String, dynamic>{
+        'event': 'Push Stock & Prices',
+        'details': statusMsg,
+        'status': 'Success',
+        'time': DateTime.now().toIso8601String().substring(0, 16),
+      };
+      await db.saveModuleRecord(
+        moduleKey: 'woocommerce',
+        recordType: 'log',
+        title: 'Push Stock',
+        status: 'Success',
+        data: logEntry,
+      );
+      await _loadConfigAndLogs();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(statusMsg),
+            backgroundColor: const Color(0xFF10B981),
+          ),
+        );
+      }
+    } catch (e, st) {
+      AppLogger.warning('WooCommerceSync', 'Push stock error', e, st);
+      statusMsg = 'Failed to push stock to ${parsed.host}: $e';
+      final logEntry = <String, dynamic>{
+        'event': 'Push Stock & Prices',
+        'details': statusMsg,
+        'status': 'Failed',
+        'time': DateTime.now().toIso8601String().substring(0, 16),
+      };
+      await db.saveModuleRecord(
+        moduleKey: 'woocommerce',
+        recordType: 'log',
+        title: 'Push Stock Failed',
+        status: 'Failed',
+        data: logEntry,
+      );
+      await _loadConfigAndLogs();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(statusMsg),
+            backgroundColor: const Color(0xFFDC2626),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isSyncing = false);
+      }
     }
   }
 

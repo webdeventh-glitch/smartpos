@@ -47,6 +47,8 @@ class AuthService {
   static const Duration lockoutDuration = Duration(minutes: 15);
   static final Map<String, _InMemoryAttemptState> _unknownUserAttempts =
       <String, _InMemoryAttemptState>{};
+  static final Map<String, _InMemoryAttemptState> _supervisorOverrideAttempts =
+      <String, _InMemoryAttemptState>{};
 
   // Session timeout tracking (default 8 hours = 480 minutes)
   static const int defaultSessionTimeoutMinutes = 480;
@@ -106,6 +108,7 @@ class AuthService {
   /// Resets in-memory brute-force counters & session state (intended for tests).
   static void resetSecurityStateForTest() {
     _unknownUserAttempts.clear();
+    _supervisorOverrideAttempts.clear();
     _loginTime = null;
     _lastActivityTime = null;
     _sessionTimeoutMinutes = defaultSessionTimeoutMinutes;
@@ -576,16 +579,41 @@ class AuthService {
       return AuthResult(success: false, errorMessage: strengthError);
     }
 
+    final newHashedPassword = hashPassword(newPassword);
+    final changedAt = nowProvider().toIso8601String();
     final updated = user.copyWith(
-      password: hashPassword(newPassword),
+      password: newHashedPassword,
       mustChangePassword: false,
-      passwordChangedAt: nowProvider().toIso8601String(),
+      passwordChangedAt: changedAt,
       failedLoginAttempts: 0,
       clearLockedUntil: true,
     );
 
     final db = await DatabaseService.initialize();
-    await db.updateUser(updated);
+    // Update strictly the password/lockout columns in SQLite so the in-memory
+    // `__rbac__` resolved permissions cache never overwrites per-user `+perm`/`-perm` DB overrides.
+    final updateValues = <String, Object?>{
+      'password': newHashedPassword,
+      'must_change_password': 0,
+      'password_changed_at': changedAt,
+      'failed_login_attempts': 0,
+      'locked_until': null,
+    };
+    if (user.id != null) {
+      await db.db.update(
+        'users',
+        updateValues,
+        where: 'id = ?',
+        whereArgs: [user.id],
+      );
+    } else {
+      await db.db.update(
+        'users',
+        updateValues,
+        where: 'LOWER(username) = ?',
+        whereArgs: [user.username.trim().toLowerCase()],
+      );
+    }
     currentUserNotifier.value = updated;
     recordActivity();
 
@@ -646,9 +674,29 @@ class AuthService {
       verifySupervisorOverride(
     String credential, {
     String? username,
+    String? requiredPermission,
   }) async {
     final cleanCred = credential.trim();
     if (cleanCred.isEmpty) return (authorized: false, supervisorName: '');
+
+    final now = nowProvider();
+    final throttleKey = (username != null && username.trim().isNotEmpty)
+        ? username.trim().toLowerCase()
+        : '__global_supervisor_override__';
+    final state = _supervisorOverrideAttempts.putIfAbsent(
+      throttleKey,
+      () => _InMemoryAttemptState(),
+    );
+    if (state.lockedUntil != null && now.isBefore(state.lockedUntil!)) {
+      AppLogger.warning(
+        'AuthService',
+        'Blocked supervisor override attempt due to active brute-force lockout ($throttleKey).',
+      );
+      return (authorized: false, supervisorName: '');
+    } else if (state.lockedUntil != null && !now.isBefore(state.lockedUntil!)) {
+      state.attempts = 0;
+      state.lockedUntil = null;
+    }
 
     final db = await DatabaseService.initialize();
     final users = await db.getUsers();
@@ -656,43 +704,84 @@ class AuthService {
     for (final u in users) {
       if (!u.isActive) continue;
 
-      final isAuthorizedRole = u.isSuperAdmin ||
-          u.role.toLowerCase() == 'admin' ||
-          u.role.toLowerCase() == 'supervisor' ||
-          u.hasPermission('credit_limit.override') ||
-          u.hasPermission('sale.override_credit');
-      if (!isAuthorizedRole) continue;
-
       if (username != null && username.trim().isNotEmpty) {
         if (u.username.toLowerCase() != username.trim().toLowerCase()) continue;
       }
+
+      if (u.lockedUntil != null && u.lockedUntil!.isNotEmpty) {
+        final lockedDt = DateTime.tryParse(u.lockedUntil!);
+        if (lockedDt != null && now.isBefore(lockedDt)) {
+          continue;
+        }
+      }
+
+      final effectivePerms =
+          await db.authRepo.getEffectivePermissionsForUser(u);
+      final hydrated = u.copyWith(
+        permissions: {'__rbac__', ...effectivePerms}.join(','),
+      );
+
+      final bool isAuthorizedRole;
+      if (requiredPermission != null && requiredPermission.trim().isNotEmpty) {
+        isAuthorizedRole = hydrated.isSuperAdmin ||
+            hydrated.isAdmin ||
+            hydrated.hasPermission(requiredPermission.trim().toLowerCase());
+      } else {
+        isAuthorizedRole = hydrated.isSuperAdmin ||
+            hydrated.isAdmin ||
+            hydrated.isManager ||
+            hydrated.role.toLowerCase() == 'supervisor' ||
+            hydrated.hasPermission('pos.edit_price') ||
+            hydrated.hasPermission('pos.give_discount') ||
+            hydrated.hasPermission('sale.delete') ||
+            hydrated.hasPermission('user.manage');
+      }
+      if (!isAuthorizedRole) continue;
 
       final isPassMatch = verifyPassword(cleanCred, u.password) ||
           _verifyLegacySha256(cleanCred, u.password);
 
       if (isPassMatch) {
+        state.attempts = 0;
+        state.lockedUntil = null;
         try {
           await db.logAuditAction(
             action: 'supervisor_override_authorized',
-            entityType: 'credit_limit',
+            entityType: 'supervisor_override',
             userId: u.id,
             userName: u.name.isNotEmpty ? u.name : u.username,
             details:
                 'Supervisor override authorized by ${u.name} (@${u.username})',
           );
-        } catch (_) {}
+        } catch (e, st) {
+          AppLogger.warning(
+              'AuthService', 'Audit log failed on supervisor override', e, st);
+        }
         return (authorized: true, supervisorName: u.name);
       }
+    }
+
+    state.attempts += 1;
+    if (state.attempts >= maxFailedAttempts) {
+      state.lockedUntil = now.add(lockoutDuration);
+      AppLogger.warning(
+        'AuthService',
+        'Supervisor override locked out for ${lockoutDuration.inMinutes} minutes ($throttleKey).',
+      );
     }
 
     try {
       await db.logAuditAction(
         action: 'supervisor_override_failed',
-        entityType: 'credit_limit',
+        entityType: 'supervisor_override',
         userName: username ?? 'Unknown',
-        details: 'Failed supervisor override authorization attempt',
+        details:
+            'Failed supervisor override authorization attempt (${state.attempts}/$maxFailedAttempts)',
       );
-    } catch (_) {}
+    } catch (e, st) {
+      AppLogger.warning(
+          'AuthService', 'Audit log failed on supervisor override fail', e, st);
+    }
 
     return (authorized: false, supervisorName: '');
   }

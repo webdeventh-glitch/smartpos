@@ -11,6 +11,29 @@ class MySqlService {
   static final ValueNotifier<bool> isMySqlOnline = ValueNotifier<bool>(false);
   static final ValueNotifier<String> connectionStatus =
       ValueNotifier<String>('Disconnected');
+  static bool _isFlushing = false;
+
+  /// Strictly validates a MySQL database/schema identifier to block SQL injection.
+  static String sanitizeDbIdentifier(String raw) {
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) return 'smartpos';
+    if (!RegExp(r'^[a-zA-Z0-9_]{1,64}$').hasMatch(trimmed)) {
+      throw FormatException(
+        'Invalid MySQL database name "$trimmed". Only letters, digits, and underscores (max 64 chars) are allowed.',
+      );
+    }
+    return trimmed;
+  }
+
+  static Future<bool> _databaseExists(
+      MySQLConnection conn, String dbName) async {
+    final safe = sanitizeDbIdentifier(dbName);
+    final res = await conn.execute(
+      'SELECT SCHEMA_NAME FROM INFORMATION_SCHEMA.SCHEMATA WHERE SCHEMA_NAME = :dbName LIMIT 1',
+      {'dbName': safe},
+    );
+    return res.rows.isNotEmpty;
+  }
 
   static Future<void> _closeQuietly(
       MySQLConnection? conn, String context) async {
@@ -180,27 +203,21 @@ class MySqlService {
         {'user': user, 'password': password},
       ];
 
-      // Auto-fallback: If user is root, try empty password, common local passwords, and smartpos credentials
-      if (user.toLowerCase() == 'root') {
-        const commonPasswords = [
-          '',
-          'root',
-          'admin',
-          '123456',
-          'password',
-          'toor',
-          '1234',
-          'smartpos123'
-        ];
-        for (final p in commonPasswords) {
+      // Auto-fallback ONLY on local loopback (127.0.0.1) for Laragon/XAMPP local engines
+      if (targetHost == '127.0.0.1' && user.toLowerCase() == 'root') {
+        const localFallbacks = ['', 'root'];
+        for (final p in localFallbacks) {
           if (!candidateCredentials
               .any((c) => c['user'] == 'root' && c['password'] == p)) {
             candidateCredentials.add({'user': 'root', 'password': p});
           }
         }
-        candidateCredentials
-            .add({'user': 'smartpos', 'password': 'smartpos123'});
       }
+
+      final sanitizedDb =
+          (databaseName != null && databaseName.trim().isNotEmpty)
+              ? sanitizeDbIdentifier(databaseName)
+              : null;
 
       dynamic firstAuthError;
       dynamic lastAuthError;
@@ -214,9 +231,7 @@ class MySqlService {
             port: port,
             userName: currUser,
             password: currPass,
-            databaseName: (databaseName != null && databaseName.isNotEmpty)
-                ? databaseName
-                : null,
+            databaseName: sanitizedDb,
             secure: false,
           );
           await conn.connect();
@@ -285,8 +300,7 @@ class MySqlService {
   }) async {
     MySQLConnection? conn;
     try {
-      final safeDbName =
-          databaseName.trim().isEmpty ? 'smartpos' : databaseName.trim();
+      final safeDbName = sanitizeDbIdentifier(databaseName);
       final targetHost = normalizeHost(host);
       if (targetHost == '127.0.0.1') {
         await tryAutoStartLocalMySql();
@@ -295,26 +309,15 @@ class MySqlService {
       final candidateCredentials = <Map<String, String>>[
         {'user': user, 'password': password},
       ];
-      // Auto-fallback: If user is root, try empty password, common local passwords, and smartpos credentials
-      if (user.toLowerCase() == 'root') {
-        const commonPasswords = [
-          '',
-          'root',
-          'admin',
-          '123456',
-          'password',
-          'toor',
-          '1234',
-          'smartpos123'
-        ];
-        for (final p in commonPasswords) {
+      // Auto-fallback ONLY on local loopback (127.0.0.1) for Laragon/XAMPP local engines
+      if (targetHost == '127.0.0.1' && user.toLowerCase() == 'root') {
+        const localFallbacks = ['', 'root'];
+        for (final p in localFallbacks) {
           if (!candidateCredentials
               .any((c) => c['user'] == 'root' && c['password'] == p)) {
             candidateCredentials.add({'user': 'root', 'password': p});
           }
         }
-        candidateCredentials
-            .add({'user': 'smartpos', 'password': 'smartpos123'});
       }
 
       String activeUser = user;
@@ -420,8 +423,7 @@ class MySqlService {
     }
   }
 
-  /// Connects to MySQL with automatic credential fallback (tries specified user/pass,
-  /// then common local root passwords, and local smartpos/smartpos123 credentials on auth failure).
+  /// Connects to MySQL (with loopback-only Laragon/XAMPP empty/root fallback).
   static Future<MySQLConnection> _connectWithFallback({
     required String host,
     required int port,
@@ -429,28 +431,32 @@ class MySqlService {
     required String password,
     String? databaseName,
   }) async {
+    final targetHost = normalizeHost(host);
+    final sanitizedDb = (databaseName != null && databaseName.trim().isNotEmpty)
+        ? sanitizeDbIdentifier(databaseName)
+        : null;
     final candidateCreds = <Map<String, String>>[
       {'user': user.isNotEmpty ? user : 'root', 'password': password},
     ];
-    if (user.isEmpty || user.toLowerCase() == 'root') {
+    if (targetHost == '127.0.0.1' &&
+        (user.isEmpty || user.toLowerCase() == 'root')) {
       if (password.isNotEmpty) {
         candidateCreds.add({'user': 'root', 'password': ''});
         candidateCreds.add({'user': 'root', 'password': 'root'});
       } else {
         candidateCreds.add({'user': 'root', 'password': 'root'});
       }
-      candidateCreds.add({'user': 'smartpos', 'password': 'smartpos123'});
     }
 
     dynamic lastError;
     for (final cred in candidateCreds) {
       try {
         final conn = await MySQLConnection.createConnection(
-          host: host,
+          host: targetHost,
           port: port,
           userName: cred['user']!,
           password: cred['password']!,
-          databaseName: databaseName,
+          databaseName: sanitizedDb,
           secure: false,
         );
         await conn.connect();
@@ -479,9 +485,7 @@ class MySqlService {
 
     MySQLConnection? conn;
     try {
-      final safeDbName = settings.dbName.trim().isNotEmpty
-          ? settings.dbName.trim()
-          : 'smartpos';
+      final safeDbName = sanitizeDbIdentifier(settings.dbName);
       conn = await _connectWithFallback(
         host: targetHost,
         port: settings.dbPort > 0 ? settings.dbPort : 3306,
@@ -490,17 +494,15 @@ class MySqlService {
       );
       isMySqlOnline.value = true;
 
-      // Select database or alias
-      final dbRes = await conn.execute("SHOW DATABASES LIKE '$safeDbName'");
+      // Select database or alias safely
       String activeDb = safeDbName;
-      if (dbRes.rows.isEmpty) {
+      if (!await _databaseExists(conn, safeDbName)) {
         final alias = safeDbName == 'smartpos' ? 'smart_pos_db' : 'smartpos';
-        final aliasRes = await conn.execute("SHOW DATABASES LIKE '$alias'");
-        if (aliasRes.rows.isNotEmpty) {
+        if (await _databaseExists(conn, alias)) {
           activeDb = alias;
         }
       }
-      await conn.execute("USE `$activeDb`");
+      await conn.execute('USE `$activeDb`');
       connectionStatus.value = 'Connected ($activeDb)';
 
       // Auto-flush pending sync queue
@@ -510,7 +512,6 @@ class MySqlService {
       connectionStatus.value = 'Offline ($e)';
       debugPrint('MySqlService background connectAndSync notice: $e');
     } finally {
-      DatabaseService.suppressSync = false;
       await _closeQuietly(conn, 'finally-cleanup');
     }
   }
@@ -529,9 +530,7 @@ class MySqlService {
 
     MySQLConnection? conn;
     try {
-      final safeDbName = settings.dbName.trim().isNotEmpty
-          ? settings.dbName.trim()
-          : 'smartpos';
+      final safeDbName = sanitizeDbIdentifier(settings.dbName);
       // Connect to server without database first so missing DB doesn't trigger handshake error
       conn = await _connectWithFallback(
         host: targetHost,
@@ -541,13 +540,11 @@ class MySqlService {
       );
       isMySqlOnline.value = true;
 
-      // Check if target database or alias exists
-      final dbCheck = await conn.execute("SHOW DATABASES LIKE '$safeDbName'");
+      // Check if target database or alias exists via parameterized INFORMATION_SCHEMA lookup
       String activeDb = safeDbName;
-      if (dbCheck.rows.isEmpty) {
+      if (!await _databaseExists(conn, safeDbName)) {
         final alias = safeDbName == 'smartpos' ? 'smart_pos_db' : 'smartpos';
-        final aliasCheck = await conn.execute("SHOW DATABASES LIKE '$alias'");
-        if (aliasCheck.rows.isNotEmpty) {
+        if (await _databaseExists(conn, alias)) {
           activeDb = alias;
         } else {
           connectionStatus.value =
@@ -556,7 +553,7 @@ class MySqlService {
         }
       }
 
-      await conn.execute("USE `$activeDb`");
+      await conn.execute('USE `$activeDb`');
 
       // Check if business_settings table exists
       final res = await conn.execute("SHOW TABLES LIKE 'business_settings'");
@@ -579,7 +576,6 @@ class MySqlService {
       connectionStatus.value = 'Offline ($e)';
       return false;
     } finally {
-      DatabaseService.suppressSync = false;
       await _closeQuietly(conn, 'finally-cleanup');
     }
   }
@@ -598,11 +594,10 @@ class MySqlService {
     }
 
     MySQLConnection? conn;
+    final prevSuppress = DatabaseService.suppressSync;
     DatabaseService.suppressSync = true;
     try {
-      final safeDbName = settings.dbName.trim().isNotEmpty
-          ? settings.dbName.trim()
-          : 'smartpos';
+      final safeDbName = sanitizeDbIdentifier(settings.dbName);
       conn = await _connectWithFallback(
         host: targetHost,
         port: settings.dbPort > 0 ? settings.dbPort : 3306,
@@ -610,16 +605,14 @@ class MySqlService {
         password: settings.dbPassword,
       );
 
-      final dbRes = await conn.execute("SHOW DATABASES LIKE '$safeDbName'");
       String activeDb = safeDbName;
-      if (dbRes.rows.isEmpty) {
+      if (!await _databaseExists(conn, safeDbName)) {
         final alias = safeDbName == 'smartpos' ? 'smart_pos_db' : 'smartpos';
-        final aliasRes = await conn.execute("SHOW DATABASES LIKE '$alias'");
-        if (aliasRes.rows.isNotEmpty) {
+        if (await _databaseExists(conn, alias)) {
           activeDb = alias;
         }
       }
-      await conn.execute("USE `$activeDb`");
+      await conn.execute('USE `$activeDb`');
 
       // Pull products
       try {
@@ -632,25 +625,51 @@ class MySqlService {
 
           final existing =
               await localDb.getProductByCode(sku.isNotEmpty ? sku : barcode);
-          final p = Product(
-            id: existing?.id,
-            sku: sku,
-            barcode: barcode,
-            name: m['name'] ?? '',
-            categoryName: m['category_name'] ?? 'General',
-            brandName: m['brand_name'] ?? 'Standard',
-            unit: m['unit'] ?? 'Pc',
-            purchasePrice:
-                double.tryParse(m['purchase_price']?.toString() ?? '0') ?? 0.0,
-            sellingPrice:
-                double.tryParse(m['selling_price']?.toString() ?? '0') ?? 0.0,
-            stockQuantity:
-                double.tryParse(m['stock_quantity']?.toString() ?? '0') ?? 0.0,
-            alertQuantity:
-                double.tryParse(m['alert_quantity']?.toString() ?? '5') ?? 5.0,
-            batchNumber: m['batch_number'] ?? '',
-            expiryDate: m['expiry_date'] ?? '',
-          );
+          final p = existing != null
+              ? existing.copyWith(
+                  sku: sku.isNotEmpty ? sku : existing.sku,
+                  barcode: barcode.isNotEmpty ? barcode : existing.barcode,
+                  name: m['name'] ?? existing.name,
+                  categoryName: m['category_name'] ?? existing.categoryName,
+                  brandName: m['brand_name'] ?? existing.brandName,
+                  unit: m['unit'] ?? existing.unit,
+                  purchasePrice:
+                      double.tryParse(m['purchase_price']?.toString() ?? '') ??
+                          existing.purchasePrice,
+                  sellingPrice:
+                      double.tryParse(m['selling_price']?.toString() ?? '') ??
+                          existing.sellingPrice,
+                  stockQuantity:
+                      double.tryParse(m['stock_quantity']?.toString() ?? '') ??
+                          existing.stockQuantity,
+                  alertQuantity:
+                      double.tryParse(m['alert_quantity']?.toString() ?? '') ??
+                          existing.alertQuantity,
+                  batchNumber: m['batch_number'] ?? existing.batchNumber,
+                  expiryDate: m['expiry_date'] ?? existing.expiryDate,
+                )
+              : Product(
+                  sku: sku,
+                  barcode: barcode,
+                  name: m['name'] ?? '',
+                  categoryName: m['category_name'] ?? 'General',
+                  brandName: m['brand_name'] ?? 'Standard',
+                  unit: m['unit'] ?? 'Pc',
+                  purchasePrice:
+                      double.tryParse(m['purchase_price']?.toString() ?? '0') ??
+                          0.0,
+                  sellingPrice:
+                      double.tryParse(m['selling_price']?.toString() ?? '0') ??
+                          0.0,
+                  stockQuantity:
+                      double.tryParse(m['stock_quantity']?.toString() ?? '0') ??
+                          0.0,
+                  alertQuantity:
+                      double.tryParse(m['alert_quantity']?.toString() ?? '5') ??
+                          5.0,
+                  batchNumber: m['batch_number'] ?? '',
+                  expiryDate: m['expiry_date'] ?? '',
+                );
           if (existing == null) {
             await localDb.addProduct(p);
           } else {
@@ -742,36 +761,49 @@ class MySqlService {
     } catch (e) {
       debugPrint('MySqlService pullDataFromMySql error: $e');
     } finally {
-      DatabaseService.suppressSync = false;
+      DatabaseService.suppressSync = prevSuppress;
       await _closeQuietly(conn, 'finally-cleanup');
     }
   }
 
-  /// Pushes any pending sync queue items from SQLite into MySQL
+  /// Pushes any pending sync queue items from SQLite into MySQL (serialized via mutex)
   static Future<int> flushPendingQueue(
       MySQLConnection conn, DatabaseService localDb) async {
-    final pendingItems = await localDb.getPendingSyncItems(limit: 100);
-    if (pendingItems.isEmpty) return 0;
+    if (_isFlushing) return 0;
+    _isFlushing = true;
+    try {
+      final pendingItems = await localDb.getPendingSyncItems(limit: 100);
+      if (pendingItems.isEmpty) return 0;
 
-    final syncedIds = <int>[];
-    for (final item in pendingItems) {
-      try {
+      final syncedIds = <int>[];
+      for (final item in pendingItems) {
         final id = item['id'] as int;
-        final entityType = item['entity_type'] as String;
-        final payloadJson = item['payload_json'] as String? ?? '{}';
-        final payload = jsonDecode(payloadJson) as Map<String, dynamic>;
+        try {
+          final entityType = item['entity_type'] as String;
+          final action = (item['action'] as String?) ?? 'create';
+          final payloadJson = item['payload_json'] as String? ?? '{}';
+          final payload = jsonDecode(payloadJson) as Map<String, dynamic>;
 
-        await _applyPayloadToMySql(conn, entityType, payload);
-        syncedIds.add(id);
-      } catch (e) {
-        debugPrint('Failed to sync item ${item['id']} to MySQL: $e');
+          await _applyPayloadToMySql(
+            conn,
+            entityType,
+            payload,
+            action: action,
+          );
+          syncedIds.add(id);
+        } catch (e) {
+          debugPrint('Failed to sync item $id to MySQL: $e');
+          await localDb.syncRepo.recordSyncAttemptFailure([id], e.toString());
+        }
       }
-    }
 
-    if (syncedIds.isNotEmpty) {
-      await localDb.markSyncItemsDone(syncedIds);
+      if (syncedIds.isNotEmpty) {
+        await localDb.markSyncItemsDone(syncedIds);
+      }
+      return syncedIds.length;
+    } finally {
+      _isFlushing = false;
     }
-    return syncedIds.length;
   }
 
   /// Push a live single entity change directly to MySQL, or leave it in SQLite queue
@@ -779,16 +811,15 @@ class MySqlService {
     required BusinessSettings settings,
     required String entityType,
     required Map<String, dynamic> payload,
+    String action = 'create',
   }) async {
     if (!settings.isMySql) return;
 
     MySQLConnection? conn;
     try {
-      final safeDbName = settings.dbName.trim().isNotEmpty
-          ? settings.dbName.trim()
-          : 'smartpos';
+      final safeDbName = sanitizeDbIdentifier(settings.dbName);
       conn = await MySQLConnection.createConnection(
-        host: settings.dbHost.isNotEmpty ? settings.dbHost : '127.0.0.1',
+        host: normalizeHost(settings.dbHost),
         port: settings.dbPort > 0 ? settings.dbPort : 3306,
         userName: settings.dbUser.isNotEmpty ? settings.dbUser : 'root',
         password: settings.dbPassword,
@@ -796,14 +827,13 @@ class MySqlService {
         secure: false,
       );
       await conn.connect();
-      await _applyPayloadToMySql(conn, entityType, payload);
+      await _applyPayloadToMySql(conn, entityType, payload, action: action);
       isMySqlOnline.value = true;
     } catch (e) {
       debugPrint(
           'Direct MySQL push for $entityType queued to offline buffer: $e');
       isMySqlOnline.value = false;
     } finally {
-      DatabaseService.suppressSync = false;
       await _closeQuietly(conn, 'finally-cleanup');
     }
   }
@@ -811,10 +841,21 @@ class MySqlService {
   static Future<void> _applyPayloadToMySql(
     MySQLConnection conn,
     String entityType,
-    Map<String, dynamic> payload,
-  ) async {
+    Map<String, dynamic> payload, {
+    String action = 'create',
+  }) async {
     switch (entityType) {
       case 'product':
+        final sku = (payload['sku'] ?? '').toString();
+        if (action == 'delete') {
+          if (sku.isNotEmpty) {
+            await conn.execute(
+              'DELETE FROM `products` WHERE `sku` = :sku',
+              {'sku': sku},
+            );
+          }
+          break;
+        }
         await conn.execute('''
           INSERT INTO `products` (
             `sku`, `barcode`, `name`, `category_name`, `brand_name`, `unit`,
@@ -835,7 +876,7 @@ class MySqlService {
             `pack_size` = VALUES(`pack_size`),
             `updated_at` = NOW();
         ''', {
-          'sku': payload['sku'] ?? '',
+          'sku': sku,
           'barcode': payload['barcode'] ?? '',
           'name': payload['name'] ?? '',
           'category': payload['category_name'] ?? 'General',
@@ -855,6 +896,33 @@ class MySqlService {
 
       case 'sale':
         final saleData = payload['sale'] as Map<String, dynamic>? ?? payload;
+        final invNo = (saleData['invoice_no'] ?? '').toString();
+        if (invNo.isEmpty) break;
+
+        final existingRes = await conn.execute(
+          'SELECT `id` FROM `sales` WHERE `invoice_no` = :invNo LIMIT 1',
+          {'invNo': invNo},
+        );
+        final alreadyExisted = existingRes.rows.isNotEmpty;
+
+        if (action == 'delete') {
+          if (alreadyExisted) {
+            final existingId =
+                int.tryParse(existingRes.rows.first.colAt(0) ?? '0') ?? 0;
+            if (existingId > 0) {
+              await conn.execute(
+                'DELETE FROM `sale_items` WHERE `sale_id` = :saleId',
+                {'saleId': existingId},
+              );
+              await conn.execute(
+                'DELETE FROM `sales` WHERE `id` = :saleId',
+                {'saleId': existingId},
+              );
+            }
+          }
+          break;
+        }
+
         final res = await conn.execute('''
           INSERT INTO `sales` (
             `invoice_no`, `customer_name`, `subtotal`, `discount`, `tax_amount`,
@@ -863,12 +931,19 @@ class MySqlService {
             :invNo, :custName, :subtotal, :discount, :tax,
             :total, :paid, :payMethod, :payStatus, :saleStatus, :note
           ) ON DUPLICATE KEY UPDATE
+            `customer_name` = VALUES(`customer_name`),
+            `subtotal` = VALUES(`subtotal`),
+            `discount` = VALUES(`discount`),
+            `tax_amount` = VALUES(`tax_amount`),
             `total_amount` = VALUES(`total_amount`),
             `paid_amount` = VALUES(`paid_amount`),
+            `payment_method` = VALUES(`payment_method`),
             `payment_status` = VALUES(`payment_status`),
+            `sale_status` = VALUES(`sale_status`),
+            `note` = VALUES(`note`),
             `updated_at` = NOW();
         ''', {
-          'invNo': saleData['invoice_no'] ?? '',
+          'invNo': invNo,
           'custName': saleData['customer_name'] ?? 'Walk-in Customer',
           'subtotal': (saleData['subtotal'] as num?)?.toDouble() ?? 0.0,
           'discount': (saleData['discount'] as num?)?.toDouble() ?? 0.0,
@@ -881,11 +956,29 @@ class MySqlService {
           'note': saleData['note'] ?? '',
         });
 
-        final saleId = res.lastInsertID > BigInt.zero
-            ? res.lastInsertID.toInt()
-            : (saleData['id'] ?? 1);
-        final items = payload['items'] as List<dynamic>?;
-        if (items != null) {
+        int saleId = 0;
+        if (alreadyExisted) {
+          saleId = int.tryParse(existingRes.rows.first.colAt(0) ?? '0') ?? 0;
+        } else if (res.lastInsertID > BigInt.zero) {
+          saleId = res.lastInsertID.toInt();
+        } else {
+          final lookup = await conn.execute(
+            'SELECT `id` FROM `sales` WHERE `invoice_no` = :invNo LIMIT 1',
+            {'invNo': invNo},
+          );
+          if (lookup.rows.isNotEmpty) {
+            saleId = int.tryParse(lookup.rows.first.colAt(0) ?? '0') ?? 0;
+          }
+        }
+
+        final items = (payload['items'] ?? saleData['items']) as List<dynamic>?;
+        if (saleId > 0 && items != null) {
+          if (alreadyExisted) {
+            await conn.execute(
+              'DELETE FROM `sale_items` WHERE `sale_id` = :saleId',
+              {'saleId': saleId},
+            );
+          }
           for (final rawItem in items) {
             final item = rawItem as Map<String, dynamic>;
             await conn.execute('''
@@ -904,8 +997,12 @@ class MySqlService {
               'subtotal': (item['subtotal'] as num?)?.toDouble() ?? 0.0,
             });
 
-            // Decrement MySQL stock quantity
-            if (item['sku'] != null && (item['sku'] as String).isNotEmpty) {
+            // Only decrement MySQL stock once on initial final sale insert
+            if (!alreadyExisted &&
+                action == 'create' &&
+                (saleData['sale_status'] ?? 'final') == 'final' &&
+                item['sku'] != null &&
+                (item['sku'] as String).isNotEmpty) {
               await conn.execute('''
                 UPDATE `products` SET `stock_quantity` = `stock_quantity` - :qty WHERE `sku` = :sku;
               ''', {
@@ -918,6 +1015,16 @@ class MySqlService {
         break;
 
       case 'contact':
+        if (action == 'delete') {
+          final name = (payload['name'] ?? '').toString();
+          if (name.isNotEmpty) {
+            await conn.execute(
+              'DELETE FROM `contacts` WHERE `name` = :name',
+              {'name': name},
+            );
+          }
+          break;
+        }
         await conn.execute('''
           INSERT INTO `contacts` (
             `type`, `name`, `business_name`, `phone`, `email`, `address`, `balance`
@@ -943,6 +1050,16 @@ class MySqlService {
       case 'purchase':
         final purchaseData =
             payload['purchase'] as Map<String, dynamic>? ?? payload;
+        final refNo = (purchaseData['ref_no'] ?? '').toString();
+        if (action == 'delete') {
+          if (refNo.isNotEmpty) {
+            await conn.execute(
+              'DELETE FROM `purchases` WHERE `ref_no` = :refNo',
+              {'refNo': refNo},
+            );
+          }
+          break;
+        }
         await conn.execute('''
           INSERT INTO `purchases` (
             `ref_no`, `supplier_name`, `status`, `payment_status`, `total_amount`, `paid_amount`, `notes`
@@ -953,7 +1070,7 @@ class MySqlService {
             `paid_amount` = VALUES(`paid_amount`),
             `updated_at` = NOW();
         ''', {
-          'refNo': purchaseData['ref_no'] ?? '',
+          'refNo': refNo,
           'suppName': purchaseData['supplier_name'] ?? 'Supplier',
           'status': purchaseData['status'] ?? 'received',
           'payStatus': purchaseData['payment_status'] ?? 'paid',

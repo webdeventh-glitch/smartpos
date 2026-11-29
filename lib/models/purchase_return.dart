@@ -11,6 +11,7 @@ class PurchaseReturn {
   final String date;
   final double totalAmount;
   final double refundAmount;
+  final String refundMethod; // 'credit_note', 'cash', 'bank'
   final String status;
   final String reason;
   final String note;
@@ -26,6 +27,7 @@ class PurchaseReturn {
     required this.date,
     required this.totalAmount,
     required this.refundAmount,
+    this.refundMethod = 'credit_note',
     this.status = 'completed',
     this.reason = 'Near Expiry / Damaged',
     this.note = '',
@@ -44,7 +46,7 @@ class PurchaseReturn {
         'date': date,
         'total_amount': totalAmount,
         'refund_amount': refundAmount,
-        'refund_method': 'cash',
+        'refund_method': refundMethod,
         'status': status,
         'reason': reason,
         'note': note,
@@ -63,6 +65,10 @@ class PurchaseReturn {
         date: map['date'] as String? ?? '',
         totalAmount: (map['total_amount'] as num?)?.toDouble() ?? 0.0,
         refundAmount: (map['refund_amount'] as num?)?.toDouble() ?? 0.0,
+        refundMethod:
+            (map['refund_method'] as String?)?.trim().isNotEmpty == true
+                ? (map['refund_method'] as String).trim()
+                : 'credit_note',
         status: map['status'] as String? ?? 'completed',
         reason: map['reason'] as String? ?? '',
         note: map['note'] as String? ?? '',
@@ -74,10 +80,12 @@ class PurchaseReturnItem {
   final int? id;
   final int returnId;
   final int productId;
+  final int? variationId;
   final String productName;
   final String sku;
   final String batchNumber;
   final double quantity;
+  final double unitMultiplier;
   final double unitPrice;
   final double subtotal;
 
@@ -85,10 +93,12 @@ class PurchaseReturnItem {
     this.id,
     required this.returnId,
     required this.productId,
+    this.variationId,
     required this.productName,
     this.sku = '',
     this.batchNumber = '',
     required this.quantity,
+    this.unitMultiplier = 1.0,
     required this.unitPrice,
     required this.subtotal,
   });
@@ -110,10 +120,12 @@ class PurchaseReturnItem {
         id: map['id'] as int?,
         returnId: map['return_id'] as int? ?? 0,
         productId: map['product_id'] as int? ?? 0,
+        variationId: map['variation_id'] as int?,
         productName: map['product_name'] as String? ?? '',
         sku: map['sku'] as String? ?? '',
         batchNumber: map['batch_number'] as String? ?? '',
         quantity: (map['quantity'] as num?)?.toDouble() ?? 0.0,
+        unitMultiplier: (map['unit_multiplier'] as num?)?.toDouble() ?? 1.0,
         unitPrice: (map['unit_price'] as num?)?.toDouble() ?? 0.0,
         subtotal: (map['subtotal'] as num?)?.toDouble() ?? 0.0,
       );

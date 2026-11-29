@@ -13,20 +13,69 @@ import 'number_to_words_service.dart';
 class PdfExportService {
   PdfExportService._();
 
+  static pw.Font? _cachedRegularFont;
+  static pw.Font? _cachedBoldFont;
+  static bool _fontLoadAttempted = false;
+
+  static final RegExp _rtlScriptRegex = RegExp(
+    r'[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]',
+  );
+
+  /// Returns `true` when [text] contains Arabic, Urdu, Persian, or Pashto characters.
+  static bool containsRtlScript(String text) => _rtlScriptRegex.hasMatch(text);
+
+  static pw.ThemeData? _resolveUnicodeTheme() {
+    if (!_fontLoadAttempted) {
+      _fontLoadAttempted = true;
+      final winDir = Platform.environment['WINDIR'] ?? r'C:\Windows';
+      final regularCandidates = <String>[
+        'assets/fonts/NotoNaskhArabic-Regular.ttf',
+        '$winDir\\Fonts\\tahoma.ttf',
+        '$winDir\\Fonts\\arial.ttf',
+        '$winDir\\Fonts\\segoeui.ttf',
+      ];
+      final boldCandidates = <String>[
+        'assets/fonts/NotoNaskhArabic-Bold.ttf',
+        '$winDir\\Fonts\\tahomabd.ttf',
+        '$winDir\\Fonts\\arialbd.ttf',
+        '$winDir\\Fonts\\segoeuib.ttf',
+      ];
+      for (final path in regularCandidates) {
+        try {
+          final f = File(path);
+          if (f.existsSync()) {
+            final bytes = f.readAsBytesSync();
+            _cachedRegularFont = pw.Font.ttf(ByteData.sublistView(bytes));
+            break;
+          }
+        } catch (_) {}
+      }
+      for (final path in boldCandidates) {
+        try {
+          final f = File(path);
+          if (f.existsSync()) {
+            final bytes = f.readAsBytesSync();
+            _cachedBoldFont = pw.Font.ttf(ByteData.sublistView(bytes));
+            break;
+          }
+        } catch (_) {}
+      }
+    }
+    if (_cachedRegularFont == null) return null;
+    return pw.ThemeData.withFont(
+      base: _cachedRegularFont!,
+      bold: _cachedBoldFont ?? _cachedRegularFont!,
+      italic: _cachedRegularFont!,
+      boldItalic: _cachedBoldFont ?? _cachedRegularFont!,
+    );
+  }
+
   static String _safeText(String input) {
     if (input.isEmpty) return input;
+    final hasUnicodeFont = _resolveUnicodeTheme() != null;
     final mapped = input
         .replaceAll('₨', 'Rs.')
         .replaceAll('₹', 'Rs.')
-        .replaceAll('€', 'EUR')
-        .replaceAll('£', 'GBP')
-        .replaceAll('¥', 'JPY')
-        .replaceAll('₩', 'KRW')
-        .replaceAll('฿', 'THB')
-        .replaceAll('₫', 'VND')
-        .replaceAll('₱', 'PHP')
-        .replaceAll('₪', 'ILS')
-        .replaceAll('¢', 'c')
         .replaceAll('—', '-')
         .replaceAll('–', '-')
         .replaceAll('‒', '-')
@@ -62,8 +111,29 @@ class PdfExportService {
         .replaceAll('№', 'No.')
         .replaceAll('\u00A0', ' ');
 
+    if (hasUnicodeFont) {
+      final buf = StringBuffer();
+      for (final code in mapped.runes) {
+        if (code >= 32 || code == 10 || code == 13 || code == 9) {
+          buf.writeCharCode(code);
+        }
+      }
+      return buf.toString();
+    }
+
+    final fallbackMapped = mapped
+        .replaceAll('€', 'EUR')
+        .replaceAll('£', 'GBP')
+        .replaceAll('¥', 'JPY')
+        .replaceAll('₩', 'KRW')
+        .replaceAll('฿', 'THB')
+        .replaceAll('₫', 'VND')
+        .replaceAll('₱', 'PHP')
+        .replaceAll('₪', 'ILS')
+        .replaceAll('¢', 'c');
+
     final buf = StringBuffer();
-    for (final code in mapped.runes) {
+    for (final code in fallbackMapped.runes) {
       if (code >= 32 && code <= 126) {
         buf.writeCharCode(code);
       } else if (code == 10 || code == 13 || code == 9) {
@@ -253,7 +323,13 @@ class PdfExportService {
     final logoImg =
         activeLayout.showLogo ? _tryLoadImage(settings.logoPath) : null;
 
-    final doc = pw.Document();
+    final theme = _resolveUnicodeTheme();
+    final doc = pw.Document(theme: theme);
+    final isRtlDoc = containsRtlScript(settings.businessName) ||
+        containsRtlScript(sale.customerName) ||
+        (sale.items?.any((it) => containsRtlScript(it.displayName)) ?? false) ||
+        const {'ar', 'ur', 'fa', 'ps'}
+            .contains(settings.activePrimaryLanguage.toLowerCase());
 
     final compHeader =
         FiscalEInvoiceService.getComplianceReceiptHeader(settings);
@@ -618,6 +694,9 @@ class PdfExportService {
                       totalLine(activeLayout.taxLabel,
                           '+$cur ${sale.taxAmount.toStringAsFixed(2)}'),
                     ],
+                    if (sale.shipping > 0)
+                      totalLine('Shipping / Delivery',
+                          '+$cur ${sale.shipping.toStringAsFixed(2)}'),
                     pw.Divider(),
                     totalLine(
                       activeLayout.totalLabel,
@@ -692,6 +771,7 @@ class PdfExportService {
       doc.addPage(
         pw.Page(
           pageFormat: pageFormat,
+          textDirection: isRtlDoc ? pw.TextDirection.rtl : pw.TextDirection.ltr,
           build: (_) => pw.Column(
             crossAxisAlignment: pw.CrossAxisAlignment.stretch,
             children: [
@@ -707,6 +787,7 @@ class PdfExportService {
       doc.addPage(
         pw.MultiPage(
           pageFormat: pageFormat,
+          textDirection: isRtlDoc ? pw.TextDirection.rtl : pw.TextDirection.ltr,
           build: (_) => [
             buildHeader(),
             pw.SizedBox(height: 12),
@@ -738,17 +819,25 @@ class PdfExportService {
     required Purchase purchase,
     required BusinessSettings settings,
   }) async {
-    final doc = pw.Document();
+    final theme = _resolveUnicodeTheme();
+    final doc = pw.Document(theme: theme);
+    final items = purchase.getItems();
+    final isRtlDoc = containsRtlScript(settings.businessName) ||
+        containsRtlScript(purchase.supplierName) ||
+        items.any(
+            (it) => containsRtlScript((it['product_name'] ?? '').toString())) ||
+        const {'ar', 'ur', 'fa', 'ps'}
+            .contains(settings.activePrimaryLanguage.toLowerCase());
     final rawCur = _safeText(
         settings.currencySymbol.isNotEmpty ? settings.currencySymbol : 'Rs.');
     final cur = rawCur.trim().isNotEmpty ? rawCur.trim() : 'Rs.';
     final logoImg =
         settings.showLogoOnReceipt ? _tryLoadImage(settings.logoPath) : null;
-    final items = purchase.getItems();
 
     doc.addPage(
       pw.MultiPage(
         pageFormat: PdfPageFormat.a4,
+        textDirection: isRtlDoc ? pw.TextDirection.rtl : pw.TextDirection.ltr,
         build: (_) => [
           pw.Row(
             mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
@@ -913,13 +1002,22 @@ class PdfExportService {
     required BusinessSettings settings,
     Map<String, String>? summaryMetrics,
   }) async {
-    final doc = pw.Document();
+    final theme = _resolveUnicodeTheme();
+    final doc = pw.Document(theme: theme);
+    final isRtlDoc = containsRtlScript(settings.businessName) ||
+        containsRtlScript(title) ||
+        containsRtlScript(subtitle) ||
+        headers.any(containsRtlScript) ||
+        rows.any((r) => r.any(containsRtlScript)) ||
+        const {'ar', 'ur', 'fa', 'ps'}
+            .contains(settings.activePrimaryLanguage.toLowerCase());
     final logoImg =
         settings.showLogoOnReceipt ? _tryLoadImage(settings.logoPath) : null;
 
     doc.addPage(
       pw.MultiPage(
         pageFormat: PdfPageFormat.a4,
+        textDirection: isRtlDoc ? pw.TextDirection.rtl : pw.TextDirection.ltr,
         build: (_) => [
           pw.Row(
             mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
@@ -1032,14 +1130,18 @@ class PdfExportService {
     return outFile;
   }
 
-  /// Opens saved PDF using the OS default PDF handler (Edge/Adobe/Preview) for instant print/view.
+  /// Opens saved PDF using the OS default PDF handler without `cmd.exe /c start` shell injection.
   static Future<bool> openPdfFile(File file) async {
     try {
+      if (!file.existsSync()) return false;
       if (Platform.isWindows) {
-        await Process.run('cmd.exe', ['/c', 'start', '', file.path]);
+        await Process.run('explorer.exe', [file.path]);
+        return true;
+      } else if (Platform.isMacOS) {
+        await Process.run('open', [file.path]);
         return true;
       }
-      await Process.run('open', [file.path]);
+      await Process.run('xdg-open', [file.path]);
       return true;
     } catch (e, st) {
       AppLogger.warning(
@@ -1049,7 +1151,7 @@ class PdfExportService {
   }
 
   /// Exports [bytes] to a PDF file and opens the user's default mail client with prefilled
-  /// invoice details (`mailto:`) plus saved file path for quick attachment.
+  /// invoice details (`mailto:`) without shell splitting on `&` or command injection.
   static Future<File> emailPdfInvoice({
     required Uint8List bytes,
     required String baseName,
@@ -1073,7 +1175,20 @@ class PdfExportService {
     );
     try {
       if (Platform.isWindows) {
-        await Process.run('cmd.exe', ['/c', 'start', '', uri.toString()]);
+        await Process.run(
+          'powershell',
+          [
+            '-NoProfile',
+            '-NonInteractive',
+            '-Command',
+            r'Start-Process -FilePath $env:SMARTPOS_TARGET_URI',
+          ],
+          environment: {'SMARTPOS_TARGET_URI': uri.toString()},
+        );
+      } else if (Platform.isMacOS) {
+        await Process.run('open', [uri.toString()]);
+      } else {
+        await Process.run('xdg-open', [uri.toString()]);
       }
     } catch (e, st) {
       AppLogger.warning(

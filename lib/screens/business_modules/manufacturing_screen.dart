@@ -108,7 +108,7 @@ class _ManufacturingScreenState extends State<ManufacturingScreen>
     final prods = await db.getProducts();
 
     var recipes = await db.getModuleRecords('manufacturing', recordType: 'bom');
-    if (recipes.isEmpty) {
+    if (recipes.isEmpty && !widget.settings.isConfigured) {
       for (final r in _seedRecipes) {
         await db.saveModuleRecord(
           moduleKey: 'manufacturing',
@@ -121,7 +121,7 @@ class _ManufacturingScreenState extends State<ManufacturingScreen>
     }
     var orders =
         await db.getModuleRecords('manufacturing', recordType: 'work_order');
-    if (orders.isEmpty) {
+    if (orders.isEmpty && !widget.settings.isConfigured) {
       for (final o in _seedWorkOrders) {
         await db.saveModuleRecord(
           moduleKey: 'manufacturing',
@@ -411,12 +411,14 @@ class _ManufacturingScreenState extends State<ManufacturingScreen>
     final scrapCtrl = TextEditingController(text: '0');
     final overheadCtrl = TextEditingController(text: '2000.0');
 
-    // Attempt to match with existing product
+    // Attempt to match with existing product (do NOT fall back to _products.first!)
+    final explicitProductId = (wo['productId'] as num?)?.toInt();
     final matchedProduct = _products.cast<Product?>().firstWhere(
           (p) =>
+              (explicitProductId != null && p!.id == explicitProductId) ||
               p!.name.toLowerCase().trim() == recipeName.toLowerCase().trim() ||
               recipeName.toLowerCase().contains(p.name.toLowerCase()),
-          orElse: () => _products.isNotEmpty ? _products.first : null,
+          orElse: () => null,
         );
 
     // Calculate estimated unit cost for scrap loss valuation
@@ -455,6 +457,7 @@ class _ManufacturingScreenState extends State<ManufacturingScreen>
 
     Product? manualRawMaterial;
     final manualRawQtyCtrl = TextEditingController(text: '1.0');
+    bool isSubmittingRun = false;
 
     if (!mounted) return;
 
@@ -840,140 +843,167 @@ class _ManufacturingScreenState extends State<ManufacturingScreen>
                   icon: const Icon(Icons.check_circle_rounded, size: 18),
                   label:
                       Text(PosLocalization.tr('Complete & Update Inventory')),
-                  onPressed: () async {
-                    final producedQty =
-                        double.tryParse(yieldCtrl.text) ?? targetQty;
-                    final scrapQty = double.tryParse(scrapCtrl.text) ?? 0.0;
-                    final overhead = double.tryParse(overheadCtrl.text) ?? 0.0;
-
-                    // Atomic transaction: Increment finished goods & deduct raw materials
-                    int rawMaterialsDeducted = 0;
-                    await db.db.transaction((txn) async {
-                      // 1. Increment Finished Product inventory in SQLite
-                      if (matchedProduct != null && matchedProduct.id != null) {
-                        await txn.rawUpdate(
-                          'UPDATE products SET stock_quantity = stock_quantity + ? WHERE id = ?',
-                          [producedQty, matchedProduct.id],
-                        );
-                        // Update location inventory
-                        await txn.rawUpdate(
-                          'UPDATE product_locations SET qty_available = qty_available + ? WHERE product_id = ?',
-                          [producedQty, matchedProduct.id],
-                        );
-                      }
-
-                      // 2. Deduct Raw Material components
-                      if (bundleComponents.isNotEmpty) {
-                        for (final comp in bundleComponents) {
-                          final subProdId = comp['sub_product_id'] as int?;
-                          if (subProdId != null) {
-                            final compRatio =
-                                (comp['quantity'] as num?)?.toDouble() ?? 1.0;
-                            final deductQty = compRatio * producedQty;
-                            await txn.rawUpdate(
-                              'UPDATE products SET stock_quantity = stock_quantity - ? WHERE id = ?',
-                              [deductQty, subProdId],
+                  onPressed: isSubmittingRun
+                      ? null
+                      : () async {
+                          if (isSubmittingRun) return;
+                          if (matchedProduct == null ||
+                              matchedProduct.id == null) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text(
+                                    'Cannot complete production run: BOM recipe is not linked to any existing finished product in catalog.'),
+                                backgroundColor: Colors.red,
+                              ),
                             );
-                            await txn.rawUpdate(
-                              'UPDATE product_locations SET qty_available = qty_available - ? WHERE product_id = ?',
-                              [deductQty, subProdId],
-                            );
-                            rawMaterialsDeducted++;
+                            return;
                           }
-                        }
-                      } else if (manualRawMaterial != null &&
-                          manualRawMaterial?.id != null) {
-                        final compRatio =
-                            double.tryParse(manualRawQtyCtrl.text) ?? 1.0;
-                        final deductQty = compRatio * producedQty;
-                        await txn.rawUpdate(
-                          'UPDATE products SET stock_quantity = stock_quantity - ? WHERE id = ?',
-                          [deductQty, manualRawMaterial!.id],
-                        );
-                        await txn.rawUpdate(
-                          'UPDATE product_locations SET qty_available = qty_available - ? WHERE product_id = ?',
-                          [deductQty, manualRawMaterial!.id],
-                        );
-                        rawMaterialsDeducted++;
-                      }
+                          setDlgState(() => isSubmittingRun = true);
+                          try {
+                            final producedQty =
+                                double.tryParse(yieldCtrl.text) ?? targetQty;
+                            final scrapQty =
+                                double.tryParse(scrapCtrl.text) ?? 0.0;
+                            final overhead =
+                                double.tryParse(overheadCtrl.text) ?? 0.0;
 
-                      // 3. Log overhead expense if specified
-                      if (overhead > 0) {
-                        await txn.insert('expenses', {
-                          'category': 'Manufacturing Overhead',
-                          'amount': overhead,
-                          'ref_no': 'MFG-$woNo',
-                          'note':
-                              'Production run overhead for $recipeName ($woNo)',
-                          'date': DateTime.now().toIso8601String(),
-                          'payment_method': 'cash',
-                        });
-                      }
+                            // Atomic transaction: Increment finished goods & deduct raw materials
+                            int rawMaterialsDeducted = 0;
+                            await db.db.transaction((txn) async {
+                              // 1. Increment Finished Product inventory in SQLite
+                              await txn.rawUpdate(
+                                'UPDATE products SET stock_quantity = stock_quantity + ? WHERE id = ?',
+                                [producedQty, matchedProduct.id],
+                              );
+                              // Update location inventory
+                              await txn.rawUpdate(
+                                'UPDATE product_locations SET qty_available = qty_available + ? WHERE product_id = ?',
+                                [producedQty, matchedProduct.id],
+                              );
 
-                      final totalRun = producedQty + scrapQty;
-                      final scrapRate =
-                          totalRun > 0 ? (scrapQty / totalRun) * 100.0 : 0.0;
-                      final scrapLoss = scrapQty * estUnitCost;
+                              // 2. Deduct Raw Material components
+                              if (bundleComponents.isNotEmpty) {
+                                for (final comp in bundleComponents) {
+                                  final subProdId =
+                                      comp['sub_product_id'] as int?;
+                                  if (subProdId != null) {
+                                    final compRatio = (comp['quantity'] as num?)
+                                            ?.toDouble() ??
+                                        1.0;
+                                    final deductQty = compRatio * producedQty;
+                                    await txn.rawUpdate(
+                                      'UPDATE products SET stock_quantity = stock_quantity - ? WHERE id = ?',
+                                      [deductQty, subProdId],
+                                    );
+                                    await txn.rawUpdate(
+                                      'UPDATE product_locations SET qty_available = qty_available - ? WHERE product_id = ?',
+                                      [deductQty, subProdId],
+                                    );
+                                    rawMaterialsDeducted++;
+                                  }
+                                }
+                              } else if (manualRawMaterial != null &&
+                                  manualRawMaterial?.id != null) {
+                                final compRatio =
+                                    double.tryParse(manualRawQtyCtrl.text) ??
+                                        1.0;
+                                final deductQty = compRatio * producedQty;
+                                await txn.rawUpdate(
+                                  'UPDATE products SET stock_quantity = stock_quantity - ? WHERE id = ?',
+                                  [deductQty, manualRawMaterial!.id],
+                                );
+                                await txn.rawUpdate(
+                                  'UPDATE product_locations SET qty_available = qty_available - ? WHERE product_id = ?',
+                                  [deductQty, manualRawMaterial!.id],
+                                );
+                                rawMaterialsDeducted++;
+                              }
 
-                      // 4. Mark work order completed
-                      wo['status'] = 'Completed';
-                      wo['progress'] = 1.0;
-                      wo['stage'] = '4. Completed & Stocked';
-                      wo['producedQty'] = producedQty;
-                      wo['scrapQty'] = scrapQty;
-                      wo['scrapRate'] = scrapRate;
-                      wo['scrapLoss'] = scrapLoss;
-                      wo['completedAt'] = DateTime.now().toIso8601String();
-                      if (bundleComponents.isNotEmpty) {
-                        wo['consumedComponents'] = bundleComponents
-                            .map((c) => {
-                                  'id': c['sub_product_id'],
-                                  'name': c['product_name'],
-                                  'deducted':
-                                      ((c['quantity'] as num?)?.toDouble() ??
-                                              1.0) *
-                                          producedQty,
-                                })
-                            .toList();
-                      } else if (manualRawMaterial != null) {
-                        wo['consumedComponents'] = [
-                          {
-                            'id': manualRawMaterial!.id,
-                            'name': manualRawMaterial!.name,
-                            'deducted':
-                                (double.tryParse(manualRawQtyCtrl.text) ??
-                                        1.0) *
-                                    producedQty,
+                              // 3. Log overhead expense if specified
+                              if (overhead > 0) {
+                                await txn.insert('expenses', {
+                                  'category': 'Manufacturing Overhead',
+                                  'amount': overhead,
+                                  'ref_no': 'MFG-$woNo',
+                                  'note':
+                                      'Production run overhead for $recipeName ($woNo)',
+                                  'date': DateTime.now().toIso8601String(),
+                                  'payment_method': 'cash',
+                                });
+                              }
+
+                              final totalRun = producedQty + scrapQty;
+                              final scrapRate = totalRun > 0
+                                  ? (scrapQty / totalRun) * 100.0
+                                  : 0.0;
+                              final scrapLoss = scrapQty * estUnitCost;
+
+                              // 4. Mark work order completed
+                              wo['status'] = 'Completed';
+                              wo['progress'] = 1.0;
+                              wo['stage'] = '4. Completed & Stocked';
+                              wo['producedQty'] = producedQty;
+                              wo['scrapQty'] = scrapQty;
+                              wo['scrapRate'] = scrapRate;
+                              wo['scrapLoss'] = scrapLoss;
+                              wo['completedAt'] =
+                                  DateTime.now().toIso8601String();
+                              if (bundleComponents.isNotEmpty) {
+                                wo['consumedComponents'] = bundleComponents
+                                    .map((c) => {
+                                          'id': c['sub_product_id'],
+                                          'name': c['product_name'],
+                                          'deducted': ((c['quantity'] as num?)
+                                                      ?.toDouble() ??
+                                                  1.0) *
+                                              producedQty,
+                                        })
+                                    .toList();
+                              } else if (manualRawMaterial != null) {
+                                wo['consumedComponents'] = [
+                                  {
+                                    'id': manualRawMaterial!.id,
+                                    'name': manualRawMaterial!.name,
+                                    'deducted': (double.tryParse(
+                                                manualRawQtyCtrl.text) ??
+                                            1.0) *
+                                        producedQty,
+                                  }
+                                ];
+                              }
+
+                              await db.saveModuleRecord(
+                                id: wo['_dbId'] as int?,
+                                moduleKey: 'manufacturing',
+                                recordType: 'work_order',
+                                title: '${wo['orderNo']} • ${wo['recipe']}',
+                                status: 'Completed',
+                                data: wo,
+                                txn: txn,
+                              );
+                            });
+
+                            if (ctx.mounted) Navigator.pop(ctx);
+                            await _loadProductionData();
+
+                            if (mounted) {
+                              final rawMsg = rawMaterialsDeducted > 0
+                                  ? ' & $rawMaterialsDeducted raw materials deducted'
+                                  : '';
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                      'Work Order $woNo completed: +${producedQty.toInt()} units added to finished stock$rawMsg!'),
+                                  backgroundColor: const Color(0xFF10B981),
+                                ),
+                              );
+                            }
+                          } finally {
+                            if (ctx.mounted) {
+                              setDlgState(() => isSubmittingRun = false);
+                            }
                           }
-                        ];
-                      }
-
-                      await db.saveModuleRecord(
-                        id: wo['_dbId'] as int?,
-                        moduleKey: 'manufacturing',
-                        recordType: 'work_order',
-                        title: '${wo['orderNo']} • ${wo['recipe']}',
-                        status: 'Completed',
-                        data: wo,
-                      );
-                    });
-
-                    if (ctx.mounted) Navigator.pop(ctx);
-                    await _loadProductionData();
-
-                    if (mounted) {
-                      final rawMsg = rawMaterialsDeducted > 0
-                          ? ' & $rawMaterialsDeducted raw materials deducted'
-                          : '';
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text(
-                              'Work Order $woNo completed: +${producedQty.toInt()} units added to finished stock$rawMsg!'),
-                          backgroundColor: const Color(0xFF10B981),
-                        ),
-                      );
-                    }
-                  },
+                        },
                 ),
               ],
             );

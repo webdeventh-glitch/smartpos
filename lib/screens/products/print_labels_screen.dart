@@ -71,17 +71,84 @@ class _PrintLabelsScreenState extends State<PrintLabelsScreen> {
   }
 
   Widget _buildBarcodeVisual(String code) {
-    final safeCode = code.trim().isEmpty ? '000000' : code.trim();
-    final barcodeData =
-        pw.Barcode.code128().make(safeCode, width: 170, height: 38);
-    return Container(
-      height: 38,
-      width: 170,
-      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-      child: CustomPaint(
-        painter: _RealBarcodePainter(barcodeData),
-      ),
-    );
+    final raw = code.trim().isEmpty ? '000000' : code.trim();
+    final asciiClean = raw.replaceAll(RegExp(r'[^\x20-\x7E]'), '');
+    final safeCode = asciiClean.isEmpty ? '000000' : asciiClean;
+    try {
+      final barcodeData =
+          pw.Barcode.code128().make(safeCode, width: 170, height: 38);
+      return Container(
+        height: 38,
+        width: 170,
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+        child: CustomPaint(
+          painter: _RealBarcodePainter(barcodeData),
+        ),
+      );
+    } catch (_) {
+      return Container(
+        height: 38,
+        width: 170,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: const Color(0xFFFEF2F2),
+          borderRadius: BorderRadius.circular(4),
+          border: Border.all(color: const Color(0xFFFCA5A5)),
+        ),
+        child: const Text(
+          'Invalid Barcode Chars',
+          style: TextStyle(
+              fontSize: 10,
+              color: Color(0xFFDC2626),
+              fontWeight: FontWeight.bold),
+        ),
+      );
+    }
+  }
+
+  pw.Widget _buildSafePdfBarcode({
+    required String barcodeType,
+    required String rawCode,
+    required double width,
+    required double height,
+    required bool drawText,
+    required double fontSize,
+  }) {
+    final cleaned =
+        rawCode.trim().replaceAll(RegExp(r'[^\x20-\x7E]'), '').trim();
+    final safe = cleaned.isEmpty ? '000000' : cleaned;
+    try {
+      final bc = BarcodeTypeBadge.pwBarcodeFor(barcodeType, safe);
+      // Validate ahead of PDF layout so invalid check-digit/charset never throws during build
+      bc.make(safe, width: width, height: height);
+      return pw.BarcodeWidget(
+        barcode: bc,
+        data: safe,
+        width: width,
+        height: height,
+        drawText: drawText,
+        textStyle: pw.TextStyle(fontSize: fontSize),
+      );
+    } catch (_) {
+      try {
+        pw.Barcode.code128().make(safe, width: width, height: height);
+        return pw.BarcodeWidget(
+          barcode: pw.Barcode.code128(),
+          data: safe,
+          width: width,
+          height: height,
+          drawText: drawText,
+          textStyle: pw.TextStyle(fontSize: fontSize),
+        );
+      } catch (_) {
+        return pw.Container(
+          width: width,
+          height: height,
+          alignment: pw.Alignment.center,
+          child: pw.Text(safe, style: pw.TextStyle(fontSize: fontSize)),
+        );
+      }
+    }
   }
 
   Future<Uint8List> _generateLabelsPdf(
@@ -160,18 +227,15 @@ class _PrintLabelsScreenState extends State<PrintLabelsScreen> {
                       maxLines: 1,
                     ),
                   pw.SizedBox(height: 1),
-                  pw.BarcodeWidget(
-                    barcode: BarcodeTypeBadge.pwBarcodeFor(
-                      p.barcodeType.isNotEmpty
-                          ? p.barcodeType
-                          : widget.settings.defaultBarcodeType,
-                      code,
-                    ),
-                    data: code,
+                  _buildSafePdfBarcode(
+                    barcodeType: p.barcodeType.isNotEmpty
+                        ? p.barcodeType
+                        : widget.settings.defaultBarcodeType,
+                    rawCode: code,
                     width: barcodeW,
                     height: barcodeH,
                     drawText: _showBarcodeNumber,
-                    textStyle: const pw.TextStyle(fontSize: 6),
+                    fontSize: 6,
                   ),
                   if (_showPrice) ...[
                     pw.SizedBox(height: 1),
@@ -253,18 +317,15 @@ class _PrintLabelsScreenState extends State<PrintLabelsScreen> {
                         maxLines: 1,
                       ),
                     pw.SizedBox(height: 2),
-                    pw.BarcodeWidget(
-                      barcode: BarcodeTypeBadge.pwBarcodeFor(
-                        p.barcodeType.isNotEmpty
-                            ? p.barcodeType
-                            : widget.settings.defaultBarcodeType,
-                        code,
-                      ),
-                      data: code,
+                    _buildSafePdfBarcode(
+                      barcodeType: p.barcodeType.isNotEmpty
+                          ? p.barcodeType
+                          : widget.settings.defaultBarcodeType,
+                      rawCode: code,
                       width: 130,
                       height: 26,
                       drawText: _showBarcodeNumber,
-                      textStyle: const pw.TextStyle(fontSize: 6.5),
+                      fontSize: 6.5,
                     ),
                     if (_showPrice) ...[
                       pw.SizedBox(height: 2),
@@ -808,99 +869,117 @@ class _PrintLabelsScreenState extends State<PrintLabelsScreen> {
                               'Add items above to preview printable barcode labels.'),
                           style: const TextStyle(color: Color(0xFF94A3B8))),
                     )
-                  else
+                  else ...[
+                    if (totalLabelsToPrint > 24)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 12),
+                        child: Text(
+                          'Showing first 24 of $totalLabelsToPrint labels in live preview (all $totalLabelsToPrint labels will print in PDF).',
+                          style: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: Color(0xFF4F46E5)),
+                        ),
+                      ),
                     Wrap(
                       spacing: 12,
                       runSpacing: 12,
-                      children: selectedProducts.expand((p) {
-                        final qty = _selectedProductQuantities[p.id] ?? 0;
-                        return List.generate(qty, (index) {
-                          return Container(
-                            width: 210,
-                            padding: const EdgeInsets.all(10),
-                            decoration: BoxDecoration(
-                              color: Colors.white,
-                              borderRadius: BorderRadius.circular(6),
-                              border: Border.all(
-                                  color: Colors.black.withValues(alpha: 0.18)),
-                              boxShadow: const [
-                                BoxShadow(
-                                    color: Color(0x04000000),
-                                    blurRadius: 4,
-                                    offset: Offset(0, 1)),
-                              ],
-                            ),
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                if (_showBusinessName)
-                                  Text(
-                                    widget.settings.businessName,
-                                    style: const TextStyle(
-                                        fontSize: 10,
-                                        fontWeight: FontWeight.w800,
-                                        letterSpacing: -0.2),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                if (_showProductName)
-                                  Text(
-                                    p.name,
-                                    style: const TextStyle(
-                                        fontSize: 11,
-                                        fontWeight: FontWeight.w700),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                const SizedBox(height: 4),
-                                _buildBarcodeVisual(p.barcode),
-                                const SizedBox(height: 2),
-                                if (_showBarcodeNumber)
-                                  Text(
-                                    p.barcode,
-                                    style: const TextStyle(
-                                        fontSize: 10,
-                                        fontFamily: 'monospace',
-                                        fontWeight: FontWeight.bold),
-                                  ),
-                                if (_showPrice) ...[
+                      children: selectedProducts
+                          .expand((p) {
+                            final qty = _selectedProductQuantities[p.id] ?? 0;
+                            return List.generate(qty, (_) => p);
+                          })
+                          .take(24)
+                          .map((p) {
+                            return Container(
+                              width: 210,
+                              padding: const EdgeInsets.all(10),
+                              decoration: BoxDecoration(
+                                color: Colors.white,
+                                borderRadius: BorderRadius.circular(6),
+                                border: Border.all(
+                                    color:
+                                        Colors.black.withValues(alpha: 0.18)),
+                                boxShadow: const [
+                                  BoxShadow(
+                                      color: Color(0x04000000),
+                                      blurRadius: 4,
+                                      offset: Offset(0, 1)),
+                                ],
+                              ),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  if (_showBusinessName)
+                                    Text(
+                                      widget.settings.businessName,
+                                      style: const TextStyle(
+                                          fontSize: 10,
+                                          fontWeight: FontWeight.w800,
+                                          letterSpacing: -0.2),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  if (_showProductName)
+                                    Text(
+                                      p.name,
+                                      style: const TextStyle(
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w700),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  const SizedBox(height: 4),
+                                  _buildBarcodeVisual(p.barcode),
                                   const SizedBox(height: 2),
-                                  Text(
-                                    'Price: $currency${p.sellingPrice.toStringAsFixed(2)}',
-                                    style: const TextStyle(
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w900,
-                                        color: Color(0xFF0F172A)),
-                                  ),
+                                  if (_showBarcodeNumber)
+                                    Text(
+                                      p.barcode,
+                                      style: const TextStyle(
+                                          fontSize: 10,
+                                          fontFamily: 'monospace',
+                                          fontWeight: FontWeight.bold),
+                                    ),
+                                  if (_showPrice) ...[
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      'Price: $currency${p.sellingPrice.toStringAsFixed(2)}',
+                                      style: const TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w900,
+                                          color: Color(0xFF0F172A)),
+                                    ),
+                                  ],
+                                  if (_showExpiryDate &&
+                                      p.expiryDate != null &&
+                                      p.expiryDate!.isNotEmpty) ...[
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      'EXP: ${p.expiryDate}',
+                                      style: const TextStyle(
+                                          fontSize: 9,
+                                          fontWeight: FontWeight.bold,
+                                          color: Color(0xFFDC2626)),
+                                    ),
+                                  ],
+                                  if (_showBatchNo &&
+                                      p.batchNumber != null &&
+                                      p.batchNumber!.isNotEmpty) ...[
+                                    const SizedBox(height: 1),
+                                    Text(
+                                      'BATCH: ${p.batchNumber}',
+                                      style: const TextStyle(
+                                          fontSize: 9,
+                                          color: Color(0xFF475569)),
+                                    ),
+                                  ],
                                 ],
-                                if (_showExpiryDate &&
-                                    p.expiryDate != null &&
-                                    p.expiryDate!.isNotEmpty) ...[
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    'EXP: ${p.expiryDate}',
-                                    style: const TextStyle(
-                                        fontSize: 9,
-                                        fontWeight: FontWeight.bold,
-                                        color: Color(0xFFDC2626)),
-                                  ),
-                                ],
-                                if (_showBatchNo &&
-                                    p.batchNumber != null &&
-                                    p.batchNumber!.isNotEmpty) ...[
-                                  const SizedBox(height: 1),
-                                  Text(
-                                    'BATCH: ${p.batchNumber}',
-                                    style: const TextStyle(
-                                        fontSize: 9, color: Color(0xFF475569)),
-                                  ),
-                                ],
-                              ],
-                            ),
-                          );
-                        });
-                      }).toList(),
+                              ),
+                            );
+                          })
+                          .toList(),
                     ),
+                  ],
                 ],
               ),
             ),

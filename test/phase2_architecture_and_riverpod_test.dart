@@ -12,6 +12,7 @@ import 'package:desktop_starter/models/customer_group.dart';
 import 'package:desktop_starter/models/expense.dart';
 import 'package:desktop_starter/models/product.dart';
 import 'package:desktop_starter/models/purchase_item.dart';
+import 'package:desktop_starter/models/user.dart';
 import 'package:desktop_starter/navigation/app_routes.dart';
 import 'package:desktop_starter/providers/providers.dart';
 import 'package:desktop_starter/repositories/repositories.dart';
@@ -222,6 +223,14 @@ void main() {
     testWidgets(
         'SmartSidebar emits typed AppRoute on tap without magic indices',
         (tester) async {
+      AuthService.switchUser(User(
+        id: 1,
+        name: 'Admin User',
+        username: 'admin',
+        password: 'x',
+        role: 'Superadmin',
+      ));
+      addTearDown(AuthService.logout);
       tester.view.physicalSize = const Size(1280, 800);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.resetPhysicalSize);

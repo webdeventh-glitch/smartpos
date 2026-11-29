@@ -60,7 +60,7 @@ class InventoryRepository extends BaseRepository
     final rows =
         await db.rawQuery('SELECT MAX(id) as max_id FROM stock_transfers');
     final maxId = (rows.first['max_id'] as int?) ?? 0;
-    return 'ST-2026-${(maxId + 1).toString().padLeft(4, '0')}';
+    return 'ST-${DateTime.now().year}-${(maxId + 1).toString().padLeft(4, '0')}';
   }
 
   Future<List<StockTransfer>> getStockTransfers() async {
@@ -81,70 +81,40 @@ class InventoryRepository extends BaseRepository
     };
   }
 
-  Future<void> _adjustLocationStock(
-    dynamic txn, {
-    required int productId,
-    required int locationId,
-    required double delta,
-  }) async {
-    final nowStr = DateTime.now().toIso8601String();
-    final existing = await txn.query(
-      'product_locations',
-      where: 'product_id = ? AND location_id = ?',
-      whereArgs: [productId, locationId],
-      limit: 1,
-    );
-    if (existing.isEmpty) {
-      double baseQty = 0.0;
-      if (locationId == 1) {
-        final pRows = await txn.query(
-          'products',
-          columns: ['stock_quantity'],
-          where: 'id = ?',
-          whereArgs: [productId],
-          limit: 1,
-        );
-        if (pRows.isNotEmpty) {
-          baseQty = (pRows.first['stock_quantity'] as num?)?.toDouble() ?? 0.0;
-        }
-      }
-      await txn.insert('product_locations', {
-        'product_id': productId,
-        'location_id': locationId,
-        'qty_available': baseQty + delta,
-        'updated_at': nowStr,
-      });
-    } else {
-      await txn.rawUpdate(
-        'UPDATE product_locations SET qty_available = qty_available + ?, updated_at = ? WHERE product_id = ? AND location_id = ?',
-        [delta, nowStr, productId, locationId],
-      );
-    }
-  }
-
   Future<int> createStockTransfer(StockTransfer transfer) async {
+    requirePermission('inventory.transfer');
+    if (transfer.fromLocationId == transfer.toLocationId) {
+      throw ArgumentError(
+          'Source and destination locations cannot be the same.');
+    }
     final transferId = await db.transaction((txn) async {
       final id = await txn.insert('stock_transfers', transfer.toMap());
-      // Deduct stock from source location when dispatched ('in_transit' or 'completed'),
-      // and credit destination location cleanly when 'completed'.
+      // Deduct stock from source location BEFORE mutating global stock (prevents Branch 1 2x deduction).
+      // Global `products.stock_quantity` represents available company stock across all branches:
+      // - While 'in_transit': source branch decreases by qty, global available decreases by qty.
+      // - When 'completed': source branch decreases by qty, destination branch increases by qty,
+      //   so net company-wide stock remains unchanged (SUM(product_locations) == products.stock_quantity).
       if (transfer.status == 'completed' || transfer.status == 'in_transit') {
         for (final item in transfer.getItems()) {
-          await txn.rawUpdate(
-            'UPDATE products SET stock_quantity = stock_quantity - ? WHERE id = ?',
-            [item.quantity, item.productId],
-          );
-          await _adjustLocationStock(
+          await adjustLocationStock(
             txn,
             productId: item.productId,
             locationId: transfer.fromLocationId,
             delta: -item.quantity,
           );
           if (transfer.status == 'completed') {
-            await _adjustLocationStock(
+            await adjustLocationStock(
               txn,
               productId: item.productId,
               locationId: transfer.toLocationId,
               delta: item.quantity,
+            );
+          } else {
+            // 'in_transit': stock left source and has not yet arrived at destination
+            await adjustProductAndVariationStock(
+              txn,
+              productId: item.productId,
+              delta: -item.quantity,
             );
           }
         }
@@ -167,6 +137,7 @@ class InventoryRepository extends BaseRepository
   /// Update stock transfer status (e.g. 'pending' -> 'in_transit', 'in_transit' -> 'completed', or revert)
   Future<bool> updateStockTransferStatus(
       int transferId, String newStatus) async {
+    requirePermission('inventory.transfer');
     final ok = await db.transaction((txn) async {
       final rows = await txn.query('stock_transfers',
           where: 'id = ?', whereArgs: [transferId], limit: 1);
@@ -177,72 +148,86 @@ class InventoryRepository extends BaseRepository
 
       final items = transfer.getItems();
 
-      // 1. Moving from pending to in_transit or completed -> Deduct stock from source
+      // 1. Moving from pending -> in_transit or completed
       if (oldStatus == 'pending' &&
           (newStatus == 'in_transit' || newStatus == 'completed')) {
         for (final item in items) {
-          await txn.rawUpdate(
-            'UPDATE products SET stock_quantity = stock_quantity - ? WHERE id = ?',
-            [item.quantity, item.productId],
-          );
-          await _adjustLocationStock(
+          await adjustLocationStock(
             txn,
             productId: item.productId,
             locationId: transfer.fromLocationId,
             delta: -item.quantity,
           );
           if (newStatus == 'completed') {
-            await _adjustLocationStock(
+            await adjustLocationStock(
               txn,
               productId: item.productId,
               locationId: transfer.toLocationId,
               delta: item.quantity,
             );
+          } else {
+            await adjustProductAndVariationStock(
+              txn,
+              productId: item.productId,
+              delta: -item.quantity,
+            );
           }
         }
       }
-      // 2. Moving from in_transit to completed -> Credit destination location
+      // 2. Moving from in_transit -> completed: credit destination AND restore global available stock
       else if (oldStatus == 'in_transit' && newStatus == 'completed') {
         for (final item in items) {
-          await _adjustLocationStock(
+          await adjustLocationStock(
             txn,
             productId: item.productId,
             locationId: transfer.toLocationId,
             delta: item.quantity,
           );
+          await adjustProductAndVariationStock(
+            txn,
+            productId: item.productId,
+            delta: item.quantity,
+          );
         }
       }
-      // 3. Reverting completed -> in_transit -> Remove destination credit
+      // 3. Reverting completed -> in_transit: remove destination credit and mark global stock in-transit
       else if (oldStatus == 'completed' && newStatus == 'in_transit') {
         for (final item in items) {
-          await _adjustLocationStock(
+          await adjustLocationStock(
             txn,
             productId: item.productId,
             locationId: transfer.toLocationId,
             delta: -item.quantity,
           );
+          await adjustProductAndVariationStock(
+            txn,
+            productId: item.productId,
+            delta: -item.quantity,
+          );
         }
       }
-      // 4. Reverting in_transit or completed -> pending -> Restore source (and undo destination if completed)
+      // 4. Reverting in_transit or completed -> pending
       else if ((oldStatus == 'in_transit' || oldStatus == 'completed') &&
           newStatus == 'pending') {
         for (final item in items) {
-          await txn.rawUpdate(
-            'UPDATE products SET stock_quantity = stock_quantity + ? WHERE id = ?',
-            [item.quantity, item.productId],
-          );
-          await _adjustLocationStock(
+          await adjustLocationStock(
             txn,
             productId: item.productId,
             locationId: transfer.fromLocationId,
             delta: item.quantity,
           );
           if (oldStatus == 'completed') {
-            await _adjustLocationStock(
+            await adjustLocationStock(
               txn,
               productId: item.productId,
               locationId: transfer.toLocationId,
               delta: -item.quantity,
+            );
+          } else {
+            await adjustProductAndVariationStock(
+              txn,
+              productId: item.productId,
+              delta: item.quantity,
             );
           }
         }
@@ -275,25 +260,26 @@ class InventoryRepository extends BaseRepository
           where: 'id = ?', whereArgs: [id], limit: 1);
       if (rows.isNotEmpty) {
         final transfer = StockTransfer.fromMap(rows.first);
-        // If transfer had deducted stock (in_transit or completed), restore back to source
         if (transfer.status == 'completed' || transfer.status == 'in_transit') {
           for (final item in transfer.getItems()) {
-            await txn.rawUpdate(
-              'UPDATE products SET stock_quantity = stock_quantity + ? WHERE id = ?',
-              [item.quantity, item.productId],
-            );
-            await _adjustLocationStock(
+            await adjustLocationStock(
               txn,
               productId: item.productId,
               locationId: transfer.fromLocationId,
               delta: item.quantity,
             );
             if (transfer.status == 'completed') {
-              await _adjustLocationStock(
+              await adjustLocationStock(
                 txn,
                 productId: item.productId,
                 locationId: transfer.toLocationId,
                 delta: -item.quantity,
+              );
+            } else {
+              await adjustProductAndVariationStock(
+                txn,
+                productId: item.productId,
+                delta: item.quantity,
               );
             }
           }
@@ -317,7 +303,7 @@ class InventoryRepository extends BaseRepository
     final rows =
         await db.rawQuery('SELECT MAX(id) as max_id FROM stock_adjustments');
     final maxId = (rows.first['max_id'] as int?) ?? 0;
-    return 'ADJ-2026-${(maxId + 1).toString().padLeft(4, '0')}';
+    return 'ADJ-${DateTime.now().year}-${(maxId + 1).toString().padLeft(4, '0')}';
   }
 
   Future<List<StockAdjustment>> getStockAdjustments() async {
@@ -326,20 +312,22 @@ class InventoryRepository extends BaseRepository
   }
 
   Future<int> createStockAdjustment(StockAdjustment adjustment) async {
-    final isAddition = adjustment.adjustmentType.toLowerCase() == 'increase';
+    final adjType = adjustment.adjustmentType.toLowerCase();
+    final isAddition = adjType == 'increase' || adjType == 'addition';
     final adjId = await db.transaction((txn) async {
       final id = await txn.insert('stock_adjustments', adjustment.toMap());
       for (final item in adjustment.getItems()) {
         final delta = isAddition ? item.quantity.abs() : -item.quantity.abs();
-        await adjustProductAndVariationStock(
-          txn,
-          productId: item.productId,
-          delta: delta,
-        );
-        await _adjustLocationStock(
+        // Adjust location stock FIRST before mutating products.stock_quantity
+        await adjustLocationStock(
           txn,
           productId: item.productId,
           locationId: adjustment.locationId > 0 ? adjustment.locationId : 1,
+          delta: delta,
+        );
+        await adjustProductAndVariationStock(
+          txn,
+          productId: item.productId,
           delta: delta,
         );
       }
@@ -360,24 +348,26 @@ class InventoryRepository extends BaseRepository
   }
 
   Future<int> deleteStockAdjustment(int id) async {
+    requirePermission('inventory.adjust');
     final deleted = await db.transaction((txn) async {
       final rows = await txn.query('stock_adjustments',
           where: 'id = ?', whereArgs: [id], limit: 1);
       if (rows.isNotEmpty) {
         final adj = StockAdjustment.fromMap(rows.first);
-        final wasAddition = adj.adjustmentType.toLowerCase() == 'increase';
+        final adjType = adj.adjustmentType.toLowerCase();
+        final wasAddition = adjType == 'increase' || adjType == 'addition';
         for (final item in adj.getItems()) {
           final reverseDelta =
               wasAddition ? -item.quantity.abs() : item.quantity.abs();
-          await adjustProductAndVariationStock(
-            txn,
-            productId: item.productId,
-            delta: reverseDelta,
-          );
-          await _adjustLocationStock(
+          await adjustLocationStock(
             txn,
             productId: item.productId,
             locationId: adj.locationId > 0 ? adj.locationId : 1,
+            delta: reverseDelta,
+          );
+          await adjustProductAndVariationStock(
+            txn,
+            productId: item.productId,
             delta: reverseDelta,
           );
         }

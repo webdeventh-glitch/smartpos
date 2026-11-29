@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:desktop_starter/models/models.dart';
+import 'package:desktop_starter/services/auth_service.dart';
 import 'package:desktop_starter/services/database_service.dart';
 import 'package:desktop_starter/screens/main_shell.dart';
 
@@ -13,6 +14,14 @@ void main() {
 
   testWidgets('MainShell renders Smart POS header, sidebar and dashboard',
       (tester) async {
+    AuthService.switchUser(User(
+      id: 1,
+      name: 'Admin User',
+      username: 'admin',
+      password: 'x',
+      role: 'Superadmin',
+    ));
+    addTearDown(AuthService.logout);
     // Initialize in-memory database in runAsync
     await tester.runAsync(() async {
       await DatabaseService.initialize(customPath: inMemoryDatabasePath);

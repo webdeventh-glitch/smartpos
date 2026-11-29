@@ -9,6 +9,7 @@ import 'package:desktop_starter/models/models.dart';
 import 'package:desktop_starter/providers/providers.dart';
 import 'package:desktop_starter/screens/pos/pos_terminal_screen.dart';
 import 'package:desktop_starter/screens/products/products_list_screen.dart';
+import 'package:desktop_starter/services/auth_service.dart';
 import 'package:desktop_starter/services/database_encryption_service.dart';
 import 'package:desktop_starter/services/database_service.dart';
 import 'package:desktop_starter/services/pdf_export_service.dart';
@@ -680,6 +681,14 @@ void main() {
     testWidgets(
         'ProductsListScreen renders ProductThumbnail and loads next DB page on pagination tap',
         (tester) async {
+      AuthService.switchUser(User(
+        id: 1,
+        name: 'Admin User',
+        username: 'admin',
+        password: 'x',
+        role: 'Superadmin',
+      ));
+      addTearDown(AuthService.logout);
       tester.view.physicalSize = const Size(1440, 1000);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.resetPhysicalSize);

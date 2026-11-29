@@ -89,7 +89,11 @@ class _RecentTransactionsDialogState extends State<RecentTransactionsDialog> {
     double? custPrevBal;
     if (fullSale.customerId != null) {
       final cust = await db.getContactById(fullSale.customerId!);
-      custPrevBal = cust?.balance;
+      if (cust != null) {
+        custPrevBal = fullSale.saleStatus == 'final'
+            ? (cust.balance - fullSale.dueAmount)
+            : cust.balance;
+      }
     }
     if (!mounted) return;
 
@@ -107,6 +111,16 @@ class _RecentTransactionsDialogState extends State<RecentTransactionsDialog> {
   }
 
   Future<void> _initiateReturn(Sale summarySale) async {
+    if (summarySale.saleStatus != 'final') {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(PosLocalization.tr(
+              'Returns can only be processed for finalized sales.')),
+          backgroundColor: Colors.orange,
+        ),
+      );
+      return;
+    }
     final db = await DatabaseService.initialize();
     final fullSale = await db.getSaleByInvoiceNo(summarySale.invoiceNo);
     if (!mounted) return;

@@ -54,11 +54,13 @@ class _PurchaseReturnScreenState extends State<PurchaseReturnScreen> {
     final db = await DatabaseService.initialize();
     final nextRef = await db.generateNextPurchaseReturnRef();
 
-    final purchaseRefCtrl = TextEditingController(text: 'PO-2026-001');
+    final purchaseRefCtrl = TextEditingController();
     final qtyCtrl = TextEditingController(text: '5');
     final priceCtrl = TextEditingController(text: '100.00');
     final reasonCtrl =
         TextEditingController(text: 'Near Expiry / Distributor Return');
+    String refundMethod = 'credit_note';
+    bool isSubmitting = false;
 
     Contact? selectedSupplier = _suppliers.isNotEmpty ? _suppliers.first : null;
     Product? selectedProduct = _products.isNotEmpty ? _products.first : null;
@@ -239,6 +241,31 @@ class _PurchaseReturnScreenState extends State<PurchaseReturnScreen> {
                     ],
                   ),
                   const SizedBox(height: 14),
+                  _label('Settlement / Refund Method *', isDark),
+                  DropdownButtonFormField<String>(
+                    initialValue: refundMethod,
+                    dropdownColor:
+                        isDark ? const Color(0xFF1E293B) : Colors.white,
+                    decoration: const InputDecoration(isDense: true),
+                    items: const [
+                      DropdownMenuItem(
+                        value: 'credit_note',
+                        child:
+                            Text('Debit Note (Reduce Vendor Payable Balance)'),
+                      ),
+                      DropdownMenuItem(
+                        value: 'cash',
+                        child: Text('Cash Refund (Add to Open Cash Register)'),
+                      ),
+                      DropdownMenuItem(
+                        value: 'bank',
+                        child: Text('Bank Refund (Credit Bank Account)'),
+                      ),
+                    ],
+                    onChanged: (v) =>
+                        setDlgState(() => refundMethod = v ?? 'credit_note'),
+                  ),
+                  const SizedBox(height: 14),
                   _label('Return Reason / Damage Report', isDark),
                   TextFormField(
                       controller: reasonCtrl,
@@ -290,65 +317,90 @@ class _PurchaseReturnScreenState extends State<PurchaseReturnScreen> {
                             PosLocalization.tr('Confirm Purchase Return'),
                             style:
                                 const TextStyle(fontWeight: FontWeight.bold)),
-                        onPressed: () async {
-                          if (selectedProduct == null || qty <= 0) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                  content: Text(PosLocalization.tr(
-                                      'Please select product and quantity')),
-                                  backgroundColor: Colors.orange),
-                            );
-                            return;
-                          }
+                        onPressed: isSubmitting
+                            ? null
+                            : () async {
+                                if (selectedProduct == null || qty <= 0) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(
+                                        content: Text(PosLocalization.tr(
+                                            'Please select product and quantity')),
+                                        backgroundColor: Colors.orange),
+                                  );
+                                  return;
+                                }
+                                if (price <= 0) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(
+                                        content: Text(
+                                            'Purchase unit cost must be greater than zero.'),
+                                        backgroundColor: Colors.orange),
+                                  );
+                                  return;
+                                }
 
-                          if (qty > selectedProduct!.stockQuantity) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                  content: Text(
-                                      'Cannot return more than current stock (${selectedProduct!.stockQuantity})'),
-                                  backgroundColor: Colors.red),
-                            );
-                            return;
-                          }
+                                if (qty > selectedProduct!.stockQuantity) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(
+                                        content: Text(
+                                            'Cannot return more than current stock (${selectedProduct!.stockQuantity})'),
+                                        backgroundColor: Colors.red),
+                                  );
+                                  return;
+                                }
 
-                          final pr = PurchaseReturn(
-                            returnNo: nextRef,
-                            purchaseRef: purchaseRefCtrl.text.trim(),
-                            supplierId: selectedSupplier?.id,
-                            supplierName: selectedSupplier?.name ??
-                                'Standard Distributor',
-                            date: DateFormat('yyyy-MM-dd HH:mm:ss')
-                                .format(DateTime.now()),
-                            totalAmount: total,
-                            refundAmount: total,
-                            reason: reasonCtrl.text.trim(),
-                            items: [
-                              PurchaseReturnItem(
-                                returnId: 0,
-                                productId: selectedProduct!.id ?? 1,
-                                productName: selectedProduct!.name,
-                                sku: selectedProduct!.sku,
-                                batchNumber: selectedProduct!.batchNumber ?? '',
-                                quantity: qty,
-                                unitPrice: price,
-                                subtotal: total,
-                              ),
-                            ],
-                          );
+                                setDlgState(() => isSubmitting = true);
+                                final messenger = ScaffoldMessenger.of(context);
+                                try {
+                                  final pr = PurchaseReturn(
+                                    returnNo: nextRef,
+                                    purchaseRef:
+                                        purchaseRefCtrl.text.trim().isNotEmpty
+                                            ? purchaseRefCtrl.text.trim()
+                                            : 'DIRECT-PR',
+                                    supplierId: selectedSupplier?.id,
+                                    supplierName: selectedSupplier?.name ??
+                                        'Standard Distributor',
+                                    date: DateFormat('yyyy-MM-dd HH:mm:ss')
+                                        .format(DateTime.now()),
+                                    totalAmount: total,
+                                    refundAmount: total,
+                                    refundMethod: refundMethod,
+                                    reason: reasonCtrl.text.trim(),
+                                    items: [
+                                      PurchaseReturnItem(
+                                        returnId: 0,
+                                        productId: selectedProduct!.id ?? 1,
+                                        productName: selectedProduct!.name,
+                                        sku: selectedProduct!.sku,
+                                        batchNumber:
+                                            selectedProduct!.batchNumber ?? '',
+                                        quantity: qty,
+                                        unitPrice: price,
+                                        subtotal: total,
+                                      ),
+                                    ],
+                                  );
 
-                          await db.addPurchaseReturn(pr);
-                          if (ctx.mounted) Navigator.pop(ctx);
-                          _load();
+                                  await db.addPurchaseReturn(pr);
+                                  if (ctx.mounted) Navigator.pop(ctx);
+                                  _load();
 
-                          if (mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                  content: Text(
-                                      'Debit note $nextRef issued and vendor balance reduced!'),
-                                  backgroundColor: const Color(0xFF10B981)),
-                            );
-                          }
-                        },
+                                  if (mounted) {
+                                    messenger.showSnackBar(
+                                      SnackBar(
+                                          content: Text(
+                                              'Debit note $nextRef issued successfully!'),
+                                          backgroundColor:
+                                              const Color(0xFF10B981)),
+                                    );
+                                  }
+                                } finally {
+                                  if (ctx.mounted) {
+                                    setDlgState(() => isSubmitting = false);
+                                  }
+                                }
+                              },
                       ),
                     ],
                   ),

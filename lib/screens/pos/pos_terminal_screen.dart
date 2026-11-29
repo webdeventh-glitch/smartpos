@@ -105,6 +105,7 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen> {
   // Resumed Draft / Quotation Tracking
   int? _resumedSaleId;
   String? _resumedInvoiceNo;
+  bool _isSubmittingCheckout = false;
 
   // Reactive Cart State via Riverpod [cartProvider]
   List<CartItem> get _cart => ref.read(cartProvider).items;
@@ -1092,6 +1093,10 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen> {
             actions: [
               TextButton(
                 onPressed: () {
+                  setState(() {
+                    _manualOrderDiscountOverride = true;
+                    _appliedPromoRuleName = '';
+                  });
                   ref
                       .read(cartProvider.notifier)
                       .setOrderDiscount('fixed', 0.0);
@@ -1175,6 +1180,10 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen> {
                     return;
                   }
 
+                  setState(() {
+                    _manualOrderDiscountOverride = true;
+                    _appliedPromoRuleName = '';
+                  });
                   ref
                       .read(cartProvider.notifier)
                       .setOrderDiscount(tempType, parsed);
@@ -2406,7 +2415,7 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen> {
           );
         },
       ),
-    );
+    ).whenComplete(qtyCtrl.dispose);
   }
 
   String _productUnitCacheKey(Product p) =>
@@ -3511,7 +3520,7 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen> {
           ),
         ],
       ),
-    );
+    ).whenComplete(controller.dispose);
   }
 
   int? _getDaysUntilExpiry(String? expiryDate) =>
@@ -3612,7 +3621,7 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen> {
                       ),
                       const SizedBox(height: 6),
                       ...controlledItems.map((c) => Text(
-                          'â€¢ ${c.quantity.toInt()}x ${c.displayName}',
+                          '• ${c.quantity.toInt()}x ${c.displayName}',
                           style: const TextStyle(
                               fontWeight: FontWeight.bold, fontSize: 13))),
                     ],
@@ -3752,7 +3761,15 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen> {
           ),
         ],
       ),
-    );
+    ).whenComplete(() {
+      docNameCtrl.dispose();
+      docLicCtrl.dispose();
+      clinicCtrl.dispose();
+      patientNameCtrl.dispose();
+      patientCnicCtrl.dispose();
+      patientPhoneCtrl.dispose();
+      prescDateCtrl.dispose();
+    });
   }
 
   Future<void> _showNarcoticRegisterDialog() async {
@@ -3825,23 +3842,35 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen> {
                     onPressed: displayed.isEmpty
                         ? null
                         : () {
+                            String esc(Object? v) => (v ?? '')
+                                .toString()
+                                .replaceAll('&', '&amp;')
+                                .replaceAll('<', '&lt;')
+                                .replaceAll('>', '&gt;')
+                                .replaceAll('"', '&quot;')
+                                .replaceAll("'", '&#39;');
                             final html = StringBuffer();
                             html.writeln(
-                                '<h2>Narcotic & Controlled Substances Dispensation Register</h2>');
+                                '<h2>Narcotic &amp; Controlled Substances Dispensation Register</h2>');
                             html.writeln(
-                                '<p>Pharmacy: ${widget.settings.businessName} &bull; Drug License: ${widget.settings.drugLicenseNo}</p>');
+                                '<p>Pharmacy: ${esc(widget.settings.businessName)} &bull; Drug License: ${esc(widget.settings.drugLicenseNo)}</p>');
                             html.writeln(
                                 '<table border="1" cellspacing="0" cellpadding="6" width="100%">');
                             html.writeln(
-                                '<tr><th>Date</th><th>Invoice #</th><th>Medicine / Qty</th><th>Patient & CNIC</th><th>Prescribing Doctor</th><th>Hospital / Clinic</th></tr>');
+                                '<tr><th>Date</th><th>Invoice #</th><th>Medicine / Qty</th><th>Patient &amp; CNIC</th><th>Prescribing Doctor</th><th>Hospital / Clinic</th></tr>');
                             for (final r in displayed) {
+                              final rawDisp =
+                                  (r['dispensed_at'] ?? '').toString();
+                              final dispDate = rawDisp.length >= 10
+                                  ? rawDisp.substring(0, 10)
+                                  : rawDisp;
                               html.writeln('<tr>'
-                                  '<td>${(r['dispensed_at'] ?? '').toString().substring(0, 10)}</td>'
-                                  '<td>${r['invoice_no']}</td>'
-                                  '<td><strong>${r['product_name']}</strong> (${r['quantity']})</td>'
-                                  '<td>${r['patient_name']} &bull; ${r['patient_cnic']}</td>'
-                                  '<td>${r['doctor_name']} (${r['doctor_license_no']})</td>'
-                                  '<td>${r['clinic_hospital']}</td>'
+                                  '<td>${esc(dispDate)}</td>'
+                                  '<td>${esc(r['invoice_no'])}</td>'
+                                  '<td><strong>${esc(r['product_name'])}</strong> (${esc(r['quantity'])})</td>'
+                                  '<td>${esc(r['patient_name'])} &bull; ${esc(r['patient_cnic'])}</td>'
+                                  '<td>${esc(r['doctor_name'])} (${esc(r['doctor_license_no'])})</td>'
+                                  '<td>${esc(r['clinic_hospital'])}</td>'
                                   '</tr>');
                             }
                             html.writeln('</table>');
@@ -4555,7 +4584,8 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen> {
     final promo = PromotionsService.instance;
 
     // 1. Check Happy Hour auto-application ONLY if enabled by owner and cart discount not manually set
-    if (promo.isHappyHourEnabled &&
+    if (!_manualOrderDiscountOverride &&
+        promo.isHappyHourEnabled &&
         promo.isHappyHourActive() &&
         cart.discountValue == 0) {
       ref
@@ -4598,11 +4628,11 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen> {
     // 3. Check BOGO (Buy X Get Y) ONLY if enabled
     if (promo.isBogoEnabled) {
       final freeUnits = promo.calculateBogoFreeUnits(item.quantity);
-      if (freeUnits > 0) {
+      final lineGross = item.quantity * item.unitPrice;
+      if (freeUnits > 0 && lineGross > 0) {
         final bogoSavings =
             promo.calculateBogoSavings(item.unitPrice, item.quantity);
-        final effDiscountPercent =
-            (bogoSavings / (item.quantity * item.unitPrice)) * 100.0;
+        final effDiscountPercent = (bogoSavings / lineGross) * 100.0;
         ref
             .read(cartProvider.notifier)
             .setItemDiscount(idx, 'percentage', effDiscountPercent);
@@ -5605,21 +5635,31 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen> {
     );
   }
 
-  void _openImeiModal() {
+  Future<void> _openImeiModal() async {
+    final targetProd = _cart.isNotEmpty
+        ? _cart.last.product
+        : Product(
+            name: 'Mobile Phone Device',
+            sku: 'MOB-GEN',
+            barcode: 'MOB-GEN',
+            purchasePrice: 40000.0,
+            sellingPrice: 50000.0,
+            stockQuantity: 10.0,
+          );
+    List<ProductSerialBatch> availableSerials = const [];
+    if (targetProd.id != null) {
+      final db = await _dbFuture;
+      availableSerials = await db.getProductSerialsBatches(
+        targetProd.id!,
+        status: 'in_stock',
+      );
+    }
+    if (!mounted) return;
     showDialog(
       context: context,
       builder: (_) => ImeiPickerDialog(
-        product: _cart.isNotEmpty
-            ? _cart.last.product
-            : Product(
-                name: 'Mobile Phone Device',
-                sku: 'MOB-GEN',
-                barcode: 'MOB-GEN',
-                purchasePrice: 40000.0,
-                sellingPrice: 50000.0,
-                stockQuantity: 10.0,
-              ),
-        serials: const [],
+        product: targetProd,
+        serials: availableSerials,
         onSerialSelected: (imei) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
@@ -5639,7 +5679,11 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen> {
 
   void _applyPromoDiscountIfApplicable(List<CartItem> items) {
     if (_manualOrderDiscountOverride || _discountRules.isEmpty) return;
-    final eval = DiscountRule.evaluateCart(rules: _discountRules, items: items);
+    final eval = DiscountRule.evaluateCart(
+      rules: _discountRules,
+      items: items,
+      locationId: _selectedLocationId,
+    );
     final notifier = ref.read(cartProvider.notifier);
     if (eval.hasDiscount) {
       final current = ref.read(cartProvider);
@@ -5673,369 +5717,398 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen> {
     String bankName = '',
     String chequeDueDate = '',
   }) async {
-    final requiredPerm =
-        saleStatus == 'quotation' ? 'quotation.manage' : 'sale.create';
-    final currentUser = AuthService.currentUser;
-    if (currentUser != null && !currentUser.hasPermission(requiredPerm)) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            saleStatus == 'quotation'
-                ? 'Permission Denied: Missing quotation.manage authorization.'
-                : 'Permission Denied: Missing sale.create authorization.',
-          ),
-          backgroundColor: Colors.red,
-        ),
-      );
-      return;
-    }
-
-    if (_cart.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-            content: Text('Please add items to cart before checkout!'),
-            backgroundColor: Colors.orange),
-      );
-      return;
-    }
-
-    if (widget.settings.isPharmacy) {
-      final expiredItems = _cart.where((it) {
-        final days = _getDaysUntilExpiry(it.expiryDate);
-        return days != null && days < 0;
-      }).toList();
-      if (expiredItems.isNotEmpty) {
-        showDialog(
-          context: context,
-          builder: (ctx) => AlertDialog(
-            icon: const Icon(Icons.block_rounded,
-                color: Color(0xFFDC2626), size: 48),
-            title: const Text('DISPENSING HARD STOP: Expired Drugs in Cart',
-                style: TextStyle(
-                    color: Color(0xFFDC2626), fontWeight: FontWeight.bold)),
+    if (_isSubmittingCheckout) return;
+    _isSubmittingCheckout = true;
+    try {
+      final requiredPerm =
+          saleStatus == 'quotation' ? 'quotation.manage' : 'sale.create';
+      final currentUser = AuthService.currentUser;
+      if (currentUser != null && !currentUser.hasPermission(requiredPerm)) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
             content: Text(
-              'Checkout is blocked because the following drug(s) have expired:\n\n'
-              '${expiredItems.map((e) => 'â€¢ ${e.displayName} (Exp: ${e.expiryDate})').join('\n')}\n\n'
-              'Please remove expired items from the cart to proceed with checkout.',
+              saleStatus == 'quotation'
+                  ? 'Permission Denied: Missing quotation.manage authorization.'
+                  : 'Permission Denied: Missing sale.create authorization.',
             ),
-            actions: [
-              ElevatedButton(
-                style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFFDC2626),
-                    foregroundColor: Colors.white),
-                onPressed: () => Navigator.pop(ctx),
-                child: const Text('Understood'),
-              ),
-            ],
+            backgroundColor: Colors.red,
           ),
         );
         return;
       }
-    }
 
-    Map<String, dynamic>? narcoticPrescriptionData;
-    if (widget.settings.isPharmacy) {
-      final controlled = _cart.where((it) => _isControlledDrug(it)).toList();
-      if (controlled.isNotEmpty) {
-        if (!mounted) return;
-        final presc = await _showNarcoticPrescriptionDialog(controlled);
-        if (presc == null) {
-          // Cashier aborted entering doctor/prescription data
+      if (_cart.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+              content: Text('Please add items to cart before checkout!'),
+              backgroundColor: Colors.orange),
+        );
+        return;
+      }
+
+      if (widget.settings.isPharmacy) {
+        final expiredItems = _cart.where((it) {
+          final days = _getDaysUntilExpiry(it.expiryDate);
+          return days != null && days < 0;
+        }).toList();
+        if (expiredItems.isNotEmpty) {
+          showDialog(
+            context: context,
+            builder: (ctx) => AlertDialog(
+              icon: const Icon(Icons.block_rounded,
+                  color: Color(0xFFDC2626), size: 48),
+              title: const Text('DISPENSING HARD STOP: Expired Drugs in Cart',
+                  style: TextStyle(
+                      color: Color(0xFFDC2626), fontWeight: FontWeight.bold)),
+              content: Text(
+                'Checkout is blocked because the following drug(s) have expired:\n\n'
+                '${expiredItems.map((e) => '• ${e.displayName} (Exp: ${e.expiryDate})').join('\n')}\n\n'
+                'Please remove expired items from the cart to proceed with checkout.',
+              ),
+              actions: [
+                ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFFDC2626),
+                      foregroundColor: Colors.white),
+                  onPressed: () => Navigator.pop(ctx),
+                  child: const Text('Understood'),
+                ),
+              ],
+            ),
+          );
           return;
         }
-        narcoticPrescriptionData = presc;
       }
-    }
 
-    final db = await _dbFuture;
+      Map<String, dynamic>? narcoticPrescriptionData;
+      if (widget.settings.isPharmacy) {
+        final controlled = _cart.where((it) => _isControlledDrug(it)).toList();
+        if (controlled.isNotEmpty) {
+          if (!mounted) return;
+          final presc = await _showNarcoticPrescriptionDialog(controlled);
+          if (presc == null) {
+            // Cashier aborted entering doctor/prescription data
+            return;
+          }
+          narcoticPrescriptionData = presc;
+        }
+      }
 
-    // Ensure Cash Register is open before finalizing sale
-    if (saleStatus == 'final' &&
-        !Platform.environment.containsKey('FLUTTER_TEST')) {
-      final activeReg = await db.getActiveRegister();
-      if (activeReg == null) {
-        if (!mounted) return;
-        final opened = await showDialog<bool>(
-          context: context,
-          barrierDismissible: true,
-          builder: (ctx) => OpenRegisterDialog(
-            settings: widget.settings,
-            isDismissible: true,
-            onOpened: () => Navigator.of(ctx).pop(true),
-          ),
+      final db = await _dbFuture;
+
+      // Ensure Cash Register is open before finalizing sale
+      if (saleStatus == 'final' &&
+          !Platform.environment.containsKey('FLUTTER_TEST')) {
+        final activeReg = await db.getActiveRegister();
+        if (activeReg == null) {
+          if (!mounted) return;
+          final opened = await showDialog<bool>(
+            context: context,
+            barrierDismissible: true,
+            builder: (ctx) => OpenRegisterDialog(
+              settings: widget.settings,
+              isDismissible: true,
+              onOpened: () {
+                unawaited(ref.read(activeRegisterProvider.notifier).refresh());
+              },
+            ),
+          );
+          if (opened != true) {
+            if (mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(
+                  content: Text(
+                      'A cash register shift must be open before finalizing sales!'),
+                  backgroundColor: Colors.orange,
+                ),
+              );
+            }
+            return;
+          }
+        }
+      }
+
+      final now = DateFormat('yyyy-MM-dd HH:mm:ss').format(DateTime.now());
+      final invoiceNo = _resumedInvoiceNo ?? await db.generateNextInvoiceNo();
+
+      final rawNetBill =
+          double.parse((_grandTotal - loyaltyDiscount).toStringAsFixed(2));
+      final isNegativeExchange = rawNetBill < 0;
+      final exchangeRefundAmt = isNegativeExchange ? rawNetBill.abs() : 0.0;
+      final finalBillTotal = isNegativeExchange ? 0.0 : rawNetBill;
+      final resolvedPaidAmount = isNegativeExchange
+          ? 0.0
+          : paidAmount.clamp(0.0, double.infinity).toDouble();
+      final resolvedPayStatus = isNegativeExchange ? 'paid' : paymentStatus;
+      final resolvedRefundMethod =
+          paymentMethod == 'credit' ? 'credit_note' : paymentMethod;
+
+      // Loyalty points rewards calculation (1 point per 100 Rs spent, never negative)
+      final earnedPoints = (!_isCurrentCustomerWalkIn &&
+              _selectedCustomer?.id != null &&
+              resolvedPaidAmount > 0)
+          ? (resolvedPaidAmount / 100).floorToDouble()
+          : 0.0;
+
+      if (redeemedPoints > 0 || earnedPoints > 0) {
+        final loyaltySummary =
+            'Loyalty Rewards: ${redeemedPoints > 0 ? "Redeemed ${redeemedPoints.toInt()} pts (-${widget.settings.currencySymbol}${loyaltyDiscount.toStringAsFixed(2)}). " : ""}Earned +${earnedPoints.toInt()} pts';
+        note = note.isEmpty ? loyaltySummary : '$note • $loyaltySummary';
+      }
+      if (isNegativeExchange && exchangeRefundAmt > 0) {
+        final exchangeSummary =
+            'Exchange Net Refund: ${widget.settings.currencySymbol}${exchangeRefundAmt.toStringAsFixed(2)} (${resolvedRefundMethod.toUpperCase()})';
+        note = note.isEmpty ? exchangeSummary : '$note • $exchangeSummary';
+      }
+
+      final totalDiscount = _calculatedDiscount + loyaltyDiscount;
+      final cartSnapshot = ref.read(cartProvider);
+      final commAgent = _selectedCommissionAgent;
+      final commPct = commAgent?.commissionPercent ?? 0.0;
+      final commAmt =
+          (commAgent != null && commPct > 0 && saleStatus == 'final')
+              ? double.parse(
+                  ((finalBillTotal * commPct) / 100.0).toStringAsFixed(2))
+              : 0.0;
+
+      final effectiveCustomerName = (_isCurrentCustomerWalkIn &&
+              _customWalkInNameCtrl.text.trim().isNotEmpty)
+          ? _customWalkInNameCtrl.text.trim()
+          : (_selectedCustomer?.name ?? 'Walk-in Customer');
+
+      final taxableBase =
+          (_subtotal - _calculatedDiscount).clamp(0.0, double.infinity);
+      final resolvedTaxRate = cartSnapshot.selectedTaxGroup != null
+          ? cartSnapshot.selectedTaxGroup!.computeEffectiveRate(_taxRates)
+          : (cartSnapshot.selectedTaxRate?.amount ??
+              (_orderTax > 0 && taxableBase > 0
+                  ? double.parse(
+                      ((_orderTax / taxableBase) * 100.0).toStringAsFixed(2))
+                  : 0.0));
+
+      final sale = Sale(
+        invoiceNo: invoiceNo,
+        customerId: _selectedCustomer?.id,
+        customerName: effectiveCustomerName,
+        locationId: _selectedLocationId,
+        subtotal: _subtotal,
+        discount: totalDiscount,
+        taxAmount: _orderTax,
+        taxRate: resolvedTaxRate,
+        shipping: _shippingCharge,
+        totalAmount: finalBillTotal,
+        paidAmount: resolvedPaidAmount,
+        paymentMethod: paymentMethod,
+        paymentStatus: resolvedPayStatus,
+        saleStatus: saleStatus,
+        note: note,
+        createdAt: now,
+        commissionAgentId: commAgent?.id,
+        commissionAgentName: commAgent?.name ?? '',
+        commissionPercent: commPct,
+        commissionAmount: commAmt,
+        taxGroupId: cartSnapshot.selectedTaxGroup?.id,
+        taxBreakdownJson: cartSnapshot.taxBreakdown.isNotEmpty
+            ? jsonEncode(cartSnapshot.taxBreakdown)
+            : '',
+      );
+
+      final Sale completedSale;
+      if (_resumedSaleId != null) {
+        completedSale = await db.updateSale(
+          saleId: _resumedSaleId!,
+          sale: sale,
+          items: List.from(_cart),
+          splitTenders: isNegativeExchange ? null : splitTenders,
+          pointsRedeemed: redeemedPoints.round(),
+          pointsEarned: earnedPoints.round(),
+          netExchangeRefund: exchangeRefundAmt,
+          exchangeRefundMethod: resolvedRefundMethod,
         );
-        if (opened != true) {
+      } else if (widget.settings.isLanSecondaryTerminal &&
+          widget.settings.serverHost.trim().isNotEmpty &&
+          saleStatus == 'final' &&
+          !Platform.environment.containsKey('FLUTTER_TEST')) {
+        final remoteRes = await LanRealtimeService.instance.pushOrderToPrimary(
+          sale: sale,
+          items: List.from(_cart),
+          splitTenders: isNegativeExchange ? null : splitTenders,
+        );
+        if (remoteRes.success && remoteRes.invoiceNo != null) {
+          final primarySale = Sale.fromMap({
+            ...sale.toMap(),
+            'invoice_no': remoteRes.invoiceNo!,
+          });
+          completedSale = await db.createSale(
+            sale: primarySale,
+            items: List.from(_cart),
+            splitTenders: isNegativeExchange ? null : splitTenders,
+            chequeNumber: chequeNumber,
+            bankName: bankName,
+            chequeDueDate: chequeDueDate,
+            pointsRedeemed: redeemedPoints.round(),
+            pointsEarned: earnedPoints.round(),
+            enforceStock: false,
+            netExchangeRefund: exchangeRefundAmt,
+            exchangeRefundMethod: resolvedRefundMethod,
+          );
+        } else if ((remoteRes.error ?? '')
+            .toLowerCase()
+            .contains('insufficient stock')) {
           if (mounted) {
             ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(
-                content: Text(
-                    'A cash register shift must be open before finalizing sales!'),
-                backgroundColor: Colors.orange,
+              SnackBar(
+                content: Text(remoteRes.error!),
+                backgroundColor: const Color(0xFFEF4444),
               ),
             );
           }
           return;
-        }
-      }
-    }
-
-    final now = DateFormat('yyyy-MM-dd HH:mm:ss').format(DateTime.now());
-    final invoiceNo = _resumedInvoiceNo ?? await db.generateNextInvoiceNo();
-
-    // Loyalty points rewards calculation (1 point per 100 Rs spent)
-    final earnedPoints =
-        (!_isCurrentCustomerWalkIn && _selectedCustomer?.id != null)
-            ? (paidAmount / 100).floorToDouble()
-            : 0.0;
-
-    if (redeemedPoints > 0 || earnedPoints > 0) {
-      final loyaltySummary =
-          'Loyalty Rewards: ${redeemedPoints > 0 ? "Redeemed ${redeemedPoints.toInt()} pts (-${widget.settings.currencySymbol}${loyaltyDiscount.toStringAsFixed(2)}). " : ""}Earned +${earnedPoints.toInt()} pts';
-      note = note.isEmpty ? loyaltySummary : '$note â€¢ $loyaltySummary';
-    }
-
-    final totalDiscount = _calculatedDiscount + loyaltyDiscount;
-    final finalBillTotal =
-        (_grandTotal - loyaltyDiscount).clamp(0.0, double.infinity);
-    final cartSnapshot = ref.read(cartProvider);
-    final commAgent = _selectedCommissionAgent;
-    final commPct = commAgent?.commissionPercent ?? 0.0;
-    final commAmt = (commAgent != null && commPct > 0 && saleStatus == 'final')
-        ? double.parse(((finalBillTotal * commPct) / 100.0).toStringAsFixed(2))
-        : 0.0;
-
-    final effectiveCustomerName = (_isCurrentCustomerWalkIn &&
-            _customWalkInNameCtrl.text.trim().isNotEmpty)
-        ? _customWalkInNameCtrl.text.trim()
-        : (_selectedCustomer?.name ?? 'Walk-in Customer');
-
-    final sale = Sale(
-      invoiceNo: invoiceNo,
-      customerId: _selectedCustomer?.id,
-      customerName: effectiveCustomerName,
-      locationId: _selectedLocationId,
-      subtotal: _subtotal,
-      discount: totalDiscount,
-      taxAmount: _orderTax,
-      taxRate: cartSnapshot.selectedTaxGroup != null
-          ? cartSnapshot.selectedTaxGroup!.computeEffectiveRate(_taxRates)
-          : (cartSnapshot.selectedTaxRate?.amount ??
-              widget.settings.defaultTaxRate),
-      shipping: _shippingCharge,
-      totalAmount: finalBillTotal,
-      paidAmount: paidAmount,
-      paymentMethod: paymentMethod,
-      paymentStatus: paymentStatus,
-      saleStatus: saleStatus,
-      note: note,
-      createdAt: now,
-      commissionAgentId: commAgent?.id,
-      commissionAgentName: commAgent?.name ?? '',
-      commissionPercent: commPct,
-      commissionAmount: commAmt,
-      taxGroupId: cartSnapshot.selectedTaxGroup?.id,
-      taxBreakdownJson: cartSnapshot.taxBreakdown.isNotEmpty
-          ? jsonEncode(cartSnapshot.taxBreakdown)
-          : '',
-    );
-
-    final Sale completedSale;
-    if (_resumedSaleId != null) {
-      completedSale = await db.updateSale(
-        saleId: _resumedSaleId!,
-        sale: sale,
-        items: List.from(_cart),
-        splitTenders: splitTenders,
-        pointsRedeemed: redeemedPoints.round(),
-        pointsEarned: earnedPoints.round(),
-      );
-    } else if (widget.settings.isLanSecondaryTerminal &&
-        widget.settings.serverHost.trim().isNotEmpty &&
-        saleStatus == 'final' &&
-        !Platform.environment.containsKey('FLUTTER_TEST')) {
-      final remoteRes = await LanRealtimeService.instance.pushOrderToPrimary(
-        sale: sale,
-        items: List.from(_cart),
-        splitTenders: splitTenders,
-      );
-      if (remoteRes.success && remoteRes.invoiceNo != null) {
-        final primarySale = Sale(
-          invoiceNo: remoteRes.invoiceNo!,
-          customerId: sale.customerId,
-          customerName: sale.customerName,
-          locationId: sale.locationId,
-          subtotal: sale.subtotal,
-          discount: sale.discount,
-          taxAmount: sale.taxAmount,
-          taxRate: sale.taxRate,
-          shipping: sale.shipping,
-          totalAmount: sale.totalAmount,
-          paidAmount: sale.paidAmount,
-          paymentMethod: sale.paymentMethod,
-          paymentStatus: sale.paymentStatus,
-          saleStatus: sale.saleStatus,
-          note: sale.note,
-          createdAt: sale.createdAt,
-        );
-        completedSale = await db.createSale(
-          sale: primarySale,
-          items: List.from(_cart),
-          splitTenders: splitTenders,
-          chequeNumber: chequeNumber,
-          bankName: bankName,
-          chequeDueDate: chequeDueDate,
-          pointsRedeemed: redeemedPoints.round(),
-          pointsEarned: earnedPoints.round(),
-          enforceStock: false,
-        );
-      } else if ((remoteRes.error ?? '')
-          .toLowerCase()
-          .contains('insufficient stock')) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(remoteRes.error!),
-              backgroundColor: const Color(0xFFEF4444),
-            ),
+        } else {
+          completedSale = await db.createSale(
+            sale: sale,
+            items: List.from(_cart),
+            splitTenders: isNegativeExchange ? null : splitTenders,
+            chequeNumber: chequeNumber,
+            bankName: bankName,
+            chequeDueDate: chequeDueDate,
+            pointsRedeemed: redeemedPoints.round(),
+            pointsEarned: earnedPoints.round(),
+            enforceStock: !widget.settings.allowOverselling,
+            netExchangeRefund: exchangeRefundAmt,
+            exchangeRefundMethod: resolvedRefundMethod,
           );
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text(
+                    'LAN Main Server offline: bill saved to local counter queue.'),
+                backgroundColor: Color(0xFFD97706),
+              ),
+            );
+          }
         }
-        return;
       } else {
         completedSale = await db.createSale(
           sale: sale,
           items: List.from(_cart),
-          splitTenders: splitTenders,
+          splitTenders: isNegativeExchange ? null : splitTenders,
           chequeNumber: chequeNumber,
           bankName: bankName,
           chequeDueDate: chequeDueDate,
           pointsRedeemed: redeemedPoints.round(),
           pointsEarned: earnedPoints.round(),
           enforceStock: !widget.settings.allowOverselling,
+          netExchangeRefund: exchangeRefundAmt,
+          exchangeRefundMethod: resolvedRefundMethod,
         );
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text(
-                  'LAN Main Server offline: bill saved to local counter queue.'),
-              backgroundColor: Color(0xFFD97706),
-            ),
-          );
+      }
+
+      if (narcoticPrescriptionData != null) {
+        for (final item in _cart.where((it) => _isControlledDrug(it))) {
+          await db.addNarcoticPrescription({
+            'sale_id': completedSale.id,
+            'invoice_no': completedSale.invoiceNo,
+            'product_id': item.product.id,
+            'product_name': item.product.name,
+            'quantity': item.quantity,
+            'patient_name': narcoticPrescriptionData['patient_name'],
+            'patient_cnic': narcoticPrescriptionData['patient_cnic'] ?? '',
+            'patient_phone': narcoticPrescriptionData['patient_phone'] ?? '',
+            'doctor_name': narcoticPrescriptionData['doctor_name'],
+            'doctor_license_no':
+                narcoticPrescriptionData['doctor_license_no'] ?? '',
+            'clinic_hospital':
+                narcoticPrescriptionData['clinic_hospital'] ?? '',
+            'prescription_date':
+                narcoticPrescriptionData['prescription_date'] ??
+                    DateTime.now().toIso8601String().substring(0, 10),
+            'dispensed_at': DateTime.now().toIso8601String(),
+          });
         }
       }
-    } else {
-      completedSale = await db.createSale(
-        sale: sale,
-        items: List.from(_cart),
-        splitTenders: splitTenders,
-        chequeNumber: chequeNumber,
-        bankName: bankName,
-        chequeDueDate: chequeDueDate,
-        pointsRedeemed: redeemedPoints.round(),
-        pointsEarned: earnedPoints.round(),
-        enforceStock: !widget.settings.allowOverselling,
-      );
-    }
 
-    if (narcoticPrescriptionData != null) {
-      for (final item in _cart.where((it) => _isControlledDrug(it))) {
-        await db.addNarcoticPrescription({
-          'sale_id': completedSale.id,
-          'invoice_no': completedSale.invoiceNo,
-          'product_id': item.product.id,
-          'product_name': item.product.name,
-          'quantity': item.quantity,
-          'patient_name': narcoticPrescriptionData['patient_name'],
-          'patient_cnic': narcoticPrescriptionData['patient_cnic'] ?? '',
-          'patient_phone': narcoticPrescriptionData['patient_phone'] ?? '',
-          'doctor_name': narcoticPrescriptionData['doctor_name'],
-          'doctor_license_no':
-              narcoticPrescriptionData['doctor_license_no'] ?? '',
-          'clinic_hospital': narcoticPrescriptionData['clinic_hospital'] ?? '',
-          'prescription_date': narcoticPrescriptionData['prescription_date'] ??
-              DateTime.now().toIso8601String().substring(0, 10),
-          'dispensed_at': DateTime.now().toIso8601String(),
+      if (mounted) {
+        PosSoundService.playSaleComplete(
+            enabled: widget.settings.enablePosSounds);
+        ref.read(cartProvider.notifier).clear(resetHistory: true);
+        setState(() {
+          _resumedSaleId = null;
+          _resumedInvoiceNo = null;
+          _appliedPromoRuleName = '';
+          _manualOrderDiscountOverride = false;
         });
-      }
-    }
+        _loadInitialData();
+        _refocusBarcodeIfEnabled();
 
-    if (mounted) {
-      PosSoundService.playSaleComplete(
-          enabled: widget.settings.enablePosSounds);
-      ref.read(cartProvider.notifier).clear(resetHistory: true);
-      setState(() {
-        _resumedSaleId = null;
-        _resumedInvoiceNo = null;
-        _appliedPromoRuleName = '';
-        _manualOrderDiscountOverride = false;
-      });
-      _loadInitialData();
-      _refocusBarcodeIfEnabled();
-
-      if (saleStatus == 'draft') {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Row(
-              children: [
-                const Icon(Icons.check_circle_rounded,
-                    color: Colors.white, size: 20),
-                const SizedBox(width: 8),
-                Text(
-                    'Draft #${completedSale.invoiceNo} saved! You can resume it anytime from Sales > Drafts.'),
-              ],
+        if (saleStatus == 'draft') {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Row(
+                children: [
+                  const Icon(Icons.check_circle_rounded,
+                      color: Colors.white, size: 20),
+                  const SizedBox(width: 8),
+                  Text(
+                      'Draft #${completedSale.invoiceNo} saved! You can resume it anytime from Sales > Drafts.'),
+                ],
+              ),
+              backgroundColor: const Color(0xFF0284C7),
             ),
-            backgroundColor: const Color(0xFF0284C7),
-          ),
-        );
-      } else {
-        final prevBalance = _selectedCustomer?.balance ?? 0.0;
-        if (saleStatus == 'final' && widget.settings.autoPrintReceipt) {
-          if (widget.settings.posDefaultPrintFormat == 'thermal') {
-            // Dispatch background ESC/POS receipt print when configured.
-            ThermalPrinterService.printSaleReceipt(
+          );
+        } else {
+          final prevBalance = _selectedCustomer?.balance ?? 0.0;
+          if (saleStatus == 'final' && widget.settings.autoPrintReceipt) {
+            if (widget.settings.posDefaultPrintFormat == 'thermal') {
+              // Dispatch background ESC/POS receipt print when configured.
+              ThermalPrinterService.printSaleReceipt(
+                sale: completedSale,
+                settings: widget.settings,
+                tenderedAmount: tendered,
+                changeReturn: changeReturn,
+                customerPreviousBalance: prevBalance,
+              ).catchError((Object err, StackTrace st) {
+                AppLogger.warning(
+                  'PosTerminalScreen',
+                  'Auto-print ESC/POS failed for ${completedSale.invoiceNo}',
+                  err,
+                  st,
+                );
+                return false;
+              });
+            }
+          }
+          if (completedSale.id != null) {
+            _syncCustomerDisplay(
+              cartSnapshot,
+              status: 'completed',
+              paid: (saleStatus == 'quotation') ? 0.0 : tendered,
+              change: (saleStatus == 'quotation') ? 0.0 : changeReturn,
+            );
+          }
+          final walkInPhone = _customWalkInPhoneCtrl.text.trim();
+          final walkInAddress = _customWalkInAddressCtrl.text.trim();
+          _customWalkInNameCtrl.clear();
+          _customWalkInPhoneCtrl.clear();
+          _customWalkInAddressCtrl.clear();
+          showDialog(
+            context: context,
+            barrierDismissible: false,
+            builder: (_) => ReceiptDialog(
               sale: completedSale,
               settings: widget.settings,
-              tenderedAmount: tendered,
-              changeReturn: changeReturn,
+              tenderedAmount: (saleStatus == 'quotation') ? 0.0 : tendered,
+              changeReturn: (saleStatus == 'quotation') ? 0.0 : changeReturn,
               customerPreviousBalance: prevBalance,
-            ).catchError((Object err, StackTrace st) {
-              AppLogger.warning(
-                'PosTerminalScreen',
-                'Auto-print ESC/POS failed for ${completedSale.invoiceNo}',
-                err,
-                st,
-              );
-              return false;
-            });
-          }
-        }
-        if (completedSale.id != null) {
-          _syncCustomerDisplay(
-            cartSnapshot,
-            status: 'completed',
-            paid: (saleStatus == 'quotation') ? 0.0 : tendered,
-            change: (saleStatus == 'quotation') ? 0.0 : changeReturn,
+              customCustomerPhone: walkInPhone.isNotEmpty ? walkInPhone : null,
+              customCustomerAddress:
+                  walkInAddress.isNotEmpty ? walkInAddress : null,
+            ),
           );
         }
-        final walkInPhone = _customWalkInPhoneCtrl.text.trim();
-        final walkInAddress = _customWalkInAddressCtrl.text.trim();
-        _customWalkInNameCtrl.clear();
-        _customWalkInPhoneCtrl.clear();
-        _customWalkInAddressCtrl.clear();
-        showDialog(
-          context: context,
-          barrierDismissible: false,
-          builder: (_) => ReceiptDialog(
-            sale: completedSale,
-            settings: widget.settings,
-            tenderedAmount: (saleStatus == 'quotation') ? 0.0 : tendered,
-            changeReturn: (saleStatus == 'quotation') ? 0.0 : changeReturn,
-            customerPreviousBalance: prevBalance,
-            customCustomerPhone: walkInPhone.isNotEmpty ? walkInPhone : null,
-            customCustomerAddress:
-                walkInAddress.isNotEmpty ? walkInAddress : null,
-          ),
-        );
       }
+    } finally {
+      _isSubmittingCheckout = false;
     }
   }
 
@@ -6437,6 +6510,95 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen> {
     _openPaymentModal();
   }
 
+  Future<void> _promptNegativeExchangeRefund() async {
+    final refundAmt = _grandTotal.abs();
+    final isWalkIn = _isCurrentCustomerWalkIn || _selectedCustomer?.id == null;
+    String selectedRefundMethod = 'cash';
+
+    final confirmed = await showDialog<String>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDlgState) => AlertDialog(
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+          title: const Row(
+            children: [
+              Icon(Icons.currency_exchange_rounded,
+                  color: Color(0xFFDC2626), size: 22),
+              SizedBox(width: 8),
+              Text('Exchange Refund Settlement',
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+            ],
+          ),
+          content: SizedBox(
+            width: 380,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Returned items exceed new purchases by ${widget.settings.currencySymbol}${refundAmt.toStringAsFixed(2)}. Select how to settle this refund:',
+                  style: const TextStyle(fontSize: 13),
+                ),
+                const SizedBox(height: 14),
+                DropdownButtonFormField<String>(
+                  initialValue: selectedRefundMethod,
+                  decoration: const InputDecoration(
+                    labelText: 'Refund Settlement Method',
+                    isDense: true,
+                    border: OutlineInputBorder(),
+                  ),
+                  items: [
+                    const DropdownMenuItem(
+                      value: 'cash',
+                      child: Text('Cash Refund (Deduct from Cash Drawer)'),
+                    ),
+                    if (!isWalkIn)
+                      const DropdownMenuItem(
+                        value: 'credit_note',
+                        child: Text('Credit Note (Reduce Customer Balance)'),
+                      ),
+                    const DropdownMenuItem(
+                      value: 'bank_transfer',
+                      child: Text('Bank / Digital Refund'),
+                    ),
+                  ],
+                  onChanged: (val) =>
+                      setDlgState(() => selectedRefundMethod = val ?? 'cash'),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFFDC2626),
+                foregroundColor: Colors.white,
+              ),
+              onPressed: () => Navigator.pop(ctx, selectedRefundMethod),
+              child: Text(
+                  'Confirm Refund (${widget.settings.currencySymbol}${refundAmt.toStringAsFixed(2)})'),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (confirmed != null && mounted) {
+      await _processCheckout(
+        paymentMethod: confirmed,
+        paidAmount: 0.0,
+        tendered: 0.0,
+        changeReturn: refundAmt,
+        paymentStatus: 'paid',
+      );
+    }
+  }
+
   void _openPaymentModal() async {
     if (_cart.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -6444,6 +6606,11 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen> {
             content: Text('Cart is empty! Add products first.'),
             backgroundColor: Colors.orange),
       );
+      return;
+    }
+
+    if (_grandTotal < 0) {
+      await _promptNegativeExchangeRefund();
       return;
     }
 
@@ -7529,8 +7696,12 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen> {
     }
   }
 
-  bool get _isEditingText =>
-      FocusManager.instance.primaryFocus?.context?.widget is EditableText;
+  bool get _isEditingText {
+    final ctx = FocusManager.instance.primaryFocus?.context;
+    if (ctx == null) return false;
+    if (ctx.widget is EditableText) return true;
+    return ctx.findAncestorWidgetOfExactType<EditableText>() != null;
+  }
 
   bool _handlePosGlobalKey(KeyEvent event) {
     if (event is! KeyDownEvent || !mounted) return false;

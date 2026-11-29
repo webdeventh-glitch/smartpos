@@ -47,6 +47,7 @@ class _ManualReturnEntry {
 class _ReturnItemSelection {
   final SaleItem saleItem;
   final double maxReturnable;
+  final double effectiveUnitPrice;
   bool selected;
   double returnQty;
   bool isDamaged = false;
@@ -54,15 +55,18 @@ class _ReturnItemSelection {
   _ReturnItemSelection({
     required this.saleItem,
     required this.maxReturnable,
+    required this.effectiveUnitPrice,
     this.selected = true,
     required this.returnQty,
   });
 
-  double get subtotal => returnQty * saleItem.unitPrice;
+  double get subtotal =>
+      double.parse((returnQty * effectiveUnitPrice).toStringAsFixed(2));
 }
 
 class _SalesReturnDialogState extends State<SalesReturnDialog> {
   bool _loading = true;
+  bool _isSubmitting = false;
   String _nextRef = '';
   List<Sale> _recentSales = [];
   List<Contact> _customers = [];
@@ -109,7 +113,7 @@ class _SalesReturnDialogState extends State<SalesReturnDialog> {
   Future<void> _loadInitialData() async {
     final db = await DatabaseService.initialize();
     final ref = await db.generateNextSaleReturnRef();
-    final sales = await db.getSales();
+    final sales = await db.getSales(status: 'final');
     final custs = await db.getContacts(type: 'customer');
     final prods = await db.getProducts();
 
@@ -121,6 +125,21 @@ class _SalesReturnDialogState extends State<SalesReturnDialog> {
         .cast<Contact?>()
         .firstOrNull;
 
+    Sale? initialTarget;
+    if (widget.initialSale != null &&
+        widget.initialSale!.saleStatus == 'final') {
+      final matched =
+          sales.where((s) => s.id == widget.initialSale!.id).firstOrNull;
+      if (matched != null) {
+        initialTarget = matched;
+      } else {
+        sales.insert(0, widget.initialSale!);
+        initialTarget = widget.initialSale!;
+      }
+    } else if (widget.initialSale == null && sales.isNotEmpty) {
+      initialTarget = sales.first;
+    }
+
     setState(() {
       _nextRef = ref;
       _recentSales = sales;
@@ -131,32 +150,56 @@ class _SalesReturnDialogState extends State<SalesReturnDialog> {
       _loading = false;
     });
 
-    if (widget.initialSale != null) {
-      _selectSale(widget.initialSale!);
-    } else if (sales.isNotEmpty) {
-      _selectSale(sales.first);
+    if (initialTarget != null) {
+      await _selectSale(initialTarget);
     }
   }
 
   Future<void> _selectSale(Sale sale) async {
+    if (sale.saleStatus != 'final') {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+                'Only finalized invoices can be returned (status: ${sale.saleStatus}).'),
+            backgroundColor: Colors.orange,
+          ),
+        );
+      }
+      return;
+    }
     final db = await DatabaseService.initialize();
     final items = await db.getSaleItems(sale.id!);
-    final alreadyReturned = await db.getReturnedQuantitiesForSale(sale.id!);
+    final alreadyReturnedByItem =
+        await db.getReturnedQuantitiesBySaleItem(sale.id!);
 
     if (!mounted) return;
 
+    Sale canonicalSale = sale;
+    final existingIdx = _recentSales.indexWhere((s) => s.id == sale.id);
+    if (existingIdx >= 0) {
+      canonicalSale = _recentSales[existingIdx];
+    } else {
+      _recentSales = [sale, ..._recentSales];
+    }
+
     setState(() {
-      _selectedSale = sale;
-      _invoiceSearchCtrl.text = sale.invoiceNo;
-      _itemSelections = items.map((i) {
-        final prevRet = (i.productId != null)
-            ? (alreadyReturned[i.productId!] ?? 0.0)
-            : 0.0;
+      _selectedSale = canonicalSale;
+      _invoiceSearchCtrl.text = canonicalSale.invoiceNo;
+      _itemSelections = items.where((i) => i.quantity > 0).map((i) {
+        final prevRet =
+            (i.id != null) ? (alreadyReturnedByItem[i.id!] ?? 0.0) : 0.0;
         final remaining =
             (i.quantity - prevRet).clamp(0.0, i.quantity).toDouble();
+        final netUnit = SaleReturn.calculateLineRefundableUnitPrice(
+          canonicalSale,
+          i,
+          items,
+        );
         return _ReturnItemSelection(
           saleItem: i,
           maxReturnable: remaining,
+          effectiveUnitPrice: netUnit,
           selected: remaining > 0,
           returnQty: remaining,
         );
@@ -172,7 +215,20 @@ class _SalesReturnDialogState extends State<SalesReturnDialog> {
     final found = await db.getSaleByInvoiceNo(clean);
 
     if (found != null) {
-      _selectSale(found);
+      if (found.saleStatus != 'final') {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                  'Invoice "${found.invoiceNo}" is a ${found.saleStatus} and cannot be returned.'),
+              backgroundColor: Colors.orange,
+              duration: const Duration(seconds: 2),
+            ),
+          );
+        }
+        return;
+      }
+      await _selectSale(found);
     } else {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -277,7 +333,8 @@ class _SalesReturnDialogState extends State<SalesReturnDialog> {
   }
 
   Future<void> _submitReturn() async {
-    final total = _totalRefundAmount;
+    if (_isSubmitting) return;
+    final total = double.parse(_totalRefundAmount.toStringAsFixed(2));
     if (total <= 0) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -289,85 +346,120 @@ class _SalesReturnDialogState extends State<SalesReturnDialog> {
       return;
     }
 
-    final db = await DatabaseService.initialize();
-    final nowStr = DateFormat('yyyy-MM-dd HH:mm:ss').format(DateTime.now());
+    setState(() => _isSubmitting = true);
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final db = await DatabaseService.initialize();
+      final nowStr = DateFormat('yyyy-MM-dd HH:mm:ss').format(DateTime.now());
 
-    List<SaleReturnItem> returnItems = [];
+      List<SaleReturnItem> returnItems = [];
 
-    if (_mode == 0) {
-      if (_selectedSale == null) return;
-      for (final sel in _itemSelections) {
-        if (sel.selected && sel.returnQty > 0) {
-          final clampedQty =
-              sel.returnQty.clamp(0.0, sel.maxReturnable).toDouble();
-          if (clampedQty <= 0) continue;
-          returnItems.add(
-            SaleReturnItem(
-              returnId: 0,
-              productId: sel.saleItem.productId ?? 0,
-              variationId: sel.saleItem.variationId,
-              variationName: sel.saleItem.variationName,
-              productName: sel.saleItem.productName,
-              sku: sel.saleItem.sku,
-              batchNumber: sel.saleItem.batchNumber ?? '',
-              quantity: clampedQty,
-              unitMultiplier: sel.saleItem.unitMultiplier,
-              unitPrice: sel.saleItem.unitPrice,
-              subtotal: clampedQty * sel.saleItem.unitPrice,
-              isDamaged: sel.isDamaged,
-              destination: sel.isDamaged ? 'damaged' : 'active',
+      if (_mode == 0) {
+        if (_selectedSale == null) return;
+        if (_selectedSale!.saleStatus != 'final') {
+          messenger.showSnackBar(
+            const SnackBar(
+              content:
+                  Text('Returns can only be processed for finalized sales.'),
+              backgroundColor: Colors.red,
             ),
           );
+          return;
         }
-      }
-      if (returnItems.isEmpty) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
+        final matchedCust = _selectedSale!.customerId != null
+            ? _customers
+                .where((c) => c.id == _selectedSale!.customerId)
+                .firstOrNull
+            : null;
+        final isInvoiceWalkIn = _selectedSale!.customerId == null ||
+            (matchedCust?.isDefaultWalkIn ?? false) ||
+            _selectedSale!.customerName.toLowerCase().contains('walk-in');
+        if (_refundMethod == 'credit_note' && isInvoiceWalkIn) {
+          messenger.showSnackBar(
+            const SnackBar(
+              content: Text(
+                'Credit Note requires a registered customer account. Select Cash or Bank refund for Walk-in invoices.',
+              ),
+              backgroundColor: Color(0xFFDC2626),
+            ),
+          );
+          return;
+        }
+
+        for (final sel in _itemSelections) {
+          if (sel.selected && sel.returnQty > 0) {
+            final clampedQty =
+                sel.returnQty.clamp(0.0, sel.maxReturnable).toDouble();
+            if (clampedQty <= 0) continue;
+            final lineSub = double.parse(
+                (clampedQty * sel.effectiveUnitPrice).toStringAsFixed(2));
+            returnItems.add(
+              SaleReturnItem(
+                returnId: 0,
+                saleItemId: sel.saleItem.id,
+                productId: sel.saleItem.productId ?? 0,
+                variationId: sel.saleItem.variationId,
+                variationName: sel.saleItem.variationName,
+                productName: sel.saleItem.productName,
+                sku: sel.saleItem.sku,
+                batchNumber: sel.saleItem.batchNumber ?? '',
+                quantity: clampedQty,
+                unitMultiplier: sel.saleItem.unitMultiplier,
+                unitPrice: sel.effectiveUnitPrice,
+                subtotal: lineSub,
+                isDamaged: sel.isDamaged,
+                destination: sel.isDamaged ? 'damaged' : 'active',
+              ),
+            );
+          }
+        }
+        if (returnItems.isEmpty) {
+          messenger.showSnackBar(
             const SnackBar(
               content: Text(
                   'No returnable quantity remains for the selected items.'),
               backgroundColor: Colors.orange,
             ),
           );
+          return;
         }
-        return;
-      }
 
-      final sr = SaleReturn(
-        returnNo: _nextRef,
-        saleId: _selectedSale!.id,
-        invoiceNo: _selectedSale!.invoiceNo,
-        customerId: _selectedSale!.customerId,
-        customerName: _selectedSale!.customerName,
-        date: nowStr,
-        totalAmount: total,
-        refundAmount: total,
-        paymentMethod: _refundMethod,
-        reason: _reasonCtrl.text.trim(),
-        items: returnItems,
-      );
+        final exactTotal = double.parse(returnItems
+            .fold<double>(0.0, (s, it) => s + it.subtotal)
+            .toStringAsFixed(2));
 
-      await db.addSaleReturn(sr, locationId: widget.locationId);
-    } else {
-      if (_manualReturnItems.isEmpty) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
+        final sr = SaleReturn(
+          returnNo: _nextRef,
+          saleId: _selectedSale!.id,
+          invoiceNo: _selectedSale!.invoiceNo,
+          customerId: _selectedSale!.customerId,
+          customerName: _selectedSale!.customerName,
+          date: nowStr,
+          totalAmount: exactTotal,
+          refundAmount: exactTotal,
+          paymentMethod: _refundMethod,
+          reason: _reasonCtrl.text.trim(),
+          items: returnItems,
+        );
+
+        await db.addSaleReturn(sr, locationId: widget.locationId);
+      } else {
+        if (_manualReturnItems.isEmpty) {
+          messenger.showSnackBar(
             const SnackBar(
               content:
                   Text('Please scan or add at least one product to return.'),
               backgroundColor: Colors.orange,
             ),
           );
+          return;
         }
-        return;
-      }
-      final isWalkIn = _manualCustomer == null ||
-          _manualCustomer!.id == null ||
-          _manualCustomer!.isDefaultWalkIn ||
-          _manualCustomer!.name.toLowerCase().contains('walk-in');
-      if (_refundMethod == 'credit_note' && isWalkIn) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
+        final isWalkIn = _manualCustomer == null ||
+            _manualCustomer!.id == null ||
+            _manualCustomer!.isDefaultWalkIn ||
+            _manualCustomer!.name.toLowerCase().contains('walk-in');
+        if (_refundMethod == 'credit_note' && isWalkIn) {
+          messenger.showSnackBar(
             const SnackBar(
               content: Text(
                 'Credit Note requires a registered customer account. Select Cash/Bank refund or choose a registered customer.',
@@ -375,61 +467,73 @@ class _SalesReturnDialogState extends State<SalesReturnDialog> {
               backgroundColor: Color(0xFFDC2626),
             ),
           );
+          return;
         }
-        return;
+
+        for (final entry in _manualReturnItems) {
+          if (entry.quantity <= 0) continue;
+          returnItems.add(
+            SaleReturnItem(
+              returnId: 0,
+              productId: entry.product.id ?? 0,
+              variationId: entry.variationId,
+              variationName: entry.variationName,
+              productName: entry.product.name,
+              sku: entry.product.sku,
+              batchNumber: entry.product.batchNumber ?? '',
+              quantity: entry.quantity,
+              unitPrice: entry.unitPrice,
+              subtotal: double.parse(entry.subtotal.toStringAsFixed(2)),
+              isDamaged: entry.isDamaged,
+              destination: entry.isDamaged ? 'damaged' : 'active',
+            ),
+          );
+        }
+        if (returnItems.isEmpty) return;
+
+        final invRef = _manualInvoiceNoCtrl.text.trim().isEmpty
+            ? 'NO-INV'
+            : _manualInvoiceNoCtrl.text.trim();
+        final sr = SaleReturn(
+          returnNo: _nextRef,
+          invoiceNo: invRef,
+          customerId: _manualCustomer?.id,
+          customerName: _manualCustomer?.name ?? 'Walk-in Customer',
+          date: nowStr,
+          totalAmount: total,
+          refundAmount: total,
+          paymentMethod: _refundMethod,
+          reason: _reasonCtrl.text.trim(),
+          items: returnItems,
+        );
+
+        await db.addSaleReturn(sr, locationId: widget.locationId);
       }
 
-      for (final entry in _manualReturnItems) {
-        if (entry.quantity <= 0) continue;
-        returnItems.add(
-          SaleReturnItem(
-            returnId: 0,
-            productId: entry.product.id ?? 0,
-            variationId: entry.variationId,
-            variationName: entry.variationName,
-            productName: entry.product.name,
-            sku: entry.product.sku,
-            batchNumber: entry.product.batchNumber ?? '',
-            quantity: entry.quantity,
-            unitPrice: entry.unitPrice,
-            subtotal: entry.subtotal,
-            isDamaged: entry.isDamaged,
-            destination: entry.isDamaged ? 'damaged' : 'active',
+      if (mounted) {
+        final onSuccess = widget.onReturnSuccess;
+        Navigator.pop(context);
+        onSuccess();
+        messenger.showSnackBar(
+          SnackBar(
+            content: Text(
+                'Sales return $_nextRef processed successfully! Items restocked into inventory.'),
+            backgroundColor: const Color(0xFF10B981),
+            duration: const Duration(seconds: 3),
           ),
         );
       }
-      if (returnItems.isEmpty) return;
-
-      final invRef = _manualInvoiceNoCtrl.text.trim().isEmpty
-          ? 'NO-INV'
-          : _manualInvoiceNoCtrl.text.trim();
-      final sr = SaleReturn(
-        returnNo: _nextRef,
-        invoiceNo: invRef,
-        customerId: _manualCustomer?.id,
-        customerName: _manualCustomer?.name ?? 'Walk-in Customer',
-        date: nowStr,
-        totalAmount: total,
-        refundAmount: total,
-        paymentMethod: _refundMethod,
-        reason: _reasonCtrl.text.trim(),
-        items: returnItems,
-      );
-
-      await db.addSaleReturn(sr, locationId: widget.locationId);
-    }
-
-    if (mounted) {
-      Navigator.pop(context);
-      widget.onReturnSuccess();
-      ScaffoldMessenger.of(context).showSnackBar(
+    } catch (e) {
+      messenger.showSnackBar(
         SnackBar(
-          content: Text(
-              'Sales return $_nextRef processed successfully! Items restocked into inventory.'),
-          backgroundColor: const Color(0xFF10B981),
-          duration: const Duration(seconds: 3),
+          content: Text('Return blocked: $e'),
+          backgroundColor: const Color(0xFFDC2626),
         ),
       );
+    } finally {
+      if (mounted) {
+        setState(() => _isSubmitting = false);
+      }
     }
   }
 
@@ -733,7 +837,9 @@ class _SalesReturnDialogState extends State<SalesReturnDialog> {
                               label: const Text('Confirm Return & Restock',
                                   style:
                                       TextStyle(fontWeight: FontWeight.bold)),
-                              onPressed: totalRefund > 0 ? _submitReturn : null,
+                              onPressed: (totalRefund > 0 && !_isSubmitting)
+                                  ? _submitReturn
+                                  : null,
                             ),
                           ],
                         ),
@@ -964,6 +1070,8 @@ class _SalesReturnDialogState extends State<SalesReturnDialog> {
                 // Table Rows
                 ..._itemSelections.map((sel) {
                   return Container(
+                    key: ValueKey(
+                        'ret_item_${sel.saleItem.id ?? sel.saleItem.productId}_${sel.saleItem.variationId}'),
                     padding:
                         const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                     decoration: BoxDecoration(
@@ -1025,7 +1133,7 @@ class _SalesReturnDialogState extends State<SalesReturnDialog> {
                         Expanded(
                           flex: 2,
                           child: Text(
-                            '${sel.saleItem.quantity} pcs @ $currency${sel.saleItem.unitPrice.toStringAsFixed(2)}',
+                            '${sel.saleItem.quantity} pcs @ $currency${sel.effectiveUnitPrice.toStringAsFixed(2)}',
                             style: TextStyle(
                               fontSize: 11,
                               color: isDark
@@ -1042,18 +1150,26 @@ class _SalesReturnDialogState extends State<SalesReturnDialog> {
                               IconButton(
                                 icon: const Icon(Icons.remove_circle_outline,
                                     size: 18),
-                                color: sel.selected && sel.returnQty > 0.5
+                                color: sel.selected && sel.returnQty > 0.01
                                     ? const Color(0xFFDC2626)
                                     : Colors.grey,
-                                onPressed: sel.selected && sel.returnQty > 0.5
+                                onPressed: sel.selected && sel.returnQty > 0.01
                                     ? () => setState(() {
-                                          final step = (sel.returnQty % 1 !=
-                                                      0 ||
-                                                  sel.maxReturnable % 1 != 0)
-                                              ? 0.5
+                                          final isFractional =
+                                              sel.returnQty % 1 != 0 ||
+                                                  sel.maxReturnable % 1 != 0;
+                                          final step = isFractional
+                                              ? (sel.returnQty <= 0.5
+                                                  ? 0.25
+                                                  : 0.5)
                                               : 1.0;
-                                          sel.returnQty = (sel.returnQty - step)
-                                              .clamp(0.5, sel.maxReturnable);
+                                          final next = double.parse(
+                                              (sel.returnQty - step)
+                                                  .toStringAsFixed(2));
+                                          sel.returnQty = next
+                                              .clamp(isFractional ? 0.01 : 1.0,
+                                                  sel.maxReturnable)
+                                              .toDouble();
                                         })
                                     : null,
                               ),
@@ -1093,13 +1209,20 @@ class _SalesReturnDialogState extends State<SalesReturnDialog> {
                                 onPressed: sel.selected &&
                                         sel.returnQty < sel.maxReturnable
                                     ? () => setState(() {
-                                          final step = (sel.returnQty % 1 !=
-                                                      0 ||
-                                                  sel.maxReturnable % 1 != 0)
-                                              ? 0.5
+                                          final isFractional =
+                                              sel.returnQty % 1 != 0 ||
+                                                  sel.maxReturnable % 1 != 0;
+                                          final step = isFractional
+                                              ? (sel.returnQty < 0.5
+                                                  ? 0.25
+                                                  : 0.5)
                                               : 1.0;
-                                          sel.returnQty = (sel.returnQty + step)
-                                              .clamp(0.0, sel.maxReturnable);
+                                          final next = double.parse(
+                                              (sel.returnQty + step)
+                                                  .toStringAsFixed(2));
+                                          sel.returnQty = next
+                                              .clamp(0.01, sel.maxReturnable)
+                                              .toDouble();
                                         })
                                     : null,
                               ),

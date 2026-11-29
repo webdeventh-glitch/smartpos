@@ -12,6 +12,7 @@ import 'package:desktop_starter/screens/purchases/add_purchase_screen.dart';
 import 'package:desktop_starter/widgets/about_developer_dialog.dart';
 import 'package:desktop_starter/widgets/native_print_dialog.dart';
 import 'package:desktop_starter/widgets/smart_app_bar.dart';
+import 'package:desktop_starter/services/auth_service.dart';
 import 'package:desktop_starter/services/database_encryption_service.dart';
 import 'package:desktop_starter/services/database_service.dart';
 import 'package:desktop_starter/services/windows_credential_store.dart';
@@ -235,6 +236,14 @@ void main() {
   testWidgets(
       'ProductsListScreen renders without overflow in bilingual mode and has single Stock label',
       (tester) async {
+    AuthService.switchUser(User(
+      id: 1,
+      name: 'Admin User',
+      username: 'admin',
+      password: 'x',
+      role: 'Superadmin',
+    ));
+    addTearDown(AuthService.logout);
     tester.view.physicalSize = const Size(1280, 720);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);

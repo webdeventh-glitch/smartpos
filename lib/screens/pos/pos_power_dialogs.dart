@@ -370,46 +370,53 @@ class RegisterReportDialog extends StatelessWidget {
                   isDark,
                   isBold: true,
                 ),
-                Container(
-                  margin: const EdgeInsets.symmetric(vertical: 8),
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: discrepancy == 0
-                        ? Colors.green.withValues(alpha: 0.15)
-                        : (discrepancy > 0
-                            ? Colors.blue.withValues(alpha: 0.15)
-                            : Colors.red.withValues(alpha: 0.15)),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        discrepancy == 0
-                            ? 'STATUS: PERFECT BALANCE'
-                            : (discrepancy > 0 ? 'OVERAGE:' : 'SHORTAGE:'),
-                        style: TextStyle(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 12,
-                          color: discrepancy == 0
-                              ? Colors.green
-                              : (discrepancy > 0 ? Colors.blue : Colors.red),
-                        ),
+                Builder(
+                  builder: (_) {
+                    final discrepancyPaisa = (discrepancy * 100).round();
+                    final isBalanced = discrepancyPaisa == 0;
+                    final isOver = discrepancyPaisa > 0;
+                    return Container(
+                      margin: const EdgeInsets.symmetric(vertical: 8),
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: isBalanced
+                            ? Colors.green.withValues(alpha: 0.15)
+                            : (isOver
+                                ? Colors.blue.withValues(alpha: 0.15)
+                                : Colors.red.withValues(alpha: 0.15)),
+                        borderRadius: BorderRadius.circular(8),
                       ),
-                      Text(
-                        discrepancy == 0
-                            ? '$currency 0.00'
-                            : '$currency${discrepancy.abs().toStringAsFixed(2)}',
-                        style: TextStyle(
-                          fontWeight: FontWeight.w900,
-                          fontSize: 14,
-                          color: discrepancy == 0
-                              ? Colors.green
-                              : (discrepancy > 0 ? Colors.blue : Colors.red),
-                        ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            isBalanced
+                                ? 'STATUS: PERFECT BALANCE'
+                                : (isOver ? 'OVERAGE:' : 'SHORTAGE:'),
+                            style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 12,
+                              color: isBalanced
+                                  ? Colors.green
+                                  : (isOver ? Colors.blue : Colors.red),
+                            ),
+                          ),
+                          Text(
+                            isBalanced
+                                ? '$currency 0.00'
+                                : '$currency${(discrepancyPaisa.abs() / 100.0).toStringAsFixed(2)}',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w900,
+                              fontSize: 14,
+                              color: isBalanced
+                                  ? Colors.green
+                                  : (isOver ? Colors.blue : Colors.red),
+                            ),
+                          ),
+                        ],
                       ),
-                    ],
-                  ),
+                    );
+                  },
                 ),
                 if (closeNote != null && closeNote!.isNotEmpty)
                   Text('Note: $closeNote',
@@ -493,9 +500,12 @@ class RegisterReportDialog extends StatelessWidget {
                         plainText.writeln(
                             '========================================');
 
-                        Navigator.pop(context);
+                        final nav = Navigator.of(context);
+                        final hostContext = nav.context;
+                        nav.pop();
+                        if (!hostContext.mounted) return;
                         await showDialog(
-                          context: context,
+                          context: hostContext,
                           builder: (_) => UniversalPrintPreviewDialog(
                             title: reportTitle,
                             plainTextContent: plainText.toString(),

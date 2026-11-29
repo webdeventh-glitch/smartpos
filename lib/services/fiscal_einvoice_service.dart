@@ -13,13 +13,27 @@ enum FiscalComplianceMode {
 /// Service providing cryptographic Tag-Length-Value (TLV) QR encoding for Saudi Arabia ZATCA
 /// and Unique System Invoice Number (USIN) verification QR codes for Pakistan FBR.
 class FiscalEInvoiceService {
-  /// Encodes a TLV component: Tag (1 byte) + Length (1 byte) + Value (UTF-8 bytes).
+  /// Truncates [value] so its UTF-8 encoding never exceeds [maxBytes] (255 for 1-byte TLV length)
+  /// without splitting multi-byte UTF-8 characters (such as Arabic/Urdu) mid-codepoint.
+  static Uint8List _utf8Truncate(String value, int maxBytes) {
+    final full = utf8.encode(value);
+    if (full.length <= maxBytes) return Uint8List.fromList(full);
+    final builder = BytesBuilder(copy: false);
+    for (final rune in value.runes) {
+      final charBytes = utf8.encode(String.fromCharCode(rune));
+      if (builder.length + charBytes.length > maxBytes) break;
+      builder.add(charBytes);
+    }
+    return builder.toBytes();
+  }
+
+  /// Encodes a TLV component: Tag (1 byte) + Length (1 byte, max 255) + Value (UTF-8 bytes).
   static Uint8List _encodeTlvComponent(int tag, String value) {
-    final valueBytes = utf8.encode(value);
+    final valueBytes = _utf8Truncate(value, 255);
     final length = valueBytes.length;
     final buffer = BytesBuilder(copy: false);
-    buffer.addByte(tag);
-    buffer.addByte(length);
+    buffer.addByte(tag & 0xFF);
+    buffer.addByte(length & 0xFF);
     buffer.add(valueBytes);
     return buffer.toBytes();
   }

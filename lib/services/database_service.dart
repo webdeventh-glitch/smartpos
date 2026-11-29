@@ -18,7 +18,7 @@ class DatabaseService {
   final String? dbFilePath;
   DatabaseService(this.db, {this.dbFilePath});
 
-  static const int currentSchemaVersion = 18;
+  static const int currentSchemaVersion = 19;
   static DatabaseService? _instance;
   static DatabaseService? get instanceOrNull => _instance;
   static DatabaseService get instance =>
@@ -104,6 +104,7 @@ class DatabaseService {
         onCreate: (db, version) async {
           AppLogger.info('DatabaseService',
               'Creating Smart POS SQLite schema v$version at $dbPath');
+          await db.rawQuery('PRAGMA foreign_keys = ON;');
           await DatabaseSchema.createTables(db);
           await DatabaseSchema.seedInitialData(db);
           await DatabaseSchema.runMigrations(db,
@@ -114,6 +115,7 @@ class DatabaseService {
             'DatabaseService',
             'Upgrading Smart POS SQLite schema from v$oldVersion to v$newVersion',
           );
+          await db.rawQuery('PRAGMA foreign_keys = ON;');
           await BackupUpdateService.instance.createPreMigrationBackupIfNeeded(
             dbPath: dbPath,
             oldVersion: oldVersion,
@@ -123,8 +125,9 @@ class DatabaseService {
               fromVersion: oldVersion, toVersion: newVersion);
         },
         onOpen: (db) async {
-          // Configure SQLite WAL mode & autocheckpoint to prevent giant -wal growth during long shifts
+          // Configure SQLite WAL mode, foreign keys & busy timeout
           try {
+            await db.rawQuery('PRAGMA foreign_keys = ON;');
             await db.rawQuery('PRAGMA journal_mode = WAL;');
             await db.rawQuery('PRAGMA wal_autocheckpoint = 1000;');
             await db.rawQuery('PRAGMA synchronous = NORMAL;');
@@ -308,6 +311,16 @@ class DatabaseService {
     bool clampAtZero = false,
   }) async {
     return await db.transaction((txn) async {
+      // Seed/adjust branch stock BEFORE mutating global products.stock_quantity
+      if (locationId != null) {
+        await salesRepo.adjustLocationStock(
+          txn,
+          productId: productId,
+          locationId: locationId,
+          delta: delta,
+        );
+      }
+
       await salesRepo.adjustProductAndVariationStock(
         txn,
         productId: productId,
@@ -315,37 +328,6 @@ class DatabaseService {
         delta: delta,
         clampAtZero: clampAtZero,
       );
-
-      if (locationId != null) {
-        final nowStr = DateTime.now().toIso8601String();
-        final locRows = await txn.query(
-          'product_locations',
-          where: 'product_id = ? AND location_id = ?',
-          whereArgs: [productId, locationId],
-        );
-        if (locRows.isNotEmpty) {
-          await txn.rawUpdate(
-            'UPDATE product_locations SET qty_available = MAX(0, qty_available + ?), updated_at = ? WHERE product_id = ? AND location_id = ?',
-            [delta, nowStr, productId, locationId],
-          );
-        } else {
-          final prodRows = await txn.query(
-            'products',
-            columns: ['stock_quantity'],
-            where: 'id = ?',
-            whereArgs: [productId],
-          );
-          final currentQty =
-              (prodRows.firstOrNull?['stock_quantity'] as num?)?.toDouble() ??
-                  0.0;
-          await txn.insert('product_locations', {
-            'product_id': productId,
-            'location_id': locationId,
-            'qty_available': currentQty,
-            'updated_at': nowStr,
-          });
-        }
-      }
 
       final pRows = await txn.query(
         'products',
@@ -406,6 +388,8 @@ class DatabaseService {
     int pointsRedeemed = 0,
     int pointsEarned = 0,
     bool enforceStock = false,
+    double netExchangeRefund = 0.0,
+    String exchangeRefundMethod = '',
   }) =>
       salesRepo.createSale(
         sale: sale,
@@ -417,6 +401,8 @@ class DatabaseService {
         pointsRedeemed: pointsRedeemed,
         pointsEarned: pointsEarned,
         enforceStock: enforceStock,
+        netExchangeRefund: netExchangeRefund,
+        exchangeRefundMethod: exchangeRefundMethod,
       );
   Future<Sale> updateSale({
     required int saleId,
@@ -425,6 +411,8 @@ class DatabaseService {
     List<Map<String, dynamic>>? splitTenders,
     int pointsRedeemed = 0,
     int pointsEarned = 0,
+    double netExchangeRefund = 0.0,
+    String exchangeRefundMethod = '',
   }) =>
       salesRepo.updateSale(
         saleId: saleId,
@@ -433,6 +421,8 @@ class DatabaseService {
         splitTenders: splitTenders,
         pointsRedeemed: pointsRedeemed,
         pointsEarned: pointsEarned,
+        netExchangeRefund: netExchangeRefund,
+        exchangeRefundMethod: exchangeRefundMethod,
       );
   Future<void> deleteSale(int saleId) => salesRepo.deleteSale(saleId);
   Future<List<Sale>> getSales(
@@ -698,6 +688,8 @@ class DatabaseService {
       inventoryRepo.getProductLocationStocks(productId);
   Future<Map<int, double>> getReturnedQuantitiesForSale(int saleId) =>
       salesRepo.getReturnedQuantitiesForSale(saleId);
+  Future<Map<int, double>> getReturnedQuantitiesBySaleItem(int saleId) =>
+      salesRepo.getReturnedQuantitiesBySaleItem(saleId);
   Future<List<Map<String, dynamic>>> getModuleRecords(
     String moduleKey, {
     String? recordType,
@@ -710,6 +702,7 @@ class DatabaseService {
     String title = '',
     String status = 'active',
     required Map<String, dynamic> data,
+    DatabaseExecutor? txn,
   }) =>
       industryModulesRepo.saveModuleRecord(
         id: id,
@@ -718,6 +711,7 @@ class DatabaseService {
         title: title,
         status: status,
         data: data,
+        txn: txn,
       );
   Future<int> deleteModuleRecord(int id) =>
       industryModulesRepo.deleteModuleRecord(id);
@@ -762,8 +756,14 @@ class DatabaseService {
         forceRefresh: forceRefresh,
       );
   void invalidateReportCache() => ReportRepository.clearCache();
-  Future<Map<String, dynamic>> getProfitAndLossReport() =>
-      reportRepo.getProfitAndLossReport();
+  Future<Map<String, dynamic>> getProfitAndLossReport({
+    DateTime? startDate,
+    DateTime? endDate,
+  }) =>
+      reportRepo.getProfitAndLossReport(
+        startDate: startDate,
+        endDate: endDate,
+      );
   Future<Map<String, dynamic>> getStockValuationReport() =>
       reportRepo.getStockValuationReport();
   Future<Map<String, dynamic>> getComprehensiveBusinessReport({
