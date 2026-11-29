@@ -1142,6 +1142,18 @@ class _StockTransfersScreenState extends State<StockTransfersScreen>
                                 qty <= 0) {
                               return;
                             }
+                            if (unitPrice < 0 || recovered < 0) {
+                              if (ctx.mounted) {
+                                ScaffoldMessenger.of(ctx).showSnackBar(
+                                  const SnackBar(
+                                    content: Text(
+                                        'Unit cost and recovered amount cannot be negative.'),
+                                    backgroundColor: Colors.orange,
+                                  ),
+                                );
+                              }
+                              return;
+                            }
 
                             final items = [
                               StockAdjustmentItem(

@@ -1188,11 +1188,8 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
                       color: (it.expiryDate?.isNotEmpty == true)
                           ? const Color(0xFFD97706)
                           : null),
-                  _td('${it.quantity.toInt()}'),
-                  _td(
-                      it.bonusQuantity > 0
-                          ? '${it.bonusQuantity.toInt()}'
-                          : '0',
+                  _td(_formatQty(it.quantity)),
+                  _td(it.bonusQuantity > 0 ? _formatQty(it.bonusQuantity) : '0',
                       color: const Color(0xFF059669)),
                   _td(it.unitPrice.toStringAsFixed(2)),
                   _td(packVal.toStringAsFixed(2)),
@@ -1241,6 +1238,15 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
                     : const SizedBox.shrink(),
               ),
               const SizedBox(width: 12),
+              if (widget.sale.shipping > 0) ...[
+                Text(
+                  'Shipping: +$currency${widget.sale.shipping.toStringAsFixed(2)}  |  ',
+                  style: const TextStyle(
+                      fontWeight: FontWeight.w600,
+                      fontSize: 11,
+                      color: Color(0xFF475569)),
+                ),
+              ],
               Row(
                 children: [
                   const Text('TOTAL : ',
@@ -1616,7 +1622,7 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Text(
-                        '${item.quantity.toInt()} x $currency${item.unitPrice.toStringAsFixed(2)}${item.bonusQuantity > 0 ? " (+${item.bonusQuantity.toInt()} Free)" : ""}',
+                        '${_formatQty(item.quantity)} x $currency${item.unitPrice.toStringAsFixed(2)}${item.bonusQuantity > 0 ? " (+${_formatQty(item.bonusQuantity)} Free)" : ""}',
                         style: const TextStyle(
                             fontSize: 10, color: Color(0xFF64748B)),
                       ),
@@ -1656,6 +1662,9 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
         if (widget.sale.discount > 0)
           _calcRow(widget.settings.isPharmacy ? 'Pack Discount' : 'Discount',
               '-$currency${widget.sale.discount.toStringAsFixed(2)}'),
+        if (widget.sale.shipping > 0)
+          _calcRow('Shipping / Delivery',
+              '+$currency${widget.sale.shipping.toStringAsFixed(2)}'),
         if (widget.sale.taxAmount > 0) ...[
           if (widget.sale.taxBreakdownMap.isNotEmpty) ...[
             for (final entry in widget.sale.taxBreakdownMap.entries)
@@ -1729,6 +1738,13 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
         ],
       ),
     );
+  }
+
+  String _formatQty(double qty) {
+    if ((qty - qty.roundToDouble()).abs() < 0.0001) {
+      return qty.round().toString();
+    }
+    return qty.toStringAsFixed(2).replaceFirst(RegExp(r'\.?0+$'), '');
   }
 
   Widget _calcRow(String label, String value, {bool isBold = false}) {

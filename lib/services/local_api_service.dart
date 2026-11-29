@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 import '../models/models.dart';
+import '../repositories/base_repository.dart';
 import 'app_logger.dart';
 import 'database_service.dart';
 import 'lan_realtime_service.dart';
@@ -416,19 +417,21 @@ class LocalApiService {
             .whereType<Map>()
             .map((it) => '${it['qty'] ?? 1}x ${it['name'] ?? 'Item'}')
             .join(', ');
-        final kotId = await db.addRestaurantKotOrder({
-          'kot_no': kotNo,
-          'table_name': tableNo.isEmpty ? 'Table 1' : tableNo,
-          'order_type': tableNo == 'Takeaway' ? 'Takeaway' : 'Dine-In',
-          'items': itemsSummary.isEmpty ? '1x Item' : itemsSummary,
-          'status': 'Cooking',
-          'time':
-              '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}',
-          'server_name': (body['serverName'] ?? 'Mobile Waiter').toString(),
-          'items_json': jsonEncode(items),
-          'created_at': now.toIso8601String(),
-          'special_notes': (body['notes'] ?? '').toString(),
-        });
+        final kotId = await BaseRepository.runWithSystemServiceAuth(
+          () => db.addRestaurantKotOrder({
+            'kot_no': kotNo,
+            'table_name': tableNo.isEmpty ? 'Table 1' : tableNo,
+            'order_type': tableNo == 'Takeaway' ? 'Takeaway' : 'Dine-In',
+            'items': itemsSummary.isEmpty ? '1x Item' : itemsSummary,
+            'status': 'Cooking',
+            'time':
+                '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}',
+            'server_name': (body['serverName'] ?? 'Mobile Waiter').toString(),
+            'items_json': jsonEncode(items),
+            'created_at': now.toIso8601String(),
+            'special_notes': (body['notes'] ?? '').toString(),
+          }),
+        );
 
         broadcastEvent('kot_order_received', {
           'id': kotId,
@@ -571,7 +574,9 @@ class LocalApiService {
         }
 
         if (method == 'DELETE') {
-          final deleted = await db.deleteParkedSale(id);
+          final deleted = await BaseRepository.runWithSystemServiceAuth(
+            () => db.deleteParkedSale(id),
+          );
           if (deleted > 0) {
             broadcastEvent('drafts_updated', {'action': 'deleted', 'id': id});
           }
@@ -616,7 +621,9 @@ class LocalApiService {
               : jsonEncode(data['items'] ?? const []),
         );
 
-        final insertedId = await db.parkSale(parked);
+        final insertedId = await BaseRepository.runWithSystemServiceAuth(
+          () => db.parkSale(parked),
+        );
         broadcastEvent('drafts_updated', {
           'action': 'created',
           'id': insertedId,
@@ -703,7 +710,7 @@ class LocalApiService {
             ?.whereType<Map<String, dynamic>>()
             .toList(growable: false);
 
-        final invoiceNo = await db.generateNextInvoiceNo();
+        final invoiceNo = await db.generateNextInvoiceNumber();
         final sale = Sale(
           invoiceNo: invoiceNo,
           customerId: customerId,
@@ -754,11 +761,13 @@ class LocalApiService {
           ));
         }
 
-        final completed = await db.createSale(
-          sale: sale,
-          items: cartItems,
-          splitTenders: splitTenders,
-          enforceStock: !settings.allowOverselling,
+        final completed = await BaseRepository.runWithSystemServiceAuth(
+          () => db.createSale(
+            sale: sale,
+            items: cartItems,
+            splitTenders: splitTenders,
+            enforceStock: !settings.allowOverselling,
+          ),
         );
 
         if (saleStatus == 'final') {

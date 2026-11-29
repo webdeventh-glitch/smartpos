@@ -32,6 +32,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
 
   Future<void> _load() async {
     final db = await DatabaseService.initialize();
+    await db.processDueRecurringExpenses();
     final list = await db.getExpenses();
     if (mounted) {
       setState(() {
@@ -43,7 +44,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
 
   Future<void> _openAddExpense([Expense? expenseToEdit]) async {
     final perm = expenseToEdit == null ? 'expense.add' : 'expense.edit';
-    if (!(AuthService.currentUser?.hasPermission(perm) ?? true)) {
+    if (!(AuthService.currentUser?.hasPermission(perm) ?? false)) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(PosLocalization.tr(

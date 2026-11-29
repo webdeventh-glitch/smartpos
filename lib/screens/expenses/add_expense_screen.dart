@@ -344,10 +344,11 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
       );
 
       if (_isEdit) {
-        await db.updateExpense(exp);
+        await db.updateExpense(exp, paidOn: paidOnStr);
       } else {
         await db.addExpense(
           exp,
+          paidOn: paidOnStr,
           paymentNote: _payNoteCtrl.text.trim(),
           accountName:
               _paymentMethod == 'Cash' ? 'Cash Register' : _paymentMethod,

@@ -430,20 +430,39 @@ class SettingsRepository extends BaseRepository {
 
   Future<int> addInvoiceScheme(InvoiceScheme scheme) async {
     requirePermission('settings.manage');
-    return await db.insert('invoice_schemes', scheme.toMap());
+    return await db.transaction((txn) async {
+      if (scheme.isDefault) {
+        await txn.update('invoice_schemes', {'is_default': 0});
+      }
+      return await txn.insert('invoice_schemes', scheme.toMap());
+    });
   }
 
   Future<void> updateInvoiceScheme(InvoiceScheme scheme) async {
     requirePermission('settings.manage');
     if (scheme.id != null) {
-      await db.update('invoice_schemes', scheme.toMap(),
-          where: 'id = ?', whereArgs: [scheme.id]);
+      await db.transaction((txn) async {
+        if (scheme.isDefault) {
+          await txn.update('invoice_schemes', {'is_default': 0});
+        }
+        await txn.update('invoice_schemes', scheme.toMap(),
+            where: 'id = ?', whereArgs: [scheme.id]);
+      });
     }
   }
 
   Future<void> deleteInvoiceScheme(int id) async {
     requirePermission('settings.manage');
     await db.delete('invoice_schemes', where: 'id = ?', whereArgs: [id]);
+  }
+
+  Future<void> setDefaultInvoiceScheme(int id) async {
+    requirePermission('settings.manage');
+    await db.transaction((txn) async {
+      await txn.update('invoice_schemes', {'is_default': 0});
+      await txn.update('invoice_schemes', {'is_default': 1},
+          where: 'id = ?', whereArgs: [id]);
+    });
   }
 
   Future<String> generateNextInvoiceNumber({int? schemeId}) async {

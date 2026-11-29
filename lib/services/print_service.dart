@@ -782,6 +782,12 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
         <td class="text-right bold" style="color: #dc2626;">-$cur${sale.discount.toStringAsFixed(2)}</td>
       </tr>
       ''' : ''}
+      ${sale.shipping > 0 ? '''
+      <tr>
+        <td>Shipping / Delivery:</td>
+        <td class="text-right bold">+$cur${sale.shipping.toStringAsFixed(2)}</td>
+      </tr>
+      ''' : ''}
       ${settings.showTaxBreakdownOnReceipt && sale.taxAmount > 0 ? '''
       ${sale.taxBreakdownMap.entries.map((e) => '''
       <tr>
@@ -1728,7 +1734,7 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
     <!-- Subtotals Row -->
     <div class="subtotals-bar">
       <div>
-        ${(settings.showTaxBreakdownOnReceipt || sale.taxAmount > 0) ? (sale.taxAmount > 0 ? (sale.taxBreakdownMap.isNotEmpty ? 'Tax Breakdown: ${sale.taxBreakdownMap.entries.map((e) => '${_escape(e.key)} ($cur${e.value.toStringAsFixed(2)})').join(' + ')} = <b>$cur${sale.taxAmount.toStringAsFixed(2)}</b>' : (settings.isPharmacy ? 'Advance Tax Under Section(236H)= 0.50% &nbsp;&nbsp;&nbsp; $cur${sale.taxAmount.toStringAsFixed(2)}' : 'Tax Amount: $cur${sale.taxAmount.toStringAsFixed(2)}')) : 'Tax: Exempt (0.00%)') : ''}
+        ${(settings.showTaxBreakdownOnReceipt || sale.taxAmount > 0) ? (sale.taxAmount > 0 ? (sale.taxBreakdownMap.isNotEmpty ? 'Tax Breakdown: ${sale.taxBreakdownMap.entries.map((e) => '${_escape(e.key)} ($cur${e.value.toStringAsFixed(2)})').join(' + ')} = <b>$cur${sale.taxAmount.toStringAsFixed(2)}</b>' : (settings.isPharmacy ? 'Advance Tax Under Section(236H)= 0.50% &nbsp;&nbsp;&nbsp; $cur${sale.taxAmount.toStringAsFixed(2)}' : 'Tax Amount: $cur${sale.taxAmount.toStringAsFixed(2)}')) : 'Tax: Exempt (0.00%)') : ''}${sale.discount > 0 ? ' &nbsp;|&nbsp; Discount: -$cur${sale.discount.toStringAsFixed(2)}' : ''}${sale.shipping > 0 ? ' &nbsp;|&nbsp; Shipping: +$cur${sale.shipping.toStringAsFixed(2)}' : ''}
       </div>
       <div>
         TOTAL : <span style="font-size: 13px; font-weight: 900;">$cur${sale.totalAmount.toStringAsFixed(2)}</span>

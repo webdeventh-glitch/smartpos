@@ -1,4 +1,5 @@
 import 'package:intl/intl.dart';
+import '../core/money.dart';
 import '../models/models.dart';
 import 'base_repository.dart';
 import 'report_repository.dart';
@@ -19,7 +20,11 @@ class RegisterRepository extends BaseRepository {
     return null;
   }
 
-  Future<void> openRegister(String cashierName, double openingAmount) async {
+  Future<void> openRegister(
+    String cashierName,
+    double openingAmount, {
+    String note = '',
+  }) async {
     requirePermission('pos.register_manage', anyOf: const ['pos.access']);
     final now = DateFormat('yyyy-MM-dd HH:mm:ss').format(DateTime.now());
     await db.transaction((txn) async {
@@ -37,7 +42,7 @@ class RegisterRepository extends BaseRepository {
 
       await txn.insert('cash_registers', {
         'cashier_name': cashierName,
-        'opening_amount': openingAmount,
+        'opening_amount': Money.round2(openingAmount),
         'closing_amount': 0.0,
         'total_sales_cash': 0.0,
         'total_sales_card': 0.0,
@@ -47,7 +52,7 @@ class RegisterRepository extends BaseRepository {
         'status': 'open',
         'opened_at': now,
         'closed_at': null,
-        'note': '',
+        'note': note.trim(),
       });
     });
   }
@@ -123,10 +128,10 @@ class RegisterRepository extends BaseRepository {
         'Cash register movement type must be "cash_in" or "cash_out" (got "$type").',
       );
     }
-    if (amount <= 0) {
+    if (Money.lte(amount, 0.0)) {
       throw ArgumentError('Cash movement amount must be positive.');
     }
-    final cleanAmt = double.parse(amount.toStringAsFixed(2));
+    final cleanAmt = Money.round2(amount);
     final now = DateFormat('yyyy-MM-dd HH:mm:ss').format(DateTime.now());
     final movementId = await db.transaction((txn) async {
       int targetId = registerId ?? 0;

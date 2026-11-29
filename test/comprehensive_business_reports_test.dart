@@ -118,9 +118,9 @@ void main() {
       expect(rep['totalSales'], 145000.0);
       expect(rep['outputTax'], 5000.0);
       expect(rep['cogs'], 100000.0); // 2 units * 50,000 purchase price
-      expect(rep['grossProfit'], 45000.0); // 145,000 - 100,000
+      expect(rep['grossProfit'], 40000.0); // (145,000 - 5,000 tax) - 100,000
       expect(rep['totalExpenses'], 25000.0);
-      expect(rep['netProfit'], 20000.0); // 45,000 - 25,000
+      expect(rep['netProfit'], 15000.0); // 40,000 - 25,000
 
       // Purchases
       expect(rep['totalPurchases'], 510000.0);

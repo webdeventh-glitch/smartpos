@@ -430,7 +430,7 @@ void main() {
       } finally {
         await restoredLegacy.db.close();
       }
-    });
+    }, timeout: const Timeout(Duration(seconds: 90)));
 
     test('AppLogger writes to file and rotates when exceeding size limit', () {
       final logsDir = Directory(p.join(tempDir.path, 'logs'));

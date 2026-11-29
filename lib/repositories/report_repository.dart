@@ -323,6 +323,7 @@ class ReportRepository extends BaseRepository {
       SELECT 
         COUNT(*) as total_invoices,
         SUM(total_amount) as total_sales,
+        SUM(COALESCE(tax_amount, 0)) as output_tax,
         SUM(MAX(0, total_amount - paid_amount)) as total_invoice_due
       FROM sales WHERE sale_status = 'final'$salesDateClause
     ''', salesArgs);
@@ -359,6 +360,8 @@ class ReportRepository extends BaseRepository {
 
     final totalSales =
         (salesResult.first['total_sales'] as num?)?.toDouble() ?? 0.0;
+    final outputTax =
+        (salesResult.first['output_tax'] as num?)?.toDouble() ?? 0.0;
     final invoiceDue =
         (salesResult.first['total_invoice_due'] as num?)?.toDouble() ?? 0.0;
     final totalPurchases =
@@ -425,6 +428,9 @@ class ReportRepository extends BaseRepository {
 
     final result = {
       'totalSales': totalSales,
+      'outputTax': outputTax,
+      'netSalesExTax': (totalSales - outputTax - totalSellReturn)
+          .clamp(0.0, double.infinity),
       'invoiceDue': invoiceDue,
       'totalPurchases': totalPurchases,
       'purchaseDue': purchaseDue,
@@ -432,7 +438,7 @@ class ReportRepository extends BaseRepository {
       'totalSellReturn': totalSellReturn,
       'totalPurchaseReturn': totalPurchaseReturn,
       'cogs': periodCogs,
-      'netProfit': (totalSales - totalSellReturn) -
+      'netProfit': (totalSales - outputTax - totalSellReturn) -
           periodCogs -
           totalExpenses -
           shrinkage.netLoss,
@@ -610,9 +616,9 @@ class ReportRepository extends BaseRepository {
         (salesRes.first['total_due'] as num?)?.toDouble() ?? 0.0;
     final outputTax = (salesRes.first['output_tax'] as num?)?.toDouble() ?? 0.0;
 
-    // 2. COGS (Cost of goods sold with unit_multiplier & bonus qty, net of good-stock sale returns)
+    // 2. COGS (prefer immutable unit_cost_at_sale snapshot, net of good-stock sale returns)
     final cogsRes = await db.rawQuery(
-      "SELECT SUM((si.quantity + COALESCE(si.bonus_quantity, 0)) * (CASE WHEN si.unit_multiplier > 0 THEN si.unit_multiplier ELSE 1.0 END) * COALESCE(p.purchase_price, 0)) as cogs FROM sale_items si JOIN sales s ON si.sale_id = s.id LEFT JOIN products p ON si.product_id = p.id WHERE s.sale_status = 'final'$salesDateClause",
+      "SELECT SUM((si.quantity + COALESCE(si.bonus_quantity, 0)) * (CASE WHEN si.unit_multiplier > 0 THEN si.unit_multiplier ELSE 1.0 END) * (CASE WHEN COALESCE(si.unit_cost_at_sale, 0) > 0 THEN si.unit_cost_at_sale ELSE COALESCE(p.purchase_price, 0) END)) as cogs FROM sale_items si JOIN sales s ON si.sale_id = s.id LEFT JOIN products p ON si.product_id = p.id WHERE s.sale_status = 'final'$salesDateClause",
       salesArgs,
     );
     final grossCogs = (cogsRes.first['cogs'] as num?)?.toDouble() ?? 0.0;
@@ -636,7 +642,7 @@ class ReportRepository extends BaseRepository {
     final netSales =
         (totalSales - saleReturnsTotal).clamp(0.0, double.infinity);
     final netSalesExTax = (netSales - outputTax).clamp(0.0, double.infinity);
-    final grossProfit = netSales - cogs;
+    final grossProfit = netSalesExTax - cogs;
 
     // 3. Purchases Summary & Real Input Tax (exclude unconverted/converted PO headers)
     final purchasesRes = await db.rawQuery(

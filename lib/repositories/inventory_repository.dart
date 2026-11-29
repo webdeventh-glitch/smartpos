@@ -91,6 +91,7 @@ class InventoryRepository extends BaseRepository
           'Source and destination locations cannot be the same.');
     }
     final transferId = await db.transaction((txn) async {
+      await enforceFiscalLock(txn, transfer.date);
       final id = await txn.insert('stock_transfers', transfer.toMap());
       // Deduct stock from source location BEFORE mutating global stock (prevents Branch 1 2x deduction).
       // Global `products.stock_quantity` represents available company stock across all branches:
@@ -117,6 +118,7 @@ class InventoryRepository extends BaseRepository
             await adjustProductAndVariationStock(
               txn,
               productId: item.productId,
+              variationId: item.variationId,
               delta: -item.quantity,
             );
           }
@@ -172,6 +174,7 @@ class InventoryRepository extends BaseRepository
             await adjustProductAndVariationStock(
               txn,
               productId: item.productId,
+              variationId: item.variationId,
               delta: -item.quantity,
             );
           }
@@ -189,6 +192,7 @@ class InventoryRepository extends BaseRepository
           await adjustProductAndVariationStock(
             txn,
             productId: item.productId,
+            variationId: item.variationId,
             delta: item.quantity,
           );
         }
@@ -205,6 +209,7 @@ class InventoryRepository extends BaseRepository
           await adjustProductAndVariationStock(
             txn,
             productId: item.productId,
+            variationId: item.variationId,
             delta: -item.quantity,
           );
         }
@@ -230,6 +235,7 @@ class InventoryRepository extends BaseRepository
             await adjustProductAndVariationStock(
               txn,
               productId: item.productId,
+              variationId: item.variationId,
               delta: item.quantity,
             );
           }
@@ -315,9 +321,11 @@ class InventoryRepository extends BaseRepository
   }
 
   Future<int> createStockAdjustment(StockAdjustment adjustment) async {
+    requirePermission('inventory.adjust');
     final adjType = adjustment.adjustmentType.toLowerCase();
     final isAddition = adjType == 'increase' || adjType == 'addition';
     final adjId = await db.transaction((txn) async {
+      await enforceFiscalLock(txn, adjustment.date);
       final id = await txn.insert('stock_adjustments', adjustment.toMap());
       for (final item in adjustment.getItems()) {
         final delta = isAddition ? item.quantity.abs() : -item.quantity.abs();
@@ -331,6 +339,7 @@ class InventoryRepository extends BaseRepository
         await adjustProductAndVariationStock(
           txn,
           productId: item.productId,
+          variationId: item.variationId,
           delta: delta,
         );
       }
@@ -357,6 +366,7 @@ class InventoryRepository extends BaseRepository
           where: 'id = ?', whereArgs: [id], limit: 1);
       if (rows.isNotEmpty) {
         final adj = StockAdjustment.fromMap(rows.first);
+        await enforceFiscalLock(txn, adj.date);
         final adjType = adj.adjustmentType.toLowerCase();
         final wasAddition = adjType == 'increase' || adjType == 'addition';
         for (final item in adj.getItems()) {
@@ -371,6 +381,7 @@ class InventoryRepository extends BaseRepository
           await adjustProductAndVariationStock(
             txn,
             productId: item.productId,
+            variationId: item.variationId,
             delta: reverseDelta,
           );
         }

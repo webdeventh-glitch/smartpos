@@ -372,7 +372,11 @@ class _ProductDetailDialogState extends State<ProductDetailDialog> {
                                             'Category', p.categoryName, isDark),
                                         const SizedBox(height: 8),
                                         _specField(
-                                            'Sub category', 'None', isDark),
+                                            'Sub category',
+                                            p.subCategory?.isNotEmpty == true
+                                                ? p.subCategory!
+                                                : 'None',
+                                            isDark),
                                         const SizedBox(height: 8),
                                         _specField(
                                             'Manage Stock?',
@@ -426,11 +430,13 @@ class _ProductDetailDialogState extends State<ProductDetailDialog> {
                               const SizedBox(height: 16),
                               // Description / Additional details
                               Text(
-                                p.warranty?.isNotEmpty == true
-                                    ? 'Warranty Policy: ${p.warranty!}'
-                                    : (p.batchNumber?.isNotEmpty == true
-                                        ? 'Batch: ${p.batchNumber!}'
-                                        : p.name),
+                                p.description?.trim().isNotEmpty == true
+                                    ? p.description!.trim()
+                                    : (p.warranty?.isNotEmpty == true
+                                        ? 'Warranty Policy: ${p.warranty!}'
+                                        : (p.batchNumber?.isNotEmpty == true
+                                            ? 'Batch: ${p.batchNumber!}'
+                                            : p.name)),
                                 style: TextStyle(
                                   fontSize: 13,
                                   color: isDark

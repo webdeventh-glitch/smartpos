@@ -36,6 +36,8 @@ class Product {
   final String?
       secondaryUnit; // Optional custom sub-unit name (e.g. Coil, Roll, Strip, Pallet)
   final bool taxInclusive;
+  final String? description;
+  final String? subCategory;
 
   Product({
     this.id,
@@ -70,6 +72,8 @@ class Product {
     this.subUnitIds,
     this.secondaryUnit,
     this.taxInclusive = false,
+    this.description,
+    this.subCategory,
   }) : _isExpirableFlag = isExpirable;
 
   bool get isExpirable =>
@@ -120,6 +124,8 @@ class Product {
         if (subUnitIds != null) 'sub_unit_ids': subUnitIds,
         if (secondaryUnit != null) 'secondary_unit': secondaryUnit,
         'tax_inclusive': taxInclusive ? 1 : 0,
+        if (description != null) 'description': description,
+        if (subCategory != null) 'sub_category': subCategory,
       };
 
   factory Product.fromMap(Map<String, dynamic> map,
@@ -158,6 +164,8 @@ class Product {
         subUnitIds: map['sub_unit_ids'] as String?,
         secondaryUnit: map['secondary_unit'] as String?,
         taxInclusive: (map['tax_inclusive'] as int? ?? 0) == 1,
+        description: map['description'] as String?,
+        subCategory: map['sub_category'] as String?,
       );
 
   Product copyWith({
@@ -194,6 +202,8 @@ class Product {
     String? subUnitIds,
     String? secondaryUnit,
     bool? taxInclusive,
+    String? description,
+    String? subCategory,
   }) =>
       Product(
         id: id ?? this.id,
@@ -228,5 +238,7 @@ class Product {
         subUnitIds: subUnitIds ?? this.subUnitIds,
         secondaryUnit: secondaryUnit ?? this.secondaryUnit,
         taxInclusive: taxInclusive ?? this.taxInclusive,
+        description: description ?? this.description,
+        subCategory: subCategory ?? this.subCategory,
       );
 }

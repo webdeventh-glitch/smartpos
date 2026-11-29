@@ -1,4 +1,5 @@
 import 'dart:convert';
+import '../core/money.dart';
 import '../models/models.dart';
 import 'base_repository.dart';
 
@@ -52,16 +53,21 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
   }) async {
     requirePermission('contact.khata_payment',
         anyOf: const ['purchase.edit', 'purchase.create']);
+    if (Money.lte(amountPaid, 0.0)) {
+      throw ArgumentError('Settlement amount must be greater than zero.');
+    }
     await db.transaction((txn) async {
+      final nowStr = DateTime.now().toIso8601String();
+      await enforceFiscalLock(txn, nowStr);
       final rows = await txn.query('purchases',
           where: 'id = ?', whereArgs: [purchaseId], limit: 1);
       if (rows.isEmpty) throw Exception('Purchase #$purchaseId not found');
       final purchase = Purchase.fromMap(rows.first);
 
-      final newPaidPaisa = (purchase.paidAmount * 100 + 1e-9).round() +
-          (amountPaid * 100 + 1e-9).round();
-      final totalPaisa = (purchase.totalAmount * 100 + 1e-9).round();
-      final newPaidAmount = newPaidPaisa / 100.0;
+      final newPaidPaisa =
+          Money.toPaisa(purchase.paidAmount) + Money.toPaisa(amountPaid);
+      final totalPaisa = Money.toPaisa(purchase.totalAmount);
+      final newPaidAmount = Money.fromPaisa(newPaidPaisa);
       final newStatus = newPaidPaisa >= totalPaisa ? 'paid' : 'partial';
 
       await txn.update(
@@ -100,7 +106,6 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
       }
 
       // Record in payment_transactions table
-      final nowStr = DateTime.now().toIso8601String();
       await txn.insert('payment_transactions', {
         'transaction_type': 'purchase',
         'parent_id': purchaseId,
@@ -144,6 +149,7 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
   }) async {
     requirePermission('purchase.create', anyOf: const ['inventory.adjust']);
     final purchaseId = await db.transaction((txn) async {
+      await enforceFiscalLock(txn, purchase.createdAt);
       final purchaseMap = purchase.toMap();
       if (purchase.itemsJson.isEmpty || purchase.itemsJson == '[]') {
         purchaseMap['items_json'] = jsonEncode(items);
@@ -207,11 +213,13 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
     if (purchaseId == null) return false;
 
     final updated = await db.transaction((txn) async {
+      await enforceFiscalLock(txn, purchase.createdAt);
       final rows = await txn.query('purchases',
           where: 'id = ?', whereArgs: [purchaseId], limit: 1);
       if (rows.isEmpty) return false;
 
       final oldPurchase = Purchase.fromMap(rows.first);
+      await enforceFiscalLock(txn, oldPurchase.createdAt);
       final wasReceived = oldPurchase.status == 'received';
 
       // 1. Reverse prior stock & branch location stock if previously received
@@ -607,11 +615,13 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
 
   /// Update purchase status (e.g. 'ordered' -> 'received', 'pending' -> 'received', or revert)
   Future<bool> updatePurchaseStatus(int purchaseId, String newStatus) async {
+    requirePermission('purchase.edit', anyOf: const ['purchase.create']);
     return await db.transaction((txn) async {
       final rows = await txn.query('purchases',
           where: 'id = ?', whereArgs: [purchaseId], limit: 1);
       if (rows.isEmpty) return false;
       final purchase = Purchase.fromMap(rows.first);
+      await enforceFiscalLock(txn, purchase.createdAt);
       final oldStatus = purchase.status;
       if (oldStatus == newStatus) return true;
 
@@ -799,6 +809,7 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
           where: 'id = ?', whereArgs: [purchaseId], limit: 1);
       if (rows.isEmpty) return false;
       final purchase = Purchase.fromMap(rows.first);
+      await enforceFiscalLock(txn, purchase.createdAt);
       final wasReceived = purchase.status == 'received';
 
       // 1. Reverse stock & branch location stock if goods were received into inventory
@@ -1071,7 +1082,18 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
 
   Future<int> addPurchaseReturn(PurchaseReturn pr, {int locationId = 1}) async {
     requirePermission('purchase.return');
+    if (pr.items.isEmpty) {
+      throw ArgumentError('Purchase return must contain at least one item.');
+    }
+    for (final item in pr.items) {
+      if (item.quantity <= 0 || item.unitPrice <= 0) {
+        throw ArgumentError(
+          'Purchase return item "${item.productName}" must have positive quantity and unit price.',
+        );
+      }
+    }
     return await db.transaction((txn) async {
+      await enforceFiscalLock(txn, pr.date);
       int targetLocId = locationId > 0 ? locationId : 1;
       if (pr.purchaseId != null && pr.purchaseId! > 0) {
         final pRows = await txn.query(
@@ -1086,12 +1108,13 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
         }
       }
 
-      final resolvedMethod = pr.note.toLowerCase().contains('cash_refund')
-          ? 'cash'
-          : (pr.note.toLowerCase().contains('credit_note')
-              ? 'credit_note'
-              : (pr.refundMethod.trim().isNotEmpty
-                  ? pr.refundMethod.trim().toLowerCase()
+      final explicitMethod = pr.refundMethod.trim().toLowerCase();
+      final resolvedMethod = explicitMethod.isNotEmpty
+          ? explicitMethod
+          : (pr.note.toLowerCase().contains('cash_refund')
+              ? 'cash'
+              : (pr.note.toLowerCase().contains('credit_note')
+                  ? 'credit_note'
                   : 'credit_note'));
 
       final map = {
@@ -1235,7 +1258,9 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
     String bankName = '',
     String chequeDueDate = '',
   }) async {
+    requirePermission('purchase.edit', anyOf: const ['purchase.create']);
     final grnPurchaseId = await db.transaction((txn) async {
+      await enforceFiscalLock(txn, DateTime.now().toIso8601String());
       final rows = await txn.query(
         'purchases',
         where: 'id = ?',

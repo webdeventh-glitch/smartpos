@@ -18,7 +18,7 @@ class DatabaseService {
   final String? dbFilePath;
   DatabaseService(this.db, {this.dbFilePath});
 
-  static const int currentSchemaVersion = 20;
+  static const int currentSchemaVersion = 21;
   static DatabaseService? _instance;
   static DatabaseService? get instanceOrNull => _instance;
   static DatabaseService get instance =>
@@ -101,6 +101,10 @@ class DatabaseService {
       dbPath,
       options: OpenDatabaseOptions(
         version: currentSchemaVersion,
+        onConfigure: (db) async {
+          await db.rawQuery('PRAGMA foreign_keys = ON;');
+          await db.rawQuery('PRAGMA busy_timeout = 5000;');
+        },
         onCreate: (db, version) async {
           AppLogger.info('DatabaseService',
               'Creating Smart POS SQLite schema v$version at $dbPath');
@@ -144,8 +148,10 @@ class DatabaseService {
               oldVersion: ver,
               newVersion: currentSchemaVersion,
             );
-            await DatabaseSchema.runMigrations(db,
-                fromVersion: ver, toVersion: currentSchemaVersion);
+            await db.transaction((txn) async {
+              await DatabaseSchema.runMigrations(txn,
+                  fromVersion: ver, toVersion: currentSchemaVersion);
+            });
             await db.setVersion(currentSchemaVersion);
           } else {
             await DatabaseSchema.ensureMigrationTable(db);
@@ -164,8 +170,10 @@ class DatabaseService {
 
   /// Public method to safely trigger schema updates and migrations during online/offline patching.
   Future<void> ensureSchemaMigration() async {
-    await DatabaseSchema.runMigrations(db,
-        fromVersion: 0, toVersion: currentSchemaVersion);
+    await db.transaction((txn) async {
+      await DatabaseSchema.runMigrations(txn,
+          fromVersion: 0, toVersion: currentSchemaVersion);
+    });
     await db.setVersion(currentSchemaVersion);
     await DatabaseSchema.migrateLegacyPlaintextPasswords(db);
     await DatabaseEncryptionService.migratePlaintextSecrets(db,
@@ -226,6 +234,8 @@ class DatabaseService {
       settingsRepo.updateInvoiceScheme(scheme);
   Future<void> deleteInvoiceScheme(int id) =>
       settingsRepo.deleteInvoiceScheme(id);
+  Future<void> setDefaultInvoiceScheme(int id) =>
+      settingsRepo.setDefaultInvoiceScheme(id);
   Future<String> generateNextInvoiceNumber({int? schemeId}) =>
       settingsRepo.generateNextInvoiceNumber(schemeId: schemeId);
   Future<List<ThermalPrinterConfig>> getPrinters() =>
@@ -645,16 +655,20 @@ class DatabaseService {
   Future<List<Expense>> getExpenses() => expenseRepo.getExpenses();
   Future<int> addExpense(
     Expense expense, {
+    String? paidOn,
     String paymentNote = '',
     String accountName = 'Cash Register',
   }) =>
       expenseRepo.addExpense(
         expense,
+        paidOn: paidOn,
         paymentNote: paymentNote,
         accountName: accountName,
       );
-  Future<void> updateExpense(Expense expense) =>
-      expenseRepo.updateExpense(expense);
+  Future<void> updateExpense(Expense expense, {String? paidOn}) =>
+      expenseRepo.updateExpense(expense, paidOn: paidOn);
+  Future<int> processDueRecurringExpenses({DateTime? asOfDate}) =>
+      expenseRepo.processDueRecurringExpenses(asOfDate: asOfDate);
   Future<void> deleteExpense(int id) => expenseRepo.deleteExpense(id);
   Future<void> recordExpensePayment({
     required int expenseId,
@@ -702,8 +716,12 @@ class DatabaseService {
           note: note,
           paymentMethod: paymentMethod);
   Future<CashRegister?> getActiveRegister() => registerRepo.getActiveRegister();
-  Future<void> openRegister(String cashierName, double openingAmount) =>
-      registerRepo.openRegister(cashierName, openingAmount);
+  Future<void> openRegister(
+    String cashierName,
+    double openingAmount, {
+    String note = '',
+  }) =>
+      registerRepo.openRegister(cashierName, openingAmount, note: note);
   Future<void> closeRegister(
     int id,
     double closingAmount,

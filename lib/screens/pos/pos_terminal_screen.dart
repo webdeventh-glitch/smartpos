@@ -217,6 +217,12 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen> {
       if (type == 'drafts_updated') {
         _refreshParkedCounterQueue();
       } else if (type == 'stock_changed') {
+        final data = event['data'] as Map<String, dynamic>? ?? event;
+        final originId = data['origin_client_id'] as String?;
+        if (originId != null &&
+            originId == LanRealtimeService.instance.clientId) {
+          return;
+        }
         _reloadCatalogFromScratch();
       }
     });
@@ -5835,7 +5841,8 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen> {
       }
 
       final now = DateFormat('yyyy-MM-dd HH:mm:ss').format(DateTime.now());
-      final invoiceNo = _resumedInvoiceNo ?? await db.generateNextInvoiceNo();
+      final invoiceNo =
+          _resumedInvoiceNo ?? await db.generateNextInvoiceNumber();
 
       final rawNetBill =
           double.parse((_grandTotal - loyaltyDiscount).toStringAsFixed(2));

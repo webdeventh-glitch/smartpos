@@ -928,6 +928,9 @@ class _RepairServiceScreenState extends State<RepairServiceScreen> {
     );
   }
 
+  String _esc(dynamic value) =>
+      const HtmlEscape().convert((value ?? '').toString());
+
   String _buildJobSheetHtml(
     Map<String, dynamic> job,
     String jobNoVal,
@@ -936,12 +939,22 @@ class _RepairServiceScreenState extends State<RepairServiceScreen> {
     String status,
     String currency,
   ) {
-    final biz = widget.settings.businessName.isNotEmpty
+    final biz = _esc(widget.settings.businessName.isNotEmpty
         ? widget.settings.businessName
-        : 'SmartPOS Service Center';
-    final phone = widget.settings.phone.isNotEmpty ? widget.settings.phone : '';
+        : 'SmartPOS Service Center');
+    final phone =
+        _esc(widget.settings.phone.isNotEmpty ? widget.settings.phone : '');
     final address =
-        widget.settings.address.isNotEmpty ? widget.settings.address : '';
+        _esc(widget.settings.address.isNotEmpty ? widget.settings.address : '');
+    final safeCur = _esc(currency);
+    final safeJobNo = _esc(jobNoVal);
+    final safeStatus = _esc(status);
+    final safeCust = _esc(job['customer'] ?? 'Walk-in');
+    final safeDevice = _esc(job['device'] ?? 'Unknown');
+    final safeImei = _esc(job['imei'] ?? 'N/A');
+    final safeTech = _esc(job['technician'] ?? 'General Lab');
+    final safeTechFooter = _esc(job['technician'] ?? 'Service Center Desk');
+    final safeFault = _esc(job['fault'] ?? 'General hardware servicing');
     final dateStr = DateFormat('dd/MM/yyyy hh:mm a').format(DateTime.now());
     final balanceDue = (estCostVal - advanceVal).clamp(0, double.infinity);
 
@@ -951,18 +964,18 @@ class _RepairServiceScreenState extends State<RepairServiceScreen> {
         <h1 style="margin: 0 0 4px 0; font-size: 22px; color: #0f172a; text-transform: uppercase;">$biz</h1>
         <div style="font-size: 12px; color: #64748b;">$address ${phone.isNotEmpty ? '• Tel: $phone' : ''}</div>
         <div style="display: inline-block; margin-top: 8px; background: #0f172a; color: white; padding: 4px 16px; border-radius: 4px; font-weight: bold; font-size: 14px; letter-spacing: 1px;">
-          ${PosLocalization.tr('REPAIR & SERVICE INTAKE VOUCHER', settings: widget.settings)}
+          ${_esc(PosLocalization.tr('REPAIR & SERVICE INTAKE VOUCHER', settings: widget.settings))}
         </div>
       </div>
 
       <table style="width: 100%; margin-bottom: 16px; font-size: 13px; border-collapse: collapse;">
         <tr>
-          <td style="width: 50%; padding: 4px 0;"><strong>Job Ticket #:</strong> <span style="font-size: 15px; color: #4f46e5; font-weight: bold;">$jobNoVal</span></td>
+          <td style="width: 50%; padding: 4px 0;"><strong>Job Ticket #:</strong> <span style="font-size: 15px; color: #4f46e5; font-weight: bold;">$safeJobNo</span></td>
           <td style="width: 50%; padding: 4px 0; text-align: right;"><strong>Intake Date:</strong> $dateStr</td>
         </tr>
         <tr>
-          <td style="padding: 4px 0;"><strong>Customer Name:</strong> ${job['customer'] ?? 'Walk-in'}</td>
-          <td style="padding: 4px 0; text-align: right;"><strong>Status:</strong> <span style="background: #e0f2fe; color: #0369a1; padding: 2px 8px; border-radius: 3px; font-weight: bold;">$status</span></td>
+          <td style="padding: 4px 0;"><strong>Customer Name:</strong> $safeCust</td>
+          <td style="padding: 4px 0; text-align: right;"><strong>Status:</strong> <span style="background: #e0f2fe; color: #0369a1; padding: 2px 8px; border-radius: 3px; font-weight: bold;">$safeStatus</span></td>
         </tr>
       </table>
 
@@ -971,13 +984,13 @@ class _RepairServiceScreenState extends State<RepairServiceScreen> {
         <table style="width: 100%; font-size: 12px; border-collapse: collapse;">
           <tr>
             <td style="width: 25%; padding: 4px 0; color: #64748b;">Device Model:</td>
-            <td style="width: 25%; padding: 4px 0; font-weight: bold;">${job['device'] ?? 'Unknown'}</td>
+            <td style="width: 25%; padding: 4px 0; font-weight: bold;">$safeDevice</td>
             <td style="width: 25%; padding: 4px 0; color: #64748b;">IMEI / Serial #:</td>
-            <td style="width: 25%; padding: 4px 0; font-weight: bold; font-family: monospace;">${job['imei'] ?? 'N/A'}</td>
+            <td style="width: 25%; padding: 4px 0; font-weight: bold; font-family: monospace;">$safeImei</td>
           </tr>
           <tr>
             <td style="padding: 4px 0; color: #64748b;">Assigned Tech:</td>
-            <td style="padding: 4px 0; font-weight: bold;">${job['technician'] ?? 'General Lab'}</td>
+            <td style="padding: 4px 0; font-weight: bold;">$safeTech</td>
             <td style="padding: 4px 0; color: #64748b;">Lock / Passcode:</td>
             <td style="padding: 4px 0; font-weight: bold;">Protected / Pattern</td>
           </tr>
@@ -993,7 +1006,7 @@ class _RepairServiceScreenState extends State<RepairServiceScreen> {
 
       <div style="border: 1px solid #e2e8f0; border-radius: 6px; padding: 12px; margin-bottom: 16px;">
         <div style="font-weight: bold; font-size: 13px; color: #334155; margin-bottom: 4px;">Customer Reported Defect / Problems:</div>
-        <div style="font-size: 13px; color: #0f172a; padding: 6px 0; min-height: 28px;">${job['fault'] ?? 'General hardware servicing'}</div>
+        <div style="font-size: 13px; color: #0f172a; padding: 6px 0; min-height: 28px;">$safeFault</div>
       </div>
 
       <table style="width: 100%; border: 1px solid #cbd5e1; border-collapse: collapse; margin-bottom: 16px; font-size: 13px;">
@@ -1003,14 +1016,14 @@ class _RepairServiceScreenState extends State<RepairServiceScreen> {
           <th style="padding: 8px 12px; text-align: right;">Remaining Due Balance</th>
         </tr>
         <tr>
-          <td style="padding: 8px 12px; border-top: 1px solid #cbd5e1; font-weight: bold; font-size: 14px;">$currency${estCostVal.toStringAsFixed(2)}</td>
-          <td style="padding: 8px 12px; border-top: 1px solid #cbd5e1; text-align: right; color: #10b981; font-weight: bold; font-size: 14px;">$currency${advanceVal.toStringAsFixed(2)}</td>
-          <td style="padding: 8px 12px; border-top: 1px solid #cbd5e1; text-align: right; color: #ef4444; font-weight: bold; font-size: 14px;">$currency${balanceDue.toStringAsFixed(2)}</td>
+          <td style="padding: 8px 12px; border-top: 1px solid #cbd5e1; font-weight: bold; font-size: 14px;">$safeCur${estCostVal.toStringAsFixed(2)}</td>
+          <td style="padding: 8px 12px; border-top: 1px solid #cbd5e1; text-align: right; color: #10b981; font-weight: bold; font-size: 14px;">$safeCur${advanceVal.toStringAsFixed(2)}</td>
+          <td style="padding: 8px 12px; border-top: 1px solid #cbd5e1; text-align: right; color: #ef4444; font-weight: bold; font-size: 14px;">$safeCur${balanceDue.toStringAsFixed(2)}</td>
         </tr>
       </table>
 
       <div style="border: 1px solid #e2e8f0; border-radius: 6px; padding: 10px; font-size: 10px; color: #64748b; line-height: 1.4; margin-bottom: 24px;">
-        <strong>${PosLocalization.tr('Terms & Conditions of Service', settings: widget.settings)}:</strong><br>
+        <strong>${_esc(PosLocalization.tr('Terms & Conditions of Service', settings: widget.settings))}:</strong><br>
         1. <strong>Data Backup:</strong> The customer is solely responsible for creating a complete backup of all personal data, photos, and files prior to repair. The service center accepts no liability for data loss or operating system reinstalls.<br>
         2. <strong>Diagnostic Changes:</strong> Repair cost estimates and turnaround times are provisional. If additional concealed defects (such as board corrosion or liquid damage) are found during internal inspection, a revised estimate will be provided before proceeding.<br>
         3. <strong>Unclaimed Devices:</strong> Devices not collected within 30 days of completion notification will incur daily storage charges and may be disposed of to recover service and spare parts costs.<br>
@@ -1026,7 +1039,7 @@ class _RepairServiceScreenState extends State<RepairServiceScreen> {
           <td style="width: 10%;"></td>
           <td style="width: 40%; text-align: center; padding-top: 25px; border-top: 1px dashed #94a3b8;">
             <strong>Technician / Authorized Stamp</strong><br>
-            <span style="font-size: 10px; color: #64748b;">${job['technician'] ?? 'Service Center Desk'}</span>
+            <span style="font-size: 10px; color: #64748b;">$safeTechFooter</span>
           </td>
         </tr>
       </table>
@@ -1069,7 +1082,7 @@ class _RepairServiceScreenState extends State<RepairServiceScreen> {
         items.add('[ &#9888; ] LIQUID DAMAGE SUSPECTED');
       }
       final lock = (map['lock_code'] ?? '').toString();
-      if (lock.isNotEmpty) items.add('Lock/PIN: $lock');
+      if (lock.isNotEmpty) items.add('Lock/PIN: ${_esc(lock)}');
 
       return items.join('&nbsp;&nbsp;|&nbsp;&nbsp;');
     } catch (_) {

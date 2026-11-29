@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import '../core/money.dart';
 import '../services/app_logger.dart';
 import '../services/auth_service.dart';
 import '../services/database_service.dart';
@@ -10,6 +12,14 @@ import '../services/database_service.dart';
 abstract class BaseRepository {
   /// When `true`, repository mutations also reject calls where `AuthService.currentUser == null`.
   static bool enforceStrictUnauthenticatedRbac = false;
+
+  static final Object _lanServiceAuthZoneKey = Object();
+
+  /// Executes an authenticated LAN/system API callback (where HTTP Bearer/HMAC auth
+  /// was already verified at the API boundary) with system RBAC authorization.
+  static Future<T> runWithSystemServiceAuth<T>(Future<T> Function() action) {
+    return runZoned(action, zoneValues: {_lanServiceAuthZoneKey: true});
+  }
 
   final DatabaseService? _injectedDbService;
 
@@ -24,6 +34,7 @@ abstract class BaseRepository {
   /// Enforces repository-level RBAC against the active authenticated user session.
   void requirePermission(String permission, {List<String> anyOf = const []}) {
     if (DatabaseService.suppressSync) return;
+    if (Zone.current[_lanServiceAuthZoneKey] == true) return;
     final actor = AuthService.currentUser;
     if (actor == null) {
       if (enforceStrictUnauthenticatedRbac) {
@@ -174,5 +185,163 @@ abstract class BaseRepository {
           : 'UPDATE products SET stock_quantity = stock_quantity + ? WHERE id = ?',
       [delta, productId],
     );
+  }
+
+  /// Blocks mutations dated on or before `business_settings.fiscal_lock_date`.
+  Future<void> enforceFiscalLock(
+    DatabaseExecutor txn,
+    String? transactionDate,
+  ) async {
+    if (DatabaseService.suppressSync) return;
+    final raw = (transactionDate ?? '').trim();
+    if (raw.length < 10) return;
+    final docDay = raw.substring(0, 10);
+    if (!RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(docDay)) return;
+    try {
+      final rows = await txn.query(
+        'business_settings',
+        columns: ['fiscal_lock_date'],
+        where: 'id = 1',
+        limit: 1,
+      );
+      if (rows.isEmpty) return;
+      final lockDate = (rows.first['fiscal_lock_date'] as String? ?? '').trim();
+      if (lockDate.length < 10) return;
+      final lockDay = lockDate.substring(0, 10);
+      if (!RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(lockDay)) return;
+      if (docDay.compareTo(lockDay) <= 0) {
+        throw StateError(
+          'Fiscal period locked through $lockDay. Transactions dated $docDay cannot be created or modified.',
+        );
+      }
+    } catch (e) {
+      if (e is StateError) rethrow;
+    }
+  }
+
+  /// Resolves the backing `payment_accounts` row `(id, name)` for [paymentMethod].
+  Future<(int?, String)> resolvePaymentAccount(
+    DatabaseExecutor txn,
+    String paymentMethod, {
+    int? preferredAccountId,
+    String? accountNameHint,
+  }) async {
+    final m = paymentMethod.trim().toLowerCase();
+    final fallbackName =
+        m == 'cash' ? 'Main Store Cash Drawer' : 'Primary Bank Account';
+    if (m == 'credit' || m == 'credit_note' || m == 'balance_adjustment') {
+      return (
+        null,
+        accountNameHint?.trim().isNotEmpty == true
+            ? accountNameHint!.trim()
+            : fallbackName
+      );
+    }
+
+    if (preferredAccountId != null && preferredAccountId > 0) {
+      final byId = await txn.query(
+        'payment_accounts',
+        columns: ['id', 'name'],
+        where: 'id = ?',
+        whereArgs: [preferredAccountId],
+        limit: 1,
+      );
+      if (byId.isNotEmpty) {
+        return (
+          byId.first['id'] as int?,
+          (byId.first['name'] as String?) ?? fallbackName,
+        );
+      }
+    }
+
+    final cleanHint = (accountNameHint ?? '').trim();
+    if (cleanHint.isNotEmpty) {
+      final byName = await txn.query(
+        'payment_accounts',
+        columns: ['id', 'name'],
+        where: 'LOWER(TRIM(name)) = LOWER(TRIM(?))',
+        whereArgs: [cleanHint],
+        limit: 1,
+      );
+      if (byName.isNotEmpty) {
+        return (
+          byName.first['id'] as int?,
+          (byName.first['name'] as String?) ?? cleanHint,
+        );
+      }
+    }
+
+    if (m == 'cash') {
+      final cashRows = await txn.query(
+        'payment_accounts',
+        columns: ['id', 'name'],
+        where: "LOWER(account_type) = 'cash'",
+        orderBy: 'id ASC',
+        limit: 1,
+      );
+      if (cashRows.isNotEmpty) {
+        return (
+          cashRows.first['id'] as int?,
+          (cashRows.first['name'] as String?) ?? 'Main Store Cash Drawer',
+        );
+      }
+      return (null, cleanHint.isNotEmpty ? cleanHint : 'Cash Register');
+    }
+
+    // Card / bank_transfer / easypaisa / jazzcash / cheque -> prefer matching token, else first non-cash account
+    final allNonCash = await txn.query(
+      'payment_accounts',
+      columns: ['id', 'name'],
+      where: "LOWER(account_type) != 'cash'",
+      orderBy: 'id ASC',
+    );
+    if (allNonCash.isNotEmpty) {
+      final tokens =
+          m.split('_').where((w) => w.length >= 3).toList(growable: false);
+      final matched = allNonCash.where((r) {
+        final nameLower = ((r['name'] as String?) ?? '').toLowerCase();
+        return nameLower.contains(m) ||
+            tokens.any((t) => nameLower.contains(t));
+      });
+      final chosen = matched.isNotEmpty ? matched.first : allNonCash.first;
+      return (
+        chosen['id'] as int?,
+        (chosen['name'] as String?) ?? 'Primary Bank Account',
+      );
+    }
+    return (null, cleanHint.isNotEmpty ? cleanHint : 'Main Bank Account');
+  }
+
+  /// Resolves the payment account for [paymentMethod] and atomically applies
+  /// [delta] to `payment_accounts.current_balance` (skipping pending cheques
+  /// and credit/credit_note methods).
+  Future<(int?, String)> adjustPaymentAccountBalance(
+    DatabaseExecutor txn, {
+    required String paymentMethod,
+    required double delta,
+    int? preferredAccountId,
+    String? accountNameHint,
+    bool skipBalanceMutationForCheque = true,
+  }) async {
+    final resolved = await resolvePaymentAccount(
+      txn,
+      paymentMethod,
+      preferredAccountId: preferredAccountId,
+      accountNameHint: accountNameHint,
+    );
+    final m = paymentMethod.trim().toLowerCase();
+    final isCheque = m == 'cheque';
+    final isCredit =
+        m == 'credit' || m == 'credit_note' || m == 'balance_adjustment';
+    if (resolved.$1 != null &&
+        Money.toPaisa(delta) != 0 &&
+        !isCredit &&
+        !(skipBalanceMutationForCheque && isCheque)) {
+      await txn.rawUpdate(
+        'UPDATE payment_accounts SET current_balance = current_balance + ? WHERE id = ?',
+        [Money.round2(delta), resolved.$1],
+      );
+    }
+    return resolved;
   }
 }

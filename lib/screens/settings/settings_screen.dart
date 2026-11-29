@@ -2884,122 +2884,169 @@ class _SettingsScreenState extends State<SettingsScreen>
     );
   }
 
-  void _showAddSchemeDialog() {
-    final nameCtrl = TextEditingController();
-    final prefixCtrl = TextEditingController(text: 'INV-');
-    final startNumCtrl = TextEditingController(text: '1001');
-    final digitsCtrl = TextEditingController(text: '4');
-    String schemeType = 'blank';
+  Future<void> _showSchemeDialog({InvoiceScheme? existing}) async {
+    final nameCtrl = TextEditingController(text: existing?.name ?? '');
+    final prefixCtrl = TextEditingController(text: existing?.prefix ?? 'INV-');
+    final startNumCtrl =
+        TextEditingController(text: (existing?.startNumber ?? 1001).toString());
+    final digitsCtrl =
+        TextEditingController(text: (existing?.totalDigits ?? 4).toString());
+    String schemeType = existing?.schemeType ?? 'blank';
+    bool isDefault = existing?.isDefault ?? _schemes.isEmpty;
+    bool isSubmitting = false;
 
-    showDialog(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDlgState) => AlertDialog(
-          shape:
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-          title: const Row(
-            children: [
-              Icon(Icons.receipt_long, color: Color(0xFF0038B8)),
-              SizedBox(width: 8),
-              Text('Add Invoice Scheme',
-                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
-            ],
-          ),
-          content: SizedBox(
-            width: 420,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
+    try {
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => StatefulBuilder(
+          builder: (ctx, setDlgState) => AlertDialog(
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            title: Row(
               children: [
-                TextField(
-                  controller: nameCtrl,
-                  decoration: const InputDecoration(
-                      labelText: 'Scheme Name *', isDense: true),
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        controller: prefixCtrl,
-                        decoration: const InputDecoration(
-                            labelText: 'Prefix (e.g. INV-)', isDense: true),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: DropdownButtonFormField<String>(
-                        initialValue: schemeType,
-                        decoration: const InputDecoration(
-                            labelText: 'Numbering Type', isDense: true),
-                        items: const [
-                          DropdownMenuItem(
-                              value: 'blank',
-                              child: Text('Sequential (INV-0001)')),
-                          DropdownMenuItem(
-                              value: 'year',
-                              child: Text('Year-based (INV-2026-0001)')),
-                        ],
-                        onChanged: (val) {
-                          if (val != null) setDlgState(() => schemeType = val);
-                        },
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        controller: startNumCtrl,
-                        keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(
-                            labelText: 'Start Number', isDense: true),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: TextField(
-                        controller: digitsCtrl,
-                        keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(
-                            labelText: 'Total Digits', isDense: true),
-                      ),
-                    ),
-                  ],
+                const Icon(Icons.receipt_long, color: Color(0xFF0038B8)),
+                const SizedBox(width: 8),
+                Text(
+                  existing == null
+                      ? 'Add Invoice Scheme'
+                      : 'Edit Invoice Scheme',
+                  style: const TextStyle(
+                      fontWeight: FontWeight.bold, fontSize: 18),
                 ),
               ],
             ),
-          ),
-          actions: [
-            TextButton(
-                onPressed: () => Navigator.pop(ctx),
-                child: const Text('Cancel')),
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF0038B8),
-                  foregroundColor: Colors.white),
-              onPressed: () async {
-                if (nameCtrl.text.trim().isEmpty) return;
-                final sc = InvoiceScheme(
-                  name: nameCtrl.text.trim(),
-                  prefix: prefixCtrl.text.trim(),
-                  schemeType: schemeType,
-                  startNumber: int.tryParse(startNumCtrl.text.trim()) ?? 1,
-                  totalDigits: int.tryParse(digitsCtrl.text.trim()) ?? 4,
-                );
-                final db = await DatabaseService.initialize();
-                await db.addInvoiceScheme(sc);
-                if (ctx.mounted) Navigator.pop(ctx);
-                _loadSubData();
-              },
-              child: const Text('Save Scheme'),
+            content: SizedBox(
+              width: 420,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  TextField(
+                    controller: nameCtrl,
+                    decoration: const InputDecoration(
+                        labelText: 'Scheme Name *', isDense: true),
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: prefixCtrl,
+                          decoration: const InputDecoration(
+                              labelText: 'Prefix (e.g. INV-)', isDense: true),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: DropdownButtonFormField<String>(
+                          initialValue: schemeType,
+                          decoration: const InputDecoration(
+                              labelText: 'Numbering Type', isDense: true),
+                          items: [
+                            const DropdownMenuItem(
+                                value: 'blank',
+                                child: Text('Sequential (INV-0001)')),
+                            DropdownMenuItem(
+                                value: 'year',
+                                child: Text(
+                                    'Year-based (INV-${DateTime.now().year}-0001)')),
+                          ],
+                          onChanged: (val) {
+                            if (val != null) {
+                              setDlgState(() => schemeType = val);
+                            }
+                          },
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: startNumCtrl,
+                          keyboardType: TextInputType.number,
+                          decoration: const InputDecoration(
+                              labelText: 'Start Number', isDense: true),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: TextField(
+                          controller: digitsCtrl,
+                          keyboardType: TextInputType.number,
+                          decoration: const InputDecoration(
+                              labelText: 'Total Digits', isDense: true),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  CheckboxListTile(
+                    value: isDefault,
+                    contentPadding: EdgeInsets.zero,
+                    dense: true,
+                    controlAffinity: ListTileControlAffinity.leading,
+                    title: const Text('Set as default invoice scheme'),
+                    onChanged: (v) => setDlgState(() => isDefault = v ?? false),
+                  ),
+                ],
+              ),
             ),
-          ],
+            actions: [
+              TextButton(
+                  onPressed: isSubmitting ? null : () => Navigator.pop(ctx),
+                  child: const Text('Cancel')),
+              ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF0038B8),
+                    foregroundColor: Colors.white),
+                onPressed: isSubmitting
+                    ? null
+                    : () async {
+                        if (nameCtrl.text.trim().isEmpty) return;
+                        setDlgState(() => isSubmitting = true);
+                        try {
+                          final sc = InvoiceScheme(
+                            id: existing?.id,
+                            name: nameCtrl.text.trim(),
+                            prefix: prefixCtrl.text.trim(),
+                            schemeType: schemeType,
+                            startNumber:
+                                int.tryParse(startNumCtrl.text.trim()) ?? 1,
+                            totalDigits:
+                                (int.tryParse(digitsCtrl.text.trim()) ?? 4)
+                                    .clamp(1, 10),
+                            invoiceCount: existing?.invoiceCount ?? 0,
+                            isDefault: isDefault,
+                          );
+                          final db = await DatabaseService.initialize();
+                          if (existing == null) {
+                            await db.addInvoiceScheme(sc);
+                          } else {
+                            await db.updateInvoiceScheme(sc);
+                          }
+                          if (ctx.mounted) Navigator.pop(ctx);
+                          _loadSubData();
+                        } finally {
+                          if (ctx.mounted) {
+                            setDlgState(() => isSubmitting = false);
+                          }
+                        }
+                      },
+                child: Text(existing == null ? 'Save Scheme' : 'Update Scheme'),
+              ),
+            ],
+          ),
         ),
-      ),
-    );
+      );
+    } finally {
+      nameCtrl.dispose();
+      prefixCtrl.dispose();
+      startNumCtrl.dispose();
+      digitsCtrl.dispose();
+    }
   }
 
   @override
@@ -5642,7 +5689,7 @@ class _SettingsScreenState extends State<SettingsScreen>
                               ),
                               icon: const Icon(Icons.add, size: 18),
                               label: const Text('Add Scheme'),
-                              onPressed: _showAddSchemeDialog,
+                              onPressed: () => _showSchemeDialog(),
                             ),
                           ],
                         ),
@@ -5685,8 +5732,11 @@ class _SettingsScreenState extends State<SettingsScreen>
                                         fontSize: 14)),
                                 subtitle: Text(
                                     'Preview: ${sc.previewExample} • Start: ${sc.startNumber} • Total Invoices: ${sc.invoiceCount}'),
-                                trailing: sc.isDefault
-                                    ? Container(
+                                trailing: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    if (sc.isDefault)
+                                      Container(
                                         padding: const EdgeInsets.symmetric(
                                             horizontal: 10, vertical: 4),
                                         decoration: BoxDecoration(
@@ -5700,7 +5750,44 @@ class _SettingsScreenState extends State<SettingsScreen>
                                                 fontWeight: FontWeight.bold,
                                                 fontSize: 11)),
                                       )
-                                    : null,
+                                    else if (sc.id != null)
+                                      TextButton.icon(
+                                        onPressed: () async {
+                                          final db = await DatabaseService
+                                              .initialize();
+                                          await db
+                                              .setDefaultInvoiceScheme(sc.id!);
+                                          _loadSubData();
+                                        },
+                                        icon: const Icon(
+                                            Icons.star_outline_rounded,
+                                            size: 16),
+                                        label: const Text('Set Default',
+                                            style: TextStyle(fontSize: 12)),
+                                      ),
+                                    IconButton(
+                                      tooltip: 'Edit Scheme',
+                                      icon: const Icon(Icons.edit_outlined,
+                                          size: 18),
+                                      onPressed: () =>
+                                          _showSchemeDialog(existing: sc),
+                                    ),
+                                    if (sc.id != null && !sc.isDefault)
+                                      IconButton(
+                                        tooltip: 'Delete Scheme',
+                                        icon: const Icon(
+                                            Icons.delete_outline_rounded,
+                                            size: 18,
+                                            color: Colors.redAccent),
+                                        onPressed: () async {
+                                          final db = await DatabaseService
+                                              .initialize();
+                                          await db.deleteInvoiceScheme(sc.id!);
+                                          _loadSubData();
+                                        },
+                                      ),
+                                  ],
+                                ),
                               ),
                             ),
                         ],

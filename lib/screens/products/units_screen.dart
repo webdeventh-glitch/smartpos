@@ -63,7 +63,7 @@ class _UnitsScreenState extends State<UnitsScreen> {
         const ['product.delete', 'product.edit'],
       );
 
-  void _openUnitDialog([Unit? toEdit]) {
+  Future<void> _openUnitDialog([Unit? toEdit]) async {
     if (!_canWriteCatalog) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -91,488 +91,500 @@ class _UnitsScreenState extends State<UnitsScreen> {
     String? multError;
     String? baseUnitError;
 
-    showDialog(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDlgState) {
-          final baseCandidates =
-              _units.where((u) => u.id != null && u.id != toEdit?.id).toList();
-          final safeBaseUnitId =
-              baseCandidates.any((u) => u.id == selectedBaseUnit)
-                  ? selectedBaseUnit
-                  : null;
-          final unitLabelPreview = nameCtrl.text.trim().isNotEmpty
-              ? nameCtrl.text.trim()
-              : (shortCtrl.text.trim().isNotEmpty
-                  ? shortCtrl.text.trim()
-                  : 'New Unit');
+    try {
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => StatefulBuilder(
+          builder: (ctx, setDlgState) {
+            final baseCandidates = _units
+                .where((u) => u.id != null && u.id != toEdit?.id)
+                .toList();
+            final safeBaseUnitId =
+                baseCandidates.any((u) => u.id == selectedBaseUnit)
+                    ? selectedBaseUnit
+                    : null;
+            final unitLabelPreview = nameCtrl.text.trim().isNotEmpty
+                ? nameCtrl.text.trim()
+                : (shortCtrl.text.trim().isNotEmpty
+                    ? shortCtrl.text.trim()
+                    : 'New Unit');
 
-          return Dialog(
-            backgroundColor: isDark ? const Color(0xFF1E293B) : Colors.white,
-            surfaceTintColor: Colors.transparent,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(16),
-              side: BorderSide(
-                  color: isDark
-                      ? const Color(0xFF334155)
-                      : const Color(0xFFE2E8F0)),
-            ),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 520),
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.all(24),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(
-                          toEdit == null ? 'Add Unit' : 'Edit Unit',
-                          style: TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.w800,
-                            color:
-                                isDark ? Colors.white : const Color(0xFF0F172A),
-                          ),
-                        ),
-                        IconButton(
-                          icon: Icon(Icons.close,
-                              size: 20,
-                              color: isDark
-                                  ? const Color(0xFF94A3B8)
-                                  : const Color(0xFF64748B)),
-                          onPressed: () => Navigator.pop(ctx),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 16),
-                    if (generalError != null) ...[
-                      Container(
-                        width: double.infinity,
-                        margin: const EdgeInsets.only(bottom: 14),
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 12, vertical: 10),
-                        decoration: BoxDecoration(
-                          color:
-                              const Color(0xFFEF4444).withValues(alpha: 0.10),
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(
-                              color: const Color(0xFFEF4444)
-                                  .withValues(alpha: 0.35)),
-                        ),
-                        child: Row(
-                          children: [
-                            const Icon(Icons.error_outline_rounded,
-                                color: Color(0xFFEF4444), size: 18),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Text(
-                                generalError!,
-                                style: const TextStyle(
-                                  color: Color(0xFFDC2626),
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                    _fieldLabel(
-                        'Name:* (e.g. Pieces, Kilograms, Solar Panel Container)',
-                        isDark),
-                    const SizedBox(height: 6),
-                    TextField(
-                      controller: nameCtrl,
-                      onChanged: (_) => setDlgState(() {
-                        nameError = null;
-                        generalError = null;
-                      }),
-                      style: TextStyle(
-                          fontSize: 13,
-                          color:
-                              isDark ? Colors.white : const Color(0xFF0F172A)),
-                      decoration:
-                          _inputDeco('e.g. Solar Panel Container', isDark)
-                              .copyWith(errorText: nameError, errorMaxLines: 2),
-                    ),
-                    const SizedBox(height: 14),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              _fieldLabel(
-                                  'Short name:* (e.g. Pc, Kg, Con)', isDark),
-                              const SizedBox(height: 6),
-                              TextField(
-                                controller: shortCtrl,
-                                onChanged: (_) => setDlgState(() {
-                                  shortError = null;
-                                  generalError = null;
-                                }),
-                                style: TextStyle(
-                                    fontSize: 13,
-                                    color: isDark
-                                        ? Colors.white
-                                        : const Color(0xFF0F172A)),
-                                decoration: _inputDeco('e.g. Con', isDark)
-                                    .copyWith(
-                                        errorText: shortError,
-                                        errorMaxLines: 2),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(width: 14),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              _fieldLabel('Allow decimal:*', isDark),
-                              const SizedBox(height: 6),
-                              DropdownButtonFormField<bool>(
-                                initialValue: allowDecimal,
-                                dropdownColor: isDark
-                                    ? const Color(0xFF1E293B)
-                                    : Colors.white,
-                                style: TextStyle(
-                                    fontSize: 13,
-                                    color: isDark
-                                        ? Colors.white
-                                        : const Color(0xFF0F172A)),
-                                decoration: _inputDeco('Allow decimal', isDark),
-                                items: const [
-                                  DropdownMenuItem<bool>(
-                                    value: false,
-                                    child: Text('No (Whole numbers)'),
-                                  ),
-                                  DropdownMenuItem<bool>(
-                                    value: true,
-                                    child: Text('Yes (1.5 kg, 0.25 ltr)'),
-                                  ),
-                                ],
-                                onChanged: (val) {
-                                  if (val != null) {
-                                    setDlgState(() => allowDecimal = val);
-                                  }
-                                },
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 14),
-                    // Ultimate POS style: Checkbox + "1 [Unit] = [Multiplier] [Base Unit]"
-                    InkWell(
-                      borderRadius: BorderRadius.circular(8),
-                      onTap: () => setDlgState(() {
-                        isMultipleOfOther = !isMultipleOfOther;
-                        if (!isMultipleOfOther) {
-                          selectedBaseUnit = null;
-                          multCtrl.text = '1';
-                        } else if (safeBaseUnitId == null &&
-                            baseCandidates.isNotEmpty) {
-                          final primary = baseCandidates.firstWhere(
-                            (u) => u.baseUnitId == null,
-                            orElse: () => baseCandidates.first,
-                          );
-                          selectedBaseUnit = primary.id;
-                        }
-                      }),
-                      child: Row(
+            return Dialog(
+              backgroundColor: isDark ? const Color(0xFF1E293B) : Colors.white,
+              surfaceTintColor: Colors.transparent,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+                side: BorderSide(
+                    color: isDark
+                        ? const Color(0xFF334155)
+                        : const Color(0xFFE2E8F0)),
+              ),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 520),
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Checkbox(
-                            value: isMultipleOfOther,
-                            activeColor: const Color(0xFF4F46E5),
-                            onChanged: (val) => setDlgState(() {
-                              isMultipleOfOther = val ?? false;
-                              if (!isMultipleOfOther) {
-                                selectedBaseUnit = null;
-                                multCtrl.text = '1';
-                              } else if (safeBaseUnitId == null &&
-                                  baseCandidates.isNotEmpty) {
-                                final primary = baseCandidates.firstWhere(
-                                  (u) => u.baseUnitId == null,
-                                  orElse: () => baseCandidates.first,
-                                );
-                                selectedBaseUnit = primary.id;
-                              }
-                            }),
-                          ),
                           Text(
-                            'Add as multiple of other unit',
+                            toEdit == null ? 'Add Unit' : 'Edit Unit',
                             style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
+                              fontSize: 18,
+                              fontWeight: FontWeight.w800,
                               color: isDark
                                   ? Colors.white
-                                  : const Color(0xFF1E293B),
+                                  : const Color(0xFF0F172A),
                             ),
                           ),
-                          const SizedBox(width: 6),
-                          Tooltip(
-                            message:
-                                'Define conversion relative to a primary base unit.\nExample: 1 Box = 12 Pieces, or 1 Gram = 0.001 Kilograms.',
-                            child: Icon(
-                              Icons.info_rounded,
-                              size: 16,
-                              color: isDark
-                                  ? const Color(0xFF38BDF8)
-                                  : const Color(0xFF0284C7),
+                          IconButton(
+                            icon: Icon(Icons.close,
+                                size: 20,
+                                color: isDark
+                                    ? const Color(0xFF94A3B8)
+                                    : const Color(0xFF64748B)),
+                            onPressed: () => Navigator.pop(ctx),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 16),
+                      if (generalError != null) ...[
+                        Container(
+                          width: double.infinity,
+                          margin: const EdgeInsets.only(bottom: 14),
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 12, vertical: 10),
+                          decoration: BoxDecoration(
+                            color:
+                                const Color(0xFFEF4444).withValues(alpha: 0.10),
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(
+                                color: const Color(0xFFEF4444)
+                                    .withValues(alpha: 0.35)),
+                          ),
+                          child: Row(
+                            children: [
+                              const Icon(Icons.error_outline_rounded,
+                                  color: Color(0xFFEF4444), size: 18),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  generalError!,
+                                  style: const TextStyle(
+                                    color: Color(0xFFDC2626),
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                      _fieldLabel(
+                          'Name:* (e.g. Pieces, Kilograms, Solar Panel Container)',
+                          isDark),
+                      const SizedBox(height: 6),
+                      TextField(
+                        controller: nameCtrl,
+                        onChanged: (_) => setDlgState(() {
+                          nameError = null;
+                          generalError = null;
+                        }),
+                        style: TextStyle(
+                            fontSize: 13,
+                            color: isDark
+                                ? Colors.white
+                                : const Color(0xFF0F172A)),
+                        decoration: _inputDeco(
+                                'e.g. Solar Panel Container', isDark)
+                            .copyWith(errorText: nameError, errorMaxLines: 2),
+                      ),
+                      const SizedBox(height: 14),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                _fieldLabel(
+                                    'Short name:* (e.g. Pc, Kg, Con)', isDark),
+                                const SizedBox(height: 6),
+                                TextField(
+                                  controller: shortCtrl,
+                                  onChanged: (_) => setDlgState(() {
+                                    shortError = null;
+                                    generalError = null;
+                                  }),
+                                  style: TextStyle(
+                                      fontSize: 13,
+                                      color: isDark
+                                          ? Colors.white
+                                          : const Color(0xFF0F172A)),
+                                  decoration: _inputDeco('e.g. Con', isDark)
+                                      .copyWith(
+                                          errorText: shortError,
+                                          errorMaxLines: 2),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 14),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                _fieldLabel('Allow decimal:*', isDark),
+                                const SizedBox(height: 6),
+                                DropdownButtonFormField<bool>(
+                                  initialValue: allowDecimal,
+                                  dropdownColor: isDark
+                                      ? const Color(0xFF1E293B)
+                                      : Colors.white,
+                                  style: TextStyle(
+                                      fontSize: 13,
+                                      color: isDark
+                                          ? Colors.white
+                                          : const Color(0xFF0F172A)),
+                                  decoration:
+                                      _inputDeco('Allow decimal', isDark),
+                                  items: const [
+                                    DropdownMenuItem<bool>(
+                                      value: false,
+                                      child: Text('No (Whole numbers)'),
+                                    ),
+                                    DropdownMenuItem<bool>(
+                                      value: true,
+                                      child: Text('Yes (1.5 kg, 0.25 ltr)'),
+                                    ),
+                                  ],
+                                  onChanged: (val) {
+                                    if (val != null) {
+                                      setDlgState(() => allowDecimal = val);
+                                    }
+                                  },
+                                ),
+                              ],
                             ),
                           ),
                         ],
                       ),
-                    ),
-                    if (isMultipleOfOther) ...[
-                      const SizedBox(height: 10),
-                      Container(
-                        padding: const EdgeInsets.all(14),
-                        decoration: BoxDecoration(
-                          color: isDark
-                              ? const Color(0xFF0F172A)
-                              : const Color(0xFFF8FAFC),
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(
-                              color: isDark
-                                  ? const Color(0xFF334155)
-                                  : const Color(0xFFE2E8F0)),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                      const SizedBox(height: 14),
+                      // Ultimate POS style: Checkbox + "1 [Unit] = [Multiplier] [Base Unit]"
+                      InkWell(
+                        borderRadius: BorderRadius.circular(8),
+                        onTap: () => setDlgState(() {
+                          isMultipleOfOther = !isMultipleOfOther;
+                          if (!isMultipleOfOther) {
+                            selectedBaseUnit = null;
+                            multCtrl.text = '1';
+                          } else if (safeBaseUnitId == null &&
+                              baseCandidates.isNotEmpty) {
+                            final primary = baseCandidates.firstWhere(
+                              (u) => u.baseUnitId == null,
+                              orElse: () => baseCandidates.first,
+                            );
+                            selectedBaseUnit = primary.id;
+                          }
+                        }),
+                        child: Row(
                           children: [
-                            Row(
-                              crossAxisAlignment: CrossAxisAlignment.center,
-                              children: [
-                                Flexible(
-                                  flex: 3,
-                                  child: Text(
-                                    '1 $unitLabelPreview',
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w800,
-                                      color: isDark
-                                          ? Colors.white
-                                          : const Color(0xFF0F172A),
-                                    ),
-                                  ),
-                                ),
-                                Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                      horizontal: 10),
-                                  child: Text(
-                                    '=',
-                                    style: TextStyle(
-                                      fontSize: 15,
-                                      fontWeight: FontWeight.w900,
-                                      color: isDark
-                                          ? const Color(0xFF94A3B8)
-                                          : const Color(0xFF475569),
-                                    ),
-                                  ),
-                                ),
-                                Expanded(
-                                  flex: 2,
-                                  child: TextField(
-                                    controller: multCtrl,
-                                    onChanged: (_) => setDlgState(() {
-                                      multError = null;
-                                      generalError = null;
-                                    }),
-                                    keyboardType:
-                                        const TextInputType.numberWithOptions(
-                                            decimal: true),
-                                    textAlign: TextAlign.center,
-                                    style: TextStyle(
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.bold,
-                                        color: isDark
-                                            ? Colors.white
-                                            : const Color(0xFF0F172A)),
-                                    decoration: _inputDeco('e.g. 20', isDark)
-                                        .copyWith(
-                                            errorText: multError,
-                                            errorMaxLines: 2),
-                                  ),
-                                ),
-                                const SizedBox(width: 10),
-                                Expanded(
-                                  flex: 4,
-                                  child: DropdownButtonFormField<int?>(
-                                    initialValue: safeBaseUnitId,
-                                    isExpanded: true,
-                                    dropdownColor: isDark
-                                        ? const Color(0xFF1E293B)
-                                        : Colors.white,
-                                    style: TextStyle(
-                                        fontSize: 13,
-                                        color: isDark
-                                            ? Colors.white
-                                            : const Color(0xFF0F172A)),
-                                    decoration:
-                                        _inputDeco('Select Base Unit', isDark)
-                                            .copyWith(
-                                                errorText: baseUnitError,
-                                                errorMaxLines: 2),
-                                    items: baseCandidates
-                                        .map((u) => DropdownMenuItem<int?>(
-                                            value: u.id,
-                                            child: Text(
-                                              '${u.actualName} (${u.shortName})',
-                                              overflow: TextOverflow.ellipsis,
-                                              style: TextStyle(
-                                                  color: isDark
-                                                      ? Colors.white
-                                                      : const Color(
-                                                          0xFF0F172A)),
-                                            )))
-                                        .toList(),
-                                    onChanged: (val) => setDlgState(() {
-                                      selectedBaseUnit = val;
-                                      baseUnitError = null;
-                                      generalError = null;
-                                    }),
-                                  ),
-                                ),
-                              ],
+                            Checkbox(
+                              value: isMultipleOfOther,
+                              activeColor: const Color(0xFF4F46E5),
+                              onChanged: (val) => setDlgState(() {
+                                isMultipleOfOther = val ?? false;
+                                if (!isMultipleOfOther) {
+                                  selectedBaseUnit = null;
+                                  multCtrl.text = '1';
+                                } else if (safeBaseUnitId == null &&
+                                    baseCandidates.isNotEmpty) {
+                                  final primary = baseCandidates.firstWhere(
+                                    (u) => u.baseUnitId == null,
+                                    orElse: () => baseCandidates.first,
+                                  );
+                                  selectedBaseUnit = primary.id;
+                                }
+                              }),
                             ),
-                            const SizedBox(height: 8),
                             Text(
-                              'Tip: Use >1 for larger packs (1 Box = 12 Pieces) and <1 for smaller sub-units (1 Gram = 0.001 Kilograms).',
+                              'Add as multiple of other unit',
                               style: TextStyle(
-                                fontSize: 11,
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
                                 color: isDark
-                                    ? const Color(0xFF94A3B8)
-                                    : const Color(0xFF64748B),
+                                    ? Colors.white
+                                    : const Color(0xFF1E293B),
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            Tooltip(
+                              message:
+                                  'Define conversion relative to a primary base unit.\nExample: 1 Box = 12 Pieces, or 1 Gram = 0.001 Kilograms.',
+                              child: Icon(
+                                Icons.info_rounded,
+                                size: 16,
+                                color: isDark
+                                    ? const Color(0xFF38BDF8)
+                                    : const Color(0xFF0284C7),
                               ),
                             ),
                           ],
                         ),
                       ),
-                    ],
-                    const SizedBox(height: 22),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.end,
-                      children: [
-                        TextButton(
-                          onPressed: () => Navigator.pop(ctx),
-                          child: Text('Close',
-                              style: TextStyle(
+                      if (isMultipleOfOther) ...[
+                        const SizedBox(height: 10),
+                        Container(
+                          padding: const EdgeInsets.all(14),
+                          decoration: BoxDecoration(
+                            color: isDark
+                                ? const Color(0xFF0F172A)
+                                : const Color(0xFFF8FAFC),
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(
+                                color: isDark
+                                    ? const Color(0xFF334155)
+                                    : const Color(0xFFE2E8F0)),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                crossAxisAlignment: CrossAxisAlignment.center,
+                                children: [
+                                  Flexible(
+                                    flex: 3,
+                                    child: Text(
+                                      '1 $unitLabelPreview',
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w800,
+                                        color: isDark
+                                            ? Colors.white
+                                            : const Color(0xFF0F172A),
+                                      ),
+                                    ),
+                                  ),
+                                  Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 10),
+                                    child: Text(
+                                      '=',
+                                      style: TextStyle(
+                                        fontSize: 15,
+                                        fontWeight: FontWeight.w900,
+                                        color: isDark
+                                            ? const Color(0xFF94A3B8)
+                                            : const Color(0xFF475569),
+                                      ),
+                                    ),
+                                  ),
+                                  Expanded(
+                                    flex: 2,
+                                    child: TextField(
+                                      controller: multCtrl,
+                                      onChanged: (_) => setDlgState(() {
+                                        multError = null;
+                                        generalError = null;
+                                      }),
+                                      keyboardType:
+                                          const TextInputType.numberWithOptions(
+                                              decimal: true),
+                                      textAlign: TextAlign.center,
+                                      style: TextStyle(
+                                          fontSize: 13,
+                                          fontWeight: FontWeight.bold,
+                                          color: isDark
+                                              ? Colors.white
+                                              : const Color(0xFF0F172A)),
+                                      decoration: _inputDeco('e.g. 20', isDark)
+                                          .copyWith(
+                                              errorText: multError,
+                                              errorMaxLines: 2),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    flex: 4,
+                                    child: DropdownButtonFormField<int?>(
+                                      initialValue: safeBaseUnitId,
+                                      isExpanded: true,
+                                      dropdownColor: isDark
+                                          ? const Color(0xFF1E293B)
+                                          : Colors.white,
+                                      style: TextStyle(
+                                          fontSize: 13,
+                                          color: isDark
+                                              ? Colors.white
+                                              : const Color(0xFF0F172A)),
+                                      decoration:
+                                          _inputDeco('Select Base Unit', isDark)
+                                              .copyWith(
+                                                  errorText: baseUnitError,
+                                                  errorMaxLines: 2),
+                                      items: baseCandidates
+                                          .map((u) => DropdownMenuItem<int?>(
+                                              value: u.id,
+                                              child: Text(
+                                                '${u.actualName} (${u.shortName})',
+                                                overflow: TextOverflow.ellipsis,
+                                                style: TextStyle(
+                                                    color: isDark
+                                                        ? Colors.white
+                                                        : const Color(
+                                                            0xFF0F172A)),
+                                              )))
+                                          .toList(),
+                                      onChanged: (val) => setDlgState(() {
+                                        selectedBaseUnit = val;
+                                        baseUnitError = null;
+                                        generalError = null;
+                                      }),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 8),
+                              Text(
+                                'Tip: Use >1 for larger packs (1 Box = 12 Pieces) and <1 for smaller sub-units (1 Gram = 0.001 Kilograms).',
+                                style: TextStyle(
+                                  fontSize: 11,
                                   color: isDark
                                       ? const Color(0xFF94A3B8)
-                                      : const Color(0xFF64748B))),
-                        ),
-                        const SizedBox(width: 10),
-                        ElevatedButton(
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: const Color(0xFF4F46E5),
-                            foregroundColor: Colors.white,
-                            elevation: 0,
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 20, vertical: 12),
-                            shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(8)),
+                                      : const Color(0xFF64748B),
+                                ),
+                              ),
+                            ],
                           ),
-                          onPressed: () async {
-                            final name = nameCtrl.text.trim();
-                            final short = shortCtrl.text.trim();
-                            final parsedMult =
-                                double.tryParse(multCtrl.text.trim());
-                            final effectiveBase =
-                                isMultipleOfOther ? safeBaseUnitId : null;
-                            final mult =
-                                isMultipleOfOther ? (parsedMult ?? 0.0) : 1.0;
-
-                            final nextNameErr =
-                                name.isEmpty ? 'Unit name is required' : null;
-                            final nextShortErr =
-                                short.isEmpty ? 'Short name is required' : null;
-                            final nextMultErr = (isMultipleOfOther && mult <= 0)
-                                ? 'Enter a multiplier > 0'
-                                : null;
-                            final nextBaseErr =
-                                (isMultipleOfOther && effectiveBase == null)
-                                    ? 'Select a base unit'
-                                    : null;
-                            final nextGeneralErr = (isMultipleOfOther &&
-                                    baseCandidates.isEmpty)
-                                ? 'No base unit is available. Create a base unit first.'
-                                : null;
-
-                            if (nextNameErr != null ||
-                                nextShortErr != null ||
-                                nextMultErr != null ||
-                                nextBaseErr != null ||
-                                nextGeneralErr != null) {
-                              setDlgState(() {
-                                nameError = nextNameErr;
-                                shortError = nextShortErr;
-                                multError = nextMultErr;
-                                baseUnitError = nextBaseErr;
-                                generalError = nextGeneralErr;
-                              });
-                              return;
-                            }
-
-                            try {
-                              final db = await DatabaseService.initialize();
-                              if (toEdit == null) {
-                                final baseCategory = effectiveBase != null
-                                    ? baseCandidates
-                                        .firstWhere(
-                                            (b) => b.id == effectiveBase)
-                                        .category
-                                    : selectedCategory;
-                                await db.addUnit(Unit(
-                                  actualName: name,
-                                  shortName: short,
-                                  allowDecimal: allowDecimal,
-                                  baseUnitId: effectiveBase,
-                                  baseUnitMultiplier: mult,
-                                  category: baseCategory,
-                                ));
-                              } else {
-                                await db.updateUnit(Unit(
-                                  id: toEdit.id,
-                                  actualName: name,
-                                  shortName: short,
-                                  allowDecimal: allowDecimal,
-                                  baseUnitId: effectiveBase,
-                                  baseUnitMultiplier: mult,
-                                  category: selectedCategory,
-                                ));
-                              }
-
-                              if (ctx.mounted) Navigator.pop(ctx);
-                              _load();
-                            } catch (e) {
-                              if (ctx.mounted) {
-                                setDlgState(() {
-                                  generalError = 'Failed to save unit: $e';
-                                });
-                              }
-                            }
-                          },
-                          child: Text(toEdit == null ? 'Save' : 'Update'),
                         ),
                       ],
-                    ),
-                  ],
+                      const SizedBox(height: 22),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.end,
+                        children: [
+                          TextButton(
+                            onPressed: () => Navigator.pop(ctx),
+                            child: Text('Close',
+                                style: TextStyle(
+                                    color: isDark
+                                        ? const Color(0xFF94A3B8)
+                                        : const Color(0xFF64748B))),
+                          ),
+                          const SizedBox(width: 10),
+                          ElevatedButton(
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: const Color(0xFF4F46E5),
+                              foregroundColor: Colors.white,
+                              elevation: 0,
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 20, vertical: 12),
+                              shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(8)),
+                            ),
+                            onPressed: () async {
+                              final name = nameCtrl.text.trim();
+                              final short = shortCtrl.text.trim();
+                              final parsedMult =
+                                  double.tryParse(multCtrl.text.trim());
+                              final effectiveBase =
+                                  isMultipleOfOther ? safeBaseUnitId : null;
+                              final mult =
+                                  isMultipleOfOther ? (parsedMult ?? 0.0) : 1.0;
+
+                              final nextNameErr =
+                                  name.isEmpty ? 'Unit name is required' : null;
+                              final nextShortErr = short.isEmpty
+                                  ? 'Short name is required'
+                                  : null;
+                              final nextMultErr =
+                                  (isMultipleOfOther && mult <= 0)
+                                      ? 'Enter a multiplier > 0'
+                                      : null;
+                              final nextBaseErr =
+                                  (isMultipleOfOther && effectiveBase == null)
+                                      ? 'Select a base unit'
+                                      : null;
+                              final nextGeneralErr = (isMultipleOfOther &&
+                                      baseCandidates.isEmpty)
+                                  ? 'No base unit is available. Create a base unit first.'
+                                  : null;
+
+                              if (nextNameErr != null ||
+                                  nextShortErr != null ||
+                                  nextMultErr != null ||
+                                  nextBaseErr != null ||
+                                  nextGeneralErr != null) {
+                                setDlgState(() {
+                                  nameError = nextNameErr;
+                                  shortError = nextShortErr;
+                                  multError = nextMultErr;
+                                  baseUnitError = nextBaseErr;
+                                  generalError = nextGeneralErr;
+                                });
+                                return;
+                              }
+
+                              try {
+                                final db = await DatabaseService.initialize();
+                                if (toEdit == null) {
+                                  final baseCategory = effectiveBase != null
+                                      ? baseCandidates
+                                          .firstWhere(
+                                              (b) => b.id == effectiveBase)
+                                          .category
+                                      : selectedCategory;
+                                  await db.addUnit(Unit(
+                                    actualName: name,
+                                    shortName: short,
+                                    allowDecimal: allowDecimal,
+                                    baseUnitId: effectiveBase,
+                                    baseUnitMultiplier: mult,
+                                    category: baseCategory,
+                                  ));
+                                } else {
+                                  await db.updateUnit(Unit(
+                                    id: toEdit.id,
+                                    actualName: name,
+                                    shortName: short,
+                                    allowDecimal: allowDecimal,
+                                    baseUnitId: effectiveBase,
+                                    baseUnitMultiplier: mult,
+                                    category: selectedCategory,
+                                  ));
+                                }
+
+                                if (ctx.mounted) Navigator.pop(ctx);
+                                _load();
+                              } catch (e) {
+                                if (ctx.mounted) {
+                                  setDlgState(() {
+                                    generalError = 'Failed to save unit: $e';
+                                  });
+                                }
+                              }
+                            },
+                            child: Text(toEdit == null ? 'Save' : 'Update'),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
                 ),
               ),
-            ),
-          );
-        },
-      ),
-    );
+            );
+          },
+        ),
+      );
+    } finally {
+      nameCtrl.dispose();
+      shortCtrl.dispose();
+      multCtrl.dispose();
+    }
   }
 
   Future<void> _deleteUnit(Unit unit) async {

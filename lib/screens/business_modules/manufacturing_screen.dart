@@ -60,12 +60,12 @@ class _ManufacturingScreenState extends State<ManufacturingScreen>
     },
   ];
 
-  static const List<Map<String, dynamic>> _seedWorkOrders = [
+  static final List<Map<String, dynamic>> _seedWorkOrders = [
     {
       'orderNo': 'WO-801',
       'recipe': 'Organic Mango Jam (500g Jar)',
       'qty': 400,
-      'startDate': '21 Oct 2026',
+      'startDate': '21 Oct ${DateTime.now().year}',
       'technician': 'Production Line A',
       'status': 'In Production',
       'progress': 0.50,
@@ -75,7 +75,7 @@ class _ManufacturingScreenState extends State<ManufacturingScreen>
       'orderNo': 'WO-802',
       'recipe': 'Cotton T-Shirt (Premium Round Neck)',
       'qty': 1000,
-      'startDate': '19 Oct 2026',
+      'startDate': '19 Oct ${DateTime.now().year}',
       'technician': 'Cutting & Stitching Unit',
       'status': 'Completed',
       'progress': 1.0,
@@ -88,7 +88,7 @@ class _ManufacturingScreenState extends State<ManufacturingScreen>
       'orderNo': 'WO-803',
       'recipe': 'Paracetamol Suspension 120ml',
       'qty': 2500,
-      'startDate': '21 Oct 2026',
+      'startDate': '21 Oct ${DateTime.now().year}',
       'technician': 'Liquid Filling Section',
       'status': 'Planned',
       'progress': 0.1,

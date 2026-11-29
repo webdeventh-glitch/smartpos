@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import '../../core/money.dart';
 import '../../models/models.dart';
 import '../../services/database_service.dart';
 import '../../services/localization_service.dart';
@@ -60,8 +61,7 @@ class _ReturnItemSelection {
     required this.returnQty,
   });
 
-  double get subtotal =>
-      double.parse((returnQty * effectiveUnitPrice).toStringAsFixed(2));
+  double get subtotal => Money.round2(returnQty * effectiveUnitPrice);
 }
 
 class _SalesReturnDialogState extends State<SalesReturnDialog> {
@@ -334,8 +334,8 @@ class _SalesReturnDialogState extends State<SalesReturnDialog> {
 
   Future<void> _submitReturn() async {
     if (_isSubmitting) return;
-    final total = double.parse(_totalRefundAmount.toStringAsFixed(2));
-    if (total <= 0) {
+    final total = Money.round2(_totalRefundAmount);
+    if (Money.lte(total, 0.0)) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text(
@@ -391,8 +391,7 @@ class _SalesReturnDialogState extends State<SalesReturnDialog> {
             final clampedQty =
                 sel.returnQty.clamp(0.0, sel.maxReturnable).toDouble();
             if (clampedQty <= 0) continue;
-            final lineSub = double.parse(
-                (clampedQty * sel.effectiveUnitPrice).toStringAsFixed(2));
+            final lineSub = Money.round2(clampedQty * sel.effectiveUnitPrice);
             returnItems.add(
               SaleReturnItem(
                 returnId: 0,

@@ -29,7 +29,7 @@ class DatabaseSchema {
   }
 
   static Future<void> _addColumnIfMissing(
-    Database db,
+    DatabaseExecutor db,
     String table,
     String column,
     String definition,
@@ -49,7 +49,7 @@ class DatabaseSchema {
   }
 
   static Future<void> _ensureIndex(
-    Database db,
+    DatabaseExecutor db,
     String indexName,
     String table,
     String columns,
@@ -59,7 +59,7 @@ class DatabaseSchema {
         .execute('CREATE INDEX IF NOT EXISTS $indexName ON $table($columns)');
   }
 
-  static Future<void> ensureMigrationTable(Database db) async {
+  static Future<void> ensureMigrationTable(DatabaseExecutor db) async {
     await db.execute('''
       CREATE TABLE IF NOT EXISTS schema_migrations (
         version INTEGER PRIMARY KEY,
@@ -70,7 +70,7 @@ class DatabaseSchema {
   }
 
   static Future<void> _recordMigration(
-      Database db, int version, String name) async {
+      DatabaseExecutor db, int version, String name) async {
     await ensureMigrationTable(db);
     await db.insert(
       'schema_migrations',
@@ -86,7 +86,7 @@ class DatabaseSchema {
   }
 
   static Future<void> runMigrations(
-    Database db, {
+    DatabaseExecutor db, {
     required int fromVersion,
     required int toVersion,
   }) async {
@@ -238,9 +238,37 @@ class DatabaseSchema {
         'phase2_retail_cogs_tax_inclusive_blind_register_price_groups',
       );
     }
+    if (fromVersion < 21 && toVersion >= 21) {
+      await _applyV21AuditGapClosure(db);
+      await _recordMigration(
+        db,
+        21,
+        'audit_gap_closure_fiscal_lock_product_meta_expense_register_retry',
+      );
+    }
   }
 
-  static Future<void> _applyV20Phase2RetailUpgrades(Database db) async {
+  static Future<void> _applyV21AuditGapClosure(DatabaseExecutor db) async {
+    await _addColumnIfMissing(
+        db, 'payment_transactions', 'expense_id', 'INTEGER');
+    await _addColumnIfMissing(
+        db, 'payment_transactions', 'cash_register_id', 'INTEGER');
+    await _addColumnIfMissing(
+        db, 'purchase_return_items', 'unit_multiplier', 'REAL DEFAULT 1.0');
+    await _addColumnIfMissing(db, 'products', 'description', "TEXT DEFAULT ''");
+    await _addColumnIfMissing(
+        db, 'products', 'sub_category', "TEXT DEFAULT ''");
+    await _addColumnIfMissing(
+        db, 'business_settings', 'fiscal_lock_date', "TEXT DEFAULT ''");
+    await _addColumnIfMissing(
+        db, 'sync_queue', 'next_retry_at', "TEXT DEFAULT ''");
+    await _ensureIndex(
+        db, 'idx_pt_expense_id', 'payment_transactions', 'expense_id');
+    await _ensureIndex(db, 'idx_pt_cash_register_id', 'payment_transactions',
+        'cash_register_id');
+  }
+
+  static Future<void> _applyV20Phase2RetailUpgrades(DatabaseExecutor db) async {
     await _addColumnIfMissing(
         db, 'sale_items', 'unit_cost_at_sale', 'REAL DEFAULT 0.0');
     await _addColumnIfMissing(
@@ -292,18 +320,33 @@ class DatabaseSchema {
     );
 
     // Backfill historical unit_cost_at_sale for pre-v20 sale_items so legacy P&L stays anchored
-    await db.execute('''
-      UPDATE sale_items
-      SET unit_cost_at_sale = COALESCE(
-        (SELECT v.purchase_price FROM variations v WHERE v.id = sale_items.variation_id AND v.purchase_price > 0),
-        (SELECT p.purchase_price FROM products p WHERE p.id = sale_items.product_id),
-        0.0
-      )
-      WHERE COALESCE(unit_cost_at_sale, 0) <= 0 AND product_id IS NOT NULL
-    ''');
+    if (await _tableExists(db, 'sale_items') &&
+        await _tableExists(db, 'products')) {
+      final hasVariations = await _tableExists(db, 'variations');
+      if (hasVariations) {
+        await db.execute('''
+          UPDATE sale_items
+          SET unit_cost_at_sale = COALESCE(
+            (SELECT v.purchase_price FROM variations v WHERE v.id = sale_items.variation_id AND v.purchase_price > 0),
+            (SELECT p.purchase_price FROM products p WHERE p.id = sale_items.product_id),
+            0.0
+          )
+          WHERE COALESCE(unit_cost_at_sale, 0) <= 0 AND product_id IS NOT NULL
+        ''');
+      } else {
+        await db.execute('''
+          UPDATE sale_items
+          SET unit_cost_at_sale = COALESCE(
+            (SELECT p.purchase_price FROM products p WHERE p.id = sale_items.product_id),
+            0.0
+          )
+          WHERE COALESCE(unit_cost_at_sale, 0) <= 0 AND product_id IS NOT NULL
+        ''');
+      }
+    }
   }
 
-  static Future<void> _applyV19AuditReportFixes(Database db) async {
+  static Future<void> _applyV19AuditReportFixes(DatabaseExecutor db) async {
     await _addColumnIfMissing(
         db, 'repair_jobs', 'checklist', "TEXT DEFAULT ''");
     await _addColumnIfMissing(
@@ -320,7 +363,7 @@ class DatabaseSchema {
   }
 
   static Future<void> _applyV18PerformanceIndexesAndExpenseCategories(
-      Database db) async {
+      DatabaseExecutor db) async {
     await db.execute('''
       CREATE TABLE IF NOT EXISTS expense_categories (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -339,12 +382,12 @@ class DatabaseSchema {
         db, 'idx_products_sku_barcode', 'products', 'sku, barcode');
   }
 
-  static Future<void> _applyV17PosSounds(Database db) async {
+  static Future<void> _applyV17PosSounds(DatabaseExecutor db) async {
     await _addColumnIfMissing(
         db, 'business_settings', 'enable_pos_sounds', 'INTEGER DEFAULT 1');
   }
 
-  static Future<void> _applyV16UltimatePosExpenses(Database db) async {
+  static Future<void> _applyV16UltimatePosExpenses(DatabaseExecutor db) async {
     await _addColumnIfMissing(
         db, 'expenses', 'location_id', 'INTEGER DEFAULT 1');
     await _addColumnIfMissing(db, 'expenses', 'title', "TEXT DEFAULT ''");
@@ -374,7 +417,7 @@ class DatabaseSchema {
         db, 'expenses', 'recurring_repetitions', 'INTEGER');
   }
 
-  static Future<void> _applyV15DefaultBarcodeType(Database db) async {
+  static Future<void> _applyV15DefaultBarcodeType(DatabaseExecutor db) async {
     await _addColumnIfMissing(
       db,
       'business_settings',
@@ -383,7 +426,8 @@ class DatabaseSchema {
     );
   }
 
-  static Future<void> _applyV14EmbeddedDatabaseSettings(Database db) async {
+  static Future<void> _applyV14EmbeddedDatabaseSettings(
+      DatabaseExecutor db) async {
     await _addColumnIfMissing(db, 'business_settings',
         'auto_start_embedded_server', 'INTEGER DEFAULT 0');
     await _addColumnIfMissing(db, 'business_settings', 'embedded_server_port',
@@ -391,7 +435,7 @@ class DatabaseSchema {
   }
 
   static Future<void> _applyV13UnitCategoriesAndProductSubUnits(
-      Database db) async {
+      DatabaseExecutor db) async {
     await db.execute('''
       CREATE TABLE IF NOT EXISTS units (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -409,7 +453,7 @@ class DatabaseSchema {
     await seedFiveUnitCategories(db);
   }
 
-  static Future<void> seedFiveUnitCategories(Database db) async {
+  static Future<void> seedFiveUnitCategories(DatabaseExecutor db) async {
     Future<int> ensureUnit({
       required String actualName,
       required String shortName,
@@ -691,7 +735,7 @@ class DatabaseSchema {
   }
 
   /// Removes redundant or duplicate units from database table, preserving canonical base units
-  static Future<void> deduplicateUnits(Database db) async {
+  static Future<void> deduplicateUnits(DatabaseExecutor db) async {
     final rows = await db.query('units', orderBy: 'id ASC');
     final seen = <String, int>{};
     final toDelete = <int>[];
@@ -741,7 +785,7 @@ class DatabaseSchema {
   }
 
   static Future<void> _applyV12PakistanDistributionAndPosSettings(
-      Database db) async {
+      DatabaseExecutor db) async {
     await _addColumnIfMissing(db, 'business_settings',
         'pos_default_print_format', "TEXT DEFAULT 'thermal'");
     await _addColumnIfMissing(db, 'business_settings',
@@ -761,7 +805,7 @@ class DatabaseSchema {
   }
 
   static Future<void> _applyV11ContactOpeningBalanceAndIndexes(
-      Database db) async {
+      DatabaseExecutor db) async {
     await _addColumnIfMissing(
         db, 'contacts', 'opening_balance', 'REAL DEFAULT 0.0');
     await _addColumnIfMissing(db, 'contacts', 'opening_balance_date', 'TEXT');
@@ -770,7 +814,8 @@ class DatabaseSchema {
     await _ensureIndex(db, 'idx_contacts_type_name', 'contacts', 'type, name');
   }
 
-  static Future<void> _applyV10PosTerminalAndLanToggles(Database db) async {
+  static Future<void> _applyV10PosTerminalAndLanToggles(
+      DatabaseExecutor db) async {
     await _addColumnIfMissing(
         db, 'business_settings', 'show_pos_product_panel', 'INTEGER DEFAULT 1');
     await _addColumnIfMissing(db, 'business_settings',
@@ -783,7 +828,8 @@ class DatabaseSchema {
         'enable_counter_token_queue', 'INTEGER DEFAULT 1');
   }
 
-  static Future<void> _applyV9AuditAndSuperstoreMigrations(Database db) async {
+  static Future<void> _applyV9AuditAndSuperstoreMigrations(
+      DatabaseExecutor db) async {
     await db.execute('''
       CREATE TABLE IF NOT EXISTS product_locations (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -870,7 +916,7 @@ class DatabaseSchema {
     }
   }
 
-  static Future<void> _applyV8Phase7Migrations(Database db) async {
+  static Future<void> _applyV8Phase7Migrations(DatabaseExecutor db) async {
     // Step 7.2: Real boolean is_featured column replacing ID % 5 hack
     await _addColumnIfMissing(
         db, 'products', 'is_featured', 'INTEGER DEFAULT 0');
@@ -901,7 +947,7 @@ class DatabaseSchema {
         db, 'idx_sale_items_prod', 'sale_items', 'product_id, sale_id');
   }
 
-  static Future<void> _applyV7Phase6Migrations(Database db) async {
+  static Future<void> _applyV7Phase6Migrations(DatabaseExecutor db) async {
     // Step 6.1: Sales Orders workflow & partial fulfillment
     await _addColumnIfMissing(db, 'sales', 'order_status', "TEXT DEFAULT ''");
     await _addColumnIfMissing(
@@ -1073,7 +1119,7 @@ class DatabaseSchema {
         db, 'idx_discounts_active', 'discounts', 'is_active, priority');
   }
 
-  static Future<void> _applyV6Phase5Migrations(Database db) async {
+  static Future<void> _applyV6Phase5Migrations(DatabaseExecutor db) async {
     await _addColumnIfMissing(db, 'products', 'category_id', 'INTEGER');
     await _addColumnIfMissing(db, 'products', 'brand_id', 'INTEGER');
     await _addColumnIfMissing(
@@ -1121,7 +1167,7 @@ class DatabaseSchema {
         'type, name COLLATE NOCASE, id');
   }
 
-  static Future<void> _applyV4Phase3Migrations(Database db) async {
+  static Future<void> _applyV4Phase3Migrations(DatabaseExecutor db) async {
     // 1. Step 3.1: Explicit item-level discount & tax fields on sale_items
     await _addColumnIfMissing(
         db, 'sale_items', 'discount_type', "TEXT DEFAULT 'fixed'");
@@ -1294,7 +1340,7 @@ class DatabaseSchema {
     }
   }
 
-  static Future<void> _applyV5Phase4Migrations(Database db) async {
+  static Future<void> _applyV5Phase4Migrations(DatabaseExecutor db) async {
     await db.execute('''
       CREATE TABLE IF NOT EXISTS receipt_printers (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -1484,7 +1530,7 @@ class DatabaseSchema {
     }
   }
 
-  static Future<void> _applyV3SecurityMigrations(Database db) async {
+  static Future<void> _applyV3SecurityMigrations(DatabaseExecutor db) async {
     await _addColumnIfMissing(
         db, 'users', 'must_change_password', 'INTEGER DEFAULT 0');
     await _addColumnIfMissing(
@@ -1606,7 +1652,7 @@ class DatabaseSchema {
     }
   }
 
-  static Future<void> _ensureSchemaUpdates(Database db) async {
+  static Future<void> _ensureSchemaUpdates(DatabaseExecutor db) async {
     await db.execute('''
       CREATE TABLE IF NOT EXISTS business_locations (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -3283,7 +3329,8 @@ class DatabaseSchema {
         enable_credit_sale INTEGER DEFAULT 1,
         enable_cheque_payment INTEGER DEFAULT 1,
         tax_inclusive_pricing INTEGER DEFAULT 0,
-        blind_register_closing INTEGER DEFAULT 0
+        blind_register_closing INTEGER DEFAULT 0,
+        fiscal_lock_date TEXT DEFAULT ''
       )
     ''');
 
@@ -3337,7 +3384,10 @@ class DatabaseSchema {
         tax_group_id INTEGER,
         is_featured INTEGER DEFAULT 0,
         is_expirable INTEGER DEFAULT 0,
-        tax_inclusive INTEGER DEFAULT 0
+        tax_inclusive INTEGER DEFAULT 0,
+        manage_stock INTEGER DEFAULT 1,
+        description TEXT DEFAULT '',
+        sub_category TEXT DEFAULT ''
       )
     ''');
 
@@ -3860,6 +3910,7 @@ class DatabaseSchema {
         last_error TEXT,
         entity_updated_at TEXT DEFAULT '',
         conflict_resolution TEXT DEFAULT '',
+        next_retry_at TEXT DEFAULT '',
         created_at TEXT NOT NULL,
         synced_at TEXT
       )
@@ -3977,7 +4028,9 @@ class DatabaseSchema {
         bank_name TEXT DEFAULT '',
         cheque_due_date TEXT DEFAULT '',
         cheque_status TEXT DEFAULT '',
-        cheque_cleared_at TEXT DEFAULT ''
+        cheque_cleared_at TEXT DEFAULT '',
+        expense_id INTEGER,
+        cash_register_id INTEGER
       )
     ''');
 

@@ -3,9 +3,10 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
-import 'models/models.dart';
-import 'services/license_service.dart';
-import 'services/vendor_license_registry_service.dart';
+import 'package:desktop_starter/models/models.dart';
+import 'package:desktop_starter/services/license_service.dart';
+import 'package:desktop_starter/services/vendor_license_registry_service.dart';
+import 'qulop_vendor_keys.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -270,6 +271,7 @@ class _LicenseGeneratorScreenState extends State<LicenseGeneratorScreen> {
       allowUpdates: _allowUpdates,
       customDays: days,
       customExpiryDate: expiry,
+      ecdsaPrivateKeyDHex: kQulopVendorPrivateKeyHex,
     );
 
     final normalizedTarget = LicenseService.normalizeMac(mac);

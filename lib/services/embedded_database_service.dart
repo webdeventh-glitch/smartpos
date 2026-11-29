@@ -1,9 +1,12 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:mysql_client_plus/mysql_client_plus.dart';
 import 'package:path/path.dart' as p;
 import 'app_logger.dart';
+import 'windows_credential_store.dart';
 
 /// Embedded Database Service for Smart POS Enterprise.
 ///
@@ -12,6 +15,8 @@ import 'app_logger.dart';
 /// Provides lifecycle management (auto-start, auto-shutdown, health monitoring,
 /// and LAN address discovery for multi-counter POS setups).
 class EmbeddedDatabaseService {
+  static const String _rootPasswordCredKey =
+      'SmartPOS/EmbeddedMySqlRootPassword';
   static final ValueNotifier<bool> isRunning = ValueNotifier<bool>(false);
   static final ValueNotifier<String> statusText =
       ValueNotifier<String>('Stopped');
@@ -227,17 +232,20 @@ sql_mode=NO_ENGINE_SUBSTITUTION
 
     final embeddedDir = getEmbeddedDataDir();
     final dataDir = Directory(p.join(embeddedDir.path, 'data'));
+    final wasInitialized =
+        dataDir.existsSync() && dataDir.listSync().isNotEmpty;
 
     // 3. Ensure data directory is initialized
     await _ensureInitialized(engineExe, dataDir);
 
-    // 4. Generate my.ini config (bound to 127.0.0.1 unless LAN Primary Server is active)
-    final bindAddr = allowLanAccess ? '0.0.0.0' : '127.0.0.1';
+    // 4. Generate my.ini config (never bind 0.0.0.0 before root password is set)
+    final bindAddr =
+        (allowLanAccess && wasInitialized) ? '0.0.0.0' : '127.0.0.1';
     final configFile = _ensureConfigFile(
       engineExe,
       port,
       dataDir,
-      allowLanAccess: allowLanAccess,
+      allowLanAccess: allowLanAccess && wasInitialized,
     );
 
     statusText.value = 'Starting on port $port...';
@@ -274,6 +282,11 @@ sql_mode=NO_ENGINE_SUBSTITUTION
             'Embedded database server successfully started and accepting connections on $bindAddr:$port');
         _startHealthCheck(port);
         await _ensureDatabaseExists(port: port);
+        if (allowLanAccess && !wasInitialized) {
+          // Re-bind to 0.0.0.0 only AFTER the root password has been locked down on 127.0.0.1
+          await stopServer(port: port);
+          return await startServer(port: port, allowLanAccess: true);
+        }
         if (allowLanAccess) {
           allowWindowsFirewall(port: port);
         }
@@ -294,6 +307,67 @@ sql_mode=NO_ENGINE_SUBSTITUTION
     }
   }
 
+  /// Returns the Credential Store password for the local embedded MySQL root user, if set.
+  static Future<String?> getStoredRootPassword() async {
+    final secret =
+        await WindowsCredentialStore.readSecret(_rootPasswordCredKey);
+    if (secret == null || secret.trim().isEmpty) return null;
+    return secret;
+  }
+
+  /// Reads or provisions a CSPRNG root password for the embedded MySQL engine.
+  static Future<String> getOrCreateRootPassword() async {
+    final existing = await getStoredRootPassword();
+    if (existing != null) return existing;
+
+    final rng = Random.secure();
+    final bytes = List<int>.generate(24, (_) => rng.nextInt(256));
+    final generated = base64UrlEncode(bytes).replaceAll('=', '');
+    await WindowsCredentialStore.writeSecret(
+      targetName: _rootPasswordCredKey,
+      secret: generated,
+    );
+    return generated;
+  }
+
+  /// Replaces an insecure empty root password (from initial setup or legacy installs)
+  /// with the per-machine CSPRNG password stored in Windows Credential Manager.
+  static Future<void> _secureRootUser(
+      MySQLConnection conn, String newPassword) async {
+    final escapedPw = newPassword.replaceAll("'", "''");
+    final hosts = <String>{'localhost', '127.0.0.1'};
+    try {
+      final res =
+          await conn.execute("SELECT Host FROM mysql.user WHERE User = 'root'");
+      for (final row in res.rows) {
+        final h = row.colAt(0)?.trim();
+        if (h != null && h.isNotEmpty) hosts.add(h);
+      }
+    } catch (_) {}
+
+    for (final host in hosts) {
+      final cleanHost = host.replaceAll("'", "''");
+      try {
+        await conn.execute(
+          "ALTER USER 'root'@'$cleanHost' IDENTIFIED BY '$escapedPw'",
+        );
+      } catch (_) {
+        try {
+          await conn.execute(
+            "SET PASSWORD FOR 'root'@'$cleanHost' = '$escapedPw'",
+          );
+        } catch (_) {
+          await conn.execute(
+            "SET PASSWORD FOR 'root'@'$cleanHost' = PASSWORD('$escapedPw')",
+          );
+        }
+      }
+    }
+    try {
+      await conn.execute('FLUSH PRIVILEGES');
+    } catch (_) {}
+  }
+
   /// Gracefully shuts down the embedded database server
   static Future<bool> stopServer({int port = 3307}) async {
     _healthCheckTimer?.cancel();
@@ -310,11 +384,22 @@ sql_mode=NO_ENGINE_SUBSTITUTION
         try {
           AppLogger.info('EmbeddedDatabase',
               'Sending graceful shutdown signal via mysqladmin on port $port...');
-          await Process.run(
+          final storedPw = await getStoredRootPassword();
+          var res = await Process.run(
             adminExe,
             ['-P', '$port', '-u', 'root', 'shutdown'],
+            environment: (storedPw != null && storedPw.isNotEmpty)
+                ? {'MYSQL_PWD': storedPw}
+                : null,
             runInShell: false,
           );
+          if (res.exitCode != 0 && storedPw != null && storedPw.isNotEmpty) {
+            await Process.run(
+              adminExe,
+              ['-P', '$port', '-u', 'root', 'shutdown'],
+              runInShell: false,
+            );
+          }
         } catch (_) {}
       }
     }
@@ -340,22 +425,50 @@ sql_mode=NO_ENGINE_SUBSTITUTION
     return !stillOpen;
   }
 
-  /// Automatically ensures the default smartpos database exists
+  /// Automatically ensures the default smartpos database exists and locks root credentials
   static Future<void> _ensureDatabaseExists(
       {int port = 3307, String dbName = 'smartpos'}) async {
     final cleanDb = RegExp(r'^[a-zA-Z0-9_]{1,64}$').hasMatch(dbName.trim())
         ? dbName.trim()
         : 'smartpos';
     try {
-      final conn = await MySQLConnection.createConnection(
-        host: '127.0.0.1',
-        port: port,
-        userName: 'root',
-        password: '',
-        databaseName: null, // Connect without selecting a database
-      );
-      await conn.connect();
-      await conn.execute(
+      final targetPassword = await getOrCreateRootPassword();
+      MySQLConnection? conn;
+      bool securedSuccessfully = false;
+      try {
+        conn = await MySQLConnection.createConnection(
+          host: '127.0.0.1',
+          port: port,
+          userName: 'root',
+          password: targetPassword,
+          databaseName: null,
+          secure: false,
+        );
+        await conn.connect();
+        securedSuccessfully = true;
+      } catch (_) {
+        try {
+          await conn?.close();
+        } catch (_) {}
+        conn = null;
+      }
+
+      if (!securedSuccessfully) {
+        conn = await MySQLConnection.createConnection(
+          host: '127.0.0.1',
+          port: port,
+          userName: 'root',
+          password: '',
+          databaseName: null,
+          secure: false,
+        );
+        await conn.connect();
+        await _secureRootUser(conn, targetPassword);
+        AppLogger.info('EmbeddedDatabase',
+            'Provisioned and locked embedded MySQL root account with Credential Store secret.');
+      }
+
+      await conn!.execute(
           'CREATE DATABASE IF NOT EXISTS `$cleanDb` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;');
       await conn.close();
       AppLogger.info('EmbeddedDatabase',

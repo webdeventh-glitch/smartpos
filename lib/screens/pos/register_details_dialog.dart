@@ -125,88 +125,102 @@ class _RegisterDetailsDialogState extends State<RegisterDetailsDialog> {
     final reasonCtrl = TextEditingController();
     final currency = widget.settings.currencySymbol;
     try {
+      bool isSubmitting = false;
       final saved = await showDialog<bool>(
         context: context,
-        builder: (ctx) {
-          final isDark = Theme.of(ctx).brightness == Brightness.dark;
-          return AlertDialog(
-            backgroundColor: isDark ? const Color(0xFF1E293B) : Colors.white,
-            shape:
-                RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-            title: Text(
-              isCashIn
-                  ? 'Cash In (Float Top-up / Pay-In)'
-                  : 'Cash Out (Safe Drop / Petty Payout)',
-              style: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w800,
-                color: isDark ? Colors.white : const Color(0xFF0F172A),
-              ),
-            ),
-            content: SizedBox(
-              width: 380,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  TextField(
-                    controller: amtCtrl,
-                    autofocus: true,
-                    keyboardType:
-                        const TextInputType.numberWithOptions(decimal: true),
-                    decoration: InputDecoration(
-                      labelText: 'Amount ($currency) *',
-                      border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(8)),
-                      isDense: true,
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: reasonCtrl,
-                    decoration: InputDecoration(
-                      labelText: isCashIn
-                          ? 'Source / Note (e.g. Change float)'
-                          : 'Reason / Safe Drop Ref *',
-                      border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(8)),
-                      isDense: true,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(ctx, false),
-                child: const Text('Cancel'),
-              ),
-              ElevatedButton(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: isCashIn
-                      ? const Color(0xFF10B981)
-                      : const Color(0xFFF59E0B),
-                  foregroundColor: Colors.white,
+        builder: (ctx) => StatefulBuilder(
+          builder: (ctx, setDlgState) {
+            final isDark = Theme.of(ctx).brightness == Brightness.dark;
+            return AlertDialog(
+              backgroundColor: isDark ? const Color(0xFF1E293B) : Colors.white,
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14)),
+              title: Text(
+                isCashIn
+                    ? 'Cash In (Float Top-up / Pay-In)'
+                    : 'Cash Out (Safe Drop / Petty Payout)',
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w800,
+                  color: isDark ? Colors.white : const Color(0xFF0F172A),
                 ),
-                onPressed: () async {
-                  final amt = double.tryParse(amtCtrl.text.trim()) ?? 0.0;
-                  if (amt <= 0) return;
-                  final db = await DatabaseService.initialize();
-                  await db.recordRegisterCashMovement(
-                    registerId: _register!.id,
-                    type: type,
-                    amount: amt,
-                    reason: reasonCtrl.text.trim(),
-                    createdBy:
-                        AuthService.currentUser?.name ?? _register!.cashierName,
-                  );
-                  if (ctx.mounted) Navigator.pop(ctx, true);
-                },
-                child: Text(isCashIn ? 'Record Cash In' : 'Record Safe Drop'),
               ),
-            ],
-          );
-        },
+              content: SizedBox(
+                width: 380,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    TextField(
+                      controller: amtCtrl,
+                      autofocus: true,
+                      keyboardType:
+                          const TextInputType.numberWithOptions(decimal: true),
+                      decoration: InputDecoration(
+                        labelText: 'Amount ($currency) *',
+                        border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(8)),
+                        isDense: true,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: reasonCtrl,
+                      decoration: InputDecoration(
+                        labelText: isCashIn
+                            ? 'Source / Note (e.g. Change float)'
+                            : 'Reason / Safe Drop Ref *',
+                        border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(8)),
+                        isDense: true,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed:
+                      isSubmitting ? null : () => Navigator.pop(ctx, false),
+                  child: const Text('Cancel'),
+                ),
+                ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: isCashIn
+                        ? const Color(0xFF10B981)
+                        : const Color(0xFFF59E0B),
+                    foregroundColor: Colors.white,
+                  ),
+                  onPressed: isSubmitting
+                      ? null
+                      : () async {
+                          final amt =
+                              double.tryParse(amtCtrl.text.trim()) ?? 0.0;
+                          if (amt <= 0) return;
+                          setDlgState(() => isSubmitting = true);
+                          try {
+                            final db = await DatabaseService.initialize();
+                            await db.recordRegisterCashMovement(
+                              registerId: _register!.id,
+                              type: type,
+                              amount: amt,
+                              reason: reasonCtrl.text.trim(),
+                              createdBy: AuthService.currentUser?.name ??
+                                  _register!.cashierName,
+                            );
+                            if (ctx.mounted) Navigator.pop(ctx, true);
+                          } finally {
+                            if (ctx.mounted) {
+                              setDlgState(() => isSubmitting = false);
+                            }
+                          }
+                        },
+                  child: Text(isCashIn ? 'Record Cash In' : 'Record Safe Drop'),
+                ),
+              ],
+            );
+          },
+        ),
       );
       if (saved == true && mounted) {
         await _load();

@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:intl/intl.dart';
+import '../core/money.dart';
 import '../models/models.dart';
 import '../services/app_logger.dart';
 import 'base_repository.dart';
@@ -209,11 +210,11 @@ class AccountingRepository extends BaseRepository {
         }
       }
     } else {
-      // 1. Supplier Received Purchases (exclude Purchase Orders & non-received)
+      // 1. Supplier Received/Partial Purchases (exclude Purchase Orders & ordered/pending)
       final purchases = await db.query(
         'purchases',
         where:
-            "supplier_id = ? AND COALESCE(is_purchase_order, 0) = 0 AND LOWER(status) = 'received'",
+            "supplier_id = ? AND COALESCE(is_purchase_order, 0) = 0 AND LOWER(COALESCE(status, '')) IN ('received', 'partial')",
         whereArgs: [contactId],
         orderBy: 'created_at ASC, id ASC',
       );
@@ -520,31 +521,31 @@ class AccountingRepository extends BaseRepository {
     int totalReductionPaisa = 0;
 
     final openBal = contact.openingBalance;
-    if (openBal > 0.004) {
+    if (Money.gt(openBal, 0.0)) {
       final openDt = DateTime.tryParse(
             (contact.openingBalanceDate ?? '').replaceFirst(' ', 'T'),
           ) ??
           refDay.subtract(const Duration(days: 91));
       charges.add((
         date: DateTime(openDt.year, openDt.month, openDt.day),
-        paisa: (openBal * 100).round(),
+        paisa: Money.toPaisa(openBal),
       ));
-    } else if (openBal < -0.004) {
-      totalReductionPaisa += (openBal.abs() * 100).round();
+    } else if (Money.lt(openBal, 0.0)) {
+      totalReductionPaisa += Money.toPaisa(openBal.abs());
     }
 
     for (final e in entries) {
       final inc = isCustomer ? e.debit : e.credit;
       final dec = isCustomer ? e.credit : e.debit;
-      if (inc > 0.004) {
+      if (Money.gt(inc, 0.0)) {
         final dt = DateTime.tryParse(e.date.replaceFirst(' ', 'T')) ?? refDay;
         charges.add((
           date: DateTime(dt.year, dt.month, dt.day),
-          paisa: (inc * 100).round(),
+          paisa: Money.toPaisa(inc),
         ));
       }
-      if (dec > 0.004) {
-        totalReductionPaisa += (dec * 100).round();
+      if (Money.gt(dec, 0.0)) {
+        totalReductionPaisa += Money.toPaisa(dec);
       }
     }
 
@@ -845,11 +846,13 @@ class AccountingRepository extends BaseRepository {
     required double amount,
     String? refNo,
   }) async {
+    requirePermission('account.manage');
     final nowStr = DateTime.now().toIso8601String();
     final voucherRef =
         refNo ?? 'JV-${DateTime.now().millisecondsSinceEpoch % 100000}';
 
     return await db.transaction((txn) async {
+      await enforceFiscalLock(txn, nowStr);
       // 1. Debit Entry
       await txn.insert('payment_transactions', {
         'transaction_type': 'journal_debit',
@@ -1099,13 +1102,18 @@ class AccountingRepository extends BaseRepository {
   }
 
   Future<int> closeFinancialYear(FinancialYear fy) async {
+    requirePermission('fiscal.close');
     return await db.transaction((txn) async {
       final id = await txn.insert('financial_years', fy.toMap());
 
-      // Advance start_date in business settings using ISO-8601 date
+      // Advance start_date in business settings using ISO-8601 date and lock closed period
       final nextYear = DateTime.now().year + 1;
+      final lockDate = fy.endDate.trim().length >= 10
+          ? fy.endDate.trim().substring(0, 10)
+          : '';
       await txn.rawUpdate(
-        "UPDATE business_settings SET start_date = '$nextYear-01-01'",
+        'UPDATE business_settings SET start_date = ?, fiscal_lock_date = ?',
+        ['$nextYear-01-01', lockDate],
       );
       return id;
     });

@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'models/models.dart';
+import 'repositories/base_repository.dart';
 import 'services/app_logger.dart';
 import 'services/database_service.dart';
 import 'services/localization_service.dart';
@@ -227,6 +228,9 @@ class _DatabaseInitializerState extends State<_DatabaseInitializer> {
     }
 
     await QulopService.checkCurrentQulop(settings);
+    if (settings.isConfigured) {
+      BaseRepository.enforceStrictUnauthenticatedRbac = true;
+    }
     await CloudSyncService.initialize(settings);
     try {
       if (settings.isPrimaryServer && !LocalApiService.instance.isRunning) {

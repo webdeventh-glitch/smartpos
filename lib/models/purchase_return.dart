@@ -111,6 +111,7 @@ class PurchaseReturnItem {
         'sku': sku,
         'batch_number': batchNumber,
         'quantity': quantity,
+        'unit_multiplier': unitMultiplier,
         'unit_price': unitPrice,
         'subtotal': subtotal,
       };
@@ -124,7 +125,7 @@ class PurchaseReturnItem {
         productName: map['product_name'] as String? ?? '',
         sku: map['sku'] as String? ?? '',
         batchNumber: map['batch_number'] as String? ?? '',
-        quantity: (map['quantity'] as num?)?.toDouble() ?? 0.0,
+        quantity: (map['quantity'] as num?)?.toDouble() ?? 1.0,
         unitMultiplier: (map['unit_multiplier'] as num?)?.toDouble() ?? 1.0,
         unitPrice: (map['unit_price'] as num?)?.toDouble() ?? 0.0,
         subtotal: (map['subtotal'] as num?)?.toDouble() ?? 0.0,

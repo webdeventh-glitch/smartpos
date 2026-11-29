@@ -4,6 +4,7 @@ import '../services/app_logger.dart';
 /// Stock Transfer item
 class StockTransferItem {
   final int productId;
+  final int? variationId;
   final String productName;
   final String sku;
   final double quantity;
@@ -11,6 +12,7 @@ class StockTransferItem {
 
   StockTransferItem({
     required this.productId,
+    this.variationId,
     required this.productName,
     required this.sku,
     required this.quantity,
@@ -21,6 +23,7 @@ class StockTransferItem {
 
   Map<String, dynamic> toMap() => {
         'product_id': productId,
+        if (variationId != null) 'variation_id': variationId,
         'product_name': productName,
         'sku': sku,
         'quantity': quantity,
@@ -30,6 +33,7 @@ class StockTransferItem {
   factory StockTransferItem.fromMap(Map<String, dynamic> map) =>
       StockTransferItem(
         productId: map['product_id'] as int,
+        variationId: map['variation_id'] as int?,
         productName: map['product_name'] as String,
         sku: map['sku'] as String? ?? '',
         quantity: (map['quantity'] as num).toDouble(),

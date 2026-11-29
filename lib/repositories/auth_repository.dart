@@ -231,6 +231,7 @@ class AuthRepository extends BaseRepository {
   }
 
   Future<int> saveRole(AppRole role) async {
+    requirePermission('role.manage', anyOf: const ['user.manage']);
     final id = await db.transaction((txn) async {
       int roleId;
       final normalizedName =
@@ -318,6 +319,7 @@ class AuthRepository extends BaseRepository {
 
   Future<void> setRolePermissions(
       int roleId, List<String> permissionKeys) async {
+    requirePermission('role.manage', anyOf: const ['user.manage']);
     await db.transaction((txn) async {
       await txn.delete('role_permissions',
           where: 'role_id = ?', whereArgs: [roleId]);

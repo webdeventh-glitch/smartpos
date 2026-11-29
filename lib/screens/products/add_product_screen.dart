@@ -224,6 +224,11 @@ class _AddProductScreenState extends State<AddProductScreen> {
           _bonusQtyCtrl.text = p.bonusQty.toString();
           _packSizeCtrl.text = p.packSize.toString();
           _rackLocationCtrl.text = p.rackLocation ?? '';
+          _descCtrl.text = p.description ?? '';
+          _selectedSubCategory =
+              (p.subCategory != null && p.subCategory!.trim().isNotEmpty)
+                  ? p.subCategory
+                  : null;
           _selectedCategory =
               cats.where((c) => c.id == p.categoryId).firstOrNull ??
                   (cats.isNotEmpty ? cats.first : null);
@@ -1502,6 +1507,9 @@ class _AddProductScreenState extends State<AddProductScreen> {
         isFeatured: _isFeatured,
         manageStock: _manageStock,
         isExpirable: _isExpirable,
+        description:
+            _descCtrl.text.trim().isNotEmpty ? _descCtrl.text.trim() : null,
+        subCategory: _selectedSubCategory,
       );
 
       if (!widget.isDuplicate &&
@@ -1542,6 +1550,9 @@ class _AddProductScreenState extends State<AddProductScreen> {
           isFeatured: _isFeatured,
           isExpirable: _isExpirable,
           manageStock: _manageStock,
+          description:
+              _descCtrl.text.trim().isNotEmpty ? _descCtrl.text.trim() : null,
+          subCategory: _selectedSubCategory,
         );
         if (_productType == 'variable' && _variations.isNotEmpty) {
           await db.updateProductWithVariations(toUpdate, _variations);

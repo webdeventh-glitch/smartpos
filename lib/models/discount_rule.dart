@@ -226,15 +226,22 @@ class DiscountRule {
         .fold<double>(0.0, (sum, item) => sum + item.subtotal);
     if (totalSubtotal <= 0) return const DiscountEvaluationResult();
 
-    // Pick highest-priority / highest-saving applicable rule cleanly so promos don't stack unintentionally above 100%.
+    // Pick highest-priority applicable rule (breaking ties by highest saving) so promos don't stack unintentionally.
     double bestDiscount = 0.0;
     DiscountRule? bestRule;
+    int? bestPriority;
     for (final rule in sorted) {
+      if (bestPriority != null && rule.priority < bestPriority) {
+        break;
+      }
       final d =
           rule.computeDiscount(items, checkNow, activeLocationId: locationId);
-      if (d > bestDiscount) {
-        bestDiscount = d;
-        bestRule = rule;
+      if (d > 0) {
+        bestPriority ??= rule.priority;
+        if (d > bestDiscount) {
+          bestDiscount = d;
+          bestRule = rule;
+        }
       }
     }
 

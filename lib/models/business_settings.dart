@@ -123,6 +123,7 @@ class BusinessSettings {
   final bool enableChequePayment;
   final bool taxInclusivePricing;
   final bool blindRegisterClosing;
+  final String fiscalLockDate;
 
   BusinessSettings({
     this.id = 1,
@@ -242,6 +243,7 @@ class BusinessSettings {
     this.enableChequePayment = true,
     this.taxInclusivePricing = false,
     this.blindRegisterClosing = false,
+    this.fiscalLockDate = '',
   }) : startDate = (startDate != null && startDate.isNotEmpty)
             ? startDate
             : '01/01/${DateTime.now().year}';
@@ -921,6 +923,7 @@ class BusinessSettings {
     bool? enableChequePayment,
     bool? taxInclusivePricing,
     bool? blindRegisterClosing,
+    String? fiscalLockDate,
   }) {
     return BusinessSettings(
       id: id ?? this.id,
@@ -1059,6 +1062,7 @@ class BusinessSettings {
       enableChequePayment: enableChequePayment ?? this.enableChequePayment,
       taxInclusivePricing: taxInclusivePricing ?? this.taxInclusivePricing,
       blindRegisterClosing: blindRegisterClosing ?? this.blindRegisterClosing,
+      fiscalLockDate: fiscalLockDate ?? this.fiscalLockDate,
     );
   }
 
@@ -1180,6 +1184,7 @@ class BusinessSettings {
         'enable_cheque_payment': enableChequePayment ? 1 : 0,
         'tax_inclusive_pricing': taxInclusivePricing ? 1 : 0,
         'blind_register_closing': blindRegisterClosing ? 1 : 0,
+        'fiscal_lock_date': fiscalLockDate,
       };
 
   factory BusinessSettings.fromMap(Map<String, dynamic> map) =>
@@ -1328,6 +1333,7 @@ class BusinessSettings {
         enableChequePayment: modelAsBool(map['enable_cheque_payment'], true),
         taxInclusivePricing: modelAsBool(map['tax_inclusive_pricing'], false),
         blindRegisterClosing: modelAsBool(map['blind_register_closing'], false),
+        fiscalLockDate: modelAsString(map['fiscal_lock_date']),
       );
 
   /// Formats [amount] honoring [currencyPrecision] (`0..4`) and [currencyPlacement] (`before`/`after`).

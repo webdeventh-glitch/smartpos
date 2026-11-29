@@ -49,7 +49,7 @@ class _WarrantiesScreenState extends State<WarrantiesScreen> {
         const ['product.delete', 'product.edit'],
       );
 
-  void _openWarrantyDialog([Warranty? toEdit]) {
+  Future<void> _openWarrantyDialog([Warranty? toEdit]) async {
     if (!_canWriteCatalog) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -66,230 +66,240 @@ class _WarrantiesScreenState extends State<WarrantiesScreen> {
         text: toEdit != null ? toEdit.duration.toString() : '12');
     String durationType = toEdit?.durationType ?? 'months';
 
-    showDialog(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDlgState) => Dialog(
-          backgroundColor: isDark ? const Color(0xFF1E293B) : Colors.white,
-          surfaceTintColor: Colors.transparent,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
-            side: BorderSide(
-                color:
-                    isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0)),
-          ),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 480),
-            child: Padding(
-              padding: const EdgeInsets.all(24),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        toEdit == null
-                            ? PosLocalization.tr('Add Warranty Policy',
-                                settings: widget.settings)
-                            : PosLocalization.tr('Edit Warranty Policy',
-                                settings: widget.settings),
-                        style: TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w800,
-                          color:
-                              isDark ? Colors.white : const Color(0xFF0F172A),
+    try {
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => StatefulBuilder(
+          builder: (ctx, setDlgState) => Dialog(
+            backgroundColor: isDark ? const Color(0xFF1E293B) : Colors.white,
+            surfaceTintColor: Colors.transparent,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+              side: BorderSide(
+                  color: isDark
+                      ? const Color(0xFF334155)
+                      : const Color(0xFFE2E8F0)),
+            ),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 480),
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          toEdit == null
+                              ? PosLocalization.tr('Add Warranty Policy',
+                                  settings: widget.settings)
+                              : PosLocalization.tr('Edit Warranty Policy',
+                                  settings: widget.settings),
+                          style: TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w800,
+                            color:
+                                isDark ? Colors.white : const Color(0xFF0F172A),
+                          ),
                         ),
-                      ),
-                      IconButton(
-                        icon: Icon(Icons.close,
-                            size: 20,
-                            color: isDark
-                                ? const Color(0xFF94A3B8)
-                                : const Color(0xFF64748B)),
-                        onPressed: () => Navigator.pop(ctx),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 16),
-                  _fieldLabel(
-                      PosLocalization.tr(
-                          'Warranty Name * (e.g. 1 Year Standard Warranty)',
-                          settings: widget.settings),
-                      isDark),
-                  const SizedBox(height: 6),
-                  TextField(
-                    controller: nameCtrl,
-                    style: TextStyle(
-                        fontSize: 13,
-                        color: isDark ? Colors.white : const Color(0xFF0F172A)),
-                    decoration: _inputDeco(
-                        PosLocalization.tr('e.g. 1 Year Standard Warranty',
+                        IconButton(
+                          icon: Icon(Icons.close,
+                              size: 20,
+                              color: isDark
+                                  ? const Color(0xFF94A3B8)
+                                  : const Color(0xFF64748B)),
+                          onPressed: () => Navigator.pop(ctx),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
+                    _fieldLabel(
+                        PosLocalization.tr(
+                            'Warranty Name * (e.g. 1 Year Standard Warranty)',
                             settings: widget.settings),
                         isDark),
-                  ),
-                  const SizedBox(height: 14),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            _fieldLabel(
-                                '${PosLocalization.tr('Duration', settings: widget.settings)} *',
-                                isDark),
-                            const SizedBox(height: 6),
-                            TextField(
-                              controller: durCtrl,
-                              keyboardType: TextInputType.number,
-                              style: TextStyle(
-                                  fontSize: 13,
-                                  color: isDark
-                                      ? Colors.white
-                                      : const Color(0xFF0F172A)),
-                              decoration: _inputDeco('12', isDark),
-                            ),
-                          ],
+                    const SizedBox(height: 6),
+                    TextField(
+                      controller: nameCtrl,
+                      style: TextStyle(
+                          fontSize: 13,
+                          color:
+                              isDark ? Colors.white : const Color(0xFF0F172A)),
+                      decoration: _inputDeco(
+                          PosLocalization.tr('e.g. 1 Year Standard Warranty',
+                              settings: widget.settings),
+                          isDark),
+                    ),
+                    const SizedBox(height: 14),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              _fieldLabel(
+                                  '${PosLocalization.tr('Duration', settings: widget.settings)} *',
+                                  isDark),
+                              const SizedBox(height: 6),
+                              TextField(
+                                controller: durCtrl,
+                                keyboardType: TextInputType.number,
+                                style: TextStyle(
+                                    fontSize: 13,
+                                    color: isDark
+                                        ? Colors.white
+                                        : const Color(0xFF0F172A)),
+                                decoration: _inputDeco('12', isDark),
+                              ),
+                            ],
+                          ),
                         ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            _fieldLabel(
-                                PosLocalization.tr('Duration Type',
-                                    settings: widget.settings),
-                                isDark),
-                            const SizedBox(height: 6),
-                            DropdownButtonFormField<String>(
-                              initialValue: durationType,
-                              dropdownColor: isDark
-                                  ? const Color(0xFF1E293B)
-                                  : Colors.white,
-                              style: TextStyle(
-                                  fontSize: 13,
-                                  color: isDark
-                                      ? Colors.white
-                                      : const Color(0xFF0F172A)),
-                              decoration: _inputDeco(
-                                  PosLocalization.tr('Type',
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              _fieldLabel(
+                                  PosLocalization.tr('Duration Type',
                                       settings: widget.settings),
                                   isDark),
-                              items: ['days', 'months', 'years']
-                                  .map((t) => DropdownMenuItem(
-                                      value: t,
-                                      child: Text(
-                                          PosLocalization.tr(t.toUpperCase(),
-                                              settings: widget.settings),
-                                          style: TextStyle(
-                                              color: isDark
-                                                  ? Colors.white
-                                                  : const Color(0xFF0F172A)))))
-                                  .toList(),
-                              onChanged: (val) {
-                                if (val != null) {
-                                  setDlgState(() => durationType = val);
-                                }
-                              },
-                            ),
-                          ],
+                              const SizedBox(height: 6),
+                              DropdownButtonFormField<String>(
+                                initialValue: durationType,
+                                dropdownColor: isDark
+                                    ? const Color(0xFF1E293B)
+                                    : Colors.white,
+                                style: TextStyle(
+                                    fontSize: 13,
+                                    color: isDark
+                                        ? Colors.white
+                                        : const Color(0xFF0F172A)),
+                                decoration: _inputDeco(
+                                    PosLocalization.tr('Type',
+                                        settings: widget.settings),
+                                    isDark),
+                                items: ['days', 'months', 'years']
+                                    .map((t) => DropdownMenuItem(
+                                        value: t,
+                                        child: Text(
+                                            PosLocalization.tr(t.toUpperCase(),
+                                                settings: widget.settings),
+                                            style: TextStyle(
+                                                color: isDark
+                                                    ? Colors.white
+                                                    : const Color(
+                                                        0xFF0F172A)))))
+                                    .toList(),
+                                onChanged: (val) {
+                                  if (val != null) {
+                                    setDlgState(() => durationType = val);
+                                  }
+                                },
+                              ),
+                            ],
+                          ),
                         ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 14),
-                  _fieldLabel(
-                      PosLocalization.tr('Terms & Conditions / Description',
-                          settings: widget.settings),
-                      isDark),
-                  const SizedBox(height: 6),
-                  TextField(
-                    controller: descCtrl,
-                    maxLines: 2,
-                    style: TextStyle(
-                        fontSize: 13,
-                        color: isDark ? Colors.white : const Color(0xFF0F172A)),
-                    decoration: _inputDeco(
-                        PosLocalization.tr('Optional policy coverage details',
+                      ],
+                    ),
+                    const SizedBox(height: 14),
+                    _fieldLabel(
+                        PosLocalization.tr('Terms & Conditions / Description',
                             settings: widget.settings),
                         isDark),
-                  ),
-                  const SizedBox(height: 22),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.end,
-                    children: [
-                      TextButton(
-                        onPressed: () => Navigator.pop(ctx),
-                        child: Text(
-                            PosLocalization.tr('Cancel',
-                                settings: widget.settings),
-                            style: TextStyle(
-                                color: isDark
-                                    ? const Color(0xFF94A3B8)
-                                    : const Color(0xFF64748B))),
-                      ),
-                      const SizedBox(width: 10),
-                      ElevatedButton(
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFF4F46E5),
-                          foregroundColor: Colors.white,
-                          elevation: 0,
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 20, vertical: 12),
-                          shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(8)),
+                    const SizedBox(height: 6),
+                    TextField(
+                      controller: descCtrl,
+                      maxLines: 2,
+                      style: TextStyle(
+                          fontSize: 13,
+                          color:
+                              isDark ? Colors.white : const Color(0xFF0F172A)),
+                      decoration: _inputDeco(
+                          PosLocalization.tr('Optional policy coverage details',
+                              settings: widget.settings),
+                          isDark),
+                    ),
+                    const SizedBox(height: 22),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      children: [
+                        TextButton(
+                          onPressed: () => Navigator.pop(ctx),
+                          child: Text(
+                              PosLocalization.tr('Cancel',
+                                  settings: widget.settings),
+                              style: TextStyle(
+                                  color: isDark
+                                      ? const Color(0xFF94A3B8)
+                                      : const Color(0xFF64748B))),
                         ),
-                        onPressed: () async {
-                          final name = nameCtrl.text.trim();
-                          final dur = int.tryParse(durCtrl.text.trim()) ?? 0;
-                          if (name.isEmpty) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                  content: Text(PosLocalization.tr(
-                                      'Please enter warranty name',
-                                      settings: widget.settings))),
-                            );
-                            return;
-                          }
+                        const SizedBox(width: 10),
+                        ElevatedButton(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: const Color(0xFF4F46E5),
+                            foregroundColor: Colors.white,
+                            elevation: 0,
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 20, vertical: 12),
+                            shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(8)),
+                          ),
+                          onPressed: () async {
+                            final name = nameCtrl.text.trim();
+                            final dur = int.tryParse(durCtrl.text.trim()) ?? 0;
+                            if (name.isEmpty) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                    content: Text(PosLocalization.tr(
+                                        'Please enter warranty name',
+                                        settings: widget.settings))),
+                              );
+                              return;
+                            }
 
-                          final db = await DatabaseService.initialize();
-                          if (toEdit == null) {
-                            await db.addWarranty(Warranty(
-                              name: name,
-                              description: descCtrl.text.trim(),
-                              duration: dur,
-                              durationType: durationType,
-                            ));
-                          } else {
-                            await db.updateWarranty(Warranty(
-                              id: toEdit.id,
-                              name: name,
-                              description: descCtrl.text.trim(),
-                              duration: dur,
-                              durationType: durationType,
-                            ));
-                          }
+                            final db = await DatabaseService.initialize();
+                            if (toEdit == null) {
+                              await db.addWarranty(Warranty(
+                                name: name,
+                                description: descCtrl.text.trim(),
+                                duration: dur,
+                                durationType: durationType,
+                              ));
+                            } else {
+                              await db.updateWarranty(Warranty(
+                                id: toEdit.id,
+                                name: name,
+                                description: descCtrl.text.trim(),
+                                duration: dur,
+                                durationType: durationType,
+                              ));
+                            }
 
-                          if (ctx.mounted) Navigator.pop(ctx);
-                          _load();
-                        },
-                        child: Text(toEdit == null
-                            ? PosLocalization.tr('Save Warranty',
-                                settings: widget.settings)
-                            : PosLocalization.tr('Update Warranty',
-                                settings: widget.settings)),
-                      ),
-                    ],
-                  ),
-                ],
+                            if (ctx.mounted) Navigator.pop(ctx);
+                            _load();
+                          },
+                          child: Text(toEdit == null
+                              ? PosLocalization.tr('Save Warranty',
+                                  settings: widget.settings)
+                              : PosLocalization.tr('Update Warranty',
+                                  settings: widget.settings)),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
         ),
-      ),
-    );
+      );
+    } finally {
+      nameCtrl.dispose();
+      descCtrl.dispose();
+      durCtrl.dispose();
+    }
   }
 
   Future<void> _deleteWarranty(Warranty warranty) async {

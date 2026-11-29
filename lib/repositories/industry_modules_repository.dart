@@ -15,15 +15,18 @@ class IndustryModulesRepository extends BaseRepository {
   }
 
   Future<int> addRestaurantTable(Map<String, dynamic> table) async {
+    requirePermission('pos.access', anyOf: const ['settings.manage']);
     return await db.insert('restaurant_tables', table);
   }
 
   Future<int> updateRestaurantTable(int id, Map<String, dynamic> table) async {
+    requirePermission('pos.access', anyOf: const ['settings.manage']);
     return await db
         .update('restaurant_tables', table, where: 'id = ?', whereArgs: [id]);
   }
 
   Future<int> deleteRestaurantTable(int id) async {
+    requirePermission('pos.access', anyOf: const ['settings.manage']);
     return await db
         .delete('restaurant_tables', where: 'id = ?', whereArgs: [id]);
   }
@@ -33,15 +36,18 @@ class IndustryModulesRepository extends BaseRepository {
   }
 
   Future<int> addRestaurantKotOrder(Map<String, dynamic> order) async {
+    requirePermission('pos.access');
     return await db.insert('restaurant_kot_orders', order);
   }
 
   Future<int> updateRestaurantKotStatus(int id, String status) async {
+    requirePermission('pos.access');
     return await db.update('restaurant_kot_orders', {'status': status},
         where: 'id = ?', whereArgs: [id]);
   }
 
   Future<int> deleteRestaurantKotOrder(int id) async {
+    requirePermission('pos.access', anyOf: const ['sale.delete']);
     return await db
         .delete('restaurant_kot_orders', where: 'id = ?', whereArgs: [id]);
   }
@@ -61,15 +67,18 @@ class IndustryModulesRepository extends BaseRepository {
   }
 
   Future<int> addGymMember(Map<String, dynamic> member) async {
+    requirePermission('pos.access');
     return await db.insert('gym_members', member);
   }
 
   Future<int> updateGymMember(int id, Map<String, dynamic> member) async {
+    requirePermission('pos.access');
     return await db
         .update('gym_members', member, where: 'id = ?', whereArgs: [id]);
   }
 
   Future<int> deleteGymMember(int id) async {
+    requirePermission('pos.access', anyOf: const ['settings.manage']);
     return await db.delete('gym_members', where: 'id = ?', whereArgs: [id]);
   }
 
@@ -86,15 +95,18 @@ class IndustryModulesRepository extends BaseRepository {
   }
 
   Future<int> addHotelRoom(Map<String, dynamic> room) async {
+    requirePermission('pos.access');
     return await db.insert('hotel_rooms', room);
   }
 
   Future<int> updateHotelRoom(int id, Map<String, dynamic> room) async {
+    requirePermission('pos.access');
     return await db
         .update('hotel_rooms', room, where: 'id = ?', whereArgs: [id]);
   }
 
   Future<int> deleteHotelRoom(int id) async {
+    requirePermission('pos.access', anyOf: const ['settings.manage']);
     return await db.delete('hotel_rooms', where: 'id = ?', whereArgs: [id]);
   }
 
@@ -111,15 +123,18 @@ class IndustryModulesRepository extends BaseRepository {
   }
 
   Future<int> addRepairJob(Map<String, dynamic> job) async {
+    requirePermission('pos.access');
     return await db.insert('repair_jobs', job);
   }
 
   Future<int> updateRepairJob(int id, Map<String, dynamic> job) async {
+    requirePermission('pos.access');
     return await db
         .update('repair_jobs', job, where: 'id = ?', whereArgs: [id]);
   }
 
   Future<int> deleteRepairJob(int id) async {
+    requirePermission('pos.access', anyOf: const ['settings.manage']);
     return await db.delete('repair_jobs', where: 'id = ?', whereArgs: [id]);
   }
 
@@ -132,6 +147,7 @@ class IndustryModulesRepository extends BaseRepository {
     int? waiterId,
     int? currentSaleId,
   }) async {
+    requirePermission('pos.access');
     final updates = <String, dynamic>{'status': status};
     if (orderTotal != null) updates['order_total'] = orderTotal;
     if (kotTime != null) updates['kot_time'] = kotTime;
@@ -185,6 +201,12 @@ class IndustryModulesRepository extends BaseRepository {
     required Map<String, dynamic> data,
     DatabaseExecutor? txn,
   }) async {
+    requirePermission('pos.access', anyOf: const [
+      'inventory.adjust',
+      'user.manage',
+      'expense.add',
+      'settings.manage',
+    ]);
     final executor = txn ?? db;
     final nowStr = DateTime.now().toIso8601String();
     final cleanData = Map<String, dynamic>.from(data)
@@ -218,6 +240,12 @@ class IndustryModulesRepository extends BaseRepository {
   }
 
   Future<int> deleteModuleRecord(int id) async {
+    requirePermission('pos.access', anyOf: const [
+      'inventory.adjust',
+      'user.manage',
+      'expense.add',
+      'settings.manage',
+    ]);
     return await db.delete('module_records', where: 'id = ?', whereArgs: [id]);
   }
 }

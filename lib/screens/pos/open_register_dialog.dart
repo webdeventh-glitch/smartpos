@@ -66,7 +66,11 @@ class _OpenRegisterDialogState extends State<OpenRegisterDialog> {
 
     try {
       final db = await DatabaseService.initialize();
-      await db.openRegister(cashier, amount);
+      await db.openRegister(
+        cashier,
+        amount,
+        note: _noteController.text.trim(),
+      );
       if (mounted) {
         final currency = widget.settings.currencySymbol.isNotEmpty
             ? widget.settings.currencySymbol

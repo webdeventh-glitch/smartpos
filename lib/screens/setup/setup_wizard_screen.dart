@@ -729,9 +729,8 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
       setState(() =>
           _seedStatus = 'Writing system configuration and hardware profile...');
       final db = await DatabaseService.initialize();
-      await db.updateBusinessSettings(updated);
 
-      // Save superadmin user with Argon2id + unique random salt (sole initial superadmin).
+      // Verify SuperAdmin authorization BEFORE mutating business_settings.
       // Refuse unauthenticated creation or overwrite if a SuperAdmin already exists in `users`.
       final existingUsers = await db.getUsers();
       final existingSuperAdmins =
@@ -759,6 +758,8 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
           }
         }
       }
+
+      await db.updateBusinessSettings(updated);
 
       User activeUser;
       if (existingSuperAdmins.isNotEmpty &&

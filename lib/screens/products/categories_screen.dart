@@ -61,7 +61,7 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
         const ['product.delete', 'product.edit'],
       );
 
-  void _openCategoryDialog([Category? toEdit]) {
+  Future<void> _openCategoryDialog([Category? toEdit]) async {
     if (!_canWriteCatalog) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -77,196 +77,206 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
     final descCtrl = TextEditingController(text: toEdit?.description ?? '');
     int? selectedParent = toEdit?.parentId;
 
-    showDialog(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDlgState) => Dialog(
-          backgroundColor: isDark ? const Color(0xFF1E293B) : Colors.white,
-          surfaceTintColor: Colors.transparent,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
-            side: BorderSide(
-                color:
-                    isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0)),
-          ),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 500),
-            child: Padding(
-              padding: const EdgeInsets.all(24),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        toEdit == null ? 'Add Category' : 'Edit Category',
-                        style: TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w800,
+    try {
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => StatefulBuilder(
+          builder: (ctx, setDlgState) => Dialog(
+            backgroundColor: isDark ? const Color(0xFF1E293B) : Colors.white,
+            surfaceTintColor: Colors.transparent,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+              side: BorderSide(
+                  color: isDark
+                      ? const Color(0xFF334155)
+                      : const Color(0xFFE2E8F0)),
+            ),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 500),
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          toEdit == null ? 'Add Category' : 'Edit Category',
+                          style: TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w800,
+                            color:
+                                isDark ? Colors.white : const Color(0xFF0F172A),
+                          ),
+                        ),
+                        IconButton(
+                          icon: Icon(Icons.close,
+                              size: 20,
+                              color: isDark
+                                  ? const Color(0xFF94A3B8)
+                                  : const Color(0xFF64748B)),
+                          onPressed: () => Navigator.pop(ctx),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
+                    _fieldLabel('Category Name *', isDark),
+                    const SizedBox(height: 6),
+                    TextField(
+                      controller: nameCtrl,
+                      style: TextStyle(
+                          fontSize: 13,
                           color:
-                              isDark ? Colors.white : const Color(0xFF0F172A),
+                              isDark ? Colors.white : const Color(0xFF0F172A)),
+                      decoration: _inputDeco(
+                          'e.g. Beverages, Groceries, Bakery', isDark),
+                    ),
+                    const SizedBox(height: 14),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              _fieldLabel('Category Code *', isDark),
+                              const SizedBox(height: 6),
+                              TextField(
+                                controller: codeCtrl,
+                                textCapitalization:
+                                    TextCapitalization.characters,
+                                style: TextStyle(
+                                    fontSize: 13,
+                                    color: isDark
+                                        ? Colors.white
+                                        : const Color(0xFF0F172A)),
+                                decoration: _inputDeco('e.g. BEV, BAK', isDark),
+                              ),
+                            ],
+                          ),
                         ),
-                      ),
-                      IconButton(
-                        icon: Icon(Icons.close,
-                            size: 20,
-                            color: isDark
-                                ? const Color(0xFF94A3B8)
-                                : const Color(0xFF64748B)),
-                        onPressed: () => Navigator.pop(ctx),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 16),
-                  _fieldLabel('Category Name *', isDark),
-                  const SizedBox(height: 6),
-                  TextField(
-                    controller: nameCtrl,
-                    style: TextStyle(
-                        fontSize: 13,
-                        color: isDark ? Colors.white : const Color(0xFF0F172A)),
-                    decoration:
-                        _inputDeco('e.g. Beverages, Groceries, Bakery', isDark),
-                  ),
-                  const SizedBox(height: 14),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            _fieldLabel('Category Code *', isDark),
-                            const SizedBox(height: 6),
-                            TextField(
-                              controller: codeCtrl,
-                              textCapitalization: TextCapitalization.characters,
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              _fieldLabel('Parent Category (Optional)', isDark),
+                              const SizedBox(height: 6),
+                              SearchableDropdownField<Category>(
+                                selectedItem: selectedParent == null
+                                    ? null
+                                    : _categories
+                                        .where((c) => c.id == selectedParent)
+                                        .firstOrNull,
+                                items: _categories
+                                    .where((c) => c.id != toEdit?.id)
+                                    .toList(),
+                                labelBuilder: (c) => c.name,
+                                placeholder:
+                                    PosLocalization.tr('None (Main Level)'),
+                                searchHint: 'Search category...',
+                                prefixIcon: Icons.category_outlined,
+                                height: 40,
+                                allowClear: true,
+                                clearLabel:
+                                    PosLocalization.tr('None (Main Level)'),
+                                onChanged: (val) =>
+                                    setDlgState(() => selectedParent = val?.id),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 14),
+                    _fieldLabel('Description', isDark),
+                    const SizedBox(height: 6),
+                    TextField(
+                      controller: descCtrl,
+                      maxLines: 2,
+                      style: TextStyle(
+                          fontSize: 13,
+                          color:
+                              isDark ? Colors.white : const Color(0xFF0F172A)),
+                      decoration: _inputDeco(
+                          'Optional category summary or details', isDark),
+                    ),
+                    const SizedBox(height: 22),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      children: [
+                        TextButton(
+                          onPressed: () => Navigator.pop(ctx),
+                          child: Text(PosLocalization.tr('Cancel'),
                               style: TextStyle(
-                                  fontSize: 13,
                                   color: isDark
-                                      ? Colors.white
-                                      : const Color(0xFF0F172A)),
-                              decoration: _inputDeco('e.g. BEV, BAK', isDark),
-                            ),
-                          ],
+                                      ? const Color(0xFF94A3B8)
+                                      : const Color(0xFF64748B))),
                         ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            _fieldLabel('Parent Category (Optional)', isDark),
-                            const SizedBox(height: 6),
-                            SearchableDropdownField<Category>(
-                              selectedItem: selectedParent == null
-                                  ? null
-                                  : _categories
-                                      .where((c) => c.id == selectedParent)
-                                      .firstOrNull,
-                              items: _categories
-                                  .where((c) => c.id != toEdit?.id)
-                                  .toList(),
-                              labelBuilder: (c) => c.name,
-                              placeholder:
-                                  PosLocalization.tr('None (Main Level)'),
-                              searchHint: 'Search category...',
-                              prefixIcon: Icons.category_outlined,
-                              height: 40,
-                              allowClear: true,
-                              clearLabel:
-                                  PosLocalization.tr('None (Main Level)'),
-                              onChanged: (val) =>
-                                  setDlgState(() => selectedParent = val?.id),
-                            ),
-                          ],
+                        const SizedBox(width: 10),
+                        ElevatedButton(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: const Color(0xFF4F46E5),
+                            foregroundColor: Colors.white,
+                            elevation: 0,
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 20, vertical: 12),
+                            shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(8)),
+                          ),
+                          onPressed: () async {
+                            final name = nameCtrl.text.trim();
+                            final code = codeCtrl.text.trim().toUpperCase();
+
+                            if (name.isEmpty || code.isEmpty) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                    content: Text(PosLocalization.tr(
+                                        'Please enter category name and code'))),
+                              );
+                              return;
+                            }
+
+                            final db = await DatabaseService.initialize();
+                            if (toEdit == null) {
+                              await db.addCategory(Category(
+                                name: name,
+                                code: code,
+                                description: descCtrl.text.trim(),
+                                parentId: selectedParent,
+                              ));
+                            } else {
+                              await db.updateCategory(Category(
+                                id: toEdit.id,
+                                name: name,
+                                code: code,
+                                description: descCtrl.text.trim(),
+                                parentId: selectedParent,
+                              ));
+                            }
+
+                            if (ctx.mounted) Navigator.pop(ctx);
+                            _load();
+                          },
+                          child: Text(toEdit == null
+                              ? 'Save Category'
+                              : 'Update Category'),
                         ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 14),
-                  _fieldLabel('Description', isDark),
-                  const SizedBox(height: 6),
-                  TextField(
-                    controller: descCtrl,
-                    maxLines: 2,
-                    style: TextStyle(
-                        fontSize: 13,
-                        color: isDark ? Colors.white : const Color(0xFF0F172A)),
-                    decoration: _inputDeco(
-                        'Optional category summary or details', isDark),
-                  ),
-                  const SizedBox(height: 22),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.end,
-                    children: [
-                      TextButton(
-                        onPressed: () => Navigator.pop(ctx),
-                        child: Text(PosLocalization.tr('Cancel'),
-                            style: TextStyle(
-                                color: isDark
-                                    ? const Color(0xFF94A3B8)
-                                    : const Color(0xFF64748B))),
-                      ),
-                      const SizedBox(width: 10),
-                      ElevatedButton(
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFF4F46E5),
-                          foregroundColor: Colors.white,
-                          elevation: 0,
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 20, vertical: 12),
-                          shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(8)),
-                        ),
-                        onPressed: () async {
-                          final name = nameCtrl.text.trim();
-                          final code = codeCtrl.text.trim().toUpperCase();
-
-                          if (name.isEmpty || code.isEmpty) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                  content: Text(PosLocalization.tr(
-                                      'Please enter category name and code'))),
-                            );
-                            return;
-                          }
-
-                          final db = await DatabaseService.initialize();
-                          if (toEdit == null) {
-                            await db.addCategory(Category(
-                              name: name,
-                              code: code,
-                              description: descCtrl.text.trim(),
-                              parentId: selectedParent,
-                            ));
-                          } else {
-                            await db.updateCategory(Category(
-                              id: toEdit.id,
-                              name: name,
-                              code: code,
-                              description: descCtrl.text.trim(),
-                              parentId: selectedParent,
-                            ));
-                          }
-
-                          if (ctx.mounted) Navigator.pop(ctx);
-                          _load();
-                        },
-                        child: Text(toEdit == null
-                            ? 'Save Category'
-                            : 'Update Category'),
-                      ),
-                    ],
-                  ),
-                ],
+                      ],
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
         ),
-      ),
-    );
+      );
+    } finally {
+      nameCtrl.dispose();
+      codeCtrl.dispose();
+      descCtrl.dispose();
+    }
   }
 
   Future<void> _deleteCategory(Category cat) async {

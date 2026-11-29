@@ -1,7 +1,9 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
+import 'package:pointycastle/export.dart';
 import '../models/models.dart';
 import 'app_logger.dart';
 
@@ -54,8 +56,7 @@ class QulopStatus {
 
   bool get isTrial => tier == QulopTier.trial;
   bool get isLifetime => tier == QulopTier.lifetime;
-  bool get isFullFeatured =>
-      packageTier == 'enterprise' || licensedFeatures.contains('*');
+  bool get isFullFeatured => licensedFeatures.contains('*');
   bool get allowsHybridSync => accessMode == 'hybrid' || accessMode == 'online';
   bool get allowsOnlineApi => accessMode == 'online';
   String get accessModeLabel => QulopService.getAccessModeLabel(accessMode);
@@ -76,12 +77,83 @@ class QulopStatus {
 }
 
 class QulopService {
-  // Master Secret Key for signing & verifying Qulop SaaS tokens
-  static const String _qulopSecretKey = 'QULOP_SMART_POS_MASTER_SECRET_2026_PK';
-  static const String _sposSecretKey =
-      'SMART_POS_SYSTEM_SAAS_MASTER_SECRET_2026_PK';
-  static const String _legacySecretKey =
-      'NEXUS_ENTERPRISE_POS_2026_MASTER_SECRET_9981';
+  // Asymmetric ECDSA P-256 (secp256r1) Vendor Public Key ONLY — private signing key lives strictly in tool/
+  static const String _vendorPublicKeyXHex =
+      '2385997EB792A709328BE2563B62EF2A300B11033E9A4DC8F344746D620B807B';
+  static const String _vendorPublicKeyYHex =
+      'CCCC0A9B510D8F2AD5BA04229A006299DE3B3FCCCD80ADE89FFFC328504E5E10';
+  // Device-trial HMAC key used ONLY for 30-day self-issued TRL trials (cannot unlock non-TRL tiers)
+  static const String _localTrialHmacKey = 'SMARTPOS_LOCAL_TRIAL_30D_ONLY_V2';
+
+  static final ECDomainParameters _p256Domain = ECCurve_secp256r1();
+  static BigInt? _debugEphemeralTestD;
+  static final List<ECPublicKey> _debugTestPublicKeys = [];
+
+  static ECPublicKey get _vendorPublicKey {
+    final point = _p256Domain.curve.createPoint(
+      BigInt.parse(_vendorPublicKeyXHex, radix: 16),
+      BigInt.parse(_vendorPublicKeyYHex, radix: 16),
+    );
+    return ECPublicKey(point, _p256Domain);
+  }
+
+  static BigInt _getOrCreateDebugTestPrivateD() {
+    if (kReleaseMode) {
+      throw StateError(
+        'Commercial license signing requires vendor ECDSA private key outside release app.',
+      );
+    }
+    if (_debugEphemeralTestD != null) return _debugEphemeralTestD!;
+    final rng = FortunaRandom();
+    final seedRng = Random.secure();
+    final seed = Uint8List.fromList(
+      List<int>.generate(32, (_) => seedRng.nextInt(256)),
+    );
+    rng.seed(KeyParameter(seed));
+    final gen = ECKeyGenerator()
+      ..init(ParametersWithRandom(ECKeyGeneratorParameters(_p256Domain), rng));
+    final pair = gen.generateKeyPair();
+    final priv = pair.privateKey;
+    final pub = pair.publicKey;
+    _debugEphemeralTestD = priv.d!;
+    _debugTestPublicKeys.add(pub);
+    return _debugEphemeralTestD!;
+  }
+
+  static String _signEcdsaP256(String canonicalInput, BigInt privD) {
+    final signer = ECDSASigner(SHA256Digest(), HMac(SHA256Digest(), 64));
+    signer.init(true,
+        PrivateKeyParameter<ECPrivateKey>(ECPrivateKey(privD, _p256Domain)));
+    final sig = signer.generateSignature(
+        Uint8List.fromList(utf8.encode(canonicalInput))) as ECSignature;
+    final rHex = sig.r.toRadixString(16).padLeft(64, '0').toUpperCase();
+    final sHex = sig.s.toRadixString(16).padLeft(64, '0').toUpperCase();
+    return '${rHex}_$sHex';
+  }
+
+  static bool _verifyEcdsaP256(String canonicalInput, String sigToken) {
+    final parts = sigToken.split('_');
+    if (parts.length != 2) return false;
+    final r = BigInt.tryParse(parts[0], radix: 16);
+    final s = BigInt.tryParse(parts[1], radix: 16);
+    if (r == null || s == null || r <= BigInt.zero || s <= BigInt.zero) {
+      return false;
+    }
+    final msgBytes = Uint8List.fromList(utf8.encode(canonicalInput));
+    final ecSig = ECSignature(r, s);
+    final candidates = <ECPublicKey>[
+      _vendorPublicKey,
+      if (!kReleaseMode) ..._debugTestPublicKeys,
+    ];
+    for (final pub in candidates) {
+      final verifier = ECDSASigner(SHA256Digest(), HMac(SHA256Digest(), 64));
+      verifier.init(false, PublicKeyParameter<ECPublicKey>(pub));
+      if (verifier.verifySignature(msgBytes, ecSig)) {
+        return true;
+      }
+    }
+    return false;
+  }
 
   /// Reactive Qulop notifier for real-time app lockout & banners
   static final ValueNotifier<QulopStatus?> qulopNotifier =
@@ -401,6 +473,7 @@ class QulopService {
     DateTime? customExpiryDate,
     int? customDays,
     DateTime? issueDate,
+    String? ecdsaPrivateKeyDHex,
   }) {
     issueDate ??= DateTime.now();
     final cleanMac = normalizeMac(macAddress);
@@ -462,13 +535,26 @@ class QulopService {
     final payloadJson = jsonEncode(payload);
     final payloadBase64 = base64Url.encode(utf8.encode(payloadJson));
     final normalizedTier = tierCode.toUpperCase();
+    final canonicalInput = '$normalizedTier:$payloadBase64';
 
-    // Sign canonical tier + payload with HMAC-SHA256 (prevents prefix swapping such as TRL -> LFT)
-    final hmac = Hmac(sha256, utf8.encode(_qulopSecretKey));
-    final digest = hmac.convert(utf8.encode('$normalizedTier:$payloadBase64'));
-    final signatureHex = digest.toString().substring(0, 16).toUpperCase();
+    if (ecdsaPrivateKeyDHex != null && ecdsaPrivateKeyDHex.trim().isNotEmpty) {
+      final privD = BigInt.parse(ecdsaPrivateKeyDHex.trim(), radix: 16);
+      final sig = _signEcdsaP256(canonicalInput, privD);
+      return 'QULOP-$normalizedTier-$sig-$payloadBase64';
+    }
 
-    return 'QULOP-$normalizedTier-$signatureHex-$payloadBase64';
+    if (normalizedTier == 'TRL') {
+      // Self-issued 30-day device trial (cannot be elevated to non-TRL or >31 days)
+      final hmac = Hmac(sha256, utf8.encode(_localTrialHmacKey));
+      final digest = hmac.convert(utf8.encode(canonicalInput));
+      final signatureHex = digest.toString().substring(0, 16).toUpperCase();
+      return 'QULOP-TRL-$signatureHex-$payloadBase64';
+    }
+
+    // Commercial tiers require ECDSA P-256 private key (in debug/test only, uses ephemeral in-memory test keypair)
+    final privD = _getOrCreateDebugTestPrivateD();
+    final sig = _signEcdsaP256(canonicalInput, privD);
+    return 'QULOP-$normalizedTier-$sig-$payloadBase64';
   }
 
   /// Generates a key bound directly to the hardware ID
@@ -485,6 +571,7 @@ class QulopService {
     DateTime? customExpiryDate,
     int? customDays,
     DateTime? issueDate,
+    String? ecdsaPrivateKeyDHex,
   }) {
     return generatePurchaseKey(
       clientName: clientName,
@@ -499,6 +586,7 @@ class QulopService {
       customExpiryDate: customExpiryDate,
       customDays: customDays,
       issueDate: issueDate,
+      ecdsaPrivateKeyDHex: ecdsaPrivateKeyDHex,
     );
   }
 
@@ -546,29 +634,27 @@ class QulopService {
     final tierCode = parts[1].toUpperCase();
     final signature = parts[2].toUpperCase();
     final payloadBase64 = parts.sublist(3).join('-');
+    final canonicalInput = '$tierCode:$payloadBase64';
 
-    // Verify cryptographic signature (v2 binds tierCode into HMAC; legacy v1 8-hex requires matching signed payload['t'])
-    bool matchesSecret(String secret, {required bool includeTier}) {
-      final hmac = Hmac(sha256, utf8.encode(secret));
-      final input = includeTier ? '$tierCode:$payloadBase64' : payloadBase64;
-      final fullHex = hmac.convert(utf8.encode(input)).toString().toUpperCase();
-      if (includeTier) {
-        return (signature.length == 16 &&
-                signature == fullHex.substring(0, 16)) ||
-            (signature.length == 64 && signature == fullHex);
+    // 1. Asymmetric ECDSA P-256 verification (supports all tiers using embedded public key ONLY)
+    bool validSignature = _verifyEcdsaP256(canonicalInput, signature);
+
+    // 2. Self-issued local 30-day TRL trial HMAC verification (strictly capped to tierCode == 'TRL')
+    bool usedLocalTrialSig = false;
+    if (!validSignature && tierCode == 'TRL' && signature.length == 16) {
+      final hmac = Hmac(sha256, utf8.encode(_localTrialHmacKey));
+      final expected = hmac
+          .convert(utf8.encode(canonicalInput))
+          .toString()
+          .substring(0, 16)
+          .toUpperCase();
+      if (signature == expected) {
+        validSignature = true;
+        usedLocalTrialSig = true;
       }
-      return signature.length == 8 && signature == fullHex.substring(0, 8);
     }
 
-    final validV2Sig = matchesSecret(_qulopSecretKey, includeTier: true) ||
-        matchesSecret(_sposSecretKey, includeTier: true) ||
-        matchesSecret(_legacySecretKey, includeTier: true);
-    final validLegacyV1Sig =
-        matchesSecret(_qulopSecretKey, includeTier: false) ||
-            matchesSecret(_sposSecretKey, includeTier: false) ||
-            matchesSecret(_legacySecretKey, includeTier: false);
-
-    if (!validV2Sig && !validLegacyV1Sig) {
+    if (!validSignature) {
       return const QulopStatus(
         isValid: false,
         tier: QulopTier.invalid,
@@ -604,6 +690,19 @@ class QulopService {
         message:
             'License tier prefix does not match signed payload. Key has been altered.',
       );
+    }
+
+    if (usedLocalTrialSig) {
+      final iDt = DateTime.tryParse(data['i'] as String? ?? '');
+      final eDt = DateTime.tryParse(data['e'] as String? ?? '');
+      if (iDt == null || eDt == null || eDt.difference(iDt).inDays > 31) {
+        return const QulopStatus(
+          isValid: false,
+          tier: QulopTier.invalid,
+          tierLabel: 'Forgery Detected',
+          message: 'Trial license duration exceeds allowed 30-day limit.',
+        );
+      }
     }
 
     final clientName = data['c'] as String? ?? 'Valued Client';

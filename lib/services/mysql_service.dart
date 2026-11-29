@@ -6,6 +6,7 @@ import 'package:path/path.dart' as p;
 import '../models/models.dart';
 import 'app_logger.dart';
 import 'database_service.dart';
+import 'embedded_database_service.dart';
 
 class MySqlService {
   static final ValueNotifier<bool> isMySqlOnline = ValueNotifier<bool>(false);
@@ -199,20 +200,11 @@ class MySqlService {
         await tryAutoStartLocalMySql();
       }
 
-      final candidateCredentials = <Map<String, String>>[
-        {'user': user, 'password': password},
-      ];
-
-      // Auto-fallback ONLY on local loopback (127.0.0.1) for Laragon/XAMPP local engines
-      if (targetHost == '127.0.0.1' && user.toLowerCase() == 'root') {
-        const localFallbacks = ['', 'root'];
-        for (final p in localFallbacks) {
-          if (!candidateCredentials
-              .any((c) => c['user'] == 'root' && c['password'] == p)) {
-            candidateCredentials.add({'user': 'root', 'password': p});
-          }
-        }
-      }
+      final candidateCredentials = await _buildCredentialCandidates(
+        targetHost: targetHost,
+        user: user,
+        password: password,
+      );
 
       final sanitizedDb =
           (databaseName != null && databaseName.trim().isNotEmpty)
@@ -226,23 +218,19 @@ class MySqlService {
         final currUser = cred['user']!;
         final currPass = cred['password']!;
         try {
-          conn = await MySQLConnection.createConnection(
+          conn = await _connectMysql(
             host: targetHost,
             port: port,
             userName: currUser,
             password: currPass,
             databaseName: sanitizedDb,
-            secure: false,
           );
-          await conn.connect();
           sw.stop();
           isMySqlOnline.value = true;
           connectionStatus.value = 'Connected ($host:$port)';
-          final usedFallback = i > 0;
-          final extraNote = usedFallback
-              ? (currPass.isEmpty
-                  ? ' (Auto-connected with Laragon/XAMPP default empty password)'
-                  : ' (Auto-connected with user "$currUser")')
+          final usedStoredSecret = i > 0;
+          final extraNote = usedStoredSecret
+              ? ' (Authenticated via secured Embedded MySQL Credential Store)'
               : '';
           return {
             'success': true,
@@ -306,19 +294,11 @@ class MySqlService {
         await tryAutoStartLocalMySql();
       }
 
-      final candidateCredentials = <Map<String, String>>[
-        {'user': user, 'password': password},
-      ];
-      // Auto-fallback ONLY on local loopback (127.0.0.1) for Laragon/XAMPP local engines
-      if (targetHost == '127.0.0.1' && user.toLowerCase() == 'root') {
-        const localFallbacks = ['', 'root'];
-        for (final p in localFallbacks) {
-          if (!candidateCredentials
-              .any((c) => c['user'] == 'root' && c['password'] == p)) {
-            candidateCredentials.add({'user': 'root', 'password': p});
-          }
-        }
-      }
+      final candidateCredentials = await _buildCredentialCandidates(
+        targetHost: targetHost,
+        user: user,
+        password: password,
+      );
 
       String activeUser = user;
       String activePassword = password;
@@ -330,14 +310,12 @@ class MySqlService {
       for (int i = 0; i < candidateCredentials.length; i++) {
         final cred = candidateCredentials[i];
         try {
-          conn = await MySQLConnection.createConnection(
+          conn = await _connectMysql(
             host: targetHost,
             port: port,
             userName: cred['user']!,
             password: cred['password']!,
-            secure: false,
           );
-          await conn.connect();
           activeUser = cred['user']!;
           activePassword = cred['password']!;
           connected = true;
@@ -364,15 +342,13 @@ class MySqlService {
       await conn.close();
 
       // Step 2: Connect directly to the newly created / existing database
-      conn = await MySQLConnection.createConnection(
+      conn = await _connectMysql(
         host: targetHost,
         port: port,
         userName: activeUser,
         password: activePassword,
         databaseName: safeDbName,
-        secure: false,
       );
-      await conn.connect();
 
       // Step 3: Run table migrations
       await _createTables(conn);
@@ -423,7 +399,82 @@ class MySqlService {
     }
   }
 
-  /// Connects to MySQL (with loopback-only Laragon/XAMPP empty/root fallback).
+  static bool _isLoopbackHost(String host) {
+    final h = host.trim().toLowerCase();
+    return h == '127.0.0.1' || h == 'localhost' || h == '::1';
+  }
+
+  static Future<List<Map<String, String>>> _buildCredentialCandidates({
+    required String targetHost,
+    required String user,
+    required String password,
+  }) async {
+    final cleanUser = user.isNotEmpty ? user : 'root';
+    final candidates = <Map<String, String>>[
+      {'user': cleanUser, 'password': password},
+    ];
+    // For local embedded MySQL when UI password field is left blank, use the
+    // CSPRNG secret managed by WindowsCredentialStore instead of hardcoded defaults.
+    if (_isLoopbackHost(targetHost) &&
+        cleanUser.toLowerCase() == 'root' &&
+        password.isEmpty) {
+      final stored = await EmbeddedDatabaseService.getStoredRootPassword();
+      if (stored != null && stored.isNotEmpty) {
+        candidates.add({'user': 'root', 'password': stored});
+      }
+    }
+    return candidates;
+  }
+
+  /// Opens a MySQL connection, preferring TLS on non-loopback hosts and falling back
+  /// only when the remote LAN server does not support TLS handshakes.
+  static Future<MySQLConnection> _connectMysql({
+    required String host,
+    required int port,
+    required String userName,
+    required String password,
+    String? databaseName,
+  }) async {
+    final targetHost = normalizeHost(host);
+    final sanitizedDb = (databaseName != null && databaseName.trim().isNotEmpty)
+        ? sanitizeDbIdentifier(databaseName)
+        : null;
+    final preferTls = !_isLoopbackHost(targetHost);
+
+    Future<MySQLConnection> attempt(bool secure) async {
+      final conn = await MySQLConnection.createConnection(
+        host: targetHost,
+        port: port,
+        userName: userName,
+        password: password,
+        databaseName: sanitizedDb,
+        secure: secure,
+      );
+      await conn.connect();
+      return conn;
+    }
+
+    if (!preferTls) {
+      return attempt(false);
+    }
+
+    try {
+      return await attempt(true);
+    } catch (e) {
+      final msg = e.toString().toLowerCase();
+      // Do not retry auth failures without TLS
+      if (msg.contains('1045') || msg.contains('access denied')) {
+        rethrow;
+      }
+      AppLogger.warning(
+        'MySqlService',
+        'TLS connection to $targetHost:$port failed ($e); falling back to plaintext LAN mode.',
+      );
+      return attempt(false);
+    }
+  }
+
+  /// Connects to MySQL using explicit credentials or the local Credential Store secret.
   static Future<MySQLConnection> _connectWithFallback({
     required String host,
     required int port,
@@ -435,32 +486,22 @@ class MySqlService {
     final sanitizedDb = (databaseName != null && databaseName.trim().isNotEmpty)
         ? sanitizeDbIdentifier(databaseName)
         : null;
-    final candidateCreds = <Map<String, String>>[
-      {'user': user.isNotEmpty ? user : 'root', 'password': password},
-    ];
-    if (targetHost == '127.0.0.1' &&
-        (user.isEmpty || user.toLowerCase() == 'root')) {
-      if (password.isNotEmpty) {
-        candidateCreds.add({'user': 'root', 'password': ''});
-        candidateCreds.add({'user': 'root', 'password': 'root'});
-      } else {
-        candidateCreds.add({'user': 'root', 'password': 'root'});
-      }
-    }
+    final candidateCreds = await _buildCredentialCandidates(
+      targetHost: targetHost,
+      user: user,
+      password: password,
+    );
 
     dynamic lastError;
     for (final cred in candidateCreds) {
       try {
-        final conn = await MySQLConnection.createConnection(
+        return await _connectMysql(
           host: targetHost,
           port: port,
           userName: cred['user']!,
           password: cred['password']!,
           databaseName: sanitizedDb,
-          secure: false,
         );
-        await conn.connect();
-        return conn;
       } catch (e) {
         lastError = e;
         if (!e.toString().contains('1045')) {
@@ -818,15 +859,13 @@ class MySqlService {
     MySQLConnection? conn;
     try {
       final safeDbName = sanitizeDbIdentifier(settings.dbName);
-      conn = await MySQLConnection.createConnection(
+      conn = await _connectWithFallback(
         host: normalizeHost(settings.dbHost),
         port: settings.dbPort > 0 ? settings.dbPort : 3306,
-        userName: settings.dbUser.isNotEmpty ? settings.dbUser : 'root',
+        user: settings.dbUser,
         password: settings.dbPassword,
         databaseName: safeDbName,
-        secure: false,
       );
-      await conn.connect();
       await _applyPayloadToMySql(conn, entityType, payload, action: action);
       isMySqlOnline.value = true;
     } catch (e) {
@@ -1077,6 +1116,177 @@ class MySqlService {
           'total': (purchaseData['total_amount'] as num?)?.toDouble() ?? 0.0,
           'paid': (purchaseData['paid_amount'] as num?)?.toDouble() ?? 0.0,
           'notes': purchaseData['notes'] ?? '',
+        });
+        break;
+
+      case 'expense':
+        final expData = payload['expense'] as Map<String, dynamic>? ?? payload;
+        final expRef = (expData['ref_no'] ?? '').toString();
+        if (action == 'delete') {
+          if (expRef.isNotEmpty) {
+            await conn.execute(
+              'DELETE FROM `expenses` WHERE `ref_no` = :refNo',
+              {'refNo': expRef},
+            );
+          }
+          break;
+        }
+        if (expRef.isEmpty && (expData['category'] ?? '').toString().isEmpty) {
+          break;
+        }
+        if (expRef.isNotEmpty) {
+          await conn.execute(
+            'DELETE FROM `expenses` WHERE `ref_no` = :refNo',
+            {'refNo': expRef},
+          );
+        }
+        await conn.execute('''
+          INSERT INTO `expenses` (
+            `location_id`, `title`, `payment_to`, `category`, `sub_category`,
+            `amount`, `paid_amount`, `payment_status`, `ref_no`, `note`,
+            `date`, `payment_method`, `expense_for_user`, `contact_id`,
+            `contact_name`, `tax_rate`, `tax_name`, `document_path`,
+            `is_refund`, `is_recurring`, `recurring_interval`, `recurring_unit`,
+            `recurring_repetitions`
+          ) VALUES (
+            :locationId, :title, :paymentTo, :category, :subCategory,
+            :amount, :paidAmount, :paymentStatus, :refNo, :note,
+            :date, :paymentMethod, :expenseForUser, :contactId,
+            :contactName, :taxRate, :taxName, :documentPath,
+            :isRefund, :isRecurring, :recurringInterval, :recurringUnit,
+            :recurringRepetitions
+          );
+        ''', {
+          'locationId': (expData['location_id'] as num?)?.toInt() ?? 1,
+          'title': expData['title'] ?? '',
+          'paymentTo': expData['payment_to'] ?? '',
+          'category': expData['category'] ?? 'General',
+          'subCategory': expData['sub_category'] ?? '',
+          'amount': (expData['amount'] as num?)?.toDouble() ?? 0.0,
+          'paidAmount': (expData['paid_amount'] as num?)?.toDouble(),
+          'paymentStatus': expData['payment_status'] ?? 'paid',
+          'refNo': expRef.isNotEmpty ? expRef : null,
+          'note': expData['note'] ?? '',
+          'date': expData['date'] ?? DateTime.now().toIso8601String(),
+          'paymentMethod': expData['payment_method'] ?? 'cash',
+          'expenseForUser': expData['expense_for_user'] ?? '',
+          'contactId': (expData['contact_id'] as num?)?.toInt(),
+          'contactName': expData['contact_name'] ?? '',
+          'taxRate': (expData['tax_rate'] as num?)?.toDouble() ?? 0.0,
+          'taxName': expData['tax_name'] ?? '',
+          'documentPath': expData['document_path'],
+          'isRefund': (expData['is_refund'] as num?)?.toInt() ?? 0,
+          'isRecurring': (expData['is_recurring'] as num?)?.toInt() ?? 0,
+          'recurringInterval':
+              (expData['recurring_interval'] as num?)?.toInt() ?? 0,
+          'recurringUnit': expData['recurring_unit'] ?? 'Days',
+          'recurringRepetitions':
+              (expData['recurring_repetitions'] as num?)?.toInt(),
+        });
+        break;
+
+      case 'sale_return':
+        final retData = payload['return'] as Map<String, dynamic>? ?? payload;
+        final retRef = (retData['ref_no'] ?? '').toString();
+        if (retRef.isEmpty) break;
+        final existingRet = await conn.execute(
+          'SELECT `id` FROM `sale_returns` WHERE `ref_no` = :refNo LIMIT 1',
+          {'refNo': retRef},
+        );
+        if (action == 'delete') {
+          if (existingRet.rows.isNotEmpty) {
+            final rid =
+                int.tryParse(existingRet.rows.first.colAt(0) ?? '0') ?? 0;
+            if (rid > 0) {
+              await conn.execute(
+                  'DELETE FROM `sale_return_items` WHERE `return_id` = :rid',
+                  {'rid': rid});
+              await conn.execute(
+                  'DELETE FROM `sale_returns` WHERE `id` = :rid', {'rid': rid});
+            }
+          }
+          break;
+        }
+        await conn.execute('''
+          INSERT INTO `sale_returns` (
+            `ref_no`, `sale_id`, `invoice_no`, `customer_id`, `customer_name`,
+            `total_amount`, `refund_amount`, `refund_method`, `status`, `date`,
+            `note`, `items_json`
+          ) VALUES (
+            :refNo, :saleId, :invoiceNo, :custId, :custName,
+            :total, :refund, :refundMethod, :status, :date,
+            :note, :itemsJson
+          ) ON DUPLICATE KEY UPDATE
+            `total_amount` = VALUES(`total_amount`),
+            `refund_amount` = VALUES(`refund_amount`),
+            `status` = VALUES(`status`),
+            `note` = VALUES(`note`);
+        ''', {
+          'refNo': retRef,
+          'saleId': (retData['sale_id'] as num?)?.toInt() ?? 0,
+          'invoiceNo': retData['invoice_no'] ?? '',
+          'custId': (retData['customer_id'] as num?)?.toInt(),
+          'custName': retData['customer_name'] ?? 'Walk-in Customer',
+          'total': (retData['total_amount'] as num?)?.toDouble() ?? 0.0,
+          'refund': (retData['refund_amount'] as num?)?.toDouble() ?? 0.0,
+          'refundMethod': retData['refund_method'] ?? 'cash',
+          'status': retData['status'] ?? 'completed',
+          'date': retData['date'] ?? DateTime.now().toIso8601String(),
+          'note': retData['note'] ?? '',
+          'itemsJson': retData['items_json'] ?? '[]',
+        });
+        break;
+
+      case 'purchase_return':
+        final prData = payload['return'] as Map<String, dynamic>? ?? payload;
+        final prRef = (prData['ref_no'] ?? '').toString();
+        if (prRef.isEmpty) break;
+        final existingPr = await conn.execute(
+          'SELECT `id` FROM `purchase_returns` WHERE `ref_no` = :refNo LIMIT 1',
+          {'refNo': prRef},
+        );
+        if (action == 'delete') {
+          if (existingPr.rows.isNotEmpty) {
+            final rid =
+                int.tryParse(existingPr.rows.first.colAt(0) ?? '0') ?? 0;
+            if (rid > 0) {
+              await conn.execute(
+                  'DELETE FROM `purchase_return_items` WHERE `return_id` = :rid',
+                  {'rid': rid});
+              await conn.execute(
+                  'DELETE FROM `purchase_returns` WHERE `id` = :rid',
+                  {'rid': rid});
+            }
+          }
+          break;
+        }
+        await conn.execute('''
+          INSERT INTO `purchase_returns` (
+            `ref_no`, `purchase_id`, `purchase_ref`, `supplier_id`, `supplier_name`,
+            `total_amount`, `refund_amount`, `refund_method`, `status`, `date`,
+            `note`, `items_json`
+          ) VALUES (
+            :refNo, :purchaseId, :purchaseRef, :suppId, :suppName,
+            :total, :refund, :refundMethod, :status, :date,
+            :note, :itemsJson
+          ) ON DUPLICATE KEY UPDATE
+            `total_amount` = VALUES(`total_amount`),
+            `refund_amount` = VALUES(`refund_amount`),
+            `status` = VALUES(`status`),
+            `note` = VALUES(`note`);
+        ''', {
+          'refNo': prRef,
+          'purchaseId': (prData['purchase_id'] as num?)?.toInt() ?? 0,
+          'purchaseRef': prData['purchase_ref'] ?? '',
+          'suppId': (prData['supplier_id'] as num?)?.toInt(),
+          'suppName': prData['supplier_name'] ?? 'Supplier',
+          'total': (prData['total_amount'] as num?)?.toDouble() ?? 0.0,
+          'refund': (prData['refund_amount'] as num?)?.toDouble() ?? 0.0,
+          'refundMethod': prData['refund_method'] ?? 'cash',
+          'status': prData['status'] ?? 'completed',
+          'date': prData['date'] ?? DateTime.now().toIso8601String(),
+          'note': prData['note'] ?? '',
+          'itemsJson': prData['items_json'] ?? '[]',
         });
         break;
 

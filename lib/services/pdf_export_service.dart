@@ -723,6 +723,9 @@ class PdfExportService {
                 width: isThermalRoll ? 130 : 180,
                 height: 32,
                 drawText: true,
+                textStyle: _cachedRegularFont != null
+                    ? pw.TextStyle(font: _cachedRegularFont, fontSize: 8)
+                    : null,
               ),
             ),
           ],

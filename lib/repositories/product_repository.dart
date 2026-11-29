@@ -1410,7 +1410,8 @@ class ProductRepository extends BaseRepository {
 
     try {
       final prRows = await db.rawQuery('''
-        SELECT pri.quantity, pri.unit_price, pri.batch_number,
+        SELECT pri.quantity, COALESCE(pri.unit_multiplier, 1.0) as unit_multiplier,
+               pri.unit_price, pri.batch_number,
                pr.ref_no, pr.supplier_name, pr.date
         FROM purchase_return_items pri
         JOIN purchase_returns pr ON pr.id = pri.return_id
@@ -1420,11 +1421,13 @@ class ProductRepository extends BaseRepository {
       ''', [productId]);
       for (final r in prRows) {
         final q = (r['quantity'] as num?)?.toDouble() ?? 0.0;
+        final mult = (r['unit_multiplier'] as num?)?.toDouble() ?? 1.0;
+        final baseQ = q * (mult > 0 ? mult : 1.0);
         entries.add({
           'type': 'Purchase Return',
           'refNo': r['ref_no'] ?? '',
           'party': r['supplier_name'] ?? '',
-          'qtyChange': -q,
+          'qtyChange': -baseQ,
           'unitPrice': (r['unit_price'] as num?)?.toDouble() ?? 0.0,
           'batch': r['batch_number'] ?? '',
           'date': r['date']?.toString() ?? '',
