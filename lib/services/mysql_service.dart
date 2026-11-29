@@ -184,6 +184,23 @@ class MySqlService {
     return false;
   }
 
+  /// Ensures the appropriate local MySQL engine is running for [port]:
+  /// - Port != 3306 (default 3307): starts SmartPOS's built-in EmbeddedDatabaseService.
+  /// - Port == 3306: checks/starts external Laragon/XAMPP MySQL installation.
+  static Future<bool> ensureLocalServerForPort(
+    int port, {
+    bool allowLanAccess = false,
+  }) async {
+    if (!Platform.isWindows) return false;
+    if (port != 3306) {
+      return EmbeddedDatabaseService.startServer(
+        port: port,
+        allowLanAccess: allowLanAccess,
+      );
+    }
+    return tryAutoStartLocalMySql();
+  }
+
   /// Test connection to MySQL server with authentication credentials
   static Future<Map<String, dynamic>> testConnection({
     required String host,
@@ -197,11 +214,12 @@ class MySqlService {
       final sw = Stopwatch()..start();
       final targetHost = normalizeHost(host);
       if (targetHost == '127.0.0.1') {
-        await tryAutoStartLocalMySql();
+        await ensureLocalServerForPort(port);
       }
 
       final candidateCredentials = await _buildCredentialCandidates(
         targetHost: targetHost,
+        port: port,
         user: user,
         password: password,
       );
@@ -259,10 +277,13 @@ class MySqlService {
       if (errorMsg.contains('1045')) {
         if (password.isNotEmpty) {
           errorMsg +=
-              '\nHint: Laragon/XAMPP users: Default "root" user has NO password. Clear/empty the DB Password field and try again. Alternatively, use username "smartpos" with password "smartpos123".';
+              '\nHint: Incorrect password for user "$user" on port $port. If using Built-in MySQL (port 3307), leave DB Password empty.';
+        } else if (port == 3306) {
+          errorMsg +=
+              '\nHint: Laragon/XAMPP "root" has an empty password, which this MySQL client library cannot authenticate over TCP (it sends a non-empty auth token). Use Built-in MySQL on port 3307 (recommended), or set a password on Laragon (e.g. user "smartpos" / "smartpos123").';
         } else {
           errorMsg +=
-              '\nHint: Access denied with empty password. If you have set a MySQL root password, please enter it in the DB Password field. Or use username "smartpos" with password "smartpos123".';
+              '\nHint: Built-in MySQL on port $port rejected the Credential Store password. Leave DB Password empty or enter the custom root password if you changed it.';
         }
       }
       return {
@@ -291,11 +312,15 @@ class MySqlService {
       final safeDbName = sanitizeDbIdentifier(databaseName);
       final targetHost = normalizeHost(host);
       if (targetHost == '127.0.0.1') {
-        await tryAutoStartLocalMySql();
+        await ensureLocalServerForPort(
+          port,
+          allowLanAccess: initialSettings?.isPrimaryServer ?? false,
+        );
       }
 
       final candidateCredentials = await _buildCredentialCandidates(
         targetHost: targetHost,
+        port: port,
         user: user,
         password: password,
       );
@@ -383,10 +408,13 @@ class MySqlService {
       if (errorMsg.contains('1045')) {
         if (password.isNotEmpty) {
           errorMsg +=
-              '\nHint: Laragon/XAMPP users: Default "root" user has NO password. Clear/empty the DB Password field and try again. Alternatively, use username "smartpos" with password "smartpos123".';
+              '\nHint: Incorrect password for user "$user" on port $port. If using Built-in MySQL (port 3307), leave DB Password empty.';
+        } else if (port == 3306) {
+          errorMsg +=
+              '\nHint: Laragon/XAMPP "root" has an empty password, which this MySQL client library cannot authenticate over TCP (it sends a non-empty auth token). Use Built-in MySQL on port 3307 (recommended), or set a password on Laragon (e.g. user "smartpos" / "smartpos123").';
         } else {
           errorMsg +=
-              '\nHint: Access denied with empty password. If you have set a MySQL root password, please enter it in the DB Password field. Or use username "smartpos" with password "smartpos123".';
+              '\nHint: Built-in MySQL on port $port rejected the Credential Store password. Leave DB Password empty or enter the custom root password if you changed it.';
         }
       }
       return {
@@ -406,24 +434,29 @@ class MySqlService {
 
   static Future<List<Map<String, String>>> _buildCredentialCandidates({
     required String targetHost,
+    required int port,
     required String user,
     required String password,
   }) async {
     final cleanUser = user.isNotEmpty ? user : 'root';
-    final candidates = <Map<String, String>>[
-      {'user': cleanUser, 'password': password},
-    ];
-    // For local embedded MySQL when UI password field is left blank, use the
-    // CSPRNG secret managed by WindowsCredentialStore instead of hardcoded defaults.
+    // For local built-in MySQL (e.g. port 3307) when UI password field is blank,
+    // prioritize the CSPRNG secret managed by WindowsCredentialStore first so it
+    // connects on the first handshake without triggering a 1045 retry.
     if (_isLoopbackHost(targetHost) &&
+        port != 3306 &&
         cleanUser.toLowerCase() == 'root' &&
         password.isEmpty) {
       final stored = await EmbeddedDatabaseService.getStoredRootPassword();
       if (stored != null && stored.isNotEmpty) {
-        candidates.add({'user': 'root', 'password': stored});
+        return <Map<String, String>>[
+          {'user': 'root', 'password': stored},
+          {'user': cleanUser, 'password': ''},
+        ];
       }
     }
-    return candidates;
+    return <Map<String, String>>[
+      {'user': cleanUser, 'password': password},
+    ];
   }
 
   /// Opens a MySQL connection, preferring TLS on non-loopback hosts and falling back
@@ -483,11 +516,15 @@ class MySqlService {
     String? databaseName,
   }) async {
     final targetHost = normalizeHost(host);
+    if (targetHost == '127.0.0.1') {
+      await ensureLocalServerForPort(port);
+    }
     final sanitizedDb = (databaseName != null && databaseName.trim().isNotEmpty)
         ? sanitizeDbIdentifier(databaseName)
         : null;
     final candidateCreds = await _buildCredentialCandidates(
       targetHost: targetHost,
+      port: port,
       user: user,
       password: password,
     );
@@ -520,8 +557,12 @@ class MySqlService {
     if (!settings.isMySql) return;
 
     final targetHost = normalizeHost(settings.dbHost);
+    final resolvedPort = settings.dbPort > 0 ? settings.dbPort : 3307;
     if (targetHost == '127.0.0.1') {
-      await tryAutoStartLocalMySql();
+      await ensureLocalServerForPort(
+        resolvedPort,
+        allowLanAccess: settings.isPrimaryServer,
+      );
     }
 
     MySQLConnection? conn;
@@ -529,7 +570,7 @@ class MySqlService {
       final safeDbName = sanitizeDbIdentifier(settings.dbName);
       conn = await _connectWithFallback(
         host: targetHost,
-        port: settings.dbPort > 0 ? settings.dbPort : 3306,
+        port: resolvedPort,
         user: settings.dbUser,
         password: settings.dbPassword,
       );
@@ -565,8 +606,12 @@ class MySqlService {
     if (!settings.isMySql) return true;
 
     final targetHost = normalizeHost(settings.dbHost);
+    final resolvedPort = settings.dbPort > 0 ? settings.dbPort : 3307;
     if (targetHost == '127.0.0.1') {
-      await tryAutoStartLocalMySql();
+      await ensureLocalServerForPort(
+        resolvedPort,
+        allowLanAccess: settings.isPrimaryServer,
+      );
     }
 
     MySQLConnection? conn;
@@ -575,7 +620,7 @@ class MySqlService {
       // Connect to server without database first so missing DB doesn't trigger handshake error
       conn = await _connectWithFallback(
         host: targetHost,
-        port: settings.dbPort > 0 ? settings.dbPort : 3306,
+        port: resolvedPort,
         user: settings.dbUser,
         password: settings.dbPassword,
       );
@@ -630,8 +675,12 @@ class MySqlService {
     if (!settings.isMySql) return;
 
     final targetHost = normalizeHost(settings.dbHost);
+    final resolvedPort = settings.dbPort > 0 ? settings.dbPort : 3307;
     if (targetHost == '127.0.0.1') {
-      await tryAutoStartLocalMySql();
+      await ensureLocalServerForPort(
+        resolvedPort,
+        allowLanAccess: settings.isPrimaryServer,
+      );
     }
 
     MySQLConnection? conn;
@@ -641,7 +690,7 @@ class MySqlService {
       final safeDbName = sanitizeDbIdentifier(settings.dbName);
       conn = await _connectWithFallback(
         host: targetHost,
-        port: settings.dbPort > 0 ? settings.dbPort : 3306,
+        port: resolvedPort,
         user: settings.dbUser,
         password: settings.dbPassword,
       );
@@ -861,7 +910,7 @@ class MySqlService {
       final safeDbName = sanitizeDbIdentifier(settings.dbName);
       conn = await _connectWithFallback(
         host: normalizeHost(settings.dbHost),
-        port: settings.dbPort > 0 ? settings.dbPort : 3306,
+        port: settings.dbPort > 0 ? settings.dbPort : 3307,
         user: settings.dbUser,
         password: settings.dbPassword,
         databaseName: safeDbName,
@@ -1310,7 +1359,7 @@ class MySqlService {
       final targetHost = normalizeHost(settings.dbHost);
       conn = await _connectWithFallback(
         host: targetHost,
-        port: settings.dbPort > 0 ? settings.dbPort : 3306,
+        port: settings.dbPort > 0 ? settings.dbPort : 3307,
         user: settings.dbUser,
         password: settings.dbPassword,
         databaseName: safeDbName,

@@ -6,6 +6,7 @@ import '../../services/database_service.dart';
 import '../../services/auth_service.dart';
 import '../../services/qulop_service.dart';
 import '../../services/mysql_service.dart';
+import '../../services/embedded_database_service.dart';
 import '../../services/regional_data_service.dart';
 import '../../services/currency_rate_service.dart';
 import '../../services/localization_service.dart';
@@ -49,6 +50,7 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
   late TextEditingController _currencySymCtrl;
   late TextEditingController _currencyCodeCtrl;
   String? _logoPath;
+  bool _isPickingLogo = false;
   String _timeZone = 'Asia/Karachi';
   CurrencyInfo? _selectedCurrency;
   String _primaryLanguage = 'en';
@@ -244,12 +246,18 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
         text: widget.settings.dbHost.isNotEmpty
             ? widget.settings.dbHost
             : 'localhost');
-    final defaultDbPort = _primaryDbType == 'postgresql' ? 5432 : 3306;
-    _lanPortCtrl = TextEditingController(
-        text: (widget.settings.dbPort > 0
-                ? widget.settings.dbPort
-                : defaultDbPort)
-            .toString());
+    final builtInPort = widget.settings.embeddedServerPort > 0
+        ? widget.settings.embeddedServerPort
+        : 3307;
+    final defaultDbPort = _primaryDbType == 'postgresql' ? 5432 : builtInPort;
+    final initialPort = (!widget.settings.isConfigured &&
+            _primaryDbType == 'mysql' &&
+            (widget.settings.dbPort <= 0 ||
+                (widget.settings.dbPort == 3306 &&
+                    !widget.settings.autoStartEmbeddedServer)))
+        ? builtInPort
+        : (widget.settings.dbPort > 0 ? widget.settings.dbPort : defaultDbPort);
+    _lanPortCtrl = TextEditingController(text: initialPort.toString());
     _lanDbNameCtrl = TextEditingController(
         text: widget.settings.dbName.isNotEmpty
             ? widget.settings.dbName
@@ -278,6 +286,9 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
     _adminConfirmPassCtrl = TextEditingController();
 
     _loadHardwareInfo();
+    if (_primaryDbType == 'mysql' && initialPort != 3306) {
+      EmbeddedDatabaseService.startServer(port: initialPort);
+    }
   }
 
   @override
@@ -430,10 +441,14 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
           _lanDbUserCtrl.text = 'postgres';
         }
       } else if (type == 'mysql') {
-        _lanPortCtrl.text = '3306';
+        final builtInPort = widget.settings.embeddedServerPort > 0
+            ? widget.settings.embeddedServerPort
+            : 3307;
+        _lanPortCtrl.text = builtInPort.toString();
         if (_lanDbUserCtrl.text == 'postgres' || _lanDbUserCtrl.text.isEmpty) {
           _lanDbUserCtrl.text = 'root';
         }
+        EmbeddedDatabaseService.startServer(port: builtInPort);
       }
     });
   }
@@ -461,7 +476,7 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
           ? _lanHostCtrl.text.trim()
           : '127.0.0.1';
       final port = int.tryParse(_lanPortCtrl.text.trim()) ??
-          (_primaryDbType == 'postgresql' ? 5432 : 3306);
+          (_primaryDbType == 'postgresql' ? 5432 : 3307);
       final user = _lanDbUserCtrl.text.trim().isNotEmpty
           ? _lanDbUserCtrl.text.trim()
           : (_primaryDbType == 'postgresql' ? 'postgres' : 'root');
@@ -483,11 +498,7 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
           _connectionSuccess = res['success'] == true;
           _connectionTestResult = res['message'] as String;
           if (res['success'] == true) {
-            final resPass = res['resolvedPassword'] as String?;
             final resUser = res['resolvedUser'] as String?;
-            if (resPass != null && resPass != _lanDbPassCtrl.text) {
-              _lanDbPassCtrl.text = resPass;
-            }
             if (resUser != null && resUser != _lanDbUserCtrl.text) {
               _lanDbUserCtrl.text = resUser;
             }
@@ -655,6 +666,11 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
           ? _lanClientHostCtrl.text.trim()
           : '192.168.1.100';
 
+      final resolvedDbPort = int.tryParse(_lanPortCtrl.text.trim()) ?? 3307;
+      final isEmbeddedLocalMySql = _primaryDbType == 'mysql' &&
+          (effectiveDbHost == '127.0.0.1' || effectiveDbHost == 'localhost') &&
+          resolvedDbPort != 3306;
+
       var updated = widget.settings.copyWith(
         id: widget.settings.id,
         businessName: _bizNameCtrl.text.trim().isNotEmpty
@@ -692,8 +708,12 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
             8080,
         primaryDbType:
             _primaryDbType == 'postgresql' ? 'sqlite' : _primaryDbType,
+        autoStartEmbeddedServer: isEmbeddedLocalMySql,
+        embeddedServerPort: isEmbeddedLocalMySql
+            ? resolvedDbPort
+            : widget.settings.embeddedServerPort,
         dbHost: effectiveDbHost,
-        dbPort: int.tryParse(_lanPortCtrl.text.trim()) ?? 3306,
+        dbPort: resolvedDbPort,
         dbName: _lanDbNameCtrl.text.trim().isNotEmpty
             ? _lanDbNameCtrl.text.trim()
             : 'smartpos',
@@ -920,20 +940,11 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
           }
         } else {
           // MySQL provisioned successfully!
-          final resPass = mySqlRes['resolvedPassword'] as String?;
           final resUser = mySqlRes['resolvedUser'] as String?;
-          if ((resPass != null && resPass != updated.dbPassword) ||
-              (resUser != null && resUser != updated.dbUser)) {
-            updated = updated.copyWith(
-              dbUser: resUser ?? updated.dbUser,
-              dbPassword: resPass ?? updated.dbPassword,
-            );
-            finalized = finalized.copyWith(
-              dbUser: resUser ?? finalized.dbUser,
-              dbPassword: resPass ?? finalized.dbPassword,
-            );
-            if (resPass != null) _lanDbPassCtrl.text = resPass;
-            if (resUser != null) _lanDbUserCtrl.text = resUser;
+          if (resUser != null && resUser != updated.dbUser) {
+            updated = updated.copyWith(dbUser: resUser);
+            finalized = finalized.copyWith(dbUser: resUser);
+            _lanDbUserCtrl.text = resUser;
           }
           // Push starter catalog (products, categories, brands, units, contacts) to MySQL
           if (_seedSampleData) {
@@ -1740,6 +1751,12 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
                                   fit: BoxFit.contain,
                                   width: 128,
                                   height: 110,
+                                  cacheWidth: 280,
+                                  errorBuilder: (_, __, ___) => const Icon(
+                                    Icons.broken_image_outlined,
+                                    size: 36,
+                                    color: Colors.grey,
+                                  ),
                                 ),
                               ),
                             ),
@@ -1762,13 +1779,23 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
                           ],
                         )
                       : InkWell(
-                          onTap: () async {
-                            final picked =
-                                await NativeFileHelper.pickBusinessLogo();
-                            if (picked != null) {
-                              setState(() => _logoPath = picked);
-                            }
-                          },
+                          onTap: _isPickingLogo
+                              ? null
+                              : () async {
+                                  setState(() => _isPickingLogo = true);
+                                  try {
+                                    final picked = await NativeFileHelper
+                                        .pickBusinessLogo();
+                                    if (!mounted) return;
+                                    if (picked != null) {
+                                      setState(() => _logoPath = picked);
+                                    }
+                                  } finally {
+                                    if (mounted) {
+                                      setState(() => _isPickingLogo = false);
+                                    }
+                                  }
+                                },
                           borderRadius: BorderRadius.circular(12),
                           child: Column(
                             mainAxisAlignment: MainAxisAlignment.center,
@@ -1805,12 +1832,23 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
                     File(_logoPath!).existsSync()) ...[
                   const SizedBox(height: 4),
                   TextButton.icon(
-                    onPressed: () async {
-                      final picked = await NativeFileHelper.pickBusinessLogo();
-                      if (picked != null) {
-                        setState(() => _logoPath = picked);
-                      }
-                    },
+                    onPressed: _isPickingLogo
+                        ? null
+                        : () async {
+                            setState(() => _isPickingLogo = true);
+                            try {
+                              final picked =
+                                  await NativeFileHelper.pickBusinessLogo();
+                              if (!mounted) return;
+                              if (picked != null) {
+                                setState(() => _logoPath = picked);
+                              }
+                            } finally {
+                              if (mounted) {
+                                setState(() => _isPickingLogo = false);
+                              }
+                            }
+                          },
                     icon: const Icon(Icons.edit, size: 12),
                     label: const Text('Change', style: TextStyle(fontSize: 11)),
                     style: TextButton.styleFrom(
@@ -3321,8 +3359,8 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
                   final mysqlCard = _dbEngineSelectorCard(
                     type: 'mysql',
                     title: 'MySQL / MariaDB',
-                    badge: 'Recommended',
-                    port: '3306',
+                    badge: 'Built-in • Recommended',
+                    port: '3307',
                     color: const Color(0xFF0284C7),
                     isDark: isDark,
                   );
@@ -3398,7 +3436,7 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
                             decoration: InputDecoration(
                               hintText: _primaryDbType == 'postgresql'
                                   ? '5432'
-                                  : '3306',
+                                  : '3307',
                               isDense: true,
                             ),
                           ),
@@ -3497,7 +3535,7 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
                     Expanded(
                       child: Text(
                         _translateLabel(
-                            'Tip: In Laragon / XAMPP, default MySQL user is "root" with NO password. Or use "smartpos" / "smartpos123".'),
+                            'Tip: SmartPOS Built-in MySQL auto-starts on port 3307 (leave password empty — auto-secured). For external Laragon / XAMPP, use port 3306.'),
                         style: TextStyle(
                           fontSize: 11,
                           color: isDark

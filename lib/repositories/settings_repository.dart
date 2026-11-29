@@ -85,6 +85,56 @@ class SettingsRepository extends BaseRepository {
     dbService.triggerAsyncMySqlSync();
   }
 
+  /// Persists a verified software license activation from the pre-login lockout
+  /// gate without requiring an authenticated user session or exposing other
+  /// business settings fields to unauthenticated writes.
+  Future<void> activateSoftwareLicense({
+    required String purchaseKey,
+    String? hardwareId,
+  }) async {
+    final current = await getBusinessSettings();
+    final targetId = current.id != 0 ? current.id : 1;
+    final cleanHwId = (hardwareId ?? '').trim();
+    final updates = <String, dynamic>{
+      'purchase_key': purchaseKey.trim(),
+      'is_configured': 1,
+      if (cleanHwId.startsWith('HWID-')) 'hardware_id': cleanHwId,
+    };
+    final count = await db.update(
+      'business_settings',
+      updates,
+      where: 'id = ?',
+      whereArgs: [targetId],
+    );
+    if (count == 0) {
+      final map = current
+          .copyWith(
+            id: targetId,
+            purchaseKey: purchaseKey.trim(),
+            hardwareId:
+                cleanHwId.startsWith('HWID-') ? cleanHwId : current.hardwareId,
+            isConfigured: true,
+          )
+          .toMap();
+      map['id'] = targetId;
+      await db.insert(
+        'business_settings',
+        map,
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+    }
+    await recordActivity(
+      action: 'license_activated',
+      entityType: 'business_settings',
+      entityId: targetId,
+      newValues: {
+        'hardware_id':
+            cleanHwId.startsWith('HWID-') ? cleanHwId : current.hardwareId,
+      },
+    );
+    dbService.triggerAsyncMySqlSync();
+  }
+
   // Business Locations
   Future<List<BusinessLocation>> getBusinessLocations() async {
     final rows = await db.query('business_locations', orderBy: 'id ASC');

@@ -116,10 +116,23 @@ class _MainShellState extends ConsumerState<MainShell> {
 
   bool _handleGlobalKeyEvent(KeyEvent event) {
     AuthService.recordActivity();
-    if (event is KeyDownEvent &&
-        event.logicalKey == LogicalKeyboardKey.keyK &&
+    if (event is! KeyDownEvent || !mounted) return false;
+
+    final modalRoute = ModalRoute.of(context);
+    if (modalRoute != null && !modalRoute.isCurrent) return false;
+
+    if (event.logicalKey == LogicalKeyboardKey.keyK &&
         HardwareKeyboard.instance.isControlPressed) {
       _openQuickCommandPalette();
+      return true;
+    }
+
+    if (event.logicalKey == LogicalKeyboardKey.f1 &&
+        !HardwareKeyboard.instance.isControlPressed &&
+        !HardwareKeyboard.instance.isAltPressed &&
+        !HardwareKeyboard.instance.isShiftPressed &&
+        ref.read(navigationProvider) != AppRoute.posTerminal) {
+      _onOpenPos();
       return true;
     }
     return false;

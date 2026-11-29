@@ -138,21 +138,40 @@ class _DatabaseInitializerState extends State<_DatabaseInitializer> {
     ThemeService.setTouchFriendly(settings.touchFriendlyMode);
     AuthService.configureSessionTimeout(settings.sessionTimeoutMinutes);
 
-    // Auto-start embedded database engine if enabled or if localhost on embedded port
-    if (settings.isConfigured && settings.isMySql) {
+    // Upgrade unconfigured installs from legacy external 3306 default to built-in 3307
+    if (!settings.isConfigured &&
+        settings.isMySql &&
+        settings.dbPort == 3306 &&
+        !settings.autoStartEmbeddedServer &&
+        settings.dbPassword.isEmpty) {
+      final defaultEmbeddedPort =
+          settings.embeddedServerPort > 0 ? settings.embeddedServerPort : 3307;
+      settings = settings.copyWith(
+        dbPort: defaultEmbeddedPort,
+        embeddedServerPort: defaultEmbeddedPort,
+        autoStartEmbeddedServer: true,
+      );
+      await dbService.updateBusinessSettings(settings);
+      PosLocalization.setActiveSettings(settings);
+    }
+
+    // Auto-start built-in database engine (including during first-time Setup Wizard)
+    if (settings.isMySql) {
       final port =
           settings.dbPort > 0 ? settings.dbPort : settings.embeddedServerPort;
       final isLocalhost =
           settings.dbHost == 'localhost' || settings.dbHost == '127.0.0.1';
-      if ((settings.autoStartEmbeddedServer || isLocalhost) &&
+      if (isLocalhost &&
+          port != 3306 &&
+          (settings.autoStartEmbeddedServer || !settings.isConfigured) &&
           !await EmbeddedDatabaseService.isPortOpen(port)) {
         final engine = EmbeddedDatabaseService.findEngineExecutable();
         if (engine != null) {
           AppLogger.info('Bootstrap',
-              'Detected database engine ($engine). Auto-starting on port $port...');
+              'Detected built-in database engine ($engine). Auto-starting on port $port...');
           await EmbeddedDatabaseService.startServer(
             port: port,
-            allowLanAccess: settings.isPrimaryServer,
+            allowLanAccess: settings.isConfigured && settings.isPrimaryServer,
           );
         }
       }

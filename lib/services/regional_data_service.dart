@@ -1,6 +1,11 @@
+import 'dart:ffi' as ffi;
 import 'dart:io';
+import 'dart:isolate';
+import 'dart:typed_data';
+import 'package:ffi/ffi.dart';
 import 'package:flutter/material.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
+import 'package:image/image.dart' as img;
 import 'package:path/path.dart' as p;
 import 'product_image_service.dart';
 
@@ -1177,8 +1182,270 @@ class RegionalDataService {
   }
 }
 
+final class _OpenFileNameW extends ffi.Struct {
+  @ffi.Uint32()
+  external int lStructSize;
+  @ffi.IntPtr()
+  external int hwndOwner;
+  @ffi.IntPtr()
+  external int hInstance;
+  external ffi.Pointer<Utf16> lpstrFilter;
+  external ffi.Pointer<Utf16> lpstrCustomFilter;
+  @ffi.Uint32()
+  external int nMaxCustFilter;
+  @ffi.Uint32()
+  external int nFilterIndex;
+  external ffi.Pointer<Utf16> lpstrFile;
+  @ffi.Uint32()
+  external int nMaxFile;
+  external ffi.Pointer<Utf16> lpstrFileTitle;
+  @ffi.Uint32()
+  external int nMaxFileTitle;
+  external ffi.Pointer<Utf16> lpstrInitialDir;
+  external ffi.Pointer<Utf16> lpstrTitle;
+  @ffi.Uint32()
+  external int flags;
+  @ffi.Uint16()
+  external int nFileOffset;
+  @ffi.Uint16()
+  external int nFileExtension;
+  external ffi.Pointer<Utf16> lpstrDefExt;
+  @ffi.IntPtr()
+  external int lCustData;
+  external ffi.Pointer<ffi.Void> lpfnHook;
+  external ffi.Pointer<Utf16> lpTemplateName;
+  external ffi.Pointer<ffi.Void> pvReserved;
+  @ffi.Uint32()
+  external int dwReserved;
+  @ffi.Uint32()
+  external int flagsEx;
+}
+
 /// Helper to pick files and manage persistent logos on Windows
 class NativeFileHelper {
+  static bool _isDialogOpen = false;
+
+  static ffi.Pointer<Utf16> _allocFilterUtf16(String pipeFilter) {
+    final segments = pipeFilter.split('|');
+    final units = <int>[];
+    for (final seg in segments) {
+      units.addAll(seg.codeUnits);
+      units.add(0);
+    }
+    units.add(0); // Double null terminator
+    final ptr = calloc<ffi.Uint16>(units.length);
+    final list = ptr.asTypedList(units.length);
+    list.setAll(0, units);
+    return ptr.cast<Utf16>();
+  }
+
+  static String? _runWin32OpenFileDialogInIsolate(
+      String title, String pipeFilter) {
+    const maxPath = 4096;
+    final ole32 = ffi.DynamicLibrary.open('ole32.dll');
+    final coInit = ole32.lookupFunction<
+        ffi.Int32 Function(ffi.Pointer<ffi.Void>, ffi.Uint32),
+        int Function(ffi.Pointer<ffi.Void>, int)>('CoInitializeEx');
+    final coUninit = ole32
+        .lookupFunction<ffi.Void Function(), void Function()>('CoUninitialize');
+
+    final user32 = ffi.DynamicLibrary.open('user32.dll');
+    final createWindowEx = user32.lookupFunction<
+        ffi.IntPtr Function(
+          ffi.Uint32,
+          ffi.Pointer<Utf16>,
+          ffi.Pointer<Utf16>,
+          ffi.Uint32,
+          ffi.Int32,
+          ffi.Int32,
+          ffi.Int32,
+          ffi.Int32,
+          ffi.IntPtr,
+          ffi.IntPtr,
+          ffi.IntPtr,
+          ffi.Pointer<ffi.Void>,
+        ),
+        int Function(
+          int,
+          ffi.Pointer<Utf16>,
+          ffi.Pointer<Utf16>,
+          int,
+          int,
+          int,
+          int,
+          int,
+          int,
+          int,
+          int,
+          ffi.Pointer<ffi.Void>,
+        )>('CreateWindowExW');
+    final showWindow = user32.lookupFunction<
+        ffi.Int32 Function(ffi.IntPtr, ffi.Int32),
+        int Function(int, int)>('ShowWindow');
+    final setFg = user32.lookupFunction<ffi.Int32 Function(ffi.IntPtr),
+        int Function(int)>('SetForegroundWindow');
+    final destroyWindow = user32.lookupFunction<ffi.Int32 Function(ffi.IntPtr),
+        int Function(int)>('DestroyWindow');
+    final getAsyncKeyState =
+        user32.lookupFunction<ffi.Int16 Function(ffi.Int32), int Function(int)>(
+            'GetAsyncKeyState');
+
+    final kernel32 = ffi.DynamicLibrary.open('kernel32.dll');
+    final sleep = kernel32.lookupFunction<ffi.Void Function(ffi.Uint32),
+        void Function(int)>('Sleep');
+
+    // COINIT_APARTMENTTHREADED = 0x2 (required by Shell/Explorer OpenFileDialog)
+    final hr = coInit(ffi.nullptr, 0x2);
+    final shouldUninit = hr == 0 || hr == 1; // S_OK or S_FALSE
+
+    final staticClsPtr = 'STATIC'.toNativeUtf16();
+    final emptyStrPtr = ''.toNativeUtf16();
+    final ofn = calloc<_OpenFileNameW>();
+    final fileBuf = calloc<ffi.Uint16>(maxPath);
+    final titlePtr = title.toNativeUtf16();
+    final filterPtr = _allocFilterUtf16(pipeFilter);
+    int ownerPopup = 0;
+
+    try {
+      // Own the modal dialog with a zero-size TopMost popup created on THIS
+      // worker thread so Win32 never disables or re-enters Flutter's UI HWND.
+      // WS_EX_TOPMOST (0x8) | WS_EX_TOOLWINDOW (0x80), WS_POPUP (0x80000000)
+      ownerPopup = createWindowEx(
+        0x00000008 | 0x00000080,
+        staticClsPtr,
+        emptyStrPtr,
+        0x80000000,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        ffi.nullptr,
+      );
+      if (ownerPopup != 0) {
+        showWindow(ownerPopup, 5); // SW_SHOW
+        setFg(ownerPopup);
+      }
+
+      ofn.ref.lStructSize = ffi.sizeOf<_OpenFileNameW>();
+      ofn.ref.hwndOwner = ownerPopup;
+      ofn.ref.lpstrFilter = filterPtr;
+      ofn.ref.nFilterIndex = 1;
+      ofn.ref.lpstrFile = fileBuf.cast<Utf16>();
+      ofn.ref.nMaxFile = maxPath;
+      ofn.ref.lpstrTitle = titlePtr;
+      // OFN_EXPLORER | OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR
+      ofn.ref.flags = 0x00080000 | 0x00001000 | 0x00000800 | 0x00000008;
+
+      final comdlg32 = ffi.DynamicLibrary.open('comdlg32.dll');
+      final getOpenFileNameW = comdlg32.lookupFunction<
+          ffi.Int32 Function(ffi.Pointer<_OpenFileNameW>),
+          int Function(ffi.Pointer<_OpenFileNameW>)>('GetOpenFileNameW');
+
+      final ok = getOpenFileNameW(ofn);
+
+      // When a user selects a file via double-click, Explorer closes the dialog
+      // on WM_LBUTTONDBLCLK while the physical left button is still pressed.
+      // Wait briefly for button release so FLUTTERVIEW never receives an orphan
+      // MK_LBUTTON move/up sequence that desyncs Flutter's PointerState.
+      for (var i = 0; i < 35; i++) {
+        if ((getAsyncKeyState(0x01) & 0x8000) == 0) break;
+        sleep(10);
+      }
+
+      if (ok != 0) {
+        final picked = fileBuf.cast<Utf16>().toDartString().trim();
+        if (picked.isNotEmpty && File(picked).existsSync()) {
+          return picked;
+        }
+      }
+      return null;
+    } finally {
+      if (ownerPopup != 0) {
+        destroyWindow(ownerPopup);
+      }
+      calloc.free(staticClsPtr);
+      calloc.free(emptyStrPtr);
+      calloc.free(ofn);
+      calloc.free(fileBuf);
+      calloc.free(titlePtr);
+      calloc.free(filterPtr);
+      if (shouldUninit) {
+        coUninit();
+      }
+    }
+  }
+
+  static int _getForegroundWindow() {
+    if (!Platform.isWindows) return 0;
+    try {
+      final user32 = ffi.DynamicLibrary.open('user32.dll');
+      final getFg =
+          user32.lookupFunction<ffi.IntPtr Function(), int Function()>(
+              'GetForegroundWindow');
+      return getFg();
+    } catch (_) {
+      return 0;
+    }
+  }
+
+  static void _restoreForegroundWindow(int hwnd) {
+    if (!Platform.isWindows) return;
+    try {
+      final user32 = ffi.DynamicLibrary.open('user32.dll');
+      final findWindow = user32.lookupFunction<
+          ffi.IntPtr Function(ffi.Pointer<Utf16>, ffi.Pointer<Utf16>),
+          int Function(ffi.Pointer<Utf16>, ffi.Pointer<Utf16>)>('FindWindowW');
+      final findWindowEx = user32.lookupFunction<
+          ffi.IntPtr Function(
+              ffi.IntPtr, ffi.IntPtr, ffi.Pointer<Utf16>, ffi.Pointer<Utf16>),
+          int Function(int, int, ffi.Pointer<Utf16>,
+              ffi.Pointer<Utf16>)>('FindWindowExW');
+      int targetHwnd = hwnd;
+      if (targetHwnd == 0) {
+        final clsPtr = 'FLUTTER_RUNNER_WIN32_WINDOW'.toNativeUtf16();
+        try {
+          targetHwnd = findWindow(clsPtr, ffi.nullptr);
+        } finally {
+          calloc.free(clsPtr);
+        }
+      }
+      if (targetHwnd == 0) return;
+
+      final getAncestor = user32.lookupFunction<
+          ffi.IntPtr Function(ffi.IntPtr, ffi.Uint32),
+          int Function(int, int)>('GetAncestor');
+      final getWindow = user32.lookupFunction<
+          ffi.IntPtr Function(ffi.IntPtr, ffi.Uint32),
+          int Function(int, int)>('GetWindow');
+      final setFg = user32.lookupFunction<ffi.Int32 Function(ffi.IntPtr),
+          int Function(int)>('SetForegroundWindow');
+      final bringToTop = user32.lookupFunction<ffi.Int32 Function(ffi.IntPtr),
+          int Function(int)>('BringWindowToTop');
+      final setFocus = user32.lookupFunction<ffi.IntPtr Function(ffi.IntPtr),
+          int Function(int)>('SetFocus');
+
+      final rootHwnd = getAncestor(targetHwnd, 2); // GA_ROOT = 2
+      final targetRoot = rootHwnd != 0 ? rootHwnd : targetHwnd;
+      setFg(targetRoot);
+      bringToTop(targetRoot);
+
+      int flutterViewHwnd = 0;
+      final viewClsPtr = 'FLUTTERVIEW'.toNativeUtf16();
+      try {
+        flutterViewHwnd = findWindowEx(targetRoot, 0, viewClsPtr, ffi.nullptr);
+      } finally {
+        calloc.free(viewClsPtr);
+      }
+      if (flutterViewHwnd == 0) {
+        flutterViewHwnd = getWindow(targetRoot, 5); // GW_CHILD fallback
+      }
+      setFocus(flutterViewHwnd != 0 ? flutterViewHwnd : targetRoot);
+    } catch (_) {}
+  }
+
   static String? _findSmartPickerExe() {
     final candidatePaths = [
       p.join(p.dirname(Platform.resolvedExecutable), 'SmartPicker.exe'),
@@ -1198,29 +1465,48 @@ class NativeFileHelper {
 
   static Future<String?> _runNativeDialog(
       {required String title, required String filter}) async {
-    // 1. Try native ultra-fast C# picker first (no PowerShell overhead, instant STA thread)
-    final pickerExe = _findSmartPickerExe();
-    if (pickerExe != null) {
-      try {
-        final res = await Process.run(
-          pickerExe,
-          [title, filter],
-        ).timeout(const Duration(seconds: 45), onTimeout: () {
-          return ProcessResult(0, -1, '', 'Timed out');
-        });
-        final picked = (res.stdout as String).trim();
-        if (picked.isNotEmpty && File(picked).existsSync()) {
-          return picked;
-        }
-        return null;
-      } catch (e) {
-        debugPrint('SmartPicker.exe failed, falling back to PowerShell: $e');
-      }
-    }
-
-    // 2. High-performance STA PowerShell fallback with TopMost foreground form
+    if (_isDialogOpen) return null;
+    _isDialogOpen = true;
+    final ownerHwnd = _getForegroundWindow();
     try {
-      final script = '''
+      // Let the triggering PointerUpEvent / InkWell tap / scheduled frame unwind
+      // completely on Flutter's merged UI+Platform thread before opening Win32 UI.
+      await Future<void>.delayed(const Duration(milliseconds: 32));
+
+      // 1. Primary: Run Win32 GetOpenFileNameW on a dedicated STA background
+      //    isolate so it never blocks or re-enters Flutter's merged UI thread.
+      if (Platform.isWindows) {
+        try {
+          return await Isolate.run(
+              () => _runWin32OpenFileDialogInIsolate(title, filter));
+        } catch (e) {
+          debugPrint('Win32 GetOpenFileNameW isolate failed, falling back: $e');
+        }
+      }
+
+      // 2. Fallback: Native C# SmartPicker.exe
+      final pickerExe = _findSmartPickerExe();
+      if (pickerExe != null) {
+        try {
+          final res = await Process.run(
+            pickerExe,
+            [title, filter],
+          ).timeout(const Duration(seconds: 45), onTimeout: () {
+            return ProcessResult(0, -1, '', 'Timed out');
+          });
+          final picked = (res.stdout as String).trim();
+          if (picked.isNotEmpty && File(picked).existsSync()) {
+            return picked;
+          }
+          return null;
+        } catch (e) {
+          debugPrint('SmartPicker.exe failed, falling back to PowerShell: $e');
+        }
+      }
+
+      // 3. High-performance STA PowerShell fallback with TopMost foreground form
+      try {
+        final script = '''
 Add-Type -AssemblyName System.Windows.Forms
 \$form = New-Object System.Windows.Forms.Form
 \$form.TopMost = \$true
@@ -1238,47 +1524,90 @@ if (\$dialog.ShowDialog(\$form) -eq [System.Windows.Forms.DialogResult]::OK) {
 }
 \$form.Dispose()
 ''';
-      final res = await Process.run(
-        'powershell',
-        ['-STA', '-NoProfile', '-Command', script],
-      ).timeout(const Duration(seconds: 45), onTimeout: () {
-        return ProcessResult(0, -1, '', 'Timed out');
-      });
+        final res = await Process.run(
+          'powershell',
+          ['-STA', '-NoProfile', '-Command', script],
+        ).timeout(const Duration(seconds: 45), onTimeout: () {
+          return ProcessResult(0, -1, '', 'Timed out');
+        });
 
-      final picked = (res.stdout as String).trim();
-      if (picked.isNotEmpty && File(picked).existsSync()) {
-        return picked;
+        final picked = (res.stdout as String).trim();
+        if (picked.isNotEmpty && File(picked).existsSync()) {
+          return picked;
+        }
+      } catch (e) {
+        debugPrint('PowerShell fallback file picker error: $e');
       }
-    } catch (e) {
-      debugPrint('PowerShell fallback file picker error: $e');
+      return null;
+    } finally {
+      _isDialogOpen = false;
+      await Future<void>.delayed(const Duration(milliseconds: 16));
+      _restoreForegroundWindow(ownerHwnd);
     }
-    return null;
+  }
+
+  /// Decodes and resizes a logo image in a background isolate so large files
+  /// never freeze the UI or raster thread.
+  static Uint8List? _resizeLogoInIsolate(Uint8List bytes) {
+    final decoded = img.decodeImage(bytes);
+    if (decoded == null) return null;
+    const maxDim = 512;
+    final resized = (decoded.width > maxDim || decoded.height > maxDim)
+        ? (decoded.width >= decoded.height
+            ? img.copyResize(decoded, width: maxDim)
+            : img.copyResize(decoded, height: maxDim))
+        : decoded;
+    return Uint8List.fromList(img.encodePng(resized, level: 6));
   }
 
   /// Opens native Windows file dialog to pick an image file
   static Future<String?> pickBusinessLogo() async {
     try {
+      debugPrint('[LogoUpload] Opening native file dialog...');
       final pickedPath = await _runNativeDialog(
         title: 'Select Business Logo (PNG, JPG, WEBP)',
         filter:
             'Image Files (*.png;*.jpg;*.jpeg;*.webp;*.bmp)|*.png;*.jpg;*.jpeg;*.webp;*.bmp|All Files (*.*)|*.*',
       );
+      debugPrint('[LogoUpload] Native file dialog returned: $pickedPath');
       if (pickedPath == null) return null;
 
-      // Persistently copy into AppData/Local/SmartPOS/logos
+      // Persistently copy (and resize in background isolate) into AppData/Local/SmartPOS/logos
       final base = Platform.environment['LOCALAPPDATA'] ??
           Platform.environment['APPDATA'] ??
           Directory.current.path;
       final logoDir = Directory(p.join(base, 'SmartPOS', 'logos'));
-      if (!logoDir.existsSync()) {
+      if (!await logoDir.exists()) {
         await logoDir.create(recursive: true);
       }
 
+      final sourceBytes = await File(pickedPath).readAsBytes();
+      debugPrint('[LogoUpload] Read ${sourceBytes.length} bytes from source');
+      if (sourceBytes.isEmpty) return null;
+
+      Uint8List? optimizedBytes;
+      try {
+        optimizedBytes =
+            await Isolate.run(() => _resizeLogoInIsolate(sourceBytes));
+        debugPrint(
+            '[LogoUpload] Resized logo in isolate: ${optimizedBytes?.length} bytes');
+      } catch (e) {
+        debugPrint('Logo resize fallback to raw copy: $e');
+      }
+
+      final stamp = DateTime.now().millisecondsSinceEpoch;
+      if (optimizedBytes != null && optimizedBytes.isNotEmpty) {
+        final destination = p.join(logoDir.path, 'business_logo_$stamp.png');
+        await File(destination).writeAsBytes(optimizedBytes, flush: true);
+        debugPrint('[LogoUpload] Saved optimized logo to: $destination');
+        return destination;
+      }
+
       final ext = p.extension(pickedPath);
-      final filename =
-          'business_logo_${DateTime.now().millisecondsSinceEpoch}$ext';
+      final filename = 'business_logo_$stamp$ext';
       final destination = p.join(logoDir.path, filename);
       await File(pickedPath).copy(destination);
+      debugPrint('[LogoUpload] Copied raw logo to: $destination');
       return destination;
     } catch (e) {
       debugPrint('Error picking business logo: $e');

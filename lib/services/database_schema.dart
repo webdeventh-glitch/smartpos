@@ -429,7 +429,7 @@ class DatabaseSchema {
   static Future<void> _applyV14EmbeddedDatabaseSettings(
       DatabaseExecutor db) async {
     await _addColumnIfMissing(db, 'business_settings',
-        'auto_start_embedded_server', 'INTEGER DEFAULT 0');
+        'auto_start_embedded_server', 'INTEGER DEFAULT 1');
     await _addColumnIfMissing(db, 'business_settings', 'embedded_server_port',
         'INTEGER DEFAULT 3307');
   }
@@ -2610,7 +2610,7 @@ class DatabaseSchema {
     await _addColumnIfMissing(
         db, 'business_settings', 'db_host', "TEXT DEFAULT 'localhost'");
     await _addColumnIfMissing(
-        db, 'business_settings', 'db_port', 'INTEGER DEFAULT 3306');
+        db, 'business_settings', 'db_port', 'INTEGER DEFAULT 3307');
     await _addColumnIfMissing(
         db, 'business_settings', 'db_name', "TEXT DEFAULT 'smartpos'");
     await _addColumnIfMissing(
@@ -3259,10 +3259,10 @@ class DatabaseSchema {
         server_host TEXT DEFAULT '127.0.0.1',
         server_port INTEGER DEFAULT 8080,
         primary_db_type TEXT DEFAULT 'mysql',
-        auto_start_embedded_server INTEGER DEFAULT 0,
+        auto_start_embedded_server INTEGER DEFAULT 1,
         embedded_server_port INTEGER DEFAULT 3307,
         db_host TEXT DEFAULT 'localhost',
-        db_port INTEGER DEFAULT 3306,
+        db_port INTEGER DEFAULT 3307,
         db_name TEXT DEFAULT 'smartpos',
         db_user TEXT DEFAULT 'root',
         db_password TEXT,

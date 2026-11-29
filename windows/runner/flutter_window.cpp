@@ -65,6 +65,15 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
     case WM_FONTCHANGE:
       flutter_controller_->engine()->ReloadSystemFonts();
       break;
+    case WM_PARENTNOTIFY:
+      if (LOWORD(wparam) == WM_LBUTTONDOWN && flutter_controller_ &&
+          flutter_controller_->view()) {
+        HWND view_hwnd = flutter_controller_->view()->GetNativeWindow();
+        if (view_hwnd != nullptr && ::GetFocus() != view_hwnd) {
+          ::SetFocus(view_hwnd);
+        }
+      }
+      break;
   }
 
   return Win32Window::MessageHandler(hwnd, message, wparam, lparam);

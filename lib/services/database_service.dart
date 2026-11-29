@@ -195,6 +195,14 @@ class DatabaseService {
         settings,
         allowBusinessTypeChange: allowBusinessTypeChange,
       );
+  Future<void> activateSoftwareLicense({
+    required String purchaseKey,
+    String? hardwareId,
+  }) =>
+      settingsRepo.activateSoftwareLicense(
+        purchaseKey: purchaseKey,
+        hardwareId: hardwareId,
+      );
   Future<List<BusinessLocation>> getBusinessLocations() =>
       settingsRepo.getBusinessLocations();
   Future<int> addBusinessLocation(BusinessLocation location) =>

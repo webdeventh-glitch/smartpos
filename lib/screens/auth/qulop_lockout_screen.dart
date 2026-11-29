@@ -67,65 +67,81 @@ class _QulopLockoutScreenState extends State<QulopLockoutScreen> {
       _errorMessage = null;
     });
 
-    final verification = await QulopService.verifyQulopKey(key);
+    try {
+      final verification = await QulopService.verifyQulopKey(key);
 
-    if (!verification.isValid) {
+      if (!verification.isValid) {
+        if (mounted) {
+          setState(() {
+            _isVerifying = false;
+            _errorMessage = verification.message;
+          });
+        }
+        return;
+      }
+
+      final db = await DatabaseService.initialize();
+      final nextHwId = _hardwareId.startsWith('HWID-')
+          ? _hardwareId
+          : widget.settings.hardwareId;
+      await db.activateSoftwareLicense(
+        purchaseKey: key,
+        hardwareId: nextHwId,
+      );
+      final updated = widget.settings.copyWith(
+        purchaseKey: key,
+        hardwareId: nextHwId,
+        isConfigured: true,
+      );
+
+      QulopService.syncLicenseFeatureGate();
+      QulopService.qulopNotifier.value = verification;
+
+      if (mounted) {
+        setState(() => _isVerifying = false);
+        final durationLabel = verification.isLifetime
+            ? PosLocalization.tr('Lifetime', settings: widget.settings)
+            : PosLocalization.trParams(
+                '{days} days', {'days': '${verification.remainingDays}'},
+                settings: widget.settings);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Row(
+              children: [
+                const Icon(Icons.check_circle_rounded, color: Colors.white),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    PosLocalization.trParams(
+                      'Software Activated Successfully! {tier} ({duration})',
+                      {
+                        'tier': verification.tierLabel,
+                        'duration': durationLabel,
+                      },
+                      settings: widget.settings,
+                    ),
+                    style: const TextStyle(fontWeight: FontWeight.bold),
+                  ),
+                ),
+              ],
+            ),
+            backgroundColor: const Color(0xFF16A34A),
+            duration: const Duration(seconds: 4),
+          ),
+        );
+        widget.onLicenseActivated(updated);
+      }
+    } catch (e) {
       if (mounted) {
         setState(() {
           _isVerifying = false;
-          _errorMessage = verification.message;
+          _errorMessage = PosLocalization.trParams(
+            'Activation failed: {error}',
+            {'error': '$e'},
+            settings: widget.settings,
+          );
         });
       }
-      return;
-    }
-
-    // Preserve every business configuration, DB credential, and module lock via copyWith
-    final db = await DatabaseService.initialize();
-    final updated = widget.settings.copyWith(
-      purchaseKey: key,
-      hardwareId: _hardwareId.startsWith('HWID-')
-          ? _hardwareId
-          : widget.settings.hardwareId,
-      isConfigured: true,
-    );
-
-    QulopService.syncLicenseFeatureGate();
-    await db.updateBusinessSettings(updated);
-    QulopService.qulopNotifier.value = verification;
-
-    if (mounted) {
-      setState(() => _isVerifying = false);
-      final durationLabel = verification.isLifetime
-          ? PosLocalization.tr('Lifetime', settings: widget.settings)
-          : PosLocalization.trParams(
-              '{days} days', {'days': '${verification.remainingDays}'},
-              settings: widget.settings);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Row(
-            children: [
-              const Icon(Icons.check_circle_rounded, color: Colors.white),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  PosLocalization.trParams(
-                    'Software Activated Successfully! {tier} ({duration})',
-                    {
-                      'tier': verification.tierLabel,
-                      'duration': durationLabel,
-                    },
-                    settings: widget.settings,
-                  ),
-                  style: const TextStyle(fontWeight: FontWeight.bold),
-                ),
-              ),
-            ],
-          ),
-          backgroundColor: const Color(0xFF16A34A),
-          duration: const Duration(seconds: 4),
-        ),
-      );
-      widget.onLicenseActivated(updated);
     }
   }
 

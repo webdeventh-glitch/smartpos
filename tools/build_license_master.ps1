@@ -10,7 +10,7 @@ $Root = Split-Path -Parent $PSScriptRoot
 Set-Location $Root
 
 Write-Host "Compiling Vendor License Master executable..." -ForegroundColor Cyan
-& flutter build windows --target lib/license_generator_main.dart --release
+& flutter build windows --target tool/license_generator_main.dart --release
 
 if ($LASTEXITCODE -ne 0) {
     Write-Error "Flutter build failed with code $LASTEXITCODE"

@@ -392,6 +392,7 @@ flowchart TD
   - Add `unit_cost_at_sale` COGS snapshotting, tax-inclusive pricing mode, blind cash-register closing + cash in/out drops, interactive barcode stock-take, selling price group auto-pricing, and 30/60/90+ day aging Khata statements + balance reconciliation.
 - [ ] **Step 10B — Modular God-File Refactoring (Section 6):**
   - Decompose `pos_terminal_screen.dart` (11.9k LOC) and `settings_screen.dart` (11.4k LOC) into modular controllers/widgets.
+  - *In progress:* Extracted `lib/screens/settings/components/receipt_preview_panel.dart`, `lib/screens/settings/components/settings_ui_cards.dart`, and `lib/screens/pos/components/pos_ui_widgets.dart`.
 
 ---
 

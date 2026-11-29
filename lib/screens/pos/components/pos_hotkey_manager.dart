@@ -37,6 +37,8 @@ class PosHotkeyManager {
             onPriceCheck,
       const SingleActivator(LogicalKeyboardKey.f11): onOpenCustomProductDialog,
       const SingleActivator(LogicalKeyboardKey.f12): onToggleWholesaleMode,
+      const SingleActivator(LogicalKeyboardKey.keyW, alt: true):
+          onToggleWholesaleMode,
       const SingleActivator(LogicalKeyboardKey.escape): onEscape,
       if (!isEditingText) ...{
         const SingleActivator(LogicalKeyboardKey.keyZ, control: true): onUndo,

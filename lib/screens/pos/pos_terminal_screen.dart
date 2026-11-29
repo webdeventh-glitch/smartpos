@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -27,7 +26,9 @@ import 'register_details_dialog.dart';
 import 'open_register_dialog.dart';
 import 'pos_power_dialogs.dart';
 import 'recent_transactions_dialog.dart';
+import 'components/pos_ui_widgets.dart';
 import '../../widgets/calculator_dialog.dart';
+import '../../widgets/record_contact_payment_dialog.dart';
 import '../products/add_product_dialog.dart';
 import '../../services/currency_rate_service.dart';
 import '../../services/thermal_printer_service.dart';
@@ -1255,6 +1256,30 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen> {
                     ? const Color(0xFFA5B4FC)
                     : const Color(0xFF4F46E5))),
       ),
+    );
+  }
+
+  Future<void> _receiveCustomerDuePayment() async {
+    final customer = _selectedCustomer;
+    if (customer == null) return;
+    await RecordContactPaymentDialog.show(
+      context,
+      contact: customer,
+      contactType: 'customer',
+      settings: widget.settings,
+      onPaymentRecorded: () async {
+        final db = await _dbFuture;
+        final refreshed = await db.getCustomers();
+        if (!mounted) return;
+        final updatedCustomer = refreshed.cast<Contact?>().firstWhere(
+              (c) => c?.id == customer.id,
+              orElse: () => customer,
+            );
+        setState(() {
+          _customers = refreshed;
+          _selectedCustomer = updatedCustomer;
+        });
+      },
     );
   }
 
@@ -8410,80 +8435,24 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen> {
     );
   }
 
-  Widget _shortcutRow(String key, String description, [bool isDark = false]) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Row(
-        children: [
-          Container(
-            width: 46,
-            padding: const EdgeInsets.symmetric(vertical: 4),
-            decoration: BoxDecoration(
-              color: isDark ? const Color(0xFF312E81) : const Color(0xFFEEF2FF),
-              borderRadius: BorderRadius.circular(6),
-              border: Border.all(
-                  color: isDark
-                      ? const Color(0xFF4338CA)
-                      : const Color(0xFFC7D2FE)),
-            ),
-            alignment: Alignment.center,
-            child: Text(key,
-                style: TextStyle(
-                    fontWeight: FontWeight.w900,
-                    color: isDark
-                        ? const Color(0xFFA5B4FC)
-                        : const Color(0xFF4F46E5),
-                    fontSize: 12)),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-              child: Text(description,
-                  style: TextStyle(
-                      fontWeight: FontWeight.w600,
-                      fontSize: 13,
-                      color: isDark
-                          ? const Color(0xFFCBD5E1)
-                          : const Color(0xFF334155)))),
-        ],
-      ),
-    );
-  }
+  Widget _shortcutRow(String key, String description, [bool isDark = false]) =>
+      PosShortcutRow(
+          shortcutKey: key, description: description, isDark: isDark);
 
-  Widget _topIconBtn(
-      {required IconData icon,
-      required VoidCallback onTap,
-      Color? color,
-      String? tooltip,
-      bool isDark = false}) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 3),
-      child: Tooltip(
-        message: tooltip ?? '',
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(6),
-          child: Container(
-            width: 32,
-            height: 32,
-            decoration: BoxDecoration(
-              color: isDark ? const Color(0xFF1E293B) : Colors.white,
-              borderRadius: BorderRadius.circular(6),
-              border: Border.all(
-                  color: isDark
-                      ? const Color(0xFF334155)
-                      : const Color(0xFFE2E8F0)),
-            ),
-            child: Icon(icon,
-                size: 16,
-                color: color ??
-                    (isDark
-                        ? const Color(0xFF94A3B8)
-                        : const Color(0xFF475569))),
-          ),
-        ),
-      ),
-    );
-  }
+  Widget _topIconBtn({
+    required IconData icon,
+    required VoidCallback onTap,
+    Color? color,
+    String? tooltip,
+    bool isDark = false,
+  }) =>
+      PosTopIconBtn(
+        icon: icon,
+        onTap: onTap,
+        color: color,
+        tooltip: tooltip,
+        isDark: isDark,
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -8519,439 +8488,449 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen> {
     final textSecondary =
         isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B);
 
-    return CallbackShortcuts(
-      bindings: _buildDynamicShortcuts(),
-      child: Focus(
-        autofocus: true,
-        child: Scaffold(
-          backgroundColor: screenBg,
-          body: Column(
-            children: [
-              // ================= TOP POS BAR =================
-              Container(
-                height: _isFullscreen ? 42 : 52,
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                decoration: BoxDecoration(
-                  color: cardBg,
-                  border: Border(bottom: BorderSide(color: borderColor)),
-                ),
-                child: Row(
-                  children: [
-                    if (!_isFullscreen) ...[
-                      // Location / Active Branch Switcher
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                              '${PosLocalization.tr('Location', settings: widget.settings)}: ',
+    return Focus(
+      autofocus: true,
+      child: Scaffold(
+        backgroundColor: screenBg,
+        body: Column(
+          children: [
+            // ================= TOP POS BAR =================
+            Container(
+              height: _isFullscreen ? 42 : 52,
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              decoration: BoxDecoration(
+                color: cardBg,
+                border: Border(bottom: BorderSide(color: borderColor)),
+              ),
+              child: Row(
+                children: [
+                  if (!_isFullscreen) ...[
+                    // Location / Active Branch Switcher
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                            '${PosLocalization.tr('Location', settings: widget.settings)}: ',
+                            style: TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.bold,
+                                color: textPrimary)),
+                        if (_locations.length > 1)
+                          DropdownButtonHideUnderline(
+                            child: DropdownButton<int>(
+                              value: _locations
+                                      .any((l) => l.id == _selectedLocationId)
+                                  ? _selectedLocationId
+                                  : _locations.first.id,
+                              isDense: true,
                               style: TextStyle(
-                                  fontSize: 12.5,
-                                  fontWeight: FontWeight.bold,
-                                  color: textPrimary)),
-                          if (_locations.length > 1)
-                            DropdownButtonHideUnderline(
-                              child: DropdownButton<int>(
-                                value: _locations
-                                        .any((l) => l.id == _selectedLocationId)
-                                    ? _selectedLocationId
-                                    : _locations.first.id,
-                                isDense: true,
-                                style: TextStyle(
-                                  fontSize: 12.5,
-                                  fontWeight: FontWeight.w600,
-                                  color: textSecondary,
-                                ),
-                                dropdownColor: cardBg,
-                                items: _locations
-                                    .where((l) => l.id != null)
-                                    .map((loc) => DropdownMenuItem<int>(
-                                          value: loc.id!,
-                                          child: Text(loc.name,
-                                              overflow: TextOverflow.ellipsis),
-                                        ))
-                                    .toList(),
-                                onChanged: (val) {
-                                  if (val != null) {
-                                    setState(() => _selectedLocationId = val);
-                                  }
-                                },
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w600,
+                                color: textSecondary,
                               ),
-                            )
-                          else
-                            ConstrainedBox(
-                              constraints: const BoxConstraints(maxWidth: 160),
-                              child: Text(
-                                _locations.isNotEmpty
-                                    ? _locations.first.name
-                                    : widget.settings.businessName,
-                                style: TextStyle(
-                                    fontSize: 12.5, color: textSecondary),
-                                overflow: TextOverflow.ellipsis,
-                                maxLines: 1,
-                              ),
-                            ),
-                        ],
-                      ),
-                      const SizedBox(width: 14),
-
-                      // Date & Time Pill
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 12, vertical: 6),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFF5B6DF0),
-                          borderRadius: BorderRadius.circular(6),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(nowTime,
-                                style: const TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.bold)),
-                            const SizedBox(width: 6),
-                            const Icon(Icons.schedule_outlined,
-                                color: Colors.white, size: 14),
-                          ],
-                        ),
-                      ),
-                    ],
-
-                    // Industry Presets Quick Action Bar
-                    if (widget.settings.isRestaurantEnabled) ...[
-                      const SizedBox(width: 8),
-                      OutlinedButton.icon(
-                        style: OutlinedButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 10, vertical: 6),
-                          side: const BorderSide(color: Color(0xFFEA580C)),
-                          foregroundColor: const Color(0xFFEA580C),
-                        ),
-                        icon:
-                            const Icon(Icons.restaurant_menu_rounded, size: 14),
-                        label: Text('$_diningMode: $_selectedTable',
-                            style: const TextStyle(
-                                fontSize: 11, fontWeight: FontWeight.bold)),
-                        onPressed: _openDiningTablePickerDialog,
-                      ),
-                      const SizedBox(width: 6),
-                      ElevatedButton.icon(
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFFEA580C),
-                          foregroundColor: Colors.white,
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 10, vertical: 6),
-                        ),
-                        icon: const Icon(Icons.print_rounded, size: 14),
-                        label: const Text('KOT',
-                            style: TextStyle(
-                                fontSize: 11, fontWeight: FontWeight.bold)),
-                        onPressed: _openKotDialog,
-                      ),
-                    ],
-
-                    if (widget.settings.isPharmacy) ...[
-                      const SizedBox(width: 8),
-                      ElevatedButton.icon(
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFFDC2626),
-                          foregroundColor: Colors.white,
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 10, vertical: 6),
-                        ),
-                        icon: const Icon(Icons.medical_services_rounded,
-                            size: 14),
-                        label: const Text('Narcotic Register',
-                            style: TextStyle(
-                                fontSize: 11, fontWeight: FontWeight.bold)),
-                        onPressed: _showNarcoticRegisterDialog,
-                      ),
-                    ],
-
-                    if (widget.settings.isMobileElectronicsEnabled) ...[
-                      const SizedBox(width: 8),
-                      OutlinedButton.icon(
-                        style: OutlinedButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 10, vertical: 6),
-                          side: const BorderSide(color: Color(0xFF4F46E5)),
-                          foregroundColor: const Color(0xFF4F46E5),
-                        ),
-                        icon:
-                            const Icon(Icons.qr_code_scanner_rounded, size: 14),
-                        label: const Text('IMEI',
-                            style: TextStyle(
-                                fontSize: 11, fontWeight: FontWeight.bold)),
-                        onPressed: _openImeiModal,
-                      ),
-                    ],
-
-                    const SizedBox(width: 16),
-
-                    // Header Action icons:
-                    // Header Action icons:
-                    Expanded(
-                      child: SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.end,
-                          children: [
-                            // [ < ] Back
-                            _topIconBtn(
-                              icon: Icons.chevron_left,
-                              onTap: () {
-                                if (widget.onBackToDashboard != null) {
-                                  widget.onBackToDashboard!();
-                                } else {
-                                  Navigator.of(context).maybePop();
+                              dropdownColor: cardBg,
+                              items: _locations
+                                  .where((l) => l.id != null)
+                                  .map((loc) => DropdownMenuItem<int>(
+                                        value: loc.id!,
+                                        child: Text(loc.name,
+                                            overflow: TextOverflow.ellipsis),
+                                      ))
+                                  .toList(),
+                              onChanged: (val) {
+                                if (val != null) {
+                                  setState(() => _selectedLocationId = val);
                                 }
                               },
-                              color: const Color(0xFF4F46E5),
-                              tooltip: 'Back to Dashboard',
-                              isDark: isDark,
                             ),
+                          )
+                        else
+                          ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 160),
+                            child: Text(
+                              _locations.isNotEmpty
+                                  ? _locations.first.name
+                                  : widget.settings.businessName,
+                              style: TextStyle(
+                                  fontSize: 12.5, color: textSecondary),
+                              overflow: TextOverflow.ellipsis,
+                              maxLines: 1,
+                            ),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(width: 14),
 
-                            // [ â†¶ ] Undo / Clear
-                            _topIconBtn(
-                              icon: Icons.undo,
-                              onTap: _clearCart,
-                              tooltip: 'Reset Order',
-                              isDark: isDark,
-                            ),
+                    // Date & Time Pill
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 12, vertical: 6),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF5B6DF0),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(nowTime,
+                              style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.bold)),
+                          const SizedBox(width: 6),
+                          const Icon(Icons.schedule_outlined,
+                              color: Colors.white, size: 14),
+                        ],
+                      ),
+                    ),
+                  ],
 
-                            // [ || ] Pause / Suspend bills drawer with badge
-                            Padding(
-                              padding:
-                                  const EdgeInsets.symmetric(horizontal: 3),
-                              child: Tooltip(
-                                message: 'Suspended Bills ($_parkedCount held)',
-                                child: InkWell(
-                                  onTap: _openParkedSales,
-                                  borderRadius: BorderRadius.circular(6),
-                                  child: Container(
-                                    height: 32,
-                                    padding: EdgeInsets.symmetric(
-                                        horizontal: _parkedCount > 0 ? 8 : 6),
-                                    decoration: BoxDecoration(
-                                      color: _parkedCount > 0
-                                          ? (isDark
-                                              ? const Color(0xFF451A03)
-                                              : const Color(0xFFFEF3C7))
-                                          : (isDark
-                                              ? const Color(0xFF1E293B)
-                                              : Colors.white),
-                                      borderRadius: BorderRadius.circular(6),
-                                      border: Border.all(
-                                        color: _parkedCount > 0
-                                            ? const Color(0xFFD97706)
-                                            : (isDark
-                                                ? const Color(0xFF334155)
-                                                : const Color(0xFFE2E8F0)),
-                                      ),
-                                    ),
-                                    child: Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Icon(
-                                          Icons.pause,
-                                          size: 16,
-                                          color: _parkedCount > 0
-                                              ? const Color(0xFFD97706)
-                                              : (isDark
-                                                  ? const Color(0xFF94A3B8)
-                                                  : const Color(0xFF475569)),
-                                        ),
-                                        if (_parkedCount > 0) ...[
-                                          const SizedBox(width: 4),
-                                          Container(
-                                            padding: const EdgeInsets.symmetric(
-                                                horizontal: 5, vertical: 1),
-                                            decoration: BoxDecoration(
-                                              color: const Color(0xFFD97706),
-                                              borderRadius:
-                                                  BorderRadius.circular(10),
-                                            ),
-                                            child: Text(
-                                              '$_parkedCount',
-                                              style: const TextStyle(
-                                                fontSize: 10,
-                                                fontWeight: FontWeight.w900,
-                                                color: Colors.white,
-                                              ),
-                                            ),
-                                          ),
-                                        ],
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
+                  // Industry Presets Quick Action Bar
+                  if (widget.settings.isRestaurantEnabled) ...[
+                    const SizedBox(width: 8),
+                    OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 10, vertical: 6),
+                        side: const BorderSide(color: Color(0xFFEA580C)),
+                        foregroundColor: const Color(0xFFEA580C),
+                      ),
+                      icon: const Icon(Icons.restaurant_menu_rounded, size: 14),
+                      label: Text('$_diningMode: $_selectedTable',
+                          style: const TextStyle(
+                              fontSize: 11, fontWeight: FontWeight.bold)),
+                      onPressed: _openDiningTablePickerDialog,
+                    ),
+                    const SizedBox(width: 6),
+                    ElevatedButton.icon(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFFEA580C),
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 10, vertical: 6),
+                      ),
+                      icon: const Icon(Icons.print_rounded, size: 14),
+                      label: const Text('KOT',
+                          style: TextStyle(
+                              fontSize: 11, fontWeight: FontWeight.bold)),
+                      onPressed: _openKotDialog,
+                    ),
+                  ],
 
-                            // [ ] Register Details (Green icon)
-                            _topIconBtn(
-                              icon: Icons.work_outline,
-                              onTap: () {
-                                showDialog(
-                                  context: context,
-                                  builder: (_) => RegisterDetailsDialog(
-                                      settings: widget.settings),
-                                );
-                              },
-                              color: const Color(0xFF10B981),
-                              tooltip: 'Cash Register Details',
-                              isDark: isDark,
-                            ),
+                  if (widget.settings.isPharmacy) ...[
+                    const SizedBox(width: 8),
+                    ElevatedButton.icon(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFFDC2626),
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 10, vertical: 6),
+                      ),
+                      icon:
+                          const Icon(Icons.medical_services_rounded, size: 14),
+                      label: const Text('Narcotic Register',
+                          style: TextStyle(
+                              fontSize: 11, fontWeight: FontWeight.bold)),
+                      onPressed: _showNarcoticRegisterDialog,
+                    ),
+                  ],
 
-                            // [ âŒ§ ] Close
-                            _topIconBtn(
-                              icon: Icons.highlight_off,
-                              onTap: _clearCart,
-                              color: const Color(0xFFEF4444),
-                              tooltip: 'Cancel Order',
-                              isDark: isDark,
-                            ),
+                  if (widget.settings.isMobileElectronicsEnabled) ...[
+                    const SizedBox(width: 8),
+                    OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 10, vertical: 6),
+                        side: const BorderSide(color: Color(0xFF4F46E5)),
+                        foregroundColor: const Color(0xFF4F46E5),
+                      ),
+                      icon: const Icon(Icons.qr_code_scanner_rounded, size: 14),
+                      label: const Text('IMEI',
+                          style: TextStyle(
+                              fontSize: 11, fontWeight: FontWeight.bold)),
+                      onPressed: _openImeiModal,
+                    ),
+                  ],
 
-                            // [ ] Price Check [Ctrl+L]
-                            _topIconBtn(
-                              icon: Icons.price_check_rounded,
-                              onTap: _openPriceCheckDialog,
-                              color: const Color(0xFF0284C7),
-                              tooltip:
-                                  '${PosLocalization.tr('Quick Price & Stock Check', settings: widget.settings)} [Ctrl+L]',
-                              isDark: isDark,
-                            ),
+                  const SizedBox(width: 16),
 
-                            // [ ] Calculator
-                            _topIconBtn(
-                              icon: Icons.calculate_outlined,
-                              onTap: () => showDialog(
-                                  context: context,
-                                  builder: (_) => const CalculatorDialog()),
-                              color: const Color(0xFF4F46E5),
-                              tooltip: 'Calculator',
-                              isDark: isDark,
-                            ),
+                  // Header Action icons:
+                  // Header Action icons:
+                  Expanded(
+                    child: SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.end,
+                        children: [
+                          // [ < ] Back
+                          _topIconBtn(
+                            icon: Icons.chevron_left,
+                            onTap: () {
+                              if (widget.onBackToDashboard != null) {
+                                widget.onBackToDashboard!();
+                              } else {
+                                Navigator.of(context).maybePop();
+                              }
+                            },
+                            color: const Color(0xFF4F46E5),
+                            tooltip: 'Back to Dashboard',
+                            isDark: isDark,
+                          ),
 
-                            // [ ] Sales Return / Refund
-                            _topIconBtn(
-                              icon: Icons.assignment_return_outlined,
-                              onTap: () => showDialog(
-                                context: context,
-                                builder: (_) => SalesReturnDialog(
-                                  settings: widget.settings,
-                                  locationId: _selectedLocationId,
-                                  onReturnSuccess: _loadInitialData,
-                                ),
-                              ),
-                              color: const Color(0xFFEF4444),
-                              tooltip: 'Sales Return / Refund',
-                              isDark: isDark,
-                            ),
+                          // [ â†¶ ] Undo / Clear
+                          _topIconBtn(
+                            icon: Icons.undo,
+                            onTap: _clearCart,
+                            tooltip: 'Reset Order',
+                            isDark: isDark,
+                          ),
 
-                            // [ ] Fullscreen
-                            _topIconBtn(
-                              icon: _isFullscreen
-                                  ? Icons.fullscreen_exit
-                                  : Icons.fullscreen,
-                              onTap: () => setState(
-                                  () => _isFullscreen = !_isFullscreen),
-                              tooltip: _isFullscreen
-                                  ? 'Exit Compact Fullscreen'
-                                  : 'Fullscreen Toggle',
-                              color: _isFullscreen
-                                  ? const Color(0xFF4F46E5)
-                                  : null,
-                              isDark: isDark,
-                            ),
-
-                            // [ ï¸ ] Screen
-                            _topIconBtn(
-                              icon: Icons.desktop_windows_outlined,
-                              onTap: _openCustomerFacingDisplay,
-                              color: const Color(0xFF0D9488),
-                              tooltip: 'Customer Facing Display',
-                              isDark: isDark,
-                            ),
-                            _topIconBtn(
-                              icon: Icons.point_of_sale_rounded,
-                              onTap: _openCashDrawer,
-                              color: const Color(0xFF10B981),
-                              tooltip:
-                                  '${PosLocalization.tr('Open Cash Drawer', settings: widget.settings)} [Ctrl+D]',
-                              isDark: isDark,
-                            ),
-                            const SizedBox(width: 6),
-
-                            // [ âŠž / ] Toggle Grid / List Layout
-                            if (_showProductPanel) ...[
-                              _topIconBtn(
-                                icon: _isGridView
-                                    ? Icons.view_list_rounded
-                                    : Icons.grid_view_rounded,
-                                onTap: _toggleProductLayout,
-                                tooltip: _isGridView
-                                    ? 'Switch to List View [F5]'
-                                    : 'Switch to Grid View [F5]',
-                                color: const Color(0xFF4F46E5),
-                                isDark: isDark,
-                              ),
-                              const SizedBox(width: 4),
-                            ],
-
-                            // Show / Hide Product Catalog Panel (Barcode Superstore Mode)
-                            _topIconBtn(
-                              icon: _showProductPanel
-                                  ? Icons.view_sidebar_rounded
-                                  : Icons.view_sidebar_outlined,
-                              onTap: _toggleProductPanelVisibility,
-                              tooltip: _showProductPanel
-                                  ? 'Hide Product Panel (Full-Width Cart + Barcode)'
-                                  : 'Show Product Grid / List Panel',
-                              color: _showProductPanel
-                                  ? const Color(0xFF0D9488)
-                                  : const Color(0xFF4F46E5),
-                              isDark: isDark,
-                            ),
-                            if (widget.settings.isLanSecondaryTerminal ||
-                                LocalApiService.instance.isRunning) ...[
-                              const SizedBox(width: 4),
-                              Tooltip(
-                                message: widget.settings.isLanSecondaryTerminal
-                                    ? (_lanWsConnected
-                                        ? 'LAN Live Sync Connected (${widget.settings.serverHost}:${widget.settings.serverPort})'
-                                        : 'LAN Offline / Reconnecting to ${widget.settings.serverHost}')
-                                    : 'LAN Multi-Counter Hub Active (${LocalApiService.instance.connectedClientCount} counters live)',
+                          // [ || ] Pause / Suspend bills drawer with badge
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 3),
+                            child: Tooltip(
+                              message: 'Suspended Bills ($_parkedCount held)',
+                              child: InkWell(
+                                onTap: _openParkedSales,
+                                borderRadius: BorderRadius.circular(6),
                                 child: Container(
-                                  height: 30,
-                                  padding:
-                                      const EdgeInsets.symmetric(horizontal: 8),
+                                  height: 32,
+                                  padding: EdgeInsets.symmetric(
+                                      horizontal: _parkedCount > 0 ? 8 : 6),
                                   decoration: BoxDecoration(
-                                    color:
-                                        (widget.settings.isLanSecondaryTerminal
-                                                ? _lanWsConnected
-                                                : true)
-                                            ? const Color(0xFF10B981)
-                                                .withValues(alpha: 0.14)
-                                            : const Color(0xFFF59E0B)
-                                                .withValues(alpha: 0.16),
+                                    color: _parkedCount > 0
+                                        ? (isDark
+                                            ? const Color(0xFF451A03)
+                                            : const Color(0xFFFEF3C7))
+                                        : (isDark
+                                            ? const Color(0xFF1E293B)
+                                            : Colors.white),
                                     borderRadius: BorderRadius.circular(6),
                                     border: Border.all(
-                                      color: (widget.settings
-                                                  .isLanSecondaryTerminal
-                                              ? _lanWsConnected
-                                              : true)
-                                          ? const Color(0xFF10B981)
-                                          : const Color(0xFFF59E0B),
+                                      color: _parkedCount > 0
+                                          ? const Color(0xFFD97706)
+                                          : (isDark
+                                              ? const Color(0xFF334155)
+                                              : const Color(0xFFE2E8F0)),
                                     ),
                                   ),
                                   child: Row(
                                     mainAxisSize: MainAxisSize.min,
                                     children: [
                                       Icon(
-                                        Icons.hub_rounded,
-                                        size: 13,
+                                        Icons.pause,
+                                        size: 16,
+                                        color: _parkedCount > 0
+                                            ? const Color(0xFFD97706)
+                                            : (isDark
+                                                ? const Color(0xFF94A3B8)
+                                                : const Color(0xFF475569)),
+                                      ),
+                                      if (_parkedCount > 0) ...[
+                                        const SizedBox(width: 4),
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(
+                                              horizontal: 5, vertical: 1),
+                                          decoration: BoxDecoration(
+                                            color: const Color(0xFFD97706),
+                                            borderRadius:
+                                                BorderRadius.circular(10),
+                                          ),
+                                          child: Text(
+                                            '$_parkedCount',
+                                            style: const TextStyle(
+                                              fontSize: 10,
+                                              fontWeight: FontWeight.w900,
+                                              color: Colors.white,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+
+                          // [ ] Register Details (Green icon)
+                          _topIconBtn(
+                            icon: Icons.work_outline,
+                            onTap: () {
+                              showDialog(
+                                context: context,
+                                builder: (_) => RegisterDetailsDialog(
+                                    settings: widget.settings),
+                              );
+                            },
+                            color: const Color(0xFF10B981),
+                            tooltip: 'Cash Register Details',
+                            isDark: isDark,
+                          ),
+
+                          // [ âŒ§ ] Close
+                          _topIconBtn(
+                            icon: Icons.highlight_off,
+                            onTap: _clearCart,
+                            color: const Color(0xFFEF4444),
+                            tooltip: 'Cancel Order',
+                            isDark: isDark,
+                          ),
+
+                          // [ ] Price Check [Ctrl+L]
+                          _topIconBtn(
+                            icon: Icons.price_check_rounded,
+                            onTap: _openPriceCheckDialog,
+                            color: const Color(0xFF0284C7),
+                            tooltip:
+                                '${PosLocalization.tr('Quick Price & Stock Check', settings: widget.settings)} [Ctrl+L]',
+                            isDark: isDark,
+                          ),
+
+                          // [ ] Calculator
+                          _topIconBtn(
+                            icon: Icons.calculate_outlined,
+                            onTap: () => showDialog(
+                                context: context,
+                                builder: (_) => const CalculatorDialog()),
+                            color: const Color(0xFF4F46E5),
+                            tooltip: 'Calculator',
+                            isDark: isDark,
+                          ),
+
+                          // [ ] Sales Return / Refund
+                          _topIconBtn(
+                            icon: Icons.assignment_return_outlined,
+                            onTap: () => showDialog(
+                              context: context,
+                              builder: (_) => SalesReturnDialog(
+                                settings: widget.settings,
+                                locationId: _selectedLocationId,
+                                onReturnSuccess: _loadInitialData,
+                              ),
+                            ),
+                            color: const Color(0xFFEF4444),
+                            tooltip: 'Sales Return / Refund',
+                            isDark: isDark,
+                          ),
+
+                          // [ ] Fullscreen
+                          _topIconBtn(
+                            icon: _isFullscreen
+                                ? Icons.fullscreen_exit
+                                : Icons.fullscreen,
+                            onTap: () =>
+                                setState(() => _isFullscreen = !_isFullscreen),
+                            tooltip: _isFullscreen
+                                ? 'Exit Compact Fullscreen'
+                                : 'Fullscreen Toggle',
+                            color:
+                                _isFullscreen ? const Color(0xFF4F46E5) : null,
+                            isDark: isDark,
+                          ),
+
+                          // [ ï¸ ] Screen
+                          _topIconBtn(
+                            icon: Icons.desktop_windows_outlined,
+                            onTap: _openCustomerFacingDisplay,
+                            color: const Color(0xFF0D9488),
+                            tooltip: 'Customer Facing Display',
+                            isDark: isDark,
+                          ),
+                          _topIconBtn(
+                            icon: Icons.point_of_sale_rounded,
+                            onTap: _openCashDrawer,
+                            color: const Color(0xFF10B981),
+                            tooltip:
+                                '${PosLocalization.tr('Open Cash Drawer', settings: widget.settings)} [Ctrl+D]',
+                            isDark: isDark,
+                          ),
+                          const SizedBox(width: 6),
+
+                          // [ âŠž / ] Toggle Grid / List Layout
+                          if (_showProductPanel) ...[
+                            _topIconBtn(
+                              icon: _isGridView
+                                  ? Icons.view_list_rounded
+                                  : Icons.grid_view_rounded,
+                              onTap: _toggleProductLayout,
+                              tooltip: _isGridView
+                                  ? 'Switch to List View [F5]'
+                                  : 'Switch to Grid View [F5]',
+                              color: const Color(0xFF4F46E5),
+                              isDark: isDark,
+                            ),
+                            const SizedBox(width: 4),
+                          ],
+
+                          // Show / Hide Product Catalog Panel (Barcode Superstore Mode)
+                          _topIconBtn(
+                            icon: _showProductPanel
+                                ? Icons.view_sidebar_rounded
+                                : Icons.view_sidebar_outlined,
+                            onTap: _toggleProductPanelVisibility,
+                            tooltip: _showProductPanel
+                                ? 'Hide Product Panel (Full-Width Cart + Barcode)'
+                                : 'Show Product Grid / List Panel',
+                            color: _showProductPanel
+                                ? const Color(0xFF0D9488)
+                                : const Color(0xFF4F46E5),
+                            isDark: isDark,
+                          ),
+                          if (widget.settings.isLanSecondaryTerminal ||
+                              LocalApiService.instance.isRunning) ...[
+                            const SizedBox(width: 4),
+                            Tooltip(
+                              message: widget.settings.isLanSecondaryTerminal
+                                  ? (_lanWsConnected
+                                      ? 'LAN Live Sync Connected (${widget.settings.serverHost}:${widget.settings.serverPort})'
+                                      : 'LAN Offline / Reconnecting to ${widget.settings.serverHost}')
+                                  : 'LAN Multi-Counter Hub Active (${LocalApiService.instance.connectedClientCount} counters live)',
+                              child: Container(
+                                height: 30,
+                                padding:
+                                    const EdgeInsets.symmetric(horizontal: 8),
+                                decoration: BoxDecoration(
+                                  color: (widget.settings.isLanSecondaryTerminal
+                                          ? _lanWsConnected
+                                          : true)
+                                      ? const Color(0xFF10B981)
+                                          .withValues(alpha: 0.14)
+                                      : const Color(0xFFF59E0B)
+                                          .withValues(alpha: 0.16),
+                                  borderRadius: BorderRadius.circular(6),
+                                  border: Border.all(
+                                    color:
+                                        (widget.settings.isLanSecondaryTerminal
+                                                ? _lanWsConnected
+                                                : true)
+                                            ? const Color(0xFF10B981)
+                                            : const Color(0xFFF59E0B),
+                                  ),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      Icons.hub_rounded,
+                                      size: 13,
+                                      color: (widget.settings
+                                                  .isLanSecondaryTerminal
+                                              ? _lanWsConnected
+                                              : true)
+                                          ? const Color(0xFF10B981)
+                                          : const Color(0xFFD97706),
+                                    ),
+                                    const SizedBox(width: 4),
+                                    Text(
+                                      widget.settings.isLanSecondaryTerminal
+                                          ? (_lanWsConnected
+                                              ? 'LAN LIVE'
+                                              : 'LAN SYNC')
+                                          : 'HUB',
+                                      style: TextStyle(
+                                        fontSize: 10,
+                                        fontWeight: FontWeight.w800,
                                         color: (widget.settings
                                                     .isLanSecondaryTerminal
                                                 ? _lanWsConnected
@@ -8959,156 +8938,182 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen> {
                                             ? const Color(0xFF10B981)
                                             : const Color(0xFFD97706),
                                       ),
-                                      const SizedBox(width: 4),
-                                      Text(
-                                        widget.settings.isLanSecondaryTerminal
-                                            ? (_lanWsConnected
-                                                ? 'LAN LIVE'
-                                                : 'LAN SYNC')
-                                            : 'HUB',
-                                        style: TextStyle(
-                                          fontSize: 10,
-                                          fontWeight: FontWeight.w800,
-                                          color: (widget.settings
-                                                      .isLanSecondaryTerminal
-                                                  ? _lanWsConnected
-                                                  : true)
-                                              ? const Color(0xFF10B981)
-                                              : const Color(0xFFD97706),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
+                                    ),
+                                  ],
                                 ),
                               ),
-                            ],
-                            const SizedBox(width: 6),
-
-                            // [ + Add Expense ]
-                            OutlinedButton.icon(
-                              style: OutlinedButton.styleFrom(
-                                side: BorderSide(color: borderColor),
-                                foregroundColor: textPrimary,
-                                padding: const EdgeInsets.symmetric(
-                                    horizontal: 10, vertical: 8),
-                                shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(6)),
-                              ),
-                              icon: const Icon(Icons.add, size: 14),
-                              label: Text(
-                                  PosLocalization.tr('Add Expense',
-                                      settings: widget.settings),
-                                  style: const TextStyle(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.bold)),
-                              onPressed: () {
-                                showDialog(
-                                  context: context,
-                                  builder: (_) => AddExpenseDialog(
-                                    settings: widget.settings,
-                                  ),
-                                );
-                              },
-                            ),
-                            const SizedBox(width: 6),
-
-                            // [ Recent Sales F9 ]
-                            OutlinedButton.icon(
-                              style: OutlinedButton.styleFrom(
-                                side: BorderSide(color: borderColor),
-                                foregroundColor: textPrimary,
-                                padding: const EdgeInsets.symmetric(
-                                    horizontal: 10, vertical: 8),
-                                shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(6)),
-                              ),
-                              icon: const Icon(Icons.history_rounded,
-                                  size: 15, color: Color(0xFF4F46E5)),
-                              label: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Text(
-                                      PosLocalization.tr('Recent Sales',
-                                          settings: widget.settings),
-                                      style: const TextStyle(
-                                          fontSize: 12,
-                                          fontWeight: FontWeight.bold)),
-                                  const SizedBox(width: 6),
-                                  _posShortcutBadge('F9', isDark: isDark),
-                                ],
-                              ),
-                              onPressed: _openRecentTransactionsModal,
-                            ),
-                            const SizedBox(width: 6),
-
-                            // [ Till Session F10 ]
-                            OutlinedButton.icon(
-                              style: OutlinedButton.styleFrom(
-                                side: BorderSide(color: borderColor),
-                                foregroundColor: textPrimary,
-                                padding: const EdgeInsets.symmetric(
-                                    horizontal: 10, vertical: 8),
-                                shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(6)),
-                              ),
-                              icon: const Icon(
-                                  Icons.account_balance_wallet_outlined,
-                                  size: 15,
-                                  color: Color(0xFF10B981)),
-                              label: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Text(
-                                      PosLocalization.tr('Till',
-                                          settings: widget.settings),
-                                      style: const TextStyle(
-                                          fontSize: 12,
-                                          fontWeight: FontWeight.bold)),
-                                  const SizedBox(width: 6),
-                                  _posShortcutBadge('F10', isDark: isDark),
-                                ],
-                              ),
-                              onPressed: () {
-                                showDialog(
-                                  context: context,
-                                  builder: (_) => RegisterDetailsDialog(
-                                      settings: widget.settings),
-                                );
-                              },
-                            ),
-                            const SizedBox(width: 6),
-
-                            // [ ⌨ Shortcuts F1 ]
-                            ElevatedButton.icon(
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: isDark
-                                    ? const Color(0xFF334155)
-                                    : const Color(0xFF1E293B),
-                                foregroundColor: Colors.white,
-                                padding: const EdgeInsets.symmetric(
-                                    horizontal: 10, vertical: 8),
-                                shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(6)),
-                              ),
-                              icon:
-                                  const Icon(Icons.keyboard_outlined, size: 14),
-                              label: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Text(
-                                      PosLocalization.tr('Shortcuts',
-                                          settings: widget.settings),
-                                      style: const TextStyle(
-                                          fontSize: 12,
-                                          fontWeight: FontWeight.bold)),
-                                  const SizedBox(width: 6),
-                                  _posShortcutBadge('F1',
-                                      onSolid: true, isDark: isDark),
-                                ],
-                              ),
-                              onPressed: _showShortcutsDialog,
                             ),
                           ],
+                          const SizedBox(width: 6),
+
+                          // [ + Add Expense ]
+                          OutlinedButton.icon(
+                            style: OutlinedButton.styleFrom(
+                              side: BorderSide(color: borderColor),
+                              foregroundColor: textPrimary,
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 10, vertical: 8),
+                              shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(6)),
+                            ),
+                            icon: const Icon(Icons.add, size: 14),
+                            label: Text(
+                                PosLocalization.tr('Add Expense',
+                                    settings: widget.settings),
+                                style: const TextStyle(
+                                    fontSize: 12, fontWeight: FontWeight.bold)),
+                            onPressed: () {
+                              showDialog(
+                                context: context,
+                                builder: (_) => AddExpenseDialog(
+                                  settings: widget.settings,
+                                ),
+                              );
+                            },
+                          ),
+                          const SizedBox(width: 6),
+
+                          // [ Recent Sales F9 ]
+                          OutlinedButton.icon(
+                            style: OutlinedButton.styleFrom(
+                              side: BorderSide(color: borderColor),
+                              foregroundColor: textPrimary,
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 10, vertical: 8),
+                              shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(6)),
+                            ),
+                            icon: const Icon(Icons.history_rounded,
+                                size: 15, color: Color(0xFF4F46E5)),
+                            label: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                    PosLocalization.tr('Recent Sales',
+                                        settings: widget.settings),
+                                    style: const TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.bold)),
+                                const SizedBox(width: 6),
+                                _posShortcutBadge('F9', isDark: isDark),
+                              ],
+                            ),
+                            onPressed: _openRecentTransactionsModal,
+                          ),
+                          const SizedBox(width: 6),
+
+                          // [ Till Session F10 ]
+                          OutlinedButton.icon(
+                            style: OutlinedButton.styleFrom(
+                              side: BorderSide(color: borderColor),
+                              foregroundColor: textPrimary,
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 10, vertical: 8),
+                              shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(6)),
+                            ),
+                            icon: const Icon(
+                                Icons.account_balance_wallet_outlined,
+                                size: 15,
+                                color: Color(0xFF10B981)),
+                            label: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                    PosLocalization.tr('Till',
+                                        settings: widget.settings),
+                                    style: const TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.bold)),
+                                const SizedBox(width: 6),
+                                _posShortcutBadge('F10', isDark: isDark),
+                              ],
+                            ),
+                            onPressed: () {
+                              showDialog(
+                                context: context,
+                                builder: (_) => RegisterDetailsDialog(
+                                    settings: widget.settings),
+                              );
+                            },
+                          ),
+                          const SizedBox(width: 6),
+
+                          // [ ⌨ Shortcuts F1 ]
+                          ElevatedButton.icon(
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: isDark
+                                  ? const Color(0xFF334155)
+                                  : const Color(0xFF1E293B),
+                              foregroundColor: Colors.white,
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 10, vertical: 8),
+                              shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(6)),
+                            ),
+                            icon: const Icon(Icons.keyboard_outlined, size: 14),
+                            label: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                    PosLocalization.tr('Shortcuts',
+                                        settings: widget.settings),
+                                    style: const TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.bold)),
+                                const SizedBox(width: 6),
+                                _posShortcutBadge('F1',
+                                    onSolid: true, isDark: isDark),
+                              ],
+                            ),
+                            onPressed: _showShortcutsDialog,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+
+            if (isTabletCompact)
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                decoration: BoxDecoration(
+                  color: cardBg,
+                  border: Border(bottom: BorderSide(color: borderColor)),
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: ChoiceChip(
+                        selected: _mobileTabIndex == 1,
+                        onSelected: (_) => setState(() => _mobileTabIndex = 1),
+                        label: SizedBox(
+                          width: double.infinity,
+                          child: Text(
+                            'Catalog (${_products.length})',
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
+                                fontWeight: FontWeight.bold, fontSize: 12.5),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: ChoiceChip(
+                        selected: _mobileTabIndex == 0,
+                        onSelected: (_) => setState(() => _mobileTabIndex = 0),
+                        label: SizedBox(
+                          width: double.infinity,
+                          child: Text(
+                            'Cart (${cartState.items.length}) â€¢ $currency${_grandTotal.toStringAsFixed(0)}',
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
+                                fontWeight: FontWeight.bold, fontSize: 12.5),
+                          ),
                         ),
                       ),
                     ),
@@ -9116,1353 +9121,1310 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen> {
                 ),
               ),
 
-              if (isTabletCompact)
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                  decoration: BoxDecoration(
-                    color: cardBg,
-                    border: Border(bottom: BorderSide(color: borderColor)),
-                  ),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: ChoiceChip(
-                          selected: _mobileTabIndex == 1,
-                          onSelected: (_) =>
-                              setState(() => _mobileTabIndex = 1),
-                          label: SizedBox(
-                            width: double.infinity,
-                            child: Text(
-                              'Catalog (${_products.length})',
-                              textAlign: TextAlign.center,
-                              style: const TextStyle(
-                                  fontWeight: FontWeight.bold, fontSize: 12.5),
-                            ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: ChoiceChip(
-                          selected: _mobileTabIndex == 0,
-                          onSelected: (_) =>
-                              setState(() => _mobileTabIndex = 0),
-                          label: SizedBox(
-                            width: double.infinity,
-                            child: Text(
-                              'Cart (${cartState.items.length}) â€¢ $currency${_grandTotal.toStringAsFixed(0)}',
-                              textAlign: TextAlign.center,
-                              style: const TextStyle(
-                                  fontWeight: FontWeight.bold, fontSize: 12.5),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-
-              // ================= MAIN TERMINAL SPLIT LAYOUT =================
-              Expanded(
-                child: Row(
-                  children: [
-                    // ================= LEFT: ORDER CART & CHECKOUT =================
-                    if (!isTabletCompact || _mobileTabIndex == 0)
-                      Expanded(
-                        flex: isTabletCompact ? 1 : (_showProductPanel ? 7 : 1),
-                        child: Container(
-                          color: cardBg,
-                          child: Column(
-                            children: [
-                              // Row 1: Dedicated Full-Width Customer Selector & Live Search (F3)
-                              Container(
-                                padding: const EdgeInsets.all(10),
-                                decoration: BoxDecoration(
-                                  border: Border(
-                                      bottom: BorderSide(color: borderColor)),
-                                ),
-                                child: Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    if (_commissionAgents.isNotEmpty ||
-                                        _appliedPromoRuleName.isNotEmpty)
-                                      Padding(
-                                        padding:
-                                            const EdgeInsets.only(bottom: 8),
-                                        child: Row(
-                                          children: [
-                                            if (_commissionAgents
-                                                .isNotEmpty) ...[
-                                              const Icon(Icons.badge_outlined,
-                                                  size: 15,
-                                                  color: Color(0xFF4F46E5)),
-                                              const SizedBox(width: 6),
-                                              Expanded(
-                                                child:
-                                                    DropdownButtonHideUnderline(
-                                                  child: DropdownButton<
-                                                      CommissionAgent?>(
-                                                    isDense: true,
-                                                    isExpanded: true,
-                                                    value:
-                                                        _selectedCommissionAgent,
-                                                    hint: const Text(
-                                                        'Assign Commission Agent (optional)',
-                                                        style: TextStyle(
-                                                            fontSize: 11.5)),
-                                                    items: [
-                                                      const DropdownMenuItem<
+            // ================= MAIN TERMINAL SPLIT LAYOUT =================
+            Expanded(
+              child: Row(
+                children: [
+                  // ================= LEFT: ORDER CART & CHECKOUT =================
+                  if (!isTabletCompact || _mobileTabIndex == 0)
+                    Expanded(
+                      flex: isTabletCompact ? 1 : (_showProductPanel ? 7 : 1),
+                      child: Container(
+                        color: cardBg,
+                        child: Column(
+                          children: [
+                            // Row 1: Dedicated Full-Width Customer Selector & Live Search (F3)
+                            Container(
+                              padding: const EdgeInsets.all(10),
+                              decoration: BoxDecoration(
+                                border: Border(
+                                    bottom: BorderSide(color: borderColor)),
+                              ),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  if (_commissionAgents.isNotEmpty ||
+                                      _appliedPromoRuleName.isNotEmpty)
+                                    Padding(
+                                      padding: const EdgeInsets.only(bottom: 8),
+                                      child: Row(
+                                        children: [
+                                          if (_commissionAgents.isNotEmpty) ...[
+                                            const Icon(Icons.badge_outlined,
+                                                size: 15,
+                                                color: Color(0xFF4F46E5)),
+                                            const SizedBox(width: 6),
+                                            Expanded(
+                                              child:
+                                                  DropdownButtonHideUnderline(
+                                                child: DropdownButton<
+                                                    CommissionAgent?>(
+                                                  isDense: true,
+                                                  isExpanded: true,
+                                                  value:
+                                                      _selectedCommissionAgent,
+                                                  hint: const Text(
+                                                      'Assign Commission Agent (optional)',
+                                                      style: TextStyle(
+                                                          fontSize: 11.5)),
+                                                  items: [
+                                                    const DropdownMenuItem<
+                                                        CommissionAgent?>(
+                                                      value: null,
+                                                      child: Text(
+                                                          'No Commission Agent',
+                                                          style: TextStyle(
+                                                              fontSize: 11.5)),
+                                                    ),
+                                                    ..._commissionAgents.map(
+                                                      (a) => DropdownMenuItem<
                                                           CommissionAgent?>(
-                                                        value: null,
+                                                        value: a,
                                                         child: Text(
-                                                            'No Commission Agent',
-                                                            style: TextStyle(
-                                                                fontSize:
-                                                                    11.5)),
-                                                      ),
-                                                      ..._commissionAgents.map(
-                                                        (a) => DropdownMenuItem<
-                                                            CommissionAgent?>(
-                                                          value: a,
-                                                          child: Text(
-                                                            'Agent: ${a.name} (${a.commissionPercent.toStringAsFixed(1)}%)',
-                                                            style: const TextStyle(
-                                                                fontSize: 11.5,
-                                                                fontWeight:
-                                                                    FontWeight
-                                                                        .w600),
-                                                            overflow:
-                                                                TextOverflow
-                                                                    .ellipsis,
-                                                          ),
+                                                          'Agent: ${a.name} (${a.commissionPercent.toStringAsFixed(1)}%)',
+                                                          style: const TextStyle(
+                                                              fontSize: 11.5,
+                                                              fontWeight:
+                                                                  FontWeight
+                                                                      .w600),
+                                                          overflow: TextOverflow
+                                                              .ellipsis,
                                                         ),
                                                       ),
-                                                    ],
-                                                    onChanged: (val) =>
-                                                        setState(() =>
-                                                            _selectedCommissionAgent =
-                                                                val),
-                                                  ),
+                                                    ),
+                                                  ],
+                                                  onChanged: (val) => setState(() =>
+                                                      _selectedCommissionAgent =
+                                                          val),
                                                 ),
                                               ),
-                                            ],
-                                            if (_appliedPromoRuleName
-                                                .isNotEmpty) ...[
-                                              const SizedBox(width: 8),
-                                              Container(
-                                                padding:
-                                                    const EdgeInsets.symmetric(
-                                                        horizontal: 8,
-                                                        vertical: 3),
-                                                decoration: BoxDecoration(
-                                                  color: const Color(0xFF10B981)
-                                                      .withValues(alpha: 0.14),
-                                                  borderRadius:
-                                                      BorderRadius.circular(12),
-                                                  border: Border.all(
-                                                      color: const Color(
-                                                          0xFF10B981)),
-                                                ),
-                                                child: Text(
-                                                  'Promo Applied: $_appliedPromoRuleName',
-                                                  style: const TextStyle(
-                                                      fontSize: 10.5,
-                                                      fontWeight:
-                                                          FontWeight.bold,
-                                                      color: Color(0xFF10B981)),
-                                                ),
-                                              ),
-                                            ],
+                                            ),
                                           ],
-                                        ),
+                                          if (_appliedPromoRuleName
+                                              .isNotEmpty) ...[
+                                            const SizedBox(width: 8),
+                                            Container(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                      horizontal: 8,
+                                                      vertical: 3),
+                                              decoration: BoxDecoration(
+                                                color: const Color(0xFF10B981)
+                                                    .withValues(alpha: 0.14),
+                                                borderRadius:
+                                                    BorderRadius.circular(12),
+                                                border: Border.all(
+                                                    color: const Color(
+                                                        0xFF10B981)),
+                                              ),
+                                              child: Text(
+                                                'Promo Applied: $_appliedPromoRuleName',
+                                                style: const TextStyle(
+                                                    fontSize: 10.5,
+                                                    fontWeight: FontWeight.bold,
+                                                    color: Color(0xFF10B981)),
+                                              ),
+                                            ),
+                                          ],
+                                        ],
                                       ),
-                                    Row(
-                                      children: [
-                                        Expanded(
-                                          flex: 4,
-                                          child: Row(
-                                            children: [
-                                              // Customer Selector with Live Search (F3) - Expanded
-                                              Expanded(
-                                                child: TapRegion(
-                                                  groupId:
-                                                      _customerDropdownTapGroup,
-                                                  child:
-                                                      CompositedTransformTarget(
-                                                    link: _customerDropdownLink,
-                                                    child: Container(
-                                                      key: _customerBoxKey,
-                                                      height: 40,
-                                                      decoration: BoxDecoration(
-                                                        color: inputBg,
-                                                        borderRadius:
-                                                            BorderRadius
-                                                                .circular(6),
-                                                        border: Border.all(
-                                                            color: inputBorder),
-                                                      ),
-                                                      child: Row(
-                                                        children: [
-                                                          Expanded(
-                                                            child: InkWell(
-                                                              onTap:
-                                                                  _openCustomerSearchModal,
-                                                              borderRadius:
-                                                                  BorderRadius
-                                                                      .circular(
-                                                                          6),
-                                                              child: Padding(
-                                                                padding:
-                                                                    const EdgeInsets
-                                                                        .only(
-                                                                        left: 8,
-                                                                        right:
-                                                                            2),
-                                                                child: Row(
-                                                                  children: [
-                                                                    const Icon(
-                                                                        Icons
-                                                                            .person_outline_rounded,
-                                                                        size:
-                                                                            17,
-                                                                        color: Color(
-                                                                            0xFF4F46E5)),
-                                                                    const SizedBox(
-                                                                        width:
-                                                                            5),
-                                                                    Expanded(
-                                                                      child:
-                                                                          Text(
-                                                                        (_selectedCustomer == null || _selectedCustomer!.name.toLowerCase().contains('walk-in') || _selectedCustomer!.name.toLowerCase().contains('walk in')) &&
-                                                                                _customWalkInNameCtrl.text.trim().isNotEmpty
-                                                                            ? 'Walk-in: ${_customWalkInNameCtrl.text.trim()}'
-                                                                            : PosLocalization.tr(
-                                                                                _selectedCustomer?.name ?? 'General Walk-in Shopper',
-                                                                                settings: widget.settings,
-                                                                              ),
-                                                                        style: TextStyle(
-                                                                            fontSize:
-                                                                                13,
-                                                                            fontWeight:
-                                                                                FontWeight.bold,
-                                                                            color: textPrimary),
-                                                                        overflow:
-                                                                            TextOverflow.ellipsis,
-                                                                      ),
+                                    ),
+                                  Row(
+                                    children: [
+                                      Expanded(
+                                        flex: 4,
+                                        child: Row(
+                                          children: [
+                                            // Customer Selector with Live Search (F3) - Expanded
+                                            Expanded(
+                                              child: TapRegion(
+                                                groupId:
+                                                    _customerDropdownTapGroup,
+                                                child:
+                                                    CompositedTransformTarget(
+                                                  link: _customerDropdownLink,
+                                                  child: Container(
+                                                    key: _customerBoxKey,
+                                                    height: 40,
+                                                    decoration: BoxDecoration(
+                                                      color: inputBg,
+                                                      borderRadius:
+                                                          BorderRadius.circular(
+                                                              6),
+                                                      border: Border.all(
+                                                          color: inputBorder),
+                                                    ),
+                                                    child: Row(
+                                                      children: [
+                                                        Expanded(
+                                                          child: InkWell(
+                                                            onTap:
+                                                                _openCustomerSearchModal,
+                                                            borderRadius:
+                                                                BorderRadius
+                                                                    .circular(
+                                                                        6),
+                                                            child: Padding(
+                                                              padding:
+                                                                  const EdgeInsets
+                                                                      .only(
+                                                                      left: 8,
+                                                                      right: 2),
+                                                              child: Row(
+                                                                children: [
+                                                                  const Icon(
+                                                                      Icons
+                                                                          .person_outline_rounded,
+                                                                      size: 17,
+                                                                      color: Color(
+                                                                          0xFF4F46E5)),
+                                                                  const SizedBox(
+                                                                      width: 5),
+                                                                  Expanded(
+                                                                    child: Text(
+                                                                      (_selectedCustomer == null || _selectedCustomer!.name.toLowerCase().contains('walk-in') || _selectedCustomer!.name.toLowerCase().contains('walk in')) &&
+                                                                              _customWalkInNameCtrl.text.trim().isNotEmpty
+                                                                          ? 'Walk-in: ${_customWalkInNameCtrl.text.trim()}'
+                                                                          : PosLocalization.tr(
+                                                                              _selectedCustomer?.name ?? 'General Walk-in Shopper',
+                                                                              settings: widget.settings,
+                                                                            ),
+                                                                      style: TextStyle(
+                                                                          fontSize:
+                                                                              13,
+                                                                          fontWeight: FontWeight
+                                                                              .bold,
+                                                                          color:
+                                                                              textPrimary),
+                                                                      overflow:
+                                                                          TextOverflow
+                                                                              .ellipsis,
                                                                     ),
-                                                                    if (ref
-                                                                            .watch(cartProvider)
-                                                                            .activeCustomerGroup !=
-                                                                        null) ...[
-                                                                      const SizedBox(
-                                                                          width:
-                                                                              6),
-                                                                      Builder(
-                                                                        builder:
-                                                                            (_) {
-                                                                          final grp = ref
-                                                                              .watch(cartProvider)
-                                                                              .activeCustomerGroup!;
-                                                                          final pctTag = grp.amount == 0
-                                                                              ? ''
-                                                                              : (grp.amount < 0 ? ' ${grp.amount.toStringAsFixed(0)}%' : ' +${grp.amount.toStringAsFixed(0)}%');
-                                                                          return Container(
-                                                                            padding:
-                                                                                const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                                                                            decoration:
-                                                                                BoxDecoration(
-                                                                              color: const Color(0xFF4F46E5),
-                                                                              borderRadius: BorderRadius.circular(4),
-                                                                            ),
-                                                                            child:
-                                                                                Text(
-                                                                              '${grp.name}$pctTag',
-                                                                              style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: Colors.white),
-                                                                            ),
-                                                                          );
-                                                                        },
-                                                                      ),
-                                                                    ],
+                                                                  ),
+                                                                  if (ref
+                                                                          .watch(
+                                                                              cartProvider)
+                                                                          .activeCustomerGroup !=
+                                                                      null) ...[
                                                                     const SizedBox(
                                                                         width:
-                                                                            2),
-                                                                    Icon(
-                                                                        Icons
-                                                                            .arrow_drop_down,
-                                                                        size:
-                                                                            16,
-                                                                        color:
-                                                                            textSecondary),
+                                                                            6),
+                                                                    Builder(
+                                                                      builder:
+                                                                          (_) {
+                                                                        final grp = ref
+                                                                            .watch(cartProvider)
+                                                                            .activeCustomerGroup!;
+                                                                        final pctTag = grp.amount ==
+                                                                                0
+                                                                            ? ''
+                                                                            : (grp.amount < 0
+                                                                                ? ' ${grp.amount.toStringAsFixed(0)}%'
+                                                                                : ' +${grp.amount.toStringAsFixed(0)}%');
+                                                                        return Container(
+                                                                          padding: const EdgeInsets
+                                                                              .symmetric(
+                                                                              horizontal: 6,
+                                                                              vertical: 2),
+                                                                          decoration:
+                                                                              BoxDecoration(
+                                                                            color:
+                                                                                const Color(0xFF4F46E5),
+                                                                            borderRadius:
+                                                                                BorderRadius.circular(4),
+                                                                          ),
+                                                                          child:
+                                                                              Text(
+                                                                            '${grp.name}$pctTag',
+                                                                            style: const TextStyle(
+                                                                                fontSize: 10,
+                                                                                fontWeight: FontWeight.bold,
+                                                                                color: Colors.white),
+                                                                          ),
+                                                                        );
+                                                                      },
+                                                                    ),
                                                                   ],
+                                                                  const SizedBox(
+                                                                      width: 2),
+                                                                  Icon(
+                                                                      Icons
+                                                                          .arrow_drop_down,
+                                                                      size: 16,
+                                                                      color:
+                                                                          textSecondary),
+                                                                ],
+                                                              ),
+                                                            ),
+                                                          ),
+                                                        ),
+                                                        if (_selectedCustomer !=
+                                                                null &&
+                                                            !_selectedCustomer!
+                                                                .name
+                                                                .toLowerCase()
+                                                                .contains(
+                                                                    'walk-in'))
+                                                          Padding(
+                                                            padding:
+                                                                const EdgeInsets
+                                                                    .only(
+                                                                    right: 6),
+                                                            child: Tooltip(
+                                                              message:
+                                                                  'Reset to Walk-in Customer',
+                                                              child: InkWell(
+                                                                onTap:
+                                                                    _resetToWalkInCustomer,
+                                                                borderRadius:
+                                                                    BorderRadius
+                                                                        .circular(
+                                                                            12),
+                                                                child:
+                                                                    Container(
+                                                                  padding:
+                                                                      const EdgeInsets
+                                                                          .all(
+                                                                          2),
+                                                                  decoration:
+                                                                      BoxDecoration(
+                                                                    color: isDark
+                                                                        ? const Color(
+                                                                            0xFF450A0A)
+                                                                        : const Color(
+                                                                            0xFFFEE2E2),
+                                                                    shape: BoxShape
+                                                                        .circle,
+                                                                  ),
+                                                                  child: const Icon(
+                                                                      Icons
+                                                                          .close,
+                                                                      size: 13,
+                                                                      color: Color(
+                                                                          0xFFDC2626)),
                                                                 ),
                                                               ),
                                                             ),
                                                           ),
-                                                          if (_selectedCustomer !=
-                                                                  null &&
-                                                              !_selectedCustomer!
-                                                                  .name
-                                                                  .toLowerCase()
-                                                                  .contains(
-                                                                      'walk-in'))
-                                                            Padding(
-                                                              padding:
-                                                                  const EdgeInsets
-                                                                      .only(
-                                                                      right: 6),
-                                                              child: Tooltip(
-                                                                message:
-                                                                    'Reset to Walk-in Customer',
-                                                                child: InkWell(
-                                                                  onTap:
-                                                                      _resetToWalkInCustomer,
-                                                                  borderRadius:
-                                                                      BorderRadius
-                                                                          .circular(
-                                                                              12),
-                                                                  child:
-                                                                      Container(
-                                                                    padding:
-                                                                        const EdgeInsets
+                                                        if (_selectedCustomer ==
+                                                                null ||
+                                                            _selectedCustomer!
+                                                                .name
+                                                                .toLowerCase()
+                                                                .contains(
+                                                                    'walk-in') ||
+                                                            _selectedCustomer!
+                                                                .name
+                                                                .toLowerCase()
+                                                                .contains(
+                                                                    'walk in'))
+                                                          Padding(
+                                                            padding:
+                                                                const EdgeInsets
+                                                                    .only(
+                                                                    right: 6),
+                                                            child: Tooltip(
+                                                              message: _customWalkInNameCtrl
+                                                                      .text
+                                                                      .trim()
+                                                                      .isEmpty
+                                                                  ? 'Add Customer Name to Bill'
+                                                                  : 'Change Customer Name on Bill (${_customWalkInNameCtrl.text.trim()})',
+                                                              child: InkWell(
+                                                                onTap:
+                                                                    _showPromptWalkInNameDialog,
+                                                                borderRadius:
+                                                                    BorderRadius
+                                                                        .circular(
+                                                                            6),
+                                                                child:
+                                                                    Container(
+                                                                  padding: const EdgeInsets
+                                                                      .symmetric(
+                                                                      horizontal:
+                                                                          6,
+                                                                      vertical:
+                                                                          4),
+                                                                  decoration:
+                                                                      BoxDecoration(
+                                                                    color: _customWalkInNameCtrl
+                                                                            .text
+                                                                            .trim()
+                                                                            .isNotEmpty
+                                                                        ? const Color(0xFF10B981).withValues(
+                                                                            alpha:
+                                                                                0.15)
+                                                                        : (isDark
+                                                                            ? const Color(0xFF334155)
+                                                                            : const Color(0xFFE2E8F0)),
+                                                                    borderRadius:
+                                                                        BorderRadius
+                                                                            .circular(6),
+                                                                    border:
+                                                                        Border
                                                                             .all(
-                                                                            2),
-                                                                    decoration:
-                                                                        BoxDecoration(
-                                                                      color: isDark
-                                                                          ? const Color(
-                                                                              0xFF450A0A)
-                                                                          : const Color(
-                                                                              0xFFFEE2E2),
-                                                                      shape: BoxShape
-                                                                          .circle,
-                                                                    ),
-                                                                    child: const Icon(
-                                                                        Icons
-                                                                            .close,
-                                                                        size:
-                                                                            13,
-                                                                        color: Color(
-                                                                            0xFFDC2626)),
-                                                                  ),
-                                                                ),
-                                                              ),
-                                                            ),
-                                                          if (_selectedCustomer ==
-                                                                  null ||
-                                                              _selectedCustomer!
-                                                                  .name
-                                                                  .toLowerCase()
-                                                                  .contains(
-                                                                      'walk-in') ||
-                                                              _selectedCustomer!
-                                                                  .name
-                                                                  .toLowerCase()
-                                                                  .contains(
-                                                                      'walk in'))
-                                                            Padding(
-                                                              padding:
-                                                                  const EdgeInsets
-                                                                      .only(
-                                                                      right: 6),
-                                                              child: Tooltip(
-                                                                message: _customWalkInNameCtrl
-                                                                        .text
-                                                                        .trim()
-                                                                        .isEmpty
-                                                                    ? 'Add Customer Name to Bill'
-                                                                    : 'Change Customer Name on Bill (${_customWalkInNameCtrl.text.trim()})',
-                                                                child: InkWell(
-                                                                  onTap:
-                                                                      _showPromptWalkInNameDialog,
-                                                                  borderRadius:
-                                                                      BorderRadius
-                                                                          .circular(
-                                                                              6),
-                                                                  child:
-                                                                      Container(
-                                                                    padding: const EdgeInsets
-                                                                        .symmetric(
-                                                                        horizontal:
-                                                                            6,
-                                                                        vertical:
-                                                                            4),
-                                                                    decoration:
-                                                                        BoxDecoration(
-                                                                      color: _customWalkInNameCtrl
-                                                                              .text
-                                                                              .trim()
-                                                                              .isNotEmpty
-                                                                          ? const Color(0xFF10B981).withValues(
-                                                                              alpha:
-                                                                                  0.15)
-                                                                          : (isDark
-                                                                              ? const Color(0xFF334155)
-                                                                              : const Color(0xFFE2E8F0)),
-                                                                      borderRadius:
-                                                                          BorderRadius.circular(
-                                                                              6),
-                                                                      border:
-                                                                          Border
-                                                                              .all(
-                                                                        color: _customWalkInNameCtrl.text.trim().isNotEmpty
-                                                                            ? const Color(0xFF10B981)
-                                                                            : borderColor,
-                                                                      ),
-                                                                    ),
-                                                                    child: Icon(
-                                                                      _customWalkInNameCtrl
-                                                                              .text
-                                                                              .trim()
-                                                                              .isNotEmpty
-                                                                          ? Icons
-                                                                              .badge
-                                                                          : Icons
-                                                                              .badge_outlined,
-                                                                      size: 15,
                                                                       color: _customWalkInNameCtrl
                                                                               .text
                                                                               .trim()
                                                                               .isNotEmpty
                                                                           ? const Color(
                                                                               0xFF10B981)
-                                                                          : textSecondary,
+                                                                          : borderColor,
                                                                     ),
+                                                                  ),
+                                                                  child: Icon(
+                                                                    _customWalkInNameCtrl
+                                                                            .text
+                                                                            .trim()
+                                                                            .isNotEmpty
+                                                                        ? Icons
+                                                                            .badge
+                                                                        : Icons
+                                                                            .badge_outlined,
+                                                                    size: 15,
+                                                                    color: _customWalkInNameCtrl
+                                                                            .text
+                                                                            .trim()
+                                                                            .isNotEmpty
+                                                                        ? const Color(
+                                                                            0xFF10B981)
+                                                                        : textSecondary,
                                                                   ),
                                                                 ),
                                                               ),
                                                             ),
-                                                        ],
-                                                      ),
-                                                    ),
-                                                  ),
-                                                ),
-                                              ),
-                                              const SizedBox(width: 6),
-
-                                              // [ + ] Quick Add Customer blue button
-                                              Tooltip(
-                                                message:
-                                                    '${PosLocalization.tr('Add New Customer', settings: widget.settings)} [F6]',
-                                                child: InkWell(
-                                                  onTap:
-                                                      _openQuickCustomerModal,
-                                                  borderRadius:
-                                                      BorderRadius.circular(6),
-                                                  child: Container(
-                                                    width: 38,
-                                                    height: 38,
-                                                    decoration: BoxDecoration(
-                                                      color: const Color(
-                                                          0xFF4F46E5),
-                                                      borderRadius:
-                                                          BorderRadius.circular(
-                                                              6),
-                                                    ),
-                                                    child: const Icon(
-                                                        Icons
-                                                            .person_add_rounded,
-                                                        color: Colors.white,
-                                                        size: 18),
-                                                  ),
-                                                ),
-                                              ),
-                                              const SizedBox(width: 6),
-
-                                              // Customer Balance Due & Loyalty Badges
-                                              if (_selectedCustomer != null &&
-                                                  !_selectedCustomer!.name
-                                                      .toLowerCase()
-                                                      .contains('walk-in')) ...[
-                                                if (_selectedCustomer!
-                                                        .balance !=
-                                                    0)
-                                                  Container(
-                                                    height: 38,
-                                                    padding: const EdgeInsets
-                                                        .symmetric(
-                                                        horizontal: 8),
-                                                    decoration: BoxDecoration(
-                                                      color: _selectedCustomer!
-                                                                  .balance >
-                                                              0
-                                                          ? (isDark
-                                                              ? const Color(
-                                                                  0xFF451A03)
-                                                              : const Color(
-                                                                  0xFFFEF3C7))
-                                                          : (isDark
-                                                              ? const Color(
-                                                                  0xFF052E16)
-                                                              : const Color(
-                                                                  0xFFDCFCE7)),
-                                                      borderRadius:
-                                                          BorderRadius.circular(
-                                                              6),
-                                                      border: Border.all(
-                                                        color: _selectedCustomer!
-                                                                    .balance >
-                                                                0
-                                                            ? (isDark
-                                                                ? const Color(
-                                                                    0xFF78350F)
-                                                                : const Color(
-                                                                    0xFFFDE68A))
-                                                            : (isDark
-                                                                ? const Color(
-                                                                    0xFF065F46)
-                                                                : const Color(
-                                                                    0xFFA7F3D0)),
-                                                      ),
-                                                    ),
-                                                    alignment: Alignment.center,
-                                                    child: Text(
-                                                      'Due: ${widget.settings.currencySymbol}${_selectedCustomer!.balance.toStringAsFixed(0)}',
-                                                      style: TextStyle(
-                                                        fontSize: 11,
-                                                        fontWeight:
-                                                            FontWeight.bold,
-                                                        color: _selectedCustomer!
-                                                                    .balance >
-                                                                0
-                                                            ? (isDark
-                                                                ? const Color(
-                                                                    0xFFFCD34D)
-                                                                : const Color(
-                                                                    0xFFD97706))
-                                                            : (isDark
-                                                                ? const Color(
-                                                                    0xFF6EE7B7)
-                                                                : const Color(
-                                                                    0xFF16A34A)),
-                                                      ),
-                                                    ),
-                                                  ),
-                                                if (_selectedCustomer!
-                                                        .loyaltyPoints >
-                                                    0)
-                                                  Container(
-                                                    height: 38,
-                                                    margin:
-                                                        const EdgeInsets.only(
-                                                            left: 6),
-                                                    padding: const EdgeInsets
-                                                        .symmetric(
-                                                        horizontal: 8),
-                                                    decoration: BoxDecoration(
-                                                      color: isDark
-                                                          ? const Color(
-                                                              0xFF451A03)
-                                                          : const Color(
-                                                              0xFFFFFBEB),
-                                                      borderRadius:
-                                                          BorderRadius.circular(
-                                                              6),
-                                                      border: Border.all(
-                                                          color: isDark
-                                                              ? const Color(
-                                                                  0xFF78350F)
-                                                              : const Color(
-                                                                  0xFFFDE68A)),
-                                                    ),
-                                                    alignment: Alignment.center,
-                                                    child: Row(
-                                                      mainAxisSize:
-                                                          MainAxisSize.min,
-                                                      children: [
-                                                        const Icon(
-                                                            Icons.stars_rounded,
-                                                            color: Color(
-                                                                0xFFD97706),
-                                                            size: 14),
-                                                        const SizedBox(
-                                                            width: 4),
-                                                        Text(
-                                                          '${_selectedCustomer!.loyaltyPoints.toInt()} pts',
-                                                          style: TextStyle(
-                                                            fontSize: 11,
-                                                            fontWeight:
-                                                                FontWeight.bold,
-                                                            color: isDark
-                                                                ? const Color(
-                                                                    0xFFFDE68A)
-                                                                : const Color(
-                                                                    0xFF92400E),
                                                           ),
-                                                        ),
                                                       ],
                                                     ),
                                                   ),
-                                              ] else ...[
+                                                ),
+                                              ),
+                                            ),
+                                            const SizedBox(width: 6),
+
+                                            // [ + ] Quick Add Customer blue button
+                                            Tooltip(
+                                              message:
+                                                  '${PosLocalization.tr('Add New Customer', settings: widget.settings)} [F6]',
+                                              child: InkWell(
+                                                onTap: _openQuickCustomerModal,
+                                                borderRadius:
+                                                    BorderRadius.circular(6),
+                                                child: Container(
+                                                  width: 38,
+                                                  height: 38,
+                                                  decoration: BoxDecoration(
+                                                    color:
+                                                        const Color(0xFF4F46E5),
+                                                    borderRadius:
+                                                        BorderRadius.circular(
+                                                            6),
+                                                  ),
+                                                  child: const Icon(
+                                                      Icons.person_add_rounded,
+                                                      color: Colors.white,
+                                                      size: 18),
+                                                ),
+                                              ),
+                                            ),
+                                            const SizedBox(width: 6),
+
+                                            // Customer Balance Due & Loyalty Badges
+                                            if (_selectedCustomer != null &&
+                                                !_selectedCustomer!.name
+                                                    .toLowerCase()
+                                                    .contains('walk-in')) ...[
+                                              if (_selectedCustomer!.balance !=
+                                                  0)
                                                 Tooltip(
-                                                  message:
-                                                      'Customer Outstanding Due & Ledger',
+                                                  message: PosLocalization.tr(
+                                                    'Click to Receive Due Payment',
+                                                    settings: widget.settings,
+                                                  ),
                                                   child: InkWell(
-                                                    onTap: () {
-                                                      if (_selectedCustomer !=
-                                                          null) {
-                                                        final due =
-                                                            _selectedCustomer!
-                                                                .balance;
-                                                        ScaffoldMessenger.of(
-                                                                context)
-                                                            .showSnackBar(
-                                                          SnackBar(
-                                                            content: Text(
-                                                              'Customer: ${_selectedCustomer!.name} | Outstanding Due: ${widget.settings.currencySymbol} ${due.toStringAsFixed(2)}',
-                                                            ),
-                                                            backgroundColor: due >
-                                                                    0
-                                                                ? const Color(
-                                                                    0xFFD97706)
-                                                                : const Color(
-                                                                    0xFF16A34A),
-                                                          ),
-                                                        );
-                                                      }
-                                                    },
+                                                    onTap:
+                                                        _receiveCustomerDuePayment,
+                                                    borderRadius:
+                                                        BorderRadius.circular(
+                                                            6),
                                                     child: Container(
-                                                      width: 38,
-                                                      height: 40,
+                                                      height: 38,
+                                                      padding: const EdgeInsets
+                                                          .symmetric(
+                                                          horizontal: 8),
                                                       decoration: BoxDecoration(
-                                                        color: isDark
-                                                            ? const Color(
-                                                                0xFF312E81)
-                                                            : const Color(
-                                                                0xFFEEF2FF),
+                                                        color: _selectedCustomer!
+                                                                    .balance >
+                                                                0
+                                                            ? (isDark
+                                                                ? const Color(
+                                                                    0xFF451A03)
+                                                                : const Color(
+                                                                    0xFFFEF3C7))
+                                                            : (isDark
+                                                                ? const Color(
+                                                                    0xFF052E16)
+                                                                : const Color(
+                                                                    0xFFDCFCE7)),
                                                         borderRadius:
                                                             BorderRadius
                                                                 .circular(6),
                                                         border: Border.all(
-                                                            color: isDark
-                                                                ? const Color(
-                                                                    0xFF4338CA)
-                                                                : const Color(
-                                                                    0xFFC7D2FE)),
+                                                          color: _selectedCustomer!
+                                                                      .balance >
+                                                                  0
+                                                              ? (isDark
+                                                                  ? const Color(
+                                                                      0xFF78350F)
+                                                                  : const Color(
+                                                                      0xFFFDE68A))
+                                                              : (isDark
+                                                                  ? const Color(
+                                                                      0xFF065F46)
+                                                                  : const Color(
+                                                                      0xFFA7F3D0)),
+                                                        ),
                                                       ),
-                                                      child: Icon(
-                                                          Icons
-                                                              .payments_outlined,
-                                                          color: isDark
-                                                              ? const Color(
-                                                                  0xFFA5B4FC)
-                                                              : const Color(
-                                                                  0xFF4F46E5),
-                                                          size: 18),
+                                                      alignment:
+                                                          Alignment.center,
+                                                      child: Text(
+                                                        'Due: ${widget.settings.currencySymbol}${_selectedCustomer!.balance.toStringAsFixed(0)}',
+                                                        style: TextStyle(
+                                                          fontSize: 11,
+                                                          fontWeight:
+                                                              FontWeight.bold,
+                                                          color: _selectedCustomer!
+                                                                      .balance >
+                                                                  0
+                                                              ? (isDark
+                                                                  ? const Color(
+                                                                      0xFFFCD34D)
+                                                                  : const Color(
+                                                                      0xFFD97706))
+                                                              : (isDark
+                                                                  ? const Color(
+                                                                      0xFF6EE7B7)
+                                                                  : const Color(
+                                                                      0xFF16A34A)),
+                                                        ),
+                                                      ),
                                                     ),
                                                   ),
                                                 ),
-                                              ],
+                                            ] else ...[
+                                              Tooltip(
+                                                message:
+                                                    'Receive Customer Due Payment',
+                                                child: InkWell(
+                                                  onTap:
+                                                      _receiveCustomerDuePayment,
+                                                  child: Container(
+                                                    width: 38,
+                                                    height: 40,
+                                                    decoration: BoxDecoration(
+                                                      color: isDark
+                                                          ? const Color(
+                                                              0xFF312E81)
+                                                          : const Color(
+                                                              0xFFEEF2FF),
+                                                      borderRadius:
+                                                          BorderRadius.circular(
+                                                              6),
+                                                      border: Border.all(
+                                                          color: isDark
+                                                              ? const Color(
+                                                                  0xFF4338CA)
+                                                              : const Color(
+                                                                  0xFFC7D2FE)),
+                                                    ),
+                                                    child: Icon(
+                                                        Icons.payments_outlined,
+                                                        color: isDark
+                                                            ? const Color(
+                                                                0xFFA5B4FC)
+                                                            : const Color(
+                                                                0xFF4F46E5),
+                                                        size: 18),
+                                                  ),
+                                                ),
+                                              ),
                                             ],
+                                          ],
+                                        ),
+                                      ),
+                                      if (!isTabletCompact) ...[
+                                        const SizedBox(width: 10),
+                                        Expanded(
+                                          flex: 6,
+                                          child: _buildBarcodeSearchRow(
+                                            isDark: isDark,
+                                            inputBg: inputBg,
+                                            inputBorder: inputBorder,
+                                            textPrimary: textPrimary,
+                                            textSecondary: textSecondary,
                                           ),
                                         ),
-                                        if (!isTabletCompact) ...[
-                                          const SizedBox(width: 10),
-                                          Expanded(
-                                            flex: 6,
-                                            child: _buildBarcodeSearchRow(
-                                              isDark: isDark,
-                                              inputBg: inputBg,
-                                              inputBorder: inputBorder,
-                                              textPrimary: textPrimary,
-                                              textSecondary: textSecondary,
-                                            ),
-                                          ),
-                                        ],
                                       ],
-                                    ),
-                                  ],
+                                    ],
+                                  ),
+                                ],
+                              ),
+                            ),
+
+                            // Universal POS Bar: Wholesale/Retail Mode Toggle + Open Item Quick Button
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 14, vertical: 6),
+                              decoration: BoxDecoration(
+                                color: isDark
+                                    ? const Color(0xFF0F172A)
+                                    : const Color(0xFFF1F5F9),
+                                border: Border(
+                                  top: BorderSide(
+                                      color: borderColor, width: 0.8),
+                                  bottom: BorderSide(
+                                      color: borderColor, width: 0.8),
                                 ),
                               ),
-
-                              // Universal POS Bar: Wholesale/Retail Mode Toggle + Open Item Quick Button
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                    horizontal: 14, vertical: 6),
-                                decoration: BoxDecoration(
-                                  color: isDark
-                                      ? const Color(0xFF0F172A)
-                                      : const Color(0xFFF1F5F9),
-                                  border: Border(
-                                    top: BorderSide(
-                                        color: borderColor, width: 0.8),
-                                    bottom: BorderSide(
-                                        color: borderColor, width: 0.8),
-                                  ),
-                                ),
-                                child: SingleChildScrollView(
-                                  scrollDirection: Axis.horizontal,
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      // Retail / Wholesale Pill Toggle
-                                      InkWell(
-                                        onTap: _toggleWholesaleMode,
-                                        borderRadius: BorderRadius.circular(20),
-                                        child: Container(
-                                          padding: const EdgeInsets.symmetric(
-                                              horizontal: 10, vertical: 4),
-                                          decoration: BoxDecoration(
+                              child: SingleChildScrollView(
+                                scrollDirection: Axis.horizontal,
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    // Retail / Wholesale Pill Toggle
+                                    InkWell(
+                                      onTap: _toggleWholesaleMode,
+                                      borderRadius: BorderRadius.circular(20),
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(
+                                            horizontal: 10, vertical: 4),
+                                        decoration: BoxDecoration(
+                                          color: _isWholesaleMode
+                                              ? const Color(0xFF0891B2)
+                                              : (isDark
+                                                  ? const Color(0xFF334155)
+                                                  : Colors.white),
+                                          borderRadius:
+                                              BorderRadius.circular(20),
+                                          border: Border.all(
                                             color: _isWholesaleMode
                                                 ? const Color(0xFF0891B2)
                                                 : (isDark
-                                                    ? const Color(0xFF334155)
-                                                    : Colors.white),
-                                            borderRadius:
-                                                BorderRadius.circular(20),
-                                            border: Border.all(
+                                                    ? const Color(0xFF475569)
+                                                    : const Color(0xFFCBD5E1)),
+                                          ),
+                                        ),
+                                        child: Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            Icon(
+                                              _isWholesaleMode
+                                                  ? Icons.inventory_2_rounded
+                                                  : Icons.storefront_rounded,
+                                              size: 14,
                                               color: _isWholesaleMode
-                                                  ? const Color(0xFF0891B2)
+                                                  ? Colors.white
                                                   : (isDark
-                                                      ? const Color(0xFF475569)
+                                                      ? const Color(0xFFA5B4FC)
                                                       : const Color(
-                                                          0xFFCBD5E1)),
+                                                          0xFF4F46E5)),
+                                            ),
+                                            const SizedBox(width: 6),
+                                            Text(
+                                              _isWholesaleMode
+                                                  ? PosLocalization.tr(
+                                                      'Wholesale Tier (Active)',
+                                                      settings: widget.settings)
+                                                  : PosLocalization.tr(
+                                                      'Retail Mode',
+                                                      settings:
+                                                          widget.settings),
+                                              style: TextStyle(
+                                                fontSize: 11,
+                                                fontWeight: FontWeight.bold,
+                                                color: _isWholesaleMode
+                                                    ? Colors.white
+                                                    : textPrimary,
+                                              ),
+                                            ),
+                                            const SizedBox(width: 6),
+                                            _posShortcutBadge('F12',
+                                                onSolid: _isWholesaleMode,
+                                                isDark: isDark),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+
+                                    // "+ Custom / Open Item" Pill
+                                    InkWell(
+                                      onTap: _openCustomProductDialog,
+                                      borderRadius: BorderRadius.circular(20),
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(
+                                            horizontal: 10, vertical: 4),
+                                        decoration: BoxDecoration(
+                                          color: isDark
+                                              ? const Color(0xFF312E81)
+                                              : const Color(0xFFEEF2FF),
+                                          borderRadius:
+                                              BorderRadius.circular(20),
+                                          border: Border.all(
+                                              color: isDark
+                                                  ? const Color(0xFF4338CA)
+                                                  : const Color(0xFFC7D2FE)),
+                                        ),
+                                        child: Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            const Icon(
+                                                Icons
+                                                    .add_circle_outline_rounded,
+                                                size: 14,
+                                                color: Color(0xFF4F46E5)),
+                                            const SizedBox(width: 5),
+                                            Text(
+                                              PosLocalization.tr('Custom Item',
+                                                  settings: widget.settings),
+                                              style: TextStyle(
+                                                fontSize: 11,
+                                                fontWeight: FontWeight.bold,
+                                                color: isDark
+                                                    ? const Color(0xFFA5B4FC)
+                                                    : const Color(0xFF4F46E5),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+
+                                    const SizedBox(width: 10),
+
+                                    // Undo / Redo Cart History Buttons
+                                    Tooltip(
+                                      message: 'Undo Cart Change (Ctrl+Z)',
+                                      child: InkWell(
+                                        onTap: cartState.canUndo
+                                            ? () => ref
+                                                .read(cartProvider.notifier)
+                                                .undo()
+                                            : null,
+                                        borderRadius: BorderRadius.circular(18),
+                                        child: Container(
+                                          padding: const EdgeInsets.symmetric(
+                                              horizontal: 8, vertical: 4),
+                                          decoration: BoxDecoration(
+                                            color: isDark
+                                                ? const Color(0xFF1E293B)
+                                                : Colors.white,
+                                            borderRadius:
+                                                BorderRadius.circular(18),
+                                            border: Border.all(
+                                              color: cartState.canUndo
+                                                  ? const Color(0xFF6366F1)
+                                                  : borderColor,
                                             ),
                                           ),
                                           child: Row(
                                             mainAxisSize: MainAxisSize.min,
                                             children: [
                                               Icon(
-                                                _isWholesaleMode
-                                                    ? Icons.inventory_2_rounded
-                                                    : Icons.storefront_rounded,
+                                                Icons.undo_rounded,
                                                 size: 14,
-                                                color: _isWholesaleMode
-                                                    ? Colors.white
-                                                    : (isDark
-                                                        ? const Color(
-                                                            0xFFA5B4FC)
-                                                        : const Color(
-                                                            0xFF4F46E5)),
+                                                color: cartState.canUndo
+                                                    ? const Color(0xFF4F46E5)
+                                                    : textSecondary.withValues(
+                                                        alpha: 0.45),
                                               ),
-                                              const SizedBox(width: 6),
+                                              const SizedBox(width: 3),
                                               Text(
-                                                _isWholesaleMode
-                                                    ? PosLocalization.tr(
-                                                        'Wholesale Tier (Active)',
-                                                        settings:
-                                                            widget.settings)
-                                                    : PosLocalization.tr(
-                                                        'Retail Mode',
-                                                        settings:
-                                                            widget.settings),
+                                                PosLocalization.tr('Undo',
+                                                    settings: widget.settings),
                                                 style: TextStyle(
-                                                  fontSize: 11,
-                                                  fontWeight: FontWeight.bold,
-                                                  color: _isWholesaleMode
-                                                      ? Colors.white
-                                                      : textPrimary,
+                                                  fontSize: 10.5,
+                                                  fontWeight: FontWeight.w600,
+                                                  color: cartState.canUndo
+                                                      ? textPrimary
+                                                      : textSecondary
+                                                          .withValues(
+                                                              alpha: 0.45),
                                                 ),
                                               ),
-                                              const SizedBox(width: 6),
-                                              _posShortcutBadge('F12',
-                                                  onSolid: _isWholesaleMode,
-                                                  isDark: isDark),
                                             ],
                                           ),
                                         ),
                                       ),
-                                      const SizedBox(width: 8),
-
-                                      // "+ Custom / Open Item" Pill
-                                      InkWell(
-                                        onTap: _openCustomProductDialog,
-                                        borderRadius: BorderRadius.circular(20),
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Tooltip(
+                                      message: 'Redo Cart Change (Ctrl+Y)',
+                                      child: InkWell(
+                                        onTap: cartState.canRedo
+                                            ? () => ref
+                                                .read(cartProvider.notifier)
+                                                .redo()
+                                            : null,
+                                        borderRadius: BorderRadius.circular(18),
                                         child: Container(
                                           padding: const EdgeInsets.symmetric(
-                                              horizontal: 10, vertical: 4),
+                                              horizontal: 8, vertical: 4),
                                           decoration: BoxDecoration(
                                             color: isDark
-                                                ? const Color(0xFF312E81)
-                                                : const Color(0xFFEEF2FF),
+                                                ? const Color(0xFF1E293B)
+                                                : Colors.white,
                                             borderRadius:
-                                                BorderRadius.circular(20),
+                                                BorderRadius.circular(18),
                                             border: Border.all(
-                                                color: isDark
-                                                    ? const Color(0xFF4338CA)
-                                                    : const Color(0xFFC7D2FE)),
+                                              color: cartState.canRedo
+                                                  ? const Color(0xFF6366F1)
+                                                  : borderColor,
+                                            ),
                                           ),
                                           child: Row(
                                             mainAxisSize: MainAxisSize.min,
                                             children: [
-                                              const Icon(
-                                                  Icons
-                                                      .add_circle_outline_rounded,
-                                                  size: 14,
-                                                  color: Color(0xFF4F46E5)),
-                                              const SizedBox(width: 5),
+                                              Icon(
+                                                Icons.redo_rounded,
+                                                size: 14,
+                                                color: cartState.canRedo
+                                                    ? const Color(0xFF4F46E5)
+                                                    : textSecondary.withValues(
+                                                        alpha: 0.45),
+                                              ),
+                                              const SizedBox(width: 3),
                                               Text(
-                                                PosLocalization.tr(
-                                                    'Custom Item',
+                                                PosLocalization.tr('Redo',
                                                     settings: widget.settings),
                                                 style: TextStyle(
-                                                  fontSize: 11,
-                                                  fontWeight: FontWeight.bold,
-                                                  color: isDark
-                                                      ? const Color(0xFFA5B4FC)
-                                                      : const Color(0xFF4F46E5),
+                                                  fontSize: 10.5,
+                                                  fontWeight: FontWeight.w600,
+                                                  color: cartState.canRedo
+                                                      ? textPrimary
+                                                      : textSecondary
+                                                          .withValues(
+                                                              alpha: 0.45),
                                                 ),
                                               ),
                                             ],
                                           ),
                                         ),
                                       ),
+                                    ),
 
-                                      const SizedBox(width: 10),
+                                    const SizedBox(width: 14),
 
-                                      // Undo / Redo Cart History Buttons
-                                      Tooltip(
-                                        message: 'Undo Cart Change (Ctrl+Z)',
-                                        child: InkWell(
-                                          onTap: cartState.canUndo
-                                              ? () => ref
-                                                  .read(cartProvider.notifier)
-                                                  .undo()
-                                              : null,
-                                          borderRadius:
-                                              BorderRadius.circular(18),
-                                          child: Container(
-                                            padding: const EdgeInsets.symmetric(
-                                                horizontal: 8, vertical: 4),
-                                            decoration: BoxDecoration(
-                                              color: isDark
-                                                  ? const Color(0xFF1E293B)
-                                                  : Colors.white,
-                                              borderRadius:
-                                                  BorderRadius.circular(18),
-                                              border: Border.all(
-                                                color: cartState.canUndo
-                                                    ? const Color(0xFF6366F1)
-                                                    : borderColor,
-                                              ),
-                                            ),
-                                            child: Row(
-                                              mainAxisSize: MainAxisSize.min,
-                                              children: [
-                                                Icon(
-                                                  Icons.undo_rounded,
-                                                  size: 14,
-                                                  color: cartState.canUndo
-                                                      ? const Color(0xFF4F46E5)
-                                                      : textSecondary
-                                                          .withValues(
-                                                              alpha: 0.45),
-                                                ),
-                                                const SizedBox(width: 3),
-                                                Text(
-                                                  PosLocalization.tr('Undo',
-                                                      settings:
-                                                          widget.settings),
-                                                  style: TextStyle(
-                                                    fontSize: 10.5,
-                                                    fontWeight: FontWeight.w600,
-                                                    color: cartState.canUndo
-                                                        ? textPrimary
-                                                        : textSecondary
-                                                            .withValues(
-                                                                alpha: 0.45),
-                                                  ),
-                                                ),
-                                              ],
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                      const SizedBox(width: 6),
-                                      Tooltip(
-                                        message: 'Redo Cart Change (Ctrl+Y)',
-                                        child: InkWell(
-                                          onTap: cartState.canRedo
-                                              ? () => ref
-                                                  .read(cartProvider.notifier)
-                                                  .redo()
-                                              : null,
-                                          borderRadius:
-                                              BorderRadius.circular(18),
-                                          child: Container(
-                                            padding: const EdgeInsets.symmetric(
-                                                horizontal: 8, vertical: 4),
-                                            decoration: BoxDecoration(
-                                              color: isDark
-                                                  ? const Color(0xFF1E293B)
-                                                  : Colors.white,
-                                              borderRadius:
-                                                  BorderRadius.circular(18),
-                                              border: Border.all(
-                                                color: cartState.canRedo
-                                                    ? const Color(0xFF6366F1)
-                                                    : borderColor,
-                                              ),
-                                            ),
-                                            child: Row(
-                                              mainAxisSize: MainAxisSize.min,
-                                              children: [
-                                                Icon(
-                                                  Icons.redo_rounded,
-                                                  size: 14,
-                                                  color: cartState.canRedo
-                                                      ? const Color(0xFF4F46E5)
-                                                      : textSecondary
-                                                          .withValues(
-                                                              alpha: 0.45),
-                                                ),
-                                                const SizedBox(width: 3),
-                                                Text(
-                                                  PosLocalization.tr('Redo',
-                                                      settings:
-                                                          widget.settings),
-                                                  style: TextStyle(
-                                                    fontSize: 10.5,
-                                                    fontWeight: FontWeight.w600,
-                                                    color: cartState.canRedo
-                                                        ? textPrimary
-                                                        : textSecondary
-                                                            .withValues(
-                                                                alpha: 0.45),
-                                                  ),
-                                                ),
-                                              ],
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-
-                                      const SizedBox(width: 14),
-
-                                      // Universal Tag / Flexible Units Hint
-                                      Text(
-                                        PosLocalization.tr(
-                                            'Multi-Unit & Decimal Scale Enabled',
-                                            settings: widget.settings),
-                                        style: TextStyle(
-                                            fontSize: 10, color: textSecondary),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-
-                              // Cart Table Header
-                              Container(
-                                color: subtleBg,
-                                padding: const EdgeInsets.symmetric(
-                                    horizontal: 14, vertical: 10),
-                                child: Row(
-                                  children: [
-                                    SizedBox(
-                                        width: 20,
-                                        child: Text('#',
-                                            style: TextStyle(
-                                                fontSize: 11,
-                                                fontWeight: FontWeight.bold,
-                                                color: textSecondary))),
-                                    Expanded(
-                                        flex: 5,
-                                        child: Text(
-                                            PosLocalization.tr('PRODUCT',
-                                                settings: widget.settings),
-                                            style: TextStyle(
-                                                fontSize: 11,
-                                                fontWeight: FontWeight.bold,
-                                                color: isDark
-                                                    ? const Color(0xFFA5B4FC)
-                                                    : const Color(
-                                                        0xFF4F46E5)))),
-                                    Expanded(
-                                        flex: 3,
-                                        child: Text(
-                                            PosLocalization.tr('QUANTITY',
-                                                settings: widget.settings),
-                                            textAlign: TextAlign.center,
-                                            style: TextStyle(
-                                                fontSize: 11,
-                                                fontWeight: FontWeight.bold,
-                                                color: textSecondary))),
-                                    Expanded(
-                                        flex: 3,
-                                        child: Text(
-                                            PosLocalization.tr('PRICE INC. TAX',
-                                                settings: widget.settings),
-                                            textAlign: TextAlign.center,
-                                            style: TextStyle(
-                                                fontSize: 11,
-                                                fontWeight: FontWeight.bold,
-                                                color: textSecondary))),
-                                    Expanded(
-                                        flex: 2,
-                                        child: Text(
-                                            PosLocalization.tr('SUBTOTAL',
-                                                settings: widget.settings),
-                                            textAlign: TextAlign.right,
-                                            style: TextStyle(
-                                                fontSize: 11,
-                                                fontWeight: FontWeight.bold,
-                                                color: textSecondary))),
-                                    const SizedBox(width: 36),
+                                    // Universal Tag / Flexible Units Hint
+                                    Text(
+                                      PosLocalization.tr(
+                                          'Multi-Unit & Decimal Scale Enabled',
+                                          settings: widget.settings),
+                                      style: TextStyle(
+                                          fontSize: 10, color: textSecondary),
+                                    ),
                                   ],
                                 ),
                               ),
+                            ),
 
-                              // Cart Rows List
-                              Expanded(
-                                child: _cart.isEmpty
-                                    ? Center(
-                                        child: Column(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            Icon(Icons.shopping_cart_outlined,
-                                                size: 54,
-                                                color: isDark
-                                                    ? const Color(0xFF334155)
-                                                    : const Color(0xFFCBD5E1)),
-                                            const SizedBox(height: 10),
-                                            Text(
-                                                PosLocalization.tr(
-                                                    'No products in cart',
-                                                    settings: widget.settings),
-                                                style: TextStyle(
-                                                    color: textSecondary,
-                                                    fontWeight:
-                                                        FontWeight.bold)),
-                                            const SizedBox(height: 4),
-                                            Text(
-                                                PosLocalization.tr(
-                                                    'Scan barcode or select products on the right',
-                                                    settings: widget.settings),
-                                                style: TextStyle(
-                                                    color: textSecondary,
-                                                    fontSize: 12)),
-                                          ],
-                                        ),
-                                      )
-                                    : ListView.separated(
-                                        itemCount: _cart.length,
-                                        separatorBuilder: (_, __) => Divider(
-                                            height: 1, color: borderColor),
-                                        itemBuilder: (context, index) {
-                                          final item = _cart[index];
-                                          return Padding(
-                                            padding: const EdgeInsets.symmetric(
-                                                horizontal: 14, vertical: 8),
-                                            child: Row(
-                                              children: [
-                                                // Index #
-                                                SizedBox(
-                                                    width: 20,
-                                                    child: Text('${index + 1}',
-                                                        style: TextStyle(
-                                                            fontSize: 12,
-                                                            color:
-                                                                textSecondary))),
+                            // Cart Table Header
+                            Container(
+                              color: subtleBg,
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 14, vertical: 10),
+                              child: Row(
+                                children: [
+                                  SizedBox(
+                                      width: 20,
+                                      child: Text('#',
+                                          style: TextStyle(
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.bold,
+                                              color: textSecondary))),
+                                  Expanded(
+                                      flex: 5,
+                                      child: Text(
+                                          PosLocalization.tr('PRODUCT',
+                                              settings: widget.settings),
+                                          style: TextStyle(
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.bold,
+                                              color: isDark
+                                                  ? const Color(0xFFA5B4FC)
+                                                  : const Color(0xFF4F46E5)))),
+                                  Expanded(
+                                      flex: 3,
+                                      child: Text(
+                                          PosLocalization.tr('QUANTITY',
+                                              settings: widget.settings),
+                                          textAlign: TextAlign.center,
+                                          style: TextStyle(
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.bold,
+                                              color: textSecondary))),
+                                  Expanded(
+                                      flex: 3,
+                                      child: Text(
+                                          PosLocalization.tr('PRICE INC. TAX',
+                                              settings: widget.settings),
+                                          textAlign: TextAlign.center,
+                                          style: TextStyle(
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.bold,
+                                              color: textSecondary))),
+                                  Expanded(
+                                      flex: 2,
+                                      child: Text(
+                                          PosLocalization.tr('SUBTOTAL',
+                                              settings: widget.settings),
+                                          textAlign: TextAlign.right,
+                                          style: TextStyle(
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.bold,
+                                              color: textSecondary))),
+                                  const SizedBox(width: 36),
+                                ],
+                              ),
+                            ),
 
-                                                // Thumbnail image
-                                                ProductThumbnail(
-                                                  imagePath: item.product
-                                                      .resolvedImagePath,
-                                                  imageColor:
-                                                      item.product.imageColor,
-                                                  size: 36,
-                                                  borderRadius: 6,
-                                                ),
-                                                const SizedBox(width: 10),
+                            // Cart Rows List
+                            Expanded(
+                              child: _cart.isEmpty
+                                  ? Center(
+                                      child: Column(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Icon(Icons.shopping_cart_outlined,
+                                              size: 54,
+                                              color: isDark
+                                                  ? const Color(0xFF334155)
+                                                  : const Color(0xFFCBD5E1)),
+                                          const SizedBox(height: 10),
+                                          Text(
+                                              PosLocalization.tr(
+                                                  'No products in cart',
+                                                  settings: widget.settings),
+                                              style: TextStyle(
+                                                  color: textSecondary,
+                                                  fontWeight: FontWeight.bold)),
+                                          const SizedBox(height: 4),
+                                          Text(
+                                              PosLocalization.tr(
+                                                  'Scan barcode or select products on the right',
+                                                  settings: widget.settings),
+                                              style: TextStyle(
+                                                  color: textSecondary,
+                                                  fontSize: 12)),
+                                        ],
+                                      ),
+                                    )
+                                  : ListView.separated(
+                                      itemCount: _cart.length,
+                                      separatorBuilder: (_, __) => Divider(
+                                          height: 1, color: borderColor),
+                                      itemBuilder: (context, index) {
+                                        final item = _cart[index];
+                                        return Padding(
+                                          padding: const EdgeInsets.symmetric(
+                                              horizontal: 14, vertical: 8),
+                                          child: Row(
+                                            children: [
+                                              // Index #
+                                              SizedBox(
+                                                  width: 20,
+                                                  child: Text('${index + 1}',
+                                                      style: TextStyle(
+                                                          fontSize: 12,
+                                                          color:
+                                                              textSecondary))),
 
-                                                // Product Name (Dark) + SKU & Stock + Batch & Expiry
-                                                Expanded(
-                                                  flex: 5,
-                                                  child: Column(
-                                                    crossAxisAlignment:
-                                                        CrossAxisAlignment
-                                                            .start,
-                                                    children: [
-                                                      Row(
-                                                        children: [
-                                                          if (item.isReturnItem)
-                                                            Container(
-                                                              margin:
-                                                                  const EdgeInsets
-                                                                      .only(
-                                                                      right: 6),
-                                                              padding:
-                                                                  const EdgeInsets
-                                                                      .symmetric(
-                                                                      horizontal:
-                                                                          5,
-                                                                      vertical:
-                                                                          1),
-                                                              decoration:
-                                                                  BoxDecoration(
-                                                                color: const Color(
-                                                                    0xFFDC2626),
-                                                                borderRadius:
-                                                                    BorderRadius
-                                                                        .circular(
-                                                                            4),
-                                                              ),
-                                                              child: Text(
-                                                                PosLocalization.tr(
-                                                                    'RETURN',
-                                                                    settings: widget
-                                                                        .settings),
-                                                                style:
-                                                                    const TextStyle(
-                                                                  color: Colors
-                                                                      .white,
-                                                                  fontSize: 9,
-                                                                  fontWeight:
-                                                                      FontWeight
-                                                                          .bold,
-                                                                ),
-                                                              ),
+                                              // Thumbnail image
+                                              ProductThumbnail(
+                                                imagePath: item
+                                                    .product.resolvedImagePath,
+                                                imageColor:
+                                                    item.product.imageColor,
+                                                size: 36,
+                                                borderRadius: 6,
+                                              ),
+                                              const SizedBox(width: 10),
+
+                                              // Product Name (Dark) + SKU & Stock + Batch & Expiry
+                                              Expanded(
+                                                flex: 5,
+                                                child: Column(
+                                                  crossAxisAlignment:
+                                                      CrossAxisAlignment.start,
+                                                  children: [
+                                                    Row(
+                                                      children: [
+                                                        if (item.isReturnItem)
+                                                          Container(
+                                                            margin:
+                                                                const EdgeInsets
+                                                                    .only(
+                                                                    right: 6),
+                                                            padding:
+                                                                const EdgeInsets
+                                                                    .symmetric(
+                                                                    horizontal:
+                                                                        5,
+                                                                    vertical:
+                                                                        1),
+                                                            decoration:
+                                                                BoxDecoration(
+                                                              color: const Color(
+                                                                  0xFFDC2626),
+                                                              borderRadius:
+                                                                  BorderRadius
+                                                                      .circular(
+                                                                          4),
                                                             ),
-                                                          Expanded(
                                                             child: Text(
-                                                              item.displayName,
+                                                              PosLocalization.tr(
+                                                                  'RETURN',
+                                                                  settings: widget
+                                                                      .settings),
+                                                              style:
+                                                                  const TextStyle(
+                                                                color: Colors
+                                                                    .white,
+                                                                fontSize: 9,
+                                                                fontWeight:
+                                                                    FontWeight
+                                                                        .bold,
+                                                              ),
+                                                            ),
+                                                          ),
+                                                        Expanded(
+                                                          child: Text(
+                                                            item.displayName,
+                                                            style: TextStyle(
+                                                                fontWeight:
+                                                                    FontWeight
+                                                                        .bold,
+                                                                fontSize: 13,
+                                                                color: item
+                                                                        .isReturnItem
+                                                                    ? const Color(
+                                                                        0xFFEF4444)
+                                                                    : textPrimary),
+                                                            maxLines: 1,
+                                                            overflow:
+                                                                TextOverflow
+                                                                    .ellipsis,
+                                                          ),
+                                                        ),
+                                                      ],
+                                                    ),
+                                                    const SizedBox(height: 2),
+                                                    Wrap(
+                                                      spacing: 6,
+                                                      runSpacing: 2,
+                                                      children: [
+                                                        Text(
+                                                          '${item.product.sku} â€¢ ${item.product.stockQuantity.toInt()} left',
+                                                          style: TextStyle(
+                                                              fontSize: 11,
+                                                              color:
+                                                                  textSecondary),
+                                                        ),
+                                                        if (item.batchNumber !=
+                                                                null &&
+                                                            item.batchNumber!
+                                                                .isNotEmpty)
+                                                          Container(
+                                                            padding:
+                                                                const EdgeInsets
+                                                                    .symmetric(
+                                                                    horizontal:
+                                                                        5,
+                                                                    vertical:
+                                                                        1),
+                                                            decoration:
+                                                                BoxDecoration(
+                                                              color: isDark
+                                                                  ? const Color(
+                                                                      0xFF312E81)
+                                                                  : const Color(
+                                                                      0xFFEEF2FF),
+                                                              borderRadius:
+                                                                  BorderRadius
+                                                                      .circular(
+                                                                          3),
+                                                              border: Border.all(
+                                                                  color: isDark
+                                                                      ? const Color(
+                                                                          0xFF4338CA)
+                                                                      : const Color(
+                                                                          0xFFC7D2FE)),
+                                                            ),
+                                                            child: Text(
+                                                              'Batch: ${item.batchNumber}',
                                                               style: TextStyle(
+                                                                  fontSize: 10,
                                                                   fontWeight:
                                                                       FontWeight
                                                                           .bold,
-                                                                  fontSize: 13,
-                                                                  color: item
-                                                                          .isReturnItem
+                                                                  color: isDark
                                                                       ? const Color(
-                                                                          0xFFEF4444)
-                                                                      : textPrimary),
-                                                              maxLines: 1,
-                                                              overflow:
-                                                                  TextOverflow
-                                                                      .ellipsis,
+                                                                          0xFFA5B4FC)
+                                                                      : const Color(
+                                                                          0xFF4F46E5)),
                                                             ),
                                                           ),
-                                                        ],
-                                                      ),
-                                                      const SizedBox(height: 2),
-                                                      Wrap(
-                                                        spacing: 6,
-                                                        runSpacing: 2,
-                                                        children: [
-                                                          Text(
-                                                            '${item.product.sku} â€¢ ${item.product.stockQuantity.toInt()} left',
-                                                            style: TextStyle(
-                                                                fontSize: 11,
-                                                                color:
-                                                                    textSecondary),
-                                                          ),
-                                                          if (item.batchNumber !=
-                                                                  null &&
-                                                              item.batchNumber!
-                                                                  .isNotEmpty)
-                                                            Container(
-                                                              padding:
-                                                                  const EdgeInsets
-                                                                      .symmetric(
-                                                                      horizontal:
-                                                                          5,
-                                                                      vertical:
-                                                                          1),
-                                                              decoration:
-                                                                  BoxDecoration(
-                                                                color: isDark
-                                                                    ? const Color(
-                                                                        0xFF312E81)
-                                                                    : const Color(
-                                                                        0xFFEEF2FF),
-                                                                borderRadius:
-                                                                    BorderRadius
-                                                                        .circular(
-                                                                            3),
-                                                                border: Border.all(
-                                                                    color: isDark
-                                                                        ? const Color(
-                                                                            0xFF4338CA)
-                                                                        : const Color(
-                                                                            0xFFC7D2FE)),
-                                                              ),
-                                                              child: Text(
-                                                                'Batch: ${item.batchNumber}',
-                                                                style: TextStyle(
-                                                                    fontSize:
-                                                                        10,
-                                                                    fontWeight:
-                                                                        FontWeight
-                                                                            .bold,
-                                                                    color: isDark
-                                                                        ? const Color(
-                                                                            0xFFA5B4FC)
-                                                                        : const Color(
-                                                                            0xFF4F46E5)),
-                                                              ),
-                                                            ),
-                                                          if (item.expiryDate !=
-                                                                  null &&
-                                                              item.expiryDate!
-                                                                  .isNotEmpty)
-                                                            Builder(
-                                                              builder: (_) {
-                                                                final expDays =
-                                                                    _getDaysUntilExpiry(
-                                                                        item.expiryDate);
-                                                                final isExp =
-                                                                    expDays !=
-                                                                            null &&
-                                                                        expDays <
-                                                                            0;
-                                                                final isNear =
-                                                                    expDays !=
-                                                                            null &&
-                                                                        expDays >=
-                                                                            0 &&
-                                                                        expDays <=
-                                                                            60;
-                                                                final bg = isExp
-                                                                    ? (isDark
-                                                                        ? const Color(
-                                                                            0xFF450A0A)
-                                                                        : const Color(
-                                                                            0xFFFEE2E2))
-                                                                    : (isNear
-                                                                        ? (isDark
-                                                                            ? const Color(
-                                                                                0xFF451A03)
-                                                                            : const Color(
-                                                                                0xFFFEF3C7))
-                                                                        : (isDark
-                                                                            ? const Color(0xFF1E293B)
-                                                                            : const Color(0xFFF1F5F9)));
-                                                                final border = isExp
-                                                                    ? (isDark
-                                                                        ? const Color(
-                                                                            0xFF7F1D1D)
-                                                                        : const Color(
-                                                                            0xFFFECACA))
-                                                                    : (isNear
-                                                                        ? (isDark
-                                                                            ? const Color(
-                                                                                0xFF78350F)
-                                                                            : const Color(
-                                                                                0xFFFDE68A))
-                                                                        : (isDark
-                                                                            ? const Color(0xFF334155)
-                                                                            : const Color(0xFFCBD5E1)));
-                                                                final textCol = isExp
-                                                                    ? (isDark
-                                                                        ? const Color(
-                                                                            0xFFF87171)
-                                                                        : const Color(
-                                                                            0xFFDC2626))
-                                                                    : (isNear
-                                                                        ? (isDark
-                                                                            ? const Color(0xFFFCD34D)
-                                                                            : const Color(0xFFD97706))
-                                                                        : textSecondary);
-                                                                final label = isExp
-                                                                    ? 'EXPIRED: ${item.expiryDate}'
-                                                                    : (isNear
-                                                                        ? 'Nearing Expiry: ${item.expiryDate} (${expDays}d left)'
-                                                                        : 'Exp: ${item.expiryDate}');
-                                                                return Container(
-                                                                  padding: const EdgeInsets
-                                                                      .symmetric(
-                                                                      horizontal:
-                                                                          5,
-                                                                      vertical:
-                                                                          1),
-                                                                  decoration:
-                                                                      BoxDecoration(
-                                                                    color: bg,
-                                                                    borderRadius:
-                                                                        BorderRadius
-                                                                            .circular(3),
-                                                                    border: Border.all(
-                                                                        color:
-                                                                            border),
-                                                                  ),
-                                                                  child: Row(
-                                                                    mainAxisSize:
-                                                                        MainAxisSize
-                                                                            .min,
-                                                                    children: [
-                                                                      if (isExp ||
-                                                                          isNear) ...[
-                                                                        Icon(
-                                                                          isExp
-                                                                              ? Icons.cancel_outlined
-                                                                              : Icons.warning_amber_rounded,
-                                                                          size:
-                                                                              11,
+                                                        if (item.expiryDate !=
+                                                                null &&
+                                                            item.expiryDate!
+                                                                .isNotEmpty)
+                                                          Builder(
+                                                            builder: (_) {
+                                                              final expDays =
+                                                                  _getDaysUntilExpiry(
+                                                                      item.expiryDate);
+                                                              final isExp =
+                                                                  expDays !=
+                                                                          null &&
+                                                                      expDays <
+                                                                          0;
+                                                              final isNear =
+                                                                  expDays !=
+                                                                          null &&
+                                                                      expDays >=
+                                                                          0 &&
+                                                                      expDays <=
+                                                                          60;
+                                                              final bg = isExp
+                                                                  ? (isDark
+                                                                      ? const Color(
+                                                                          0xFF450A0A)
+                                                                      : const Color(
+                                                                          0xFFFEE2E2))
+                                                                  : (isNear
+                                                                      ? (isDark
+                                                                          ? const Color(
+                                                                              0xFF451A03)
+                                                                          : const Color(
+                                                                              0xFFFEF3C7))
+                                                                      : (isDark
+                                                                          ? const Color(
+                                                                              0xFF1E293B)
+                                                                          : const Color(
+                                                                              0xFFF1F5F9)));
+                                                              final border = isExp
+                                                                  ? (isDark
+                                                                      ? const Color(
+                                                                          0xFF7F1D1D)
+                                                                      : const Color(
+                                                                          0xFFFECACA))
+                                                                  : (isNear
+                                                                      ? (isDark
+                                                                          ? const Color(
+                                                                              0xFF78350F)
+                                                                          : const Color(
+                                                                              0xFFFDE68A))
+                                                                      : (isDark
+                                                                          ? const Color(
+                                                                              0xFF334155)
+                                                                          : const Color(
+                                                                              0xFFCBD5E1)));
+                                                              final textCol = isExp
+                                                                  ? (isDark
+                                                                      ? const Color(
+                                                                          0xFFF87171)
+                                                                      : const Color(
+                                                                          0xFFDC2626))
+                                                                  : (isNear
+                                                                      ? (isDark
+                                                                          ? const Color(
+                                                                              0xFFFCD34D)
+                                                                          : const Color(
+                                                                              0xFFD97706))
+                                                                      : textSecondary);
+                                                              final label = isExp
+                                                                  ? 'EXPIRED: ${item.expiryDate}'
+                                                                  : (isNear
+                                                                      ? 'Nearing Expiry: ${item.expiryDate} (${expDays}d left)'
+                                                                      : 'Exp: ${item.expiryDate}');
+                                                              return Container(
+                                                                padding: const EdgeInsets
+                                                                    .symmetric(
+                                                                    horizontal:
+                                                                        5,
+                                                                    vertical:
+                                                                        1),
+                                                                decoration:
+                                                                    BoxDecoration(
+                                                                  color: bg,
+                                                                  borderRadius:
+                                                                      BorderRadius
+                                                                          .circular(
+                                                                              3),
+                                                                  border: Border
+                                                                      .all(
                                                                           color:
-                                                                              textCol,
-                                                                        ),
-                                                                        const SizedBox(
-                                                                            width:
-                                                                                3),
-                                                                      ],
-                                                                      Text(
-                                                                        label,
-                                                                        style: TextStyle(
-                                                                            fontSize:
-                                                                                10,
-                                                                            fontWeight:
-                                                                                FontWeight.bold,
-                                                                            color: textCol),
+                                                                              border),
+                                                                ),
+                                                                child: Row(
+                                                                  mainAxisSize:
+                                                                      MainAxisSize
+                                                                          .min,
+                                                                  children: [
+                                                                    if (isExp ||
+                                                                        isNear) ...[
+                                                                      Icon(
+                                                                        isExp
+                                                                            ? Icons.cancel_outlined
+                                                                            : Icons.warning_amber_rounded,
+                                                                        size:
+                                                                            11,
+                                                                        color:
+                                                                            textCol,
                                                                       ),
+                                                                      const SizedBox(
+                                                                          width:
+                                                                              3),
                                                                     ],
-                                                                  ),
-                                                                );
-                                                              },
+                                                                    Text(
+                                                                      label,
+                                                                      style: TextStyle(
+                                                                          fontSize:
+                                                                              10,
+                                                                          fontWeight: FontWeight
+                                                                              .bold,
+                                                                          color:
+                                                                              textCol),
+                                                                    ),
+                                                                  ],
+                                                                ),
+                                                              );
+                                                            },
+                                                          ),
+                                                        if (item.bonusQuantity >
+                                                            0)
+                                                          Container(
+                                                            padding:
+                                                                const EdgeInsets
+                                                                    .symmetric(
+                                                                    horizontal:
+                                                                        5,
+                                                                    vertical:
+                                                                        1),
+                                                            decoration:
+                                                                BoxDecoration(
+                                                              color: isDark
+                                                                  ? const Color(
+                                                                      0xFF052E16)
+                                                                  : const Color(
+                                                                      0xFFECFDF5),
+                                                              borderRadius:
+                                                                  BorderRadius
+                                                                      .circular(
+                                                                          3),
+                                                              border: Border.all(
+                                                                  color: isDark
+                                                                      ? const Color(
+                                                                          0xFF065F46)
+                                                                      : const Color(
+                                                                          0xFFA7F3D0)),
                                                             ),
-                                                          if (item.bonusQuantity >
-                                                              0)
-                                                            Container(
+                                                            child: Text(
+                                                              '+Bonus: ${item.bonusQuantity.toInt()}',
+                                                              style: TextStyle(
+                                                                  fontSize: 10,
+                                                                  fontWeight:
+                                                                      FontWeight
+                                                                          .bold,
+                                                                  color: isDark
+                                                                      ? const Color(
+                                                                          0xFF6EE7B7)
+                                                                      : const Color(
+                                                                          0xFF059669)),
+                                                            ),
+                                                          ),
+                                                        if (item.calculatedDiscount >
+                                                            0)
+                                                          Container(
+                                                            padding:
+                                                                const EdgeInsets
+                                                                    .symmetric(
+                                                                    horizontal:
+                                                                        5,
+                                                                    vertical:
+                                                                        1),
+                                                            decoration:
+                                                                BoxDecoration(
+                                                              color: isDark
+                                                                  ? const Color(
+                                                                      0xFF450A0A)
+                                                                  : const Color(
+                                                                      0xFFFEE2E2),
+                                                              borderRadius:
+                                                                  BorderRadius
+                                                                      .circular(
+                                                                          3),
+                                                              border: Border.all(
+                                                                  color: isDark
+                                                                      ? const Color(
+                                                                          0xFF7F1D1D)
+                                                                      : const Color(
+                                                                          0xFFFECACA)),
+                                                            ),
+                                                            child: Text(
+                                                              item.packDiscount >
+                                                                      0
+                                                                  ? 'Disc: ${item.packDiscount.toStringAsFixed(0)}% (-$currency ${item.calculatedDiscount.toStringAsFixed(2)})'
+                                                                  : 'Disc: -$currency ${item.calculatedDiscount.toStringAsFixed(2)}',
+                                                              style: TextStyle(
+                                                                  fontSize: 10,
+                                                                  fontWeight:
+                                                                      FontWeight
+                                                                          .bold,
+                                                                  color: isDark
+                                                                      ? const Color(
+                                                                          0xFFF87171)
+                                                                      : const Color(
+                                                                          0xFFDC2626)),
+                                                            ),
+                                                          ),
+                                                      ],
+                                                    ),
+                                                  ],
+                                                ),
+                                              ),
+
+                                              // Quantity Stepper: [-] 1.00 [+] Pieces
+                                              Expanded(
+                                                flex: 3,
+                                                child: Column(
+                                                  children: [
+                                                    FittedBox(
+                                                      fit: BoxFit.scaleDown,
+                                                      child: Row(
+                                                        mainAxisAlignment:
+                                                            MainAxisAlignment
+                                                                .center,
+                                                        children: [
+                                                          // [-] Red button
+                                                          InkWell(
+                                                            onTap: () => ref
+                                                                .read(cartProvider
+                                                                    .notifier)
+                                                                .decrementQuantity(
+                                                                    index),
+                                                            borderRadius:
+                                                                BorderRadius
+                                                                    .circular(
+                                                                        4),
+                                                            child: Container(
                                                               padding:
                                                                   const EdgeInsets
                                                                       .symmetric(
                                                                       horizontal:
-                                                                          5,
+                                                                          6,
                                                                       vertical:
-                                                                          1),
-                                                              decoration:
-                                                                  BoxDecoration(
-                                                                color: isDark
-                                                                    ? const Color(
-                                                                        0xFF052E16)
-                                                                    : const Color(
-                                                                        0xFFECFDF5),
-                                                                borderRadius:
-                                                                    BorderRadius
-                                                                        .circular(
-                                                                            3),
-                                                                border: Border.all(
-                                                                    color: isDark
-                                                                        ? const Color(
-                                                                            0xFF065F46)
-                                                                        : const Color(
-                                                                            0xFFA7F3D0)),
-                                                              ),
-                                                              child: Text(
-                                                                '+Bonus: ${item.bonusQuantity.toInt()}',
-                                                                style: TextStyle(
-                                                                    fontSize:
-                                                                        10,
-                                                                    fontWeight:
-                                                                        FontWeight
-                                                                            .bold,
-                                                                    color: isDark
-                                                                        ? const Color(
-                                                                            0xFF6EE7B7)
-                                                                        : const Color(
-                                                                            0xFF059669)),
-                                                              ),
-                                                            ),
-                                                          if (item.calculatedDiscount >
-                                                              0)
-                                                            Container(
-                                                              padding:
-                                                                  const EdgeInsets
-                                                                      .symmetric(
-                                                                      horizontal:
-                                                                          5,
-                                                                      vertical:
-                                                                          1),
+                                                                          3),
                                                               decoration:
                                                                   BoxDecoration(
                                                                 color: isDark
@@ -10473,174 +10435,30 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen> {
                                                                 borderRadius:
                                                                     BorderRadius
                                                                         .circular(
-                                                                            3),
-                                                                border: Border.all(
-                                                                    color: isDark
-                                                                        ? const Color(
-                                                                            0xFF7F1D1D)
-                                                                        : const Color(
-                                                                            0xFFFECACA)),
-                                                              ),
-                                                              child: Text(
-                                                                item.packDiscount >
-                                                                        0
-                                                                    ? 'Disc: ${item.packDiscount.toStringAsFixed(0)}% (-$currency ${item.calculatedDiscount.toStringAsFixed(2)})'
-                                                                    : 'Disc: -$currency ${item.calculatedDiscount.toStringAsFixed(2)}',
-                                                                style: TextStyle(
-                                                                    fontSize:
-                                                                        10,
-                                                                    fontWeight:
-                                                                        FontWeight
-                                                                            .bold,
-                                                                    color: isDark
-                                                                        ? const Color(
-                                                                            0xFFF87171)
-                                                                        : const Color(
-                                                                            0xFFDC2626)),
-                                                              ),
-                                                            ),
-                                                        ],
-                                                      ),
-                                                    ],
-                                                  ),
-                                                ),
-
-                                                // Quantity Stepper: [-] 1.00 [+] Pieces
-                                                Expanded(
-                                                  flex: 3,
-                                                  child: Column(
-                                                    children: [
-                                                      FittedBox(
-                                                        fit: BoxFit.scaleDown,
-                                                        child: Row(
-                                                          mainAxisAlignment:
-                                                              MainAxisAlignment
-                                                                  .center,
-                                                          children: [
-                                                            // [-] Red button
-                                                            InkWell(
-                                                              onTap: () => ref
-                                                                  .read(cartProvider
-                                                                      .notifier)
-                                                                  .decrementQuantity(
-                                                                      index),
-                                                              borderRadius:
-                                                                  BorderRadius
-                                                                      .circular(
-                                                                          4),
-                                                              child: Container(
-                                                                padding: const EdgeInsets
-                                                                    .symmetric(
-                                                                    horizontal:
-                                                                        6,
-                                                                    vertical:
-                                                                        3),
-                                                                decoration:
-                                                                    BoxDecoration(
-                                                                  color: isDark
-                                                                      ? const Color(
-                                                                          0xFF450A0A)
-                                                                      : const Color(
-                                                                          0xFFFEE2E2),
-                                                                  borderRadius:
-                                                                      BorderRadius
-                                                                          .circular(
-                                                                              4),
-                                                                ),
-                                                                child: const Text(
-                                                                    '-',
-                                                                    style: TextStyle(
-                                                                        color: Color(
-                                                                            0xFFEF4444),
-                                                                        fontWeight:
-                                                                            FontWeight
-                                                                                .bold,
-                                                                        fontSize:
-                                                                            16)),
-                                                              ),
-                                                            ),
-                                                            Padding(
-                                                              padding:
-                                                                  const EdgeInsets
-                                                                      .symmetric(
-                                                                      horizontal:
-                                                                          6),
-                                                              child: InkWell(
-                                                                onTap: () =>
-                                                                    _openQuantityDialog(
-                                                                        item,
-                                                                        index),
-                                                                borderRadius:
-                                                                    BorderRadius
-                                                                        .circular(
                                                                             4),
-                                                                child:
-                                                                    Container(
-                                                                  padding: const EdgeInsets
-                                                                      .symmetric(
-                                                                      horizontal:
-                                                                          6,
-                                                                      vertical:
-                                                                          2),
-                                                                  decoration:
-                                                                      BoxDecoration(
-                                                                    color: isDark
-                                                                        ? const Color(
-                                                                            0xFF334155)
-                                                                        : const Color(
-                                                                            0xFFF1F5F9),
-                                                                    borderRadius:
-                                                                        BorderRadius
-                                                                            .circular(4),
-                                                                    border: Border.all(
-                                                                        color: isDark
-                                                                            ? const Color(
-                                                                                0xFF475569)
-                                                                            : const Color(
-                                                                                0xFFCBD5E1),
-                                                                        width:
-                                                                            0.8),
-                                                                  ),
-                                                                  child: Row(
-                                                                    mainAxisSize:
-                                                                        MainAxisSize
-                                                                            .min,
-                                                                    children: [
-                                                                      Text(
-                                                                        item.quantity == item.quantity.toInt()
-                                                                            ? item.quantity
-                                                                                .toInt()
-                                                                                .toString()
-                                                                            : item.quantity.toStringAsFixed(widget.settings.quantityPrecision > 0
-                                                                                ? widget.settings.quantityPrecision
-                                                                                : 2),
-                                                                        style: TextStyle(
-                                                                            fontWeight: FontWeight
-                                                                                .bold,
-                                                                            fontSize:
-                                                                                13,
-                                                                            color:
-                                                                                textPrimary),
-                                                                      ),
-                                                                      const SizedBox(
-                                                                          width:
-                                                                              3),
-                                                                      Icon(
-                                                                          Icons
-                                                                              .edit_note_rounded,
-                                                                          size:
-                                                                              13,
-                                                                          color:
-                                                                              textSecondary),
-                                                                    ],
-                                                                  ),
-                                                                ),
                                                               ),
+                                                              child: const Text(
+                                                                  '-',
+                                                                  style: TextStyle(
+                                                                      color: Color(
+                                                                          0xFFEF4444),
+                                                                      fontWeight:
+                                                                          FontWeight
+                                                                              .bold,
+                                                                      fontSize:
+                                                                          16)),
                                                             ),
-                                                            // [+] Green button
-                                                            InkWell(
+                                                          ),
+                                                          Padding(
+                                                            padding:
+                                                                const EdgeInsets
+                                                                    .symmetric(
+                                                                    horizontal:
+                                                                        6),
+                                                            child: InkWell(
                                                               onTap: () =>
-                                                                  _tryIncrementCartItem(
+                                                                  _openQuantityDialog(
+                                                                      item,
                                                                       index),
                                                               borderRadius:
                                                                   BorderRadius
@@ -10652,907 +10470,1145 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen> {
                                                                     horizontal:
                                                                         6,
                                                                     vertical:
-                                                                        3),
+                                                                        2),
                                                                 decoration:
                                                                     BoxDecoration(
                                                                   color: isDark
                                                                       ? const Color(
-                                                                          0xFF052E16)
+                                                                          0xFF334155)
                                                                       : const Color(
-                                                                          0xFFDCFCE7),
+                                                                          0xFFF1F5F9),
                                                                   borderRadius:
                                                                       BorderRadius
                                                                           .circular(
                                                                               4),
+                                                                  border: Border.all(
+                                                                      color: isDark
+                                                                          ? const Color(
+                                                                              0xFF475569)
+                                                                          : const Color(
+                                                                              0xFFCBD5E1),
+                                                                      width:
+                                                                          0.8),
                                                                 ),
-                                                                child: const Text(
-                                                                    '+',
-                                                                    style: TextStyle(
-                                                                        color: Color(
-                                                                            0xFF16A34A),
-                                                                        fontWeight:
-                                                                            FontWeight
-                                                                                .bold,
-                                                                        fontSize:
-                                                                            16)),
-                                                              ),
-                                                            ),
-                                                          ],
-                                                        ),
-                                                      ),
-                                                      const SizedBox(height: 3),
-                                                      _buildCartItemUnitDropdown(
-                                                          item, index, isDark),
-                                                    ],
-                                                  ),
-                                                ),
-
-                                                // Price Inc. Tax input field (Click to edit price / item discount)
-                                                Expanded(
-                                                  flex: 3,
-                                                  child: Center(
-                                                    child: Tooltip(
-                                                      message:
-                                                          'Click to edit item price or discount',
-                                                      child: InkWell(
-                                                        onTap: () =>
-                                                            _showItemDiscountDialog(
-                                                                item, index),
-                                                        borderRadius:
-                                                            BorderRadius
-                                                                .circular(4),
-                                                        child: Container(
-                                                          width: 86,
-                                                          height: 32,
-                                                          padding:
-                                                              const EdgeInsets
-                                                                  .symmetric(
-                                                                  horizontal:
-                                                                      6),
-                                                          decoration:
-                                                              BoxDecoration(
-                                                            color: inputBg,
-                                                            borderRadius:
-                                                                BorderRadius
-                                                                    .circular(
-                                                                        4),
-                                                            border: Border.all(
-                                                                color: item.calculatedDiscount >
-                                                                        0
-                                                                    ? const Color(
-                                                                        0xFFEF4444)
-                                                                    : inputBorder),
-                                                          ),
-                                                          alignment:
-                                                              Alignment.center,
-                                                          child: FittedBox(
-                                                            fit: BoxFit
-                                                                .scaleDown,
-                                                            child: Column(
-                                                              mainAxisSize:
-                                                                  MainAxisSize
-                                                                      .min,
-                                                              children: [
-                                                                Row(
-                                                                  mainAxisAlignment:
-                                                                      MainAxisAlignment
-                                                                          .center,
+                                                                child: Row(
+                                                                  mainAxisSize:
+                                                                      MainAxisSize
+                                                                          .min,
                                                                   children: [
                                                                     Text(
-                                                                      item.unitPrice
-                                                                          .toStringAsFixed(
-                                                                              2),
-                                                                      style:
-                                                                          TextStyle(
-                                                                        fontWeight:
-                                                                            FontWeight.bold,
-                                                                        fontSize:
-                                                                            12,
-                                                                        color: item.calculatedDiscount >
-                                                                                0
-                                                                            ? const Color(0xFFEF4444)
-                                                                            : textPrimary,
-                                                                      ),
+                                                                      item.quantity ==
+                                                                              item.quantity
+                                                                                  .toInt()
+                                                                          ? item
+                                                                              .quantity
+                                                                              .toInt()
+                                                                              .toString()
+                                                                          : item.quantity.toStringAsFixed(widget.settings.quantityPrecision > 0
+                                                                              ? widget.settings.quantityPrecision
+                                                                              : 2),
+                                                                      style: TextStyle(
+                                                                          fontWeight: FontWeight
+                                                                              .bold,
+                                                                          fontSize:
+                                                                              13,
+                                                                          color:
+                                                                              textPrimary),
                                                                     ),
                                                                     const SizedBox(
                                                                         width:
                                                                             3),
                                                                     Icon(
                                                                         Icons
-                                                                            .edit,
+                                                                            .edit_note_rounded,
                                                                         size:
-                                                                            10,
+                                                                            13,
                                                                         color:
                                                                             textSecondary),
                                                                   ],
                                                                 ),
-                                                                if (item.calculatedDiscount >
-                                                                    0)
-                                                                  Text(
-                                                                    item.discountType ==
-                                                                                'percentage' &&
-                                                                            item.discountValue >
-                                                                                0
-                                                                        ? '-${item.discountValue.toStringAsFixed(item.discountValue == item.discountValue.roundToDouble() ? 0 : 1)}%'
-                                                                        : '-$currency${item.calculatedDiscount.toStringAsFixed(0)}',
-                                                                    style: const TextStyle(
-                                                                        fontSize:
-                                                                            9,
-                                                                        fontWeight:
-                                                                            FontWeight
-                                                                                .bold,
-                                                                        color: Color(
-                                                                            0xFFEF4444)),
-                                                                  ),
-                                                              ],
+                                                              ),
                                                             ),
+                                                          ),
+                                                          // [+] Green button
+                                                          InkWell(
+                                                            onTap: () =>
+                                                                _tryIncrementCartItem(
+                                                                    index),
+                                                            borderRadius:
+                                                                BorderRadius
+                                                                    .circular(
+                                                                        4),
+                                                            child: Container(
+                                                              padding:
+                                                                  const EdgeInsets
+                                                                      .symmetric(
+                                                                      horizontal:
+                                                                          6,
+                                                                      vertical:
+                                                                          3),
+                                                              decoration:
+                                                                  BoxDecoration(
+                                                                color: isDark
+                                                                    ? const Color(
+                                                                        0xFF052E16)
+                                                                    : const Color(
+                                                                        0xFFDCFCE7),
+                                                                borderRadius:
+                                                                    BorderRadius
+                                                                        .circular(
+                                                                            4),
+                                                              ),
+                                                              child: const Text(
+                                                                  '+',
+                                                                  style: TextStyle(
+                                                                      color: Color(
+                                                                          0xFF16A34A),
+                                                                      fontWeight:
+                                                                          FontWeight
+                                                                              .bold,
+                                                                      fontSize:
+                                                                          16)),
+                                                            ),
+                                                          ),
+                                                        ],
+                                                      ),
+                                                    ),
+                                                    const SizedBox(height: 3),
+                                                    _buildCartItemUnitDropdown(
+                                                        item, index, isDark),
+                                                  ],
+                                                ),
+                                              ),
+
+                                              // Price Inc. Tax input field (Click to edit price / item discount)
+                                              Expanded(
+                                                flex: 3,
+                                                child: Center(
+                                                  child: Tooltip(
+                                                    message:
+                                                        'Click to edit item price or discount',
+                                                    child: InkWell(
+                                                      onTap: () =>
+                                                          _showItemDiscountDialog(
+                                                              item, index),
+                                                      borderRadius:
+                                                          BorderRadius.circular(
+                                                              4),
+                                                      child: Container(
+                                                        width: 86,
+                                                        height: 32,
+                                                        padding:
+                                                            const EdgeInsets
+                                                                .symmetric(
+                                                                horizontal: 6),
+                                                        decoration:
+                                                            BoxDecoration(
+                                                          color: inputBg,
+                                                          borderRadius:
+                                                              BorderRadius
+                                                                  .circular(4),
+                                                          border: Border.all(
+                                                              color: item.calculatedDiscount >
+                                                                      0
+                                                                  ? const Color(
+                                                                      0xFFEF4444)
+                                                                  : inputBorder),
+                                                        ),
+                                                        alignment:
+                                                            Alignment.center,
+                                                        child: FittedBox(
+                                                          fit: BoxFit.scaleDown,
+                                                          child: Column(
+                                                            mainAxisSize:
+                                                                MainAxisSize
+                                                                    .min,
+                                                            children: [
+                                                              Row(
+                                                                mainAxisAlignment:
+                                                                    MainAxisAlignment
+                                                                        .center,
+                                                                children: [
+                                                                  Text(
+                                                                    item.unitPrice
+                                                                        .toStringAsFixed(
+                                                                            2),
+                                                                    style:
+                                                                        TextStyle(
+                                                                      fontWeight:
+                                                                          FontWeight
+                                                                              .bold,
+                                                                      fontSize:
+                                                                          12,
+                                                                      color: item.calculatedDiscount >
+                                                                              0
+                                                                          ? const Color(
+                                                                              0xFFEF4444)
+                                                                          : textPrimary,
+                                                                    ),
+                                                                  ),
+                                                                  const SizedBox(
+                                                                      width: 3),
+                                                                  Icon(
+                                                                      Icons
+                                                                          .edit,
+                                                                      size: 10,
+                                                                      color:
+                                                                          textSecondary),
+                                                                ],
+                                                              ),
+                                                              if (item.calculatedDiscount >
+                                                                  0)
+                                                                Text(
+                                                                  item.discountType ==
+                                                                              'percentage' &&
+                                                                          item.discountValue >
+                                                                              0
+                                                                      ? '-${item.discountValue.toStringAsFixed(item.discountValue == item.discountValue.roundToDouble() ? 0 : 1)}%'
+                                                                      : '-$currency${item.calculatedDiscount.toStringAsFixed(0)}',
+                                                                  style: const TextStyle(
+                                                                      fontSize:
+                                                                          9,
+                                                                      fontWeight:
+                                                                          FontWeight
+                                                                              .bold,
+                                                                      color: Color(
+                                                                          0xFFEF4444)),
+                                                                ),
+                                                            ],
                                                           ),
                                                         ),
                                                       ),
                                                     ),
                                                   ),
                                                 ),
+                                              ),
 
-                                                // Subtotal
-                                                Expanded(
-                                                  flex: 2,
-                                                  child: Text(
-                                                    '$currency ${item.subtotal.toStringAsFixed(2)}',
-                                                    textAlign: TextAlign.right,
-                                                    style: TextStyle(
-                                                        fontWeight:
-                                                            FontWeight.bold,
-                                                        fontSize: 13,
-                                                        color: item.isReturnItem
-                                                            ? const Color(
-                                                                0xFFEF4444)
-                                                            : textPrimary),
-                                                  ),
+                                              // Subtotal
+                                              Expanded(
+                                                flex: 2,
+                                                child: Text(
+                                                  '$currency ${item.subtotal.toStringAsFixed(2)}',
+                                                  textAlign: TextAlign.right,
+                                                  style: TextStyle(
+                                                      fontWeight:
+                                                          FontWeight.bold,
+                                                      fontSize: 13,
+                                                      color: item.isReturnItem
+                                                          ? const Color(
+                                                              0xFFEF4444)
+                                                          : textPrimary),
                                                 ),
+                                              ),
 
-                                                // Return / Exchange Item Toggle Button
-                                                IconButton(
-                                                  icon: Icon(
-                                                    item.isReturnItem
-                                                        ? Icons
-                                                            .assignment_return
-                                                        : Icons
-                                                            .assignment_return_outlined,
+                                              // Return / Exchange Item Toggle Button
+                                              IconButton(
+                                                icon: Icon(
+                                                  item.isReturnItem
+                                                      ? Icons.assignment_return
+                                                      : Icons
+                                                          .assignment_return_outlined,
+                                                  size: 18,
+                                                  color: item.isReturnItem
+                                                      ? const Color(0xFFDC2626)
+                                                      : textSecondary,
+                                                ),
+                                                tooltip: item.isReturnItem
+                                                    ? 'Switch to Sale item'
+                                                    : 'Mark as Customer Return / Exchange item',
+                                                onPressed: () => ref
+                                                    .read(cartProvider.notifier)
+                                                    .toggleItemAsReturn(index),
+                                              ),
+
+                                              // Trash Red button
+                                              IconButton(
+                                                icon: const Icon(
+                                                    Icons.delete_outline,
                                                     size: 18,
-                                                    color: item.isReturnItem
-                                                        ? const Color(
-                                                            0xFFDC2626)
-                                                        : textSecondary,
-                                                  ),
-                                                  tooltip: item.isReturnItem
-                                                      ? 'Switch to Sale item'
-                                                      : 'Mark as Customer Return / Exchange item',
-                                                  onPressed: () => ref
-                                                      .read(
-                                                          cartProvider.notifier)
-                                                      .toggleItemAsReturn(
-                                                          index),
-                                                ),
+                                                    color: Color(0xFFEF4444)),
+                                                onPressed: () => ref
+                                                    .read(cartProvider.notifier)
+                                                    .removeAt(index),
+                                              ),
+                                            ],
+                                          ),
+                                        );
+                                      },
+                                    ),
+                            ),
 
-                                                // Trash Red button
-                                                IconButton(
-                                                  icon: const Icon(
-                                                      Icons.delete_outline,
-                                                      size: 18,
-                                                      color: Color(0xFFEF4444)),
-                                                  onPressed: () => ref
-                                                      .read(
-                                                          cartProvider.notifier)
-                                                      .removeAt(index),
-                                                ),
-                                              ],
-                                            ),
-                                          );
-                                        },
-                                      ),
-                              ),
-
-                              // ================= CART BOTTOM SUMMARY BAR =================
-                              PosSummaryBar(
-                                settings: widget.settings,
-                                totalQuantity: _totalQuantity,
-                                subtotal: _subtotal,
-                                calculatedDiscount: _calculatedDiscount,
-                                discountValue: _discountValue,
-                                discountType: _discountType,
-                                orderTax: _orderTax,
-                                shippingCharge: _shippingCharge,
-                                grandTotal: _grandTotal,
-                                wordsLanguage: _wordsLanguage,
-                                isSmallScreen: isSmallScreen,
-                                isDark: isDark,
-                                cardBg: cardBg,
-                                borderColor: borderColor,
-                                textPrimary: textPrimary,
-                                textSecondary: textSecondary,
-                                onEditDiscount: _showOrderDiscountDialog,
-                                onEditTax: _showOrderTaxDialog,
-                                onEditShipping: _showShippingDialog,
-                                onCancel: _clearCart,
-                                onSaveDraft: _saveDraft,
-                                onParkSale: _suspendSale,
-                                onDraftQuote: _saveQuotation,
-                                onSendToCashCounterToken:
-                                    _sendToCashCounterToken,
-                                onQuickCredit: _quickCreditCheckout,
-                                onRecentTransactions:
-                                    _openRecentTransactionsModal,
-                                onQuickCard: _quickCardCheckout,
-                                onMultiplePay: _handleMultiplePayClick,
-                                onQuickCash: _quickCashCheckout,
-                              ),
-                            ],
-                          ),
+                            // ================= CART BOTTOM SUMMARY BAR =================
+                            PosSummaryBar(
+                              settings: widget.settings,
+                              totalQuantity: _totalQuantity,
+                              subtotal: _subtotal,
+                              calculatedDiscount: _calculatedDiscount,
+                              discountValue: _discountValue,
+                              discountType: _discountType,
+                              orderTax: _orderTax,
+                              shippingCharge: _shippingCharge,
+                              grandTotal: _grandTotal,
+                              wordsLanguage: _wordsLanguage,
+                              isSmallScreen: isSmallScreen,
+                              isDark: isDark,
+                              cardBg: cardBg,
+                              borderColor: borderColor,
+                              textPrimary: textPrimary,
+                              textSecondary: textSecondary,
+                              onEditDiscount: _showOrderDiscountDialog,
+                              onEditTax: _showOrderTaxDialog,
+                              onEditShipping: _showShippingDialog,
+                              onCancel: _clearCart,
+                              onSaveDraft: _saveDraft,
+                              onParkSale: _suspendSale,
+                              onDraftQuote: _saveQuotation,
+                              onSendToCashCounterToken: _sendToCashCounterToken,
+                              onQuickCredit: _quickCreditCheckout,
+                              onRecentTransactions:
+                                  _openRecentTransactionsModal,
+                              onQuickCard: _quickCardCheckout,
+                              onMultiplePay: _handleMultiplePayClick,
+                              onQuickCash: _quickCashCheckout,
+                            ),
+                          ],
                         ),
                       ),
+                    ),
 
-                    // ================= RIGHT: COMPACT PRODUCT CATALOG =================
-                    if ((!isTabletCompact && _showProductPanel) ||
-                        (isTabletCompact && _mobileTabIndex == 1))
-                      Expanded(
-                        flex: isTabletCompact ? 1 : 3,
-                        child: Container(
-                          color: subtleBg,
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              // Row 2: Filter Pills & View Layout Switcher (Directly above products)
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                    horizontal: 10, vertical: 6),
-                                decoration: BoxDecoration(
-                                  color: isDark
-                                      ? const Color(0xFF0F172A)
-                                      : const Color(0xFFF1F5F9),
-                                  border: Border(
-                                    bottom: BorderSide(
-                                        color: borderColor, width: 0.8),
-                                  ),
+                  // ================= RIGHT: COMPACT PRODUCT CATALOG =================
+                  if ((!isTabletCompact && _showProductPanel) ||
+                      (isTabletCompact && _mobileTabIndex == 1))
+                    Expanded(
+                      flex: isTabletCompact ? 1 : 3,
+                      child: Container(
+                        color: subtleBg,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            // Row 2: Filter Pills & View Layout Switcher (Directly above products)
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 10, vertical: 6),
+                              decoration: BoxDecoration(
+                                color: isDark
+                                    ? const Color(0xFF0F172A)
+                                    : const Color(0xFFF1F5F9),
+                                border: Border(
+                                  bottom: BorderSide(
+                                      color: borderColor, width: 0.8),
                                 ),
-                                child: Row(
-                                  children: [
-                                    Expanded(
-                                      child: SingleChildScrollView(
-                                        scrollDirection: Axis.horizontal,
-                                        child: Row(
-                                          children: [
-                                            _filterBtn(
-                                              icon: Icons.grid_view_outlined,
-                                              label: _selectedCategoryId != null
-                                                  ? '${PosLocalization.tr('Category', settings: widget.settings)}: ${_categories.firstWhere((c) => c.id == _selectedCategoryId, orElse: () => Category(name: PosLocalization.tr('Category', settings: widget.settings), code: '')).name}'
-                                                  : PosLocalization.tr(
-                                                      'Category',
-                                                      settings:
-                                                          widget.settings),
-                                              count: _selectedCategoryId != null
-                                                  ? null
-                                                  : _categories.length,
-                                              isSelected:
-                                                  _selectedCategoryId != null,
-                                              onTap: _showCategoryFilterDialog,
-                                              onClear:
-                                                  _selectedCategoryId != null
-                                                      ? () {
-                                                          setState(() =>
-                                                              _selectedCategoryId =
-                                                                  null);
-                                                          _applyProductFilter();
-                                                        }
-                                                      : null,
-                                              isDark: isDark,
-                                            ),
-                                            const SizedBox(width: 8),
-                                            _filterBtn(
-                                              icon: Icons
-                                                  .branding_watermark_outlined,
-                                              label: _selectedBrandId != null
-                                                  ? '${PosLocalization.tr('Brands', settings: widget.settings)}: ${_brands.firstWhere((b) => b.id == _selectedBrandId, orElse: () => Brand(name: 'Brand')).name}'
-                                                  : PosLocalization.tr('Brands',
-                                                      settings:
-                                                          widget.settings),
-                                              count: _selectedBrandId != null
-                                                  ? null
-                                                  : _brands.length,
-                                              isSelected:
-                                                  _selectedBrandId != null,
-                                              onTap: _showBrandFilterDialog,
-                                              onClear: _selectedBrandId != null
-                                                  ? () {
-                                                      setState(() =>
-                                                          _selectedBrandId =
-                                                              null);
-                                                      _applyProductFilter();
-                                                    }
-                                                  : null,
-                                              isDark: isDark,
-                                            ),
-                                            const SizedBox(width: 8),
-                                            _filterBtn(
-                                              icon: Icons.star_border,
-                                              label: PosLocalization.tr(
-                                                  'Featured Products',
-                                                  settings: widget.settings),
-                                              count: null,
-                                              isSelected: _filterFeatured,
-                                              onTap: () {
-                                                setState(() => _filterFeatured =
-                                                    !_filterFeatured);
-                                                _applyProductFilter();
-                                              },
-                                              isDark: isDark,
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 8),
-
-                                    // Segmented Layout Switcher: [ ⊞ Grid ] [ List ]
-                                    Container(
-                                      height: 30,
-                                      padding: const EdgeInsets.all(2),
-                                      decoration: BoxDecoration(
-                                        color: isDark
-                                            ? const Color(0xFF1E293B)
-                                            : Colors.white,
-                                        borderRadius: BorderRadius.circular(6),
-                                        border: Border.all(color: inputBorder),
-                                      ),
+                              ),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: SingleChildScrollView(
+                                      scrollDirection: Axis.horizontal,
                                       child: Row(
-                                        mainAxisSize: MainAxisSize.min,
                                         children: [
-                                          // Grid View Button
-                                          Tooltip(
-                                            message: 'Grid View [F5]',
-                                            child: InkWell(
-                                              onTap: () {
-                                                if (!_isGridView) {
-                                                  _toggleProductLayout();
-                                                }
-                                              },
-                                              borderRadius:
-                                                  BorderRadius.circular(4),
-                                              child: Container(
-                                                padding:
-                                                    const EdgeInsets.symmetric(
-                                                        horizontal: 10,
-                                                        vertical: 3),
-                                                decoration: BoxDecoration(
-                                                  color: _isGridView
-                                                      ? const Color(0xFF4F46E5)
-                                                      : Colors.transparent,
-                                                  borderRadius:
-                                                      BorderRadius.circular(4),
-                                                ),
-                                                child: Row(
-                                                  children: [
-                                                    Icon(
-                                                      Icons.grid_view_rounded,
-                                                      size: 13,
-                                                      color: _isGridView
-                                                          ? Colors.white
-                                                          : textSecondary,
-                                                    ),
-                                                    const SizedBox(width: 4),
-                                                    Text(
-                                                      PosLocalization.tr('Grid',
-                                                          settings:
-                                                              widget.settings),
-                                                      style: TextStyle(
-                                                        fontSize: 11,
-                                                        fontWeight:
-                                                            FontWeight.bold,
-                                                        color: _isGridView
-                                                            ? Colors.white
-                                                            : textSecondary,
-                                                      ),
-                                                    ),
-                                                  ],
-                                                ),
-                                              ),
-                                            ),
+                                          _filterBtn(
+                                            icon: Icons.grid_view_outlined,
+                                            label: _selectedCategoryId != null
+                                                ? '${PosLocalization.tr('Category', settings: widget.settings)}: ${_categories.firstWhere((c) => c.id == _selectedCategoryId, orElse: () => Category(name: PosLocalization.tr('Category', settings: widget.settings), code: '')).name}'
+                                                : PosLocalization.tr('Category',
+                                                    settings: widget.settings),
+                                            count: _selectedCategoryId != null
+                                                ? null
+                                                : _categories.length,
+                                            isSelected:
+                                                _selectedCategoryId != null,
+                                            onTap: _showCategoryFilterDialog,
+                                            onClear: _selectedCategoryId != null
+                                                ? () {
+                                                    setState(() =>
+                                                        _selectedCategoryId =
+                                                            null);
+                                                    _applyProductFilter();
+                                                  }
+                                                : null,
+                                            isDark: isDark,
                                           ),
-                                          const SizedBox(width: 2),
-
-                                          // List View Button
-                                          Tooltip(
-                                            message: 'List View [F5]',
-                                            child: InkWell(
-                                              onTap: () {
-                                                if (_isGridView) {
-                                                  _toggleProductLayout();
-                                                }
-                                              },
-                                              borderRadius:
-                                                  BorderRadius.circular(4),
-                                              child: Container(
-                                                padding:
-                                                    const EdgeInsets.symmetric(
-                                                        horizontal: 10,
-                                                        vertical: 3),
-                                                decoration: BoxDecoration(
-                                                  color: !_isGridView
-                                                      ? const Color(0xFF4F46E5)
-                                                      : Colors.transparent,
-                                                  borderRadius:
-                                                      BorderRadius.circular(4),
-                                                ),
-                                                child: Row(
-                                                  children: [
-                                                    Icon(
-                                                      Icons
-                                                          .format_list_bulleted_rounded,
-                                                      size: 14,
-                                                      color: !_isGridView
-                                                          ? Colors.white
-                                                          : textSecondary,
-                                                    ),
-                                                    const SizedBox(width: 4),
-                                                    Text(
-                                                      PosLocalization.tr('List',
-                                                          settings:
-                                                              widget.settings),
-                                                      style: TextStyle(
-                                                        fontSize: 11,
-                                                        fontWeight:
-                                                            FontWeight.bold,
-                                                        color: !_isGridView
-                                                            ? Colors.white
-                                                            : textSecondary,
-                                                      ),
-                                                    ),
-                                                  ],
-                                                ),
-                                              ),
-                                            ),
+                                          const SizedBox(width: 8),
+                                          _filterBtn(
+                                            icon: Icons
+                                                .branding_watermark_outlined,
+                                            label: _selectedBrandId != null
+                                                ? '${PosLocalization.tr('Brands', settings: widget.settings)}: ${_brands.firstWhere((b) => b.id == _selectedBrandId, orElse: () => Brand(name: 'Brand')).name}'
+                                                : PosLocalization.tr('Brands',
+                                                    settings: widget.settings),
+                                            count: _selectedBrandId != null
+                                                ? null
+                                                : _brands.length,
+                                            isSelected:
+                                                _selectedBrandId != null,
+                                            onTap: _showBrandFilterDialog,
+                                            onClear: _selectedBrandId != null
+                                                ? () {
+                                                    setState(() =>
+                                                        _selectedBrandId =
+                                                            null);
+                                                    _applyProductFilter();
+                                                  }
+                                                : null,
+                                            isDark: isDark,
+                                          ),
+                                          const SizedBox(width: 8),
+                                          _filterBtn(
+                                            icon: Icons.star_border,
+                                            label: PosLocalization.tr(
+                                                'Featured Products',
+                                                settings: widget.settings),
+                                            count: null,
+                                            isSelected: _filterFeatured,
+                                            onTap: () {
+                                              setState(() => _filterFeatured =
+                                                  !_filterFeatured);
+                                              _applyProductFilter();
+                                            },
+                                            isDark: isDark,
                                           ),
                                         ],
                                       ),
                                     ),
-                                  ],
-                                ),
-                              ),
+                                  ),
+                                  const SizedBox(width: 8),
 
-                              // Switchable Product Layout: Grid OR List View
-                              Expanded(
-                                child: _loadingCatalog
-                                    ? const Center(
-                                        child: CircularProgressIndicator())
-                                    : _products.isEmpty
-                                        ? Center(
+                                  // Segmented Layout Switcher: [ ⊞ Grid ] [ List ]
+                                  Container(
+                                    height: 30,
+                                    padding: const EdgeInsets.all(2),
+                                    decoration: BoxDecoration(
+                                      color: isDark
+                                          ? const Color(0xFF1E293B)
+                                          : Colors.white,
+                                      borderRadius: BorderRadius.circular(6),
+                                      border: Border.all(color: inputBorder),
+                                    ),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        // Grid View Button
+                                        Tooltip(
+                                          message: 'Grid View [F5]',
+                                          child: InkWell(
+                                            onTap: () {
+                                              if (!_isGridView) {
+                                                _toggleProductLayout();
+                                              }
+                                            },
+                                            borderRadius:
+                                                BorderRadius.circular(4),
                                             child: Container(
-                                              constraints: const BoxConstraints(
-                                                  maxWidth: 450),
-                                              padding: const EdgeInsets.all(28),
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                      horizontal: 10,
+                                                      vertical: 3),
                                               decoration: BoxDecoration(
-                                                color: cardBg,
+                                                color: _isGridView
+                                                    ? const Color(0xFF4F46E5)
+                                                    : Colors.transparent,
                                                 borderRadius:
-                                                    BorderRadius.circular(16),
-                                                border: Border.all(
-                                                    color: borderColor),
+                                                    BorderRadius.circular(4),
                                               ),
-                                              child: Column(
-                                                mainAxisSize: MainAxisSize.min,
+                                              child: Row(
                                                 children: [
-                                                  Container(
-                                                    width: 60,
-                                                    height: 60,
-                                                    decoration: BoxDecoration(
-                                                      color: const Color(
-                                                              0xFF4F46E5)
-                                                          .withValues(
-                                                              alpha: 0.12),
-                                                      shape: BoxShape.circle,
-                                                    ),
-                                                    child: const Icon(
-                                                        Icons
-                                                            .point_of_sale_rounded,
-                                                        color:
-                                                            Color(0xFF4F46E5),
-                                                        size: 30),
+                                                  Icon(
+                                                    Icons.grid_view_rounded,
+                                                    size: 13,
+                                                    color: _isGridView
+                                                        ? Colors.white
+                                                        : textSecondary,
                                                   ),
-                                                  const SizedBox(height: 14),
+                                                  const SizedBox(width: 4),
                                                   Text(
-                                                    PosLocalization.tr(
-                                                        'No Products in Catalog Yet',
+                                                    PosLocalization.tr('Grid',
                                                         settings:
                                                             widget.settings),
                                                     style: TextStyle(
-                                                      fontSize: 18,
+                                                      fontSize: 11,
                                                       fontWeight:
-                                                          FontWeight.w900,
-                                                      color: textPrimary,
+                                                          FontWeight.bold,
+                                                      color: _isGridView
+                                                          ? Colors.white
+                                                          : textSecondary,
                                                     ),
-                                                  ),
-                                                  const SizedBox(height: 10),
-                                                  Text(
-                                                    PosLocalization.tr(
-                                                        'Add products with selling price and initial stock to start billing immediately!',
-                                                        settings:
-                                                            widget.settings),
-                                                    textAlign: TextAlign.center,
-                                                    style: TextStyle(
-                                                        fontSize: 12,
-                                                        color: textSecondary,
-                                                        height: 1.4),
-                                                  ),
-                                                  const SizedBox(height: 18),
-                                                  ElevatedButton.icon(
-                                                    style: ElevatedButton
-                                                        .styleFrom(
-                                                      backgroundColor:
-                                                          const Color(
-                                                              0xFF4F46E5),
-                                                      foregroundColor:
-                                                          Colors.white,
-                                                      padding: const EdgeInsets
-                                                          .symmetric(
-                                                          horizontal: 20,
-                                                          vertical: 12),
-                                                      shape:
-                                                          RoundedRectangleBorder(
-                                                              borderRadius:
-                                                                  BorderRadius
-                                                                      .circular(
-                                                                          8)),
-                                                    ),
-                                                    icon: const Icon(
-                                                        Icons.add_rounded,
-                                                        size: 18),
-                                                    label: Text(
-                                                      PosLocalization.tr(
-                                                          'Add First Product',
-                                                          settings:
-                                                              widget.settings),
-                                                      style: const TextStyle(
-                                                          fontWeight:
-                                                              FontWeight.bold,
-                                                          fontSize: 13),
-                                                    ),
-                                                    onPressed: () {
-                                                      showDialog(
-                                                        context: context,
-                                                        builder: (_) =>
-                                                            AddProductDialog(
-                                                          onProductSaved:
-                                                              () async {
-                                                            await _reloadCatalogFromScratch();
-                                                          },
-                                                        ),
-                                                      );
-                                                    },
                                                   ),
                                                 ],
                                               ),
                                             ),
-                                          )
-                                        : _isGridView
-                                            ? LayoutBuilder(
-                                                builder:
-                                                    (context, constraints) {
-                                                  final width =
-                                                      constraints.maxWidth;
-                                                  // High-density responsive column count:
-                                                  final int crossAxisCount =
-                                                      width >= 1100
-                                                          ? 6
-                                                          : (width >= 880
-                                                              ? 5
-                                                              : (width >= 660
-                                                                  ? 4
-                                                                  : (width >=
-                                                                          440
-                                                                      ? 3
-                                                                      : 2)));
-                                                  // Fixed compact height so cards never stretch into giant blocks
-                                                  const double cardHeight =
-                                                      122.0;
+                                          ),
+                                        ),
+                                        const SizedBox(width: 2),
 
-                                                  return GridView.builder(
-                                                    controller:
-                                                        _catalogScrollController,
-                                                    padding:
-                                                        const EdgeInsets.all(8),
-                                                    gridDelegate:
-                                                        SliverGridDelegateWithFixedCrossAxisCount(
-                                                      crossAxisCount:
-                                                          crossAxisCount,
-                                                      mainAxisExtent:
-                                                          cardHeight,
-                                                      crossAxisSpacing: 6,
-                                                      mainAxisSpacing: 6,
+                                        // List View Button
+                                        Tooltip(
+                                          message: 'List View [F5]',
+                                          child: InkWell(
+                                            onTap: () {
+                                              if (_isGridView) {
+                                                _toggleProductLayout();
+                                              }
+                                            },
+                                            borderRadius:
+                                                BorderRadius.circular(4),
+                                            child: Container(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                      horizontal: 10,
+                                                      vertical: 3),
+                                              decoration: BoxDecoration(
+                                                color: !_isGridView
+                                                    ? const Color(0xFF4F46E5)
+                                                    : Colors.transparent,
+                                                borderRadius:
+                                                    BorderRadius.circular(4),
+                                              ),
+                                              child: Row(
+                                                children: [
+                                                  Icon(
+                                                    Icons
+                                                        .format_list_bulleted_rounded,
+                                                    size: 14,
+                                                    color: !_isGridView
+                                                        ? Colors.white
+                                                        : textSecondary,
+                                                  ),
+                                                  const SizedBox(width: 4),
+                                                  Text(
+                                                    PosLocalization.tr('List',
+                                                        settings:
+                                                            widget.settings),
+                                                    style: TextStyle(
+                                                      fontSize: 11,
+                                                      fontWeight:
+                                                          FontWeight.bold,
+                                                      color: !_isGridView
+                                                          ? Colors.white
+                                                          : textSecondary,
                                                     ),
-                                                    itemCount:
-                                                        _products.length +
-                                                            (_loadingMoreCatalog
-                                                                ? 1
-                                                                : 0),
-                                                    itemBuilder:
-                                                        (context, index) {
-                                                      if (index >=
-                                                          _products.length) {
-                                                        return const Center(
-                                                          child: Padding(
-                                                            padding:
-                                                                EdgeInsets.all(
-                                                                    12),
-                                                            child:
-                                                                CircularProgressIndicator(
-                                                                    strokeWidth:
-                                                                        2),
-                                                          ),
-                                                        );
-                                                      }
-                                                      final p =
-                                                          _products[index];
-                                                      final currency = widget
-                                                          .settings
-                                                          .currencySymbol;
-                                                      final isOutOfStock =
-                                                          p.isOutOfStock;
-                                                      final isLowStock =
-                                                          !isOutOfStock &&
-                                                              p.stockQuantity <=
-                                                                  5;
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
 
-                                                      return Material(
-                                                        color: cardBg,
+                            // Switchable Product Layout: Grid OR List View
+                            Expanded(
+                              child: _loadingCatalog
+                                  ? const Center(
+                                      child: CircularProgressIndicator())
+                                  : _products.isEmpty
+                                      ? Center(
+                                          child: Container(
+                                            constraints: const BoxConstraints(
+                                                maxWidth: 450),
+                                            padding: const EdgeInsets.all(28),
+                                            decoration: BoxDecoration(
+                                              color: cardBg,
+                                              borderRadius:
+                                                  BorderRadius.circular(16),
+                                              border: Border.all(
+                                                  color: borderColor),
+                                            ),
+                                            child: Column(
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                Container(
+                                                  width: 60,
+                                                  height: 60,
+                                                  decoration: BoxDecoration(
+                                                    color:
+                                                        const Color(0xFF4F46E5)
+                                                            .withValues(
+                                                                alpha: 0.12),
+                                                    shape: BoxShape.circle,
+                                                  ),
+                                                  child: const Icon(
+                                                      Icons
+                                                          .point_of_sale_rounded,
+                                                      color: Color(0xFF4F46E5),
+                                                      size: 30),
+                                                ),
+                                                const SizedBox(height: 14),
+                                                Text(
+                                                  PosLocalization.tr(
+                                                      'No Products in Catalog Yet',
+                                                      settings:
+                                                          widget.settings),
+                                                  style: TextStyle(
+                                                    fontSize: 18,
+                                                    fontWeight: FontWeight.w900,
+                                                    color: textPrimary,
+                                                  ),
+                                                ),
+                                                const SizedBox(height: 10),
+                                                Text(
+                                                  PosLocalization.tr(
+                                                      'Add products with selling price and initial stock to start billing immediately!',
+                                                      settings:
+                                                          widget.settings),
+                                                  textAlign: TextAlign.center,
+                                                  style: TextStyle(
+                                                      fontSize: 12,
+                                                      color: textSecondary,
+                                                      height: 1.4),
+                                                ),
+                                                const SizedBox(height: 18),
+                                                ElevatedButton.icon(
+                                                  style:
+                                                      ElevatedButton.styleFrom(
+                                                    backgroundColor:
+                                                        const Color(0xFF4F46E5),
+                                                    foregroundColor:
+                                                        Colors.white,
+                                                    padding: const EdgeInsets
+                                                        .symmetric(
+                                                        horizontal: 20,
+                                                        vertical: 12),
+                                                    shape:
+                                                        RoundedRectangleBorder(
+                                                            borderRadius:
+                                                                BorderRadius
+                                                                    .circular(
+                                                                        8)),
+                                                  ),
+                                                  icon: const Icon(
+                                                      Icons.add_rounded,
+                                                      size: 18),
+                                                  label: Text(
+                                                    PosLocalization.tr(
+                                                        'Add First Product',
+                                                        settings:
+                                                            widget.settings),
+                                                    style: const TextStyle(
+                                                        fontWeight:
+                                                            FontWeight.bold,
+                                                        fontSize: 13),
+                                                  ),
+                                                  onPressed: () {
+                                                    showDialog(
+                                                      context: context,
+                                                      builder: (_) =>
+                                                          AddProductDialog(
+                                                        onProductSaved:
+                                                            () async {
+                                                          await _reloadCatalogFromScratch();
+                                                        },
+                                                      ),
+                                                    );
+                                                  },
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        )
+                                      : _isGridView
+                                          ? LayoutBuilder(
+                                              builder: (context, constraints) {
+                                                final width =
+                                                    constraints.maxWidth;
+                                                // High-density responsive column count:
+                                                final int crossAxisCount =
+                                                    width >= 1100
+                                                        ? 6
+                                                        : (width >= 880
+                                                            ? 5
+                                                            : (width >= 660
+                                                                ? 4
+                                                                : (width >= 440
+                                                                    ? 3
+                                                                    : 2)));
+                                                // Fixed compact height so cards never stretch into giant blocks
+                                                const double cardHeight = 122.0;
+
+                                                return GridView.builder(
+                                                  controller:
+                                                      _catalogScrollController,
+                                                  padding:
+                                                      const EdgeInsets.all(8),
+                                                  gridDelegate:
+                                                      SliverGridDelegateWithFixedCrossAxisCount(
+                                                    crossAxisCount:
+                                                        crossAxisCount,
+                                                    mainAxisExtent: cardHeight,
+                                                    crossAxisSpacing: 6,
+                                                    mainAxisSpacing: 6,
+                                                  ),
+                                                  itemCount: _products.length +
+                                                      (_loadingMoreCatalog
+                                                          ? 1
+                                                          : 0),
+                                                  itemBuilder:
+                                                      (context, index) {
+                                                    if (index >=
+                                                        _products.length) {
+                                                      return const Center(
+                                                        child: Padding(
+                                                          padding:
+                                                              EdgeInsets.all(
+                                                                  12),
+                                                          child:
+                                                              CircularProgressIndicator(
+                                                                  strokeWidth:
+                                                                      2),
+                                                        ),
+                                                      );
+                                                    }
+                                                    final p = _products[index];
+                                                    final currency = widget
+                                                        .settings
+                                                        .currencySymbol;
+                                                    final isOutOfStock =
+                                                        p.isOutOfStock;
+                                                    final isLowStock =
+                                                        !isOutOfStock &&
+                                                            p.stockQuantity <=
+                                                                5;
+
+                                                    return Material(
+                                                      color: cardBg,
+                                                      borderRadius:
+                                                          BorderRadius.circular(
+                                                              6),
+                                                      elevation: 0,
+                                                      clipBehavior:
+                                                          Clip.antiAlias,
+                                                      child: InkWell(
+                                                        onTap: () =>
+                                                            _addToCart(p),
                                                         borderRadius:
                                                             BorderRadius
                                                                 .circular(6),
-                                                        elevation: 0,
-                                                        clipBehavior:
-                                                            Clip.antiAlias,
-                                                        child: InkWell(
-                                                          onTap: () =>
-                                                              _addToCart(p),
-                                                          borderRadius:
-                                                              BorderRadius
-                                                                  .circular(6),
-                                                          hoverColor:
-                                                              const Color(
-                                                                      0xFF4F46E5)
-                                                                  .withValues(
-                                                                      alpha:
-                                                                          0.04),
-                                                          child: Container(
-                                                            padding:
-                                                                const EdgeInsets
-                                                                    .symmetric(
-                                                                    horizontal:
-                                                                        7,
-                                                                    vertical:
+                                                        hoverColor: const Color(
+                                                                0xFF4F46E5)
+                                                            .withValues(
+                                                                alpha: 0.04),
+                                                        child: Container(
+                                                          padding:
+                                                              const EdgeInsets
+                                                                  .symmetric(
+                                                                  horizontal: 7,
+                                                                  vertical: 6),
+                                                          decoration:
+                                                              BoxDecoration(
+                                                            borderRadius:
+                                                                BorderRadius
+                                                                    .circular(
                                                                         6),
-                                                            decoration:
-                                                                BoxDecoration(
-                                                              borderRadius:
-                                                                  BorderRadius
-                                                                      .circular(
-                                                                          6),
-                                                              border: Border.all(
-                                                                  color:
-                                                                      borderColor),
-                                                            ),
-                                                            child: Column(
-                                                              crossAxisAlignment:
-                                                                  CrossAxisAlignment
-                                                                      .stretch,
-                                                              mainAxisAlignment:
-                                                                  MainAxisAlignment
-                                                                      .spaceBetween,
-                                                              children: [
-                                                                // Top Row: Stock Badge & Unit
-                                                                Row(
-                                                                  mainAxisAlignment:
-                                                                      MainAxisAlignment
-                                                                          .spaceBetween,
-                                                                  children: [
-                                                                    Flexible(
-                                                                      child:
-                                                                          Container(
-                                                                        padding: const EdgeInsets
-                                                                            .symmetric(
-                                                                            horizontal:
-                                                                                4,
-                                                                            vertical:
-                                                                                1.5),
-                                                                        decoration:
-                                                                            BoxDecoration(
-                                                                          color: isOutOfStock
-                                                                              ? (isDark ? const Color(0xFF450A0A) : const Color(0xFFFEE2E2))
-                                                                              : (isLowStock ? (isDark ? const Color(0xFF451A03) : const Color(0xFFFEF3C7)) : (isDark ? const Color(0xFF052E16) : const Color(0xFFDCFCE7))),
-                                                                          borderRadius:
-                                                                              BorderRadius.circular(3),
-                                                                        ),
-                                                                        child:
-                                                                            Text(
-                                                                          isOutOfStock
-                                                                              ? 'Out of stock'
-                                                                              : '${p.stockQuantity % 1 == 0 ? p.stockQuantity.toInt() : p.stockQuantity.toStringAsFixed(1)} ${PosLocalization.tr('in stock', settings: widget.settings)}',
-                                                                          maxLines:
-                                                                              1,
-                                                                          overflow:
-                                                                              TextOverflow.ellipsis,
-                                                                          style:
-                                                                              TextStyle(
-                                                                            fontSize:
-                                                                                8.5,
-                                                                            fontWeight:
-                                                                                FontWeight.bold,
-                                                                            color: isOutOfStock
-                                                                                ? (isDark ? const Color(0xFFF87171) : const Color(0xFFDC2626))
-                                                                                : (isLowStock ? (isDark ? const Color(0xFFFCD34D) : const Color(0xFFD97706)) : (isDark ? const Color(0xFF6EE7B7) : const Color(0xFF16A34A))),
-                                                                          ),
-                                                                        ),
+                                                            border: Border.all(
+                                                                color:
+                                                                    borderColor),
+                                                          ),
+                                                          child: Column(
+                                                            crossAxisAlignment:
+                                                                CrossAxisAlignment
+                                                                    .stretch,
+                                                            mainAxisAlignment:
+                                                                MainAxisAlignment
+                                                                    .spaceBetween,
+                                                            children: [
+                                                              // Top Row: Stock Badge & Unit
+                                                              Row(
+                                                                mainAxisAlignment:
+                                                                    MainAxisAlignment
+                                                                        .spaceBetween,
+                                                                children: [
+                                                                  Flexible(
+                                                                    child:
+                                                                        Container(
+                                                                      padding: const EdgeInsets
+                                                                          .symmetric(
+                                                                          horizontal:
+                                                                              4,
+                                                                          vertical:
+                                                                              1.5),
+                                                                      decoration:
+                                                                          BoxDecoration(
+                                                                        color: isOutOfStock
+                                                                            ? (isDark
+                                                                                ? const Color(0xFF450A0A)
+                                                                                : const Color(0xFFFEE2E2))
+                                                                            : (isLowStock ? (isDark ? const Color(0xFF451A03) : const Color(0xFFFEF3C7)) : (isDark ? const Color(0xFF052E16) : const Color(0xFFDCFCE7))),
+                                                                        borderRadius:
+                                                                            BorderRadius.circular(3),
                                                                       ),
-                                                                    ),
-                                                                    const SizedBox(
-                                                                        width:
-                                                                            4),
-                                                                    if (p.unit
-                                                                        .isNotEmpty)
-                                                                      Flexible(
-                                                                        child:
-                                                                            Text(
-                                                                          p.unit,
-                                                                          style: TextStyle(
-                                                                              fontSize: 8.5,
-                                                                              fontWeight: FontWeight.w600,
-                                                                              color: textSecondary),
-                                                                          overflow:
-                                                                              TextOverflow.ellipsis,
-                                                                        ),
-                                                                      ),
-                                                                  ],
-                                                                ),
-
-                                                                // Product Thumbnail, Title & Details
-                                                                Expanded(
-                                                                  child:
-                                                                      Padding(
-                                                                    padding: const EdgeInsets
-                                                                        .symmetric(
-                                                                        vertical:
-                                                                            2),
-                                                                    child: Row(
-                                                                      crossAxisAlignment:
-                                                                          CrossAxisAlignment
-                                                                              .center,
-                                                                      children: [
-                                                                        ProductThumbnail(
-                                                                          imagePath:
-                                                                              p.resolvedImagePath,
-                                                                          imageColor:
-                                                                              p.imageColor,
-                                                                          size:
-                                                                              36,
-                                                                          borderRadius:
-                                                                              6,
-                                                                        ),
-                                                                        const SizedBox(
-                                                                            width:
-                                                                                7),
-                                                                        Expanded(
-                                                                          child:
-                                                                              Column(
-                                                                            crossAxisAlignment:
-                                                                                CrossAxisAlignment.start,
-                                                                            mainAxisAlignment:
-                                                                                MainAxisAlignment.center,
-                                                                            children: [
-                                                                              Text(
-                                                                                p.name,
-                                                                                style: TextStyle(
-                                                                                  fontWeight: FontWeight.bold,
-                                                                                  fontSize: 11,
-                                                                                  color: textPrimary,
-                                                                                  height: 1.15,
-                                                                                ),
-                                                                                maxLines: 2,
-                                                                                overflow: TextOverflow.ellipsis,
-                                                                              ),
-                                                                              const SizedBox(height: 1),
-                                                                              Row(
-                                                                                children: [
-                                                                                  if (p.isVariable) ...[
-                                                                                    Container(
-                                                                                      margin: const EdgeInsets.only(right: 4),
-                                                                                      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 0.5),
-                                                                                      decoration: BoxDecoration(
-                                                                                        color: const Color(0xFF4F46E5).withValues(alpha: 0.14),
-                                                                                        borderRadius: BorderRadius.circular(3),
-                                                                                      ),
-                                                                                      child: const Text(
-                                                                                        'VAR',
-                                                                                        style: TextStyle(fontSize: 7.5, fontWeight: FontWeight.bold, color: Color(0xFF4F46E5)),
-                                                                                      ),
-                                                                                    ),
-                                                                                  ],
-                                                                                  Expanded(
-                                                                                    child: Text(
-                                                                                      p.sku,
-                                                                                      style: TextStyle(fontSize: 9, color: textSecondary),
-                                                                                      maxLines: 1,
-                                                                                      overflow: TextOverflow.ellipsis,
-                                                                                    ),
-                                                                                  ),
-                                                                                  if (p.expiryDate != null && p.expiryDate!.isNotEmpty) ...[
-                                                                                    Builder(
-                                                                                      builder: (_) {
-                                                                                        final pExp = _getDaysUntilExpiry(p.expiryDate);
-                                                                                        if (pExp == null || pExp > 60) return const SizedBox.shrink();
-                                                                                        final isExp = pExp < 0;
-                                                                                        return Container(
-                                                                                          margin: const EdgeInsets.only(left: 3),
-                                                                                          padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 1),
-                                                                                          decoration: BoxDecoration(
-                                                                                            color: isExp ? (isDark ? const Color(0xFF450A0A) : const Color(0xFFFEE2E2)) : (isDark ? const Color(0xFF451A03) : const Color(0xFFFEF3C7)),
-                                                                                            borderRadius: BorderRadius.circular(3),
-                                                                                            border: Border.all(
-                                                                                              color: isExp ? const Color(0xFFEF4444) : const Color(0xFFF59E0B),
-                                                                                              width: 0.5,
-                                                                                            ),
-                                                                                          ),
-                                                                                          child: Row(
-                                                                                            mainAxisSize: MainAxisSize.min,
-                                                                                            children: [
-                                                                                              Icon(
-                                                                                                isExp ? Icons.cancel_outlined : Icons.warning_amber_rounded,
-                                                                                                size: 8,
-                                                                                                color: isExp ? (isDark ? const Color(0xFFF87171) : const Color(0xFFDC2626)) : (isDark ? const Color(0xFFFCD34D) : const Color(0xFFD97706)),
-                                                                                              ),
-                                                                                              const SizedBox(width: 1.5),
-                                                                                              Text(
-                                                                                                isExp ? 'Expired' : '${pExp}d',
-                                                                                                style: TextStyle(
-                                                                                                  fontSize: 7.5,
-                                                                                                  fontWeight: FontWeight.bold,
-                                                                                                  color: isExp ? (isDark ? const Color(0xFFF87171) : const Color(0xFFDC2626)) : (isDark ? const Color(0xFFFCD34D) : const Color(0xFFD97706)),
-                                                                                                ),
-                                                                                              ),
-                                                                                            ],
-                                                                                          ),
-                                                                                        );
-                                                                                      },
-                                                                                    ),
-                                                                                  ],
-                                                                                ],
-                                                                              ),
-                                                                            ],
-                                                                          ),
-                                                                        ),
-                                                                      ],
-                                                                    ),
-                                                                  ),
-                                                                ),
-
-                                                                // Price & Add Button Row
-                                                                Row(
-                                                                  mainAxisAlignment:
-                                                                      MainAxisAlignment
-                                                                          .spaceBetween,
-                                                                  crossAxisAlignment:
-                                                                      CrossAxisAlignment
-                                                                          .center,
-                                                                  children: [
-                                                                    Expanded(
                                                                       child:
                                                                           Text(
-                                                                        '$currency ${p.sellingPrice.toStringAsFixed(2)}',
+                                                                        isOutOfStock
+                                                                            ? 'Out of stock'
+                                                                            : '${p.stockQuantity % 1 == 0 ? p.stockQuantity.toInt() : p.stockQuantity.toStringAsFixed(1)} ${PosLocalization.tr('in stock', settings: widget.settings)}',
+                                                                        maxLines:
+                                                                            1,
+                                                                        overflow:
+                                                                            TextOverflow.ellipsis,
                                                                         style:
                                                                             TextStyle(
                                                                           fontSize:
-                                                                              11.5,
+                                                                              8.5,
                                                                           fontWeight:
-                                                                              FontWeight.w900,
-                                                                          color: isDark
-                                                                              ? const Color(0xFFA5B4FC)
-                                                                              : const Color(0xFF4F46E5),
+                                                                              FontWeight.bold,
+                                                                          color: isOutOfStock
+                                                                              ? (isDark ? const Color(0xFFF87171) : const Color(0xFFDC2626))
+                                                                              : (isLowStock ? (isDark ? const Color(0xFFFCD34D) : const Color(0xFFD97706)) : (isDark ? const Color(0xFF6EE7B7) : const Color(0xFF16A34A))),
+                                                                        ),
+                                                                      ),
+                                                                    ),
+                                                                  ),
+                                                                  const SizedBox(
+                                                                      width: 4),
+                                                                  if (p.unit
+                                                                      .isNotEmpty)
+                                                                    Flexible(
+                                                                      child:
+                                                                          Text(
+                                                                        p.unit,
+                                                                        style: TextStyle(
+                                                                            fontSize:
+                                                                                8.5,
+                                                                            fontWeight:
+                                                                                FontWeight.w600,
+                                                                            color: textSecondary),
+                                                                        overflow:
+                                                                            TextOverflow.ellipsis,
+                                                                      ),
+                                                                    ),
+                                                                ],
+                                                              ),
+
+                                                              // Product Thumbnail, Title & Details
+                                                              Expanded(
+                                                                child: Padding(
+                                                                  padding: const EdgeInsets
+                                                                      .symmetric(
+                                                                      vertical:
+                                                                          2),
+                                                                  child: Row(
+                                                                    crossAxisAlignment:
+                                                                        CrossAxisAlignment
+                                                                            .center,
+                                                                    children: [
+                                                                      ProductThumbnail(
+                                                                        imagePath:
+                                                                            p.resolvedImagePath,
+                                                                        imageColor:
+                                                                            p.imageColor,
+                                                                        size:
+                                                                            36,
+                                                                        borderRadius:
+                                                                            6,
+                                                                      ),
+                                                                      const SizedBox(
+                                                                          width:
+                                                                              7),
+                                                                      Expanded(
+                                                                        child:
+                                                                            Column(
+                                                                          crossAxisAlignment:
+                                                                              CrossAxisAlignment.start,
+                                                                          mainAxisAlignment:
+                                                                              MainAxisAlignment.center,
+                                                                          children: [
+                                                                            Text(
+                                                                              p.name,
+                                                                              style: TextStyle(
+                                                                                fontWeight: FontWeight.bold,
+                                                                                fontSize: 11,
+                                                                                color: textPrimary,
+                                                                                height: 1.15,
+                                                                              ),
+                                                                              maxLines: 2,
+                                                                              overflow: TextOverflow.ellipsis,
+                                                                            ),
+                                                                            const SizedBox(height: 1),
+                                                                            Row(
+                                                                              children: [
+                                                                                if (p.isVariable) ...[
+                                                                                  Container(
+                                                                                    margin: const EdgeInsets.only(right: 4),
+                                                                                    padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 0.5),
+                                                                                    decoration: BoxDecoration(
+                                                                                      color: const Color(0xFF4F46E5).withValues(alpha: 0.14),
+                                                                                      borderRadius: BorderRadius.circular(3),
+                                                                                    ),
+                                                                                    child: const Text(
+                                                                                      'VAR',
+                                                                                      style: TextStyle(fontSize: 7.5, fontWeight: FontWeight.bold, color: Color(0xFF4F46E5)),
+                                                                                    ),
+                                                                                  ),
+                                                                                ],
+                                                                                Expanded(
+                                                                                  child: Text(
+                                                                                    p.sku,
+                                                                                    style: TextStyle(fontSize: 9, color: textSecondary),
+                                                                                    maxLines: 1,
+                                                                                    overflow: TextOverflow.ellipsis,
+                                                                                  ),
+                                                                                ),
+                                                                                if (p.expiryDate != null && p.expiryDate!.isNotEmpty) ...[
+                                                                                  Builder(
+                                                                                    builder: (_) {
+                                                                                      final pExp = _getDaysUntilExpiry(p.expiryDate);
+                                                                                      if (pExp == null || pExp > 60) return const SizedBox.shrink();
+                                                                                      final isExp = pExp < 0;
+                                                                                      return Container(
+                                                                                        margin: const EdgeInsets.only(left: 3),
+                                                                                        padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 1),
+                                                                                        decoration: BoxDecoration(
+                                                                                          color: isExp ? (isDark ? const Color(0xFF450A0A) : const Color(0xFFFEE2E2)) : (isDark ? const Color(0xFF451A03) : const Color(0xFFFEF3C7)),
+                                                                                          borderRadius: BorderRadius.circular(3),
+                                                                                          border: Border.all(
+                                                                                            color: isExp ? const Color(0xFFEF4444) : const Color(0xFFF59E0B),
+                                                                                            width: 0.5,
+                                                                                          ),
+                                                                                        ),
+                                                                                        child: Row(
+                                                                                          mainAxisSize: MainAxisSize.min,
+                                                                                          children: [
+                                                                                            Icon(
+                                                                                              isExp ? Icons.cancel_outlined : Icons.warning_amber_rounded,
+                                                                                              size: 8,
+                                                                                              color: isExp ? (isDark ? const Color(0xFFF87171) : const Color(0xFFDC2626)) : (isDark ? const Color(0xFFFCD34D) : const Color(0xFFD97706)),
+                                                                                            ),
+                                                                                            const SizedBox(width: 1.5),
+                                                                                            Text(
+                                                                                              isExp ? 'Expired' : '${pExp}d',
+                                                                                              style: TextStyle(
+                                                                                                fontSize: 7.5,
+                                                                                                fontWeight: FontWeight.bold,
+                                                                                                color: isExp ? (isDark ? const Color(0xFFF87171) : const Color(0xFFDC2626)) : (isDark ? const Color(0xFFFCD34D) : const Color(0xFFD97706)),
+                                                                                              ),
+                                                                                            ),
+                                                                                          ],
+                                                                                        ),
+                                                                                      );
+                                                                                    },
+                                                                                  ),
+                                                                                ],
+                                                                              ],
+                                                                            ),
+                                                                          ],
+                                                                        ),
+                                                                      ),
+                                                                    ],
+                                                                  ),
+                                                                ),
+                                                              ),
+
+                                                              // Price & Add Button Row
+                                                              Row(
+                                                                mainAxisAlignment:
+                                                                    MainAxisAlignment
+                                                                        .spaceBetween,
+                                                                crossAxisAlignment:
+                                                                    CrossAxisAlignment
+                                                                        .center,
+                                                                children: [
+                                                                  Expanded(
+                                                                    child: Text(
+                                                                      '$currency ${p.sellingPrice.toStringAsFixed(2)}',
+                                                                      style:
+                                                                          TextStyle(
+                                                                        fontSize:
+                                                                            11.5,
+                                                                        fontWeight:
+                                                                            FontWeight.w900,
+                                                                        color: isDark
+                                                                            ? const Color(0xFFA5B4FC)
+                                                                            : const Color(0xFF4F46E5),
+                                                                      ),
+                                                                      maxLines:
+                                                                          1,
+                                                                      overflow:
+                                                                          TextOverflow
+                                                                              .ellipsis,
+                                                                    ),
+                                                                  ),
+                                                                  Container(
+                                                                    width: 20,
+                                                                    height: 20,
+                                                                    decoration:
+                                                                        BoxDecoration(
+                                                                      color: const Color(
+                                                                          0xFF4F46E5),
+                                                                      borderRadius:
+                                                                          BorderRadius.circular(
+                                                                              4),
+                                                                    ),
+                                                                    child: const Icon(
+                                                                        Icons
+                                                                            .add,
+                                                                        color: Colors
+                                                                            .white,
+                                                                        size:
+                                                                            13),
+                                                                  ),
+                                                                ],
+                                                              ),
+                                                            ],
+                                                          ),
+                                                        ),
+                                                      ),
+                                                    );
+                                                  },
+                                                );
+                                              },
+                                            )
+                                          : ListView.separated(
+                                              controller:
+                                                  _catalogScrollController,
+                                              padding: EdgeInsets.all(
+                                                  isSmallScreen ? 6 : 10),
+                                              itemCount: _products.length +
+                                                  (_loadingMoreCatalog ? 1 : 0),
+                                              separatorBuilder: (_, __) =>
+                                                  SizedBox(
+                                                      height: isSmallScreen
+                                                          ? 4
+                                                          : 6),
+                                              itemBuilder: (context, index) {
+                                                if (index >= _products.length) {
+                                                  return const Padding(
+                                                    padding:
+                                                        EdgeInsets.symmetric(
+                                                            vertical: 12),
+                                                    child: Center(
+                                                      child: SizedBox(
+                                                        width: 22,
+                                                        height: 22,
+                                                        child:
+                                                            CircularProgressIndicator(
+                                                                strokeWidth: 2),
+                                                      ),
+                                                    ),
+                                                  );
+                                                }
+                                                final p = _products[index];
+                                                final currency = widget
+                                                    .settings.currencySymbol;
+                                                final isOutOfStock =
+                                                    p.isOutOfStock;
+                                                final isLowStock =
+                                                    !isOutOfStock &&
+                                                        p.stockQuantity <= 5;
+                                                final isDenseCatalog =
+                                                    isSmallScreen ||
+                                                        widget.settings
+                                                            .compactPosProductList;
+
+                                                return Material(
+                                                  color: cardBg,
+                                                  borderRadius:
+                                                      BorderRadius.circular(
+                                                          isDenseCatalog
+                                                              ? 6
+                                                              : 8),
+                                                  child: InkWell(
+                                                    onTap: () => _addToCart(p),
+                                                    borderRadius:
+                                                        BorderRadius.circular(
+                                                            isDenseCatalog
+                                                                ? 6
+                                                                : 8),
+                                                    child: Container(
+                                                      padding:
+                                                          EdgeInsets.symmetric(
+                                                        horizontal:
+                                                            isDenseCatalog
+                                                                ? 8
+                                                                : 14,
+                                                        vertical: isDenseCatalog
+                                                            ? 5
+                                                            : 10,
+                                                      ),
+                                                      decoration: BoxDecoration(
+                                                        borderRadius:
+                                                            BorderRadius.circular(
+                                                                isDenseCatalog
+                                                                    ? 6
+                                                                    : 8),
+                                                        border: Border.all(
+                                                            color: borderColor),
+                                                      ),
+                                                      child: Row(
+                                                        children: [
+                                                          ProductThumbnail(
+                                                            imagePath: p
+                                                                .resolvedImagePath,
+                                                            imageColor:
+                                                                p.imageColor,
+                                                            size: isDenseCatalog
+                                                                ? 28
+                                                                : 38,
+                                                            borderRadius:
+                                                                isDenseCatalog
+                                                                    ? 6
+                                                                    : 8,
+                                                            fallbackIcon: Icons
+                                                                .inventory_2_outlined,
+                                                          ),
+                                                          SizedBox(
+                                                              width:
+                                                                  isDenseCatalog
+                                                                      ? 7
+                                                                      : 12),
+                                                          Expanded(
+                                                            child: Column(
+                                                              crossAxisAlignment:
+                                                                  CrossAxisAlignment
+                                                                      .start,
+                                                              children: [
+                                                                Row(
+                                                                  children: [
+                                                                    if (p
+                                                                        .isVariable) ...[
+                                                                      Container(
+                                                                        margin: const EdgeInsets
+                                                                            .only(
+                                                                            right:
+                                                                                6),
+                                                                        padding: const EdgeInsets
+                                                                            .symmetric(
+                                                                            horizontal:
+                                                                                5,
+                                                                            vertical:
+                                                                                1),
+                                                                        decoration:
+                                                                            BoxDecoration(
+                                                                          color:
+                                                                              const Color(0xFF4F46E5).withValues(alpha: 0.14),
+                                                                          borderRadius:
+                                                                              BorderRadius.circular(4),
+                                                                        ),
+                                                                        child:
+                                                                            const Text(
+                                                                          'VAR',
+                                                                          style: TextStyle(
+                                                                              fontSize: 8.5,
+                                                                              fontWeight: FontWeight.bold,
+                                                                              color: Color(0xFF4F46E5)),
+                                                                        ),
+                                                                      ),
+                                                                    ],
+                                                                    Expanded(
+                                                                      child:
+                                                                          Text(
+                                                                        p.name,
+                                                                        style:
+                                                                            TextStyle(
+                                                                          fontWeight:
+                                                                              FontWeight.bold,
+                                                                          fontSize: isSmallScreen
+                                                                              ? 12
+                                                                              : 13,
+                                                                          color:
+                                                                              textPrimary,
                                                                         ),
                                                                         maxLines:
                                                                             1,
@@ -11560,480 +11616,293 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen> {
                                                                             TextOverflow.ellipsis,
                                                                       ),
                                                                     ),
-                                                                    Container(
-                                                                      width: 20,
-                                                                      height:
-                                                                          20,
-                                                                      decoration:
-                                                                          BoxDecoration(
-                                                                        color: const Color(
-                                                                            0xFF4F46E5),
-                                                                        borderRadius:
-                                                                            BorderRadius.circular(4),
+                                                                  ],
+                                                                ),
+                                                                const SizedBox(
+                                                                    height: 2),
+                                                                Wrap(
+                                                                  spacing:
+                                                                      isSmallScreen
+                                                                          ? 6
+                                                                          : 8,
+                                                                  runSpacing: 2,
+                                                                  children: [
+                                                                    Text(
+                                                                        'SKU: ${p.sku}',
+                                                                        style: TextStyle(
+                                                                            fontSize: isSmallScreen
+                                                                                ? 10
+                                                                                : 11,
+                                                                            color:
+                                                                                textSecondary)),
+                                                                    if (p.unit
+                                                                        .isNotEmpty)
+                                                                      Text(
+                                                                          '• ${PosLocalization.tr('Unit', settings: widget.settings)}: ${PosLocalization.tr(p.unit, settings: widget.settings)}',
+                                                                          style: TextStyle(
+                                                                              fontSize: isSmallScreen ? 10 : 11,
+                                                                              color: textSecondary)),
+                                                                    if (p.batchNumber !=
+                                                                            null &&
+                                                                        p.batchNumber!
+                                                                            .isNotEmpty)
+                                                                      Text(
+                                                                          '• Batch: ${p.batchNumber}',
+                                                                          style: TextStyle(
+                                                                              fontSize: isSmallScreen ? 10 : 11,
+                                                                              color: textSecondary)),
+                                                                    if (p.expiryDate !=
+                                                                            null &&
+                                                                        p.expiryDate!
+                                                                            .isNotEmpty)
+                                                                      Builder(
+                                                                        builder:
+                                                                            (_) {
+                                                                          final pExp =
+                                                                              _getDaysUntilExpiry(p.expiryDate);
+                                                                          if (pExp == null ||
+                                                                              pExp > 60) {
+                                                                            return const SizedBox.shrink();
+                                                                          }
+                                                                          final isExp =
+                                                                              pExp < 0;
+                                                                          return Text(
+                                                                            isExp
+                                                                                ? '• EXPIRED (${p.expiryDate})'
+                                                                                : '• Exp: ${pExp}d (${p.expiryDate})',
+                                                                            style:
+                                                                                TextStyle(
+                                                                              fontSize: isSmallScreen ? 10 : 11,
+                                                                              fontWeight: FontWeight.bold,
+                                                                              color: isExp ? const Color(0xFFDC2626) : const Color(0xFFD97706),
+                                                                            ),
+                                                                          );
+                                                                        },
                                                                       ),
-                                                                      child: const Icon(
-                                                                          Icons
-                                                                              .add,
-                                                                          color: Colors
-                                                                              .white,
-                                                                          size:
-                                                                              13),
-                                                                    ),
                                                                   ],
                                                                 ),
                                                               ],
                                                             ),
                                                           ),
-                                                        ),
-                                                      );
-                                                    },
-                                                  );
-                                                },
-                                              )
-                                            : ListView.separated(
-                                                controller:
-                                                    _catalogScrollController,
-                                                padding: EdgeInsets.all(
-                                                    isSmallScreen ? 6 : 10),
-                                                itemCount: _products.length +
-                                                    (_loadingMoreCatalog
-                                                        ? 1
-                                                        : 0),
-                                                separatorBuilder: (_, __) =>
-                                                    SizedBox(
-                                                        height: isSmallScreen
-                                                            ? 4
-                                                            : 6),
-                                                itemBuilder: (context, index) {
-                                                  if (index >=
-                                                      _products.length) {
-                                                    return const Padding(
-                                                      padding:
-                                                          EdgeInsets.symmetric(
-                                                              vertical: 12),
-                                                      child: Center(
-                                                        child: SizedBox(
-                                                          width: 22,
-                                                          height: 22,
-                                                          child:
-                                                              CircularProgressIndicator(
-                                                                  strokeWidth:
-                                                                      2),
-                                                        ),
-                                                      ),
-                                                    );
-                                                  }
-                                                  final p = _products[index];
-                                                  final currency = widget
-                                                      .settings.currencySymbol;
-                                                  final isOutOfStock =
-                                                      p.isOutOfStock;
-                                                  final isLowStock =
-                                                      !isOutOfStock &&
-                                                          p.stockQuantity <= 5;
-                                                  final isDenseCatalog =
-                                                      isSmallScreen ||
-                                                          widget.settings
-                                                              .compactPosProductList;
-
-                                                  return Material(
-                                                    color: cardBg,
-                                                    borderRadius:
-                                                        BorderRadius.circular(
-                                                            isDenseCatalog
-                                                                ? 6
-                                                                : 8),
-                                                    child: InkWell(
-                                                      onTap: () =>
-                                                          _addToCart(p),
-                                                      borderRadius:
-                                                          BorderRadius.circular(
-                                                              isDenseCatalog
-                                                                  ? 6
-                                                                  : 8),
-                                                      child: Container(
-                                                        padding: EdgeInsets
-                                                            .symmetric(
-                                                          horizontal:
-                                                              isDenseCatalog
-                                                                  ? 8
-                                                                  : 14,
-                                                          vertical:
-                                                              isDenseCatalog
-                                                                  ? 5
-                                                                  : 10,
-                                                        ),
-                                                        decoration:
-                                                            BoxDecoration(
-                                                          borderRadius:
-                                                              BorderRadius.circular(
-                                                                  isDenseCatalog
-                                                                      ? 6
-                                                                      : 8),
-                                                          border: Border.all(
-                                                              color:
-                                                                  borderColor),
-                                                        ),
-                                                        child: Row(
-                                                          children: [
-                                                            ProductThumbnail(
-                                                              imagePath: p
-                                                                  .resolvedImagePath,
-                                                              imageColor:
-                                                                  p.imageColor,
-                                                              size:
-                                                                  isDenseCatalog
-                                                                      ? 28
-                                                                      : 38,
-                                                              borderRadius:
-                                                                  isDenseCatalog
+                                                          // Stock Status Pill
+                                                          Container(
+                                                            padding: EdgeInsets
+                                                                .symmetric(
+                                                              horizontal:
+                                                                  isSmallScreen
                                                                       ? 6
                                                                       : 8,
-                                                              fallbackIcon: Icons
-                                                                  .inventory_2_outlined,
+                                                              vertical:
+                                                                  isSmallScreen
+                                                                      ? 2
+                                                                      : 3,
                                                             ),
-                                                            SizedBox(
-                                                                width:
-                                                                    isDenseCatalog
-                                                                        ? 7
-                                                                        : 12),
-                                                            Expanded(
-                                                              child: Column(
-                                                                crossAxisAlignment:
-                                                                    CrossAxisAlignment
-                                                                        .start,
-                                                                children: [
-                                                                  Row(
-                                                                    children: [
-                                                                      if (p
-                                                                          .isVariable) ...[
-                                                                        Container(
-                                                                          margin: const EdgeInsets
-                                                                              .only(
-                                                                              right: 6),
-                                                                          padding: const EdgeInsets
-                                                                              .symmetric(
-                                                                              horizontal: 5,
-                                                                              vertical: 1),
-                                                                          decoration:
-                                                                              BoxDecoration(
-                                                                            color:
-                                                                                const Color(0xFF4F46E5).withValues(alpha: 0.14),
-                                                                            borderRadius:
-                                                                                BorderRadius.circular(4),
-                                                                          ),
-                                                                          child:
-                                                                              const Text(
-                                                                            'VAR',
-                                                                            style: TextStyle(
-                                                                                fontSize: 8.5,
-                                                                                fontWeight: FontWeight.bold,
-                                                                                color: Color(0xFF4F46E5)),
-                                                                          ),
-                                                                        ),
-                                                                      ],
-                                                                      Expanded(
-                                                                        child:
-                                                                            Text(
-                                                                          p.name,
-                                                                          style:
-                                                                              TextStyle(
-                                                                            fontWeight:
-                                                                                FontWeight.bold,
-                                                                            fontSize: isSmallScreen
-                                                                                ? 12
-                                                                                : 13,
-                                                                            color:
-                                                                                textPrimary,
-                                                                          ),
-                                                                          maxLines:
-                                                                              1,
-                                                                          overflow:
-                                                                              TextOverflow.ellipsis,
-                                                                        ),
-                                                                      ),
-                                                                    ],
-                                                                  ),
-                                                                  const SizedBox(
-                                                                      height:
-                                                                          2),
-                                                                  Wrap(
-                                                                    spacing:
-                                                                        isSmallScreen
-                                                                            ? 6
-                                                                            : 8,
-                                                                    runSpacing:
-                                                                        2,
-                                                                    children: [
-                                                                      Text(
-                                                                          'SKU: ${p.sku}',
-                                                                          style: TextStyle(
-                                                                              fontSize: isSmallScreen ? 10 : 11,
-                                                                              color: textSecondary)),
-                                                                      if (p.unit
-                                                                          .isNotEmpty)
-                                                                        Text(
-                                                                            '• ${PosLocalization.tr('Unit', settings: widget.settings)}: ${PosLocalization.tr(p.unit, settings: widget.settings)}',
-                                                                            style:
-                                                                                TextStyle(fontSize: isSmallScreen ? 10 : 11, color: textSecondary)),
-                                                                      if (p.batchNumber !=
-                                                                              null &&
-                                                                          p.batchNumber!
-                                                                              .isNotEmpty)
-                                                                        Text(
-                                                                            '• Batch: ${p.batchNumber}',
-                                                                            style:
-                                                                                TextStyle(fontSize: isSmallScreen ? 10 : 11, color: textSecondary)),
-                                                                      if (p.expiryDate !=
-                                                                              null &&
-                                                                          p.expiryDate!
-                                                                              .isNotEmpty)
-                                                                        Builder(
-                                                                          builder:
-                                                                              (_) {
-                                                                            final pExp =
-                                                                                _getDaysUntilExpiry(p.expiryDate);
-                                                                            if (pExp == null ||
-                                                                                pExp > 60) {
-                                                                              return const SizedBox.shrink();
-                                                                            }
-                                                                            final isExp =
-                                                                                pExp < 0;
-                                                                            return Text(
-                                                                              isExp ? '• EXPIRED (${p.expiryDate})' : '• Exp: ${pExp}d (${p.expiryDate})',
-                                                                              style: TextStyle(
-                                                                                fontSize: isSmallScreen ? 10 : 11,
-                                                                                fontWeight: FontWeight.bold,
-                                                                                color: isExp ? const Color(0xFFDC2626) : const Color(0xFFD97706),
-                                                                              ),
-                                                                            );
-                                                                          },
-                                                                        ),
-                                                                    ],
-                                                                  ),
-                                                                ],
-                                                              ),
-                                                            ),
-                                                            // Stock Status Pill
-                                                            Container(
-                                                              padding: EdgeInsets
-                                                                  .symmetric(
-                                                                horizontal:
-                                                                    isSmallScreen
-                                                                        ? 6
-                                                                        : 8,
-                                                                vertical:
-                                                                    isSmallScreen
-                                                                        ? 2
-                                                                        : 3,
-                                                              ),
-                                                              decoration:
-                                                                  BoxDecoration(
-                                                                color: isOutOfStock
-                                                                    ? (isDark
-                                                                        ? const Color(
-                                                                            0xFF450A0A)
-                                                                        : const Color(
-                                                                            0xFFFEE2E2))
-                                                                    : (isLowStock
-                                                                        ? (isDark
-                                                                            ? const Color(
-                                                                                0xFF451A03)
-                                                                            : const Color(
-                                                                                0xFFFEF3C7))
-                                                                        : (isDark
-                                                                            ? const Color(0xFF052E16)
-                                                                            : const Color(0xFFDCFCE7))),
-                                                                borderRadius:
-                                                                    BorderRadius
-                                                                        .circular(
-                                                                            4),
-                                                              ),
-                                                              child: Text(
-                                                                isOutOfStock
-                                                                    ? 'Out'
-                                                                    : '${p.stockQuantity.toInt()} ${PosLocalization.tr('stk', settings: widget.settings)}',
-                                                                style:
-                                                                    TextStyle(
-                                                                  fontSize:
-                                                                      isDenseCatalog
-                                                                          ? 9
-                                                                          : 10,
-                                                                  fontWeight:
-                                                                      FontWeight
-                                                                          .bold,
-                                                                  color: isOutOfStock
+                                                            decoration:
+                                                                BoxDecoration(
+                                                              color: isOutOfStock
+                                                                  ? (isDark
+                                                                      ? const Color(
+                                                                          0xFF450A0A)
+                                                                      : const Color(
+                                                                          0xFFFEE2E2))
+                                                                  : (isLowStock
                                                                       ? (isDark
                                                                           ? const Color(
-                                                                              0xFFF87171)
+                                                                              0xFF451A03)
                                                                           : const Color(
-                                                                              0xFFDC2626))
-                                                                      : (isLowStock
-                                                                          ? (isDark
-                                                                              ? const Color(
-                                                                                  0xFFFCD34D)
-                                                                              : const Color(
-                                                                                  0xFFD97706))
-                                                                          : (isDark
-                                                                              ? const Color(0xFF6EE7B7)
-                                                                              : const Color(0xFF16A34A))),
-                                                                ),
-                                                              ),
+                                                                              0xFFFEF3C7))
+                                                                      : (isDark
+                                                                          ? const Color(
+                                                                              0xFF052E16)
+                                                                          : const Color(
+                                                                              0xFFDCFCE7))),
+                                                              borderRadius:
+                                                                  BorderRadius
+                                                                      .circular(
+                                                                          4),
                                                             ),
-                                                            SizedBox(
-                                                                width:
-                                                                    isDenseCatalog
-                                                                        ? 6
-                                                                        : 14),
-                                                            // Price
-                                                            Text(
-                                                              '$currency ${p.sellingPrice.toStringAsFixed(0)}',
+                                                            child: Text(
+                                                              isOutOfStock
+                                                                  ? 'Out'
+                                                                  : '${p.stockQuantity.toInt()} ${PosLocalization.tr('stk', settings: widget.settings)}',
                                                               style: TextStyle(
                                                                 fontSize:
                                                                     isDenseCatalog
-                                                                        ? 11.5
-                                                                        : 13,
+                                                                        ? 9
+                                                                        : 10,
                                                                 fontWeight:
                                                                     FontWeight
-                                                                        .w900,
-                                                                color:
-                                                                    textPrimary,
+                                                                        .bold,
+                                                                color: isOutOfStock
+                                                                    ? (isDark
+                                                                        ? const Color(
+                                                                            0xFFF87171)
+                                                                        : const Color(
+                                                                            0xFFDC2626))
+                                                                    : (isLowStock
+                                                                        ? (isDark
+                                                                            ? const Color(
+                                                                                0xFFFCD34D)
+                                                                            : const Color(
+                                                                                0xFFD97706))
+                                                                        : (isDark
+                                                                            ? const Color(0xFF6EE7B7)
+                                                                            : const Color(0xFF16A34A))),
                                                               ),
                                                             ),
-                                                            SizedBox(
-                                                                width:
-                                                                    isDenseCatalog
-                                                                        ? 6
-                                                                        : 12),
-                                                            // Add Button
-                                                            Container(
+                                                          ),
+                                                          SizedBox(
                                                               width:
                                                                   isDenseCatalog
-                                                                      ? 22
-                                                                      : 28,
-                                                              height:
+                                                                      ? 6
+                                                                      : 14),
+                                                          // Price
+                                                          Text(
+                                                            '$currency ${p.sellingPrice.toStringAsFixed(0)}',
+                                                            style: TextStyle(
+                                                              fontSize:
                                                                   isDenseCatalog
-                                                                      ? 22
-                                                                      : 28,
-                                                              decoration:
-                                                                  BoxDecoration(
-                                                                color: const Color(
-                                                                    0xFF4F46E5),
-                                                                borderRadius:
-                                                                    BorderRadius.circular(
-                                                                        isDenseCatalog
-                                                                            ? 4
-                                                                            : 6),
-                                                              ),
-                                                              child: Icon(
-                                                                  Icons.add,
-                                                                  color: Colors
-                                                                      .white,
-                                                                  size:
-                                                                      isDenseCatalog
-                                                                          ? 14
-                                                                          : 16),
+                                                                      ? 11.5
+                                                                      : 13,
+                                                              fontWeight:
+                                                                  FontWeight
+                                                                      .w900,
+                                                              color:
+                                                                  textPrimary,
                                                             ),
-                                                          ],
-                                                        ),
+                                                          ),
+                                                          SizedBox(
+                                                              width:
+                                                                  isDenseCatalog
+                                                                      ? 6
+                                                                      : 12),
+                                                          // Add Button
+                                                          Container(
+                                                            width:
+                                                                isDenseCatalog
+                                                                    ? 22
+                                                                    : 28,
+                                                            height:
+                                                                isDenseCatalog
+                                                                    ? 22
+                                                                    : 28,
+                                                            decoration:
+                                                                BoxDecoration(
+                                                              color: const Color(
+                                                                  0xFF4F46E5),
+                                                              borderRadius:
+                                                                  BorderRadius.circular(
+                                                                      isDenseCatalog
+                                                                          ? 4
+                                                                          : 6),
+                                                            ),
+                                                            child: Icon(
+                                                                Icons.add,
+                                                                color: Colors
+                                                                    .white,
+                                                                size:
+                                                                    isDenseCatalog
+                                                                        ? 14
+                                                                        : 16),
+                                                          ),
+                                                        ],
                                                       ),
                                                     ),
-                                                  );
-                                                },
-                                              ),
-                              ),
-                            ],
-                          ),
+                                                  ),
+                                                );
+                                              },
+                                            ),
+                            ),
+                          ],
                         ),
                       ),
+                    ),
+                ],
+              ),
+            ),
+
+            // ================= SPEED SHORTCUTS FOOTER BAR =================
+            Container(
+              height: 32,
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              decoration: BoxDecoration(
+                color: cardBg,
+                border: Border(top: BorderSide(color: borderColor)),
+              ),
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: [
+                    _shortcutPill(
+                        _shortcutBindings['help'] ?? 'F1',
+                        '${PosLocalization.tr('Shortcuts Help', settings: widget.settings)} (?)',
+                        isDark),
+                    const SizedBox(width: 10),
+                    _shortcutPill(
+                        _shortcutBindings['quickCash'] ?? 'F2',
+                        PosLocalization.tr('Cash Checkout',
+                            settings: widget.settings),
+                        isDark),
+                    const SizedBox(width: 10),
+                    _shortcutPill(
+                        _shortcutBindings['customerSearch'] ?? 'F3',
+                        PosLocalization.tr('Customer',
+                            settings: widget.settings),
+                        isDark),
+                    const SizedBox(width: 10),
+                    _shortcutPill(
+                        _shortcutBindings['suspendSale'] ?? 'F4',
+                        PosLocalization.tr('Hold Bill',
+                            settings: widget.settings),
+                        isDark),
+                    const SizedBox(width: 10),
+                    _shortcutPill(
+                        _shortcutBindings['multiPay'] ?? 'F7',
+                        PosLocalization.tr('Partial / Split Pay',
+                            settings: widget.settings),
+                        isDark),
+                    const SizedBox(width: 10),
+                    _shortcutPill(
+                        _shortcutBindings['clearCart'] ?? 'F8',
+                        PosLocalization.tr('Reset Order',
+                            settings: widget.settings),
+                        isDark),
+                    const SizedBox(width: 10),
+                    _shortcutPill(
+                        _shortcutBindings['registerDetails'] ?? 'F10',
+                        PosLocalization.tr('Shift Reconciliation',
+                            settings: widget.settings),
+                        isDark),
+                    const SizedBox(width: 10),
+                    _shortcutPill(
+                        'Ctrl+Z',
+                        PosLocalization.tr('Undo Cart',
+                            settings: widget.settings),
+                        isDark),
+                    const SizedBox(width: 10),
+                    _shortcutPill(
+                        'Esc',
+                        PosLocalization.tr('Search Focus',
+                            settings: widget.settings),
+                        isDark),
+                    const SizedBox(width: 24),
+                    Text(
+                      isTouchFriendly
+                          ? PosLocalization.tr('Smart POS • Touch Mode Active',
+                              settings: widget.settings)
+                          : PosLocalization.tr(
+                              'Smart POS Engine • Multi-Industry',
+                              settings: widget.settings),
+                      style: TextStyle(
+                          fontSize: 10,
+                          color: textSecondary,
+                          fontWeight: FontWeight.bold),
+                    ),
                   ],
                 ),
               ),
-
-              // ================= SPEED SHORTCUTS FOOTER BAR =================
-              Container(
-                height: 32,
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                decoration: BoxDecoration(
-                  color: cardBg,
-                  border: Border(top: BorderSide(color: borderColor)),
-                ),
-                child: SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
-                    children: [
-                      _shortcutPill(
-                          _shortcutBindings['help'] ?? 'F1',
-                          '${PosLocalization.tr('Shortcuts Help', settings: widget.settings)} (?)',
-                          isDark),
-                      const SizedBox(width: 10),
-                      _shortcutPill(
-                          _shortcutBindings['quickCash'] ?? 'F2',
-                          PosLocalization.tr('Cash Checkout',
-                              settings: widget.settings),
-                          isDark),
-                      const SizedBox(width: 10),
-                      _shortcutPill(
-                          _shortcutBindings['customerSearch'] ?? 'F3',
-                          PosLocalization.tr('Customer',
-                              settings: widget.settings),
-                          isDark),
-                      const SizedBox(width: 10),
-                      _shortcutPill(
-                          _shortcutBindings['suspendSale'] ?? 'F4',
-                          PosLocalization.tr('Hold Bill',
-                              settings: widget.settings),
-                          isDark),
-                      const SizedBox(width: 10),
-                      _shortcutPill(
-                          _shortcutBindings['multiPay'] ?? 'F7',
-                          PosLocalization.tr('Partial / Split Pay',
-                              settings: widget.settings),
-                          isDark),
-                      const SizedBox(width: 10),
-                      _shortcutPill(
-                          _shortcutBindings['clearCart'] ?? 'F8',
-                          PosLocalization.tr('Reset Order',
-                              settings: widget.settings),
-                          isDark),
-                      const SizedBox(width: 10),
-                      _shortcutPill(
-                          _shortcutBindings['registerDetails'] ?? 'F10',
-                          PosLocalization.tr('Shift Reconciliation',
-                              settings: widget.settings),
-                          isDark),
-                      const SizedBox(width: 10),
-                      _shortcutPill(
-                          'Ctrl+Z',
-                          PosLocalization.tr('Undo Cart',
-                              settings: widget.settings),
-                          isDark),
-                      const SizedBox(width: 10),
-                      _shortcutPill(
-                          'Esc',
-                          PosLocalization.tr('Search Focus',
-                              settings: widget.settings),
-                          isDark),
-                      const SizedBox(width: 24),
-                      Text(
-                        isTouchFriendly
-                            ? PosLocalization.tr(
-                                'Smart POS • Touch Mode Active',
-                                settings: widget.settings)
-                            : PosLocalization.tr(
-                                'Smart POS Engine • Multi-Industry',
-                                settings: widget.settings),
-                        style: TextStyle(
-                            fontSize: 10,
-                            color: textSecondary,
-                            fontWeight: FontWeight.bold),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
@@ -12044,75 +11913,20 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen> {
     bool onSolid = false,
     Color? fgColor,
     required bool isDark,
-  }) {
-    final fg = onSolid
-        ? Colors.white
-        : (fgColor ?? (isDark ? Colors.white : const Color(0xFF334155)));
-    final bg = onSolid
-        ? Colors.white.withValues(alpha: 0.20)
-        : (fgColor != null
-            ? fgColor.withValues(alpha: 0.12)
-            : (isDark ? const Color(0xFF334155) : const Color(0xFFF1F5F9)));
-    final border = onSolid
-        ? Colors.white.withValues(alpha: 0.35)
-        : (fgColor != null
-            ? fgColor.withValues(alpha: 0.35)
-            : (isDark ? const Color(0xFF475569) : const Color(0xFFCBD5E1)));
+  }) =>
+      PosShortcutBadge(
+        keyLabel: keyLabel,
+        onSolid: onSolid,
+        fgColor: fgColor,
+        isDark: isDark,
+      );
 
-    return Directionality(
-      textDirection: ui.TextDirection.ltr,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-        decoration: BoxDecoration(
-          color: bg,
-          borderRadius: BorderRadius.circular(4),
-          border: Border.all(color: border, width: 0.8),
-        ),
-        child: Text(
-          keyLabel,
-          style: TextStyle(
-            fontSize: 9.5,
-            fontWeight: FontWeight.w800,
-            color: fg,
-            letterSpacing: 0.2,
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _shortcutPill(String keyLabel, String actionLabel, bool isDark) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Directionality(
-          textDirection: ui.TextDirection.ltr,
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-            decoration: BoxDecoration(
-              color: isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0),
-              borderRadius: BorderRadius.circular(4),
-            ),
-            child: Text(
-              keyLabel,
-              style: TextStyle(
-                  fontSize: 10,
-                  fontWeight: FontWeight.w900,
-                  color: isDark ? Colors.white : const Color(0xFF0F172A)),
-            ),
-          ),
-        ),
-        const SizedBox(width: 4),
-        Text(
-          actionLabel,
-          style: TextStyle(
-              fontSize: 10,
-              color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
-              fontWeight: FontWeight.w600),
-        ),
-      ],
-    );
-  }
+  Widget _shortcutPill(String keyLabel, String actionLabel, bool isDark) =>
+      PosShortcutPill(
+        keyLabel: keyLabel,
+        actionLabel: actionLabel,
+        isDark: isDark,
+      );
 
   Widget _filterBtn({
     required IconData icon,
@@ -12122,97 +11936,16 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen> {
     VoidCallback? onTap,
     VoidCallback? onClear,
     bool isDark = false,
-  }) {
-    final cardBg = isDark ? const Color(0xFF1E293B) : Colors.white;
-    final borderColor =
-        isDark ? const Color(0xFF334155) : const Color(0xFFCBD5E1);
-    final textPrimary = isDark ? Colors.white : const Color(0xFF1E293B);
-    final textSecondary =
-        isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B);
-
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(6),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-        decoration: BoxDecoration(
-          color: isSelected
-              ? (isDark ? const Color(0xFF312E81) : const Color(0xFFEEF2FF))
-              : cardBg,
-          borderRadius: BorderRadius.circular(6),
-          border: Border.all(
-              color: isSelected ? const Color(0xFF4F46E5) : borderColor),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon,
-                size: 14,
-                color: isSelected
-                    ? (isDark
-                        ? const Color(0xFFA5B4FC)
-                        : const Color(0xFF4F46E5))
-                    : textSecondary),
-            const SizedBox(width: 6),
-            ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 140),
-              child: Text(
-                label,
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.bold,
-                  color: isSelected
-                      ? (isDark
-                          ? const Color(0xFFA5B4FC)
-                          : const Color(0xFF4F46E5))
-                      : textPrimary,
-                ),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-            if (count != null) ...[
-              const SizedBox(width: 6),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-                decoration: BoxDecoration(
-                  color: isSelected
-                      ? const Color(0xFF4F46E5)
-                      : (isDark
-                          ? const Color(0xFF0F172A)
-                          : const Color(0xFFF1F5F9)),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Text(
-                  '$count',
-                  style: TextStyle(
-                    fontSize: 10,
-                    fontWeight: FontWeight.bold,
-                    color: isSelected ? Colors.white : textSecondary,
-                  ),
-                ),
-              ),
-            ],
-            if (isSelected && onClear != null) ...[
-              const SizedBox(width: 4),
-              InkWell(
-                onTap: onClear,
-                borderRadius: BorderRadius.circular(10),
-                child: Padding(
-                  padding: const EdgeInsets.all(2),
-                  child: Icon(Icons.close,
-                      size: 12,
-                      color: isDark
-                          ? const Color(0xFFA5B4FC)
-                          : const Color(0xFF4F46E5)),
-                ),
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
+  }) =>
+      PosFilterBtn(
+        icon: icon,
+        label: label,
+        count: count,
+        isSelected: isSelected,
+        onTap: onTap,
+        onClear: onClear,
+        isDark: isDark,
+      );
 
   Widget _buildBarcodeSearchRow({
     required bool isDark,
