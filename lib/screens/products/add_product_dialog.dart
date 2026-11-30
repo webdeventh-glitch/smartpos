@@ -7,7 +7,9 @@ import '../../services/regional_data_service.dart';
 import '../../widgets/barcode_type_badge.dart';
 import '../../widgets/product_thumbnail.dart';
 import '../../widgets/searchable_select_dialog.dart';
+import '../../widgets/smart_menu_dropdown.dart';
 import '../../services/localization_service.dart';
+import 'components/product_secondary_units_section.dart';
 
 class AddProductDialog extends StatefulWidget {
   final Product? productToEdit;
@@ -35,26 +37,11 @@ class _AddProductDialogState extends State<AddProductDialog> {
   late TextEditingController _bonusController;
   late TextEditingController _packSizeController;
 
-  String _selectedUnit = 'Pc';
-  List<String> _unitOptions = [
-    'Pc',
-    'Unit',
-    'Kg',
-    'Gm',
-    'Ltr',
-    'Ml',
-    'Meter',
-    'Ft',
-    'Hour',
-    'Box',
-    'Pack',
-    'Strip',
-    'Coil',
-    'Roll',
-    'Can',
-    'Bottle',
-    'Bag',
-  ];
+  String _selectedUnit = 'Piece (Pc)';
+  List<String> _unitOptions =
+      UnitCatalogPresets.baseUnits.map((u) => u.displayLabel).toList();
+  List<Unit> _dbUnits = [];
+  List<ProductSecondaryUnit> _secondaryUnits = [];
   Category? _selectedCategory;
   Brand? _selectedBrand;
   List<Category> _categories = [];
@@ -100,7 +87,32 @@ class _AddProductDialogState extends State<AddProductDialog> {
         text: p?.bonusQty != null ? p!.bonusQty.toString() : '0');
     _packSizeController = TextEditingController(
         text: p?.packSize != null ? p!.packSize.toString() : '1');
-    if (p != null) _selectedUnit = p.unit;
+    if (p != null) {
+      final raw = p.unit.trim();
+      final matchedPreset =
+          UnitCatalogPresets.baseUnits.cast<UnitPreset?>().firstWhere(
+                (u) =>
+                    u!.displayLabel.toLowerCase() == raw.toLowerCase() ||
+                    u.actualName.toLowerCase() == raw.toLowerCase() ||
+                    u.shortName.toLowerCase() == raw.toLowerCase(),
+                orElse: () => null,
+              );
+      _selectedUnit =
+          matchedPreset?.displayLabel ?? (raw.isNotEmpty ? raw : 'Piece (Pc)');
+      if (p.secondaryUnits.isNotEmpty) {
+        _secondaryUnits = List<ProductSecondaryUnit>.from(p.secondaryUnits);
+      } else if (p.secondaryUnit != null &&
+          p.secondaryUnit!.trim().isNotEmpty &&
+          p.packSize > 1) {
+        _secondaryUnits = [
+          ProductSecondaryUnit(
+            unitName: p.secondaryUnit!.trim(),
+            shortName: p.secondaryUnit!.trim(),
+            quantityPerParent: p.packSize,
+          ),
+        ];
+      }
+    }
 
     _loadMeta();
   }
@@ -144,12 +156,10 @@ class _AddProductDialogState extends State<AddProductDialog> {
         _categories = cats;
         _brands = brs;
         _settings = settings;
+        _dbUnits = dbUnits;
         final mergedUnits = <String>{
-          ..._unitOptions,
-          for (final u in dbUnits)
-            if (u.shortName.trim().isNotEmpty) u.shortName.trim(),
-          for (final u in dbUnits)
-            if (u.actualName.trim().isNotEmpty) u.actualName.trim(),
+          for (final u in UnitCatalogPresets.baseUnits) u.displayLabel,
+          for (final u in dbUnits.where((u) => u.isBase)) u.displayLabel,
           if (_selectedUnit.trim().isNotEmpty) _selectedUnit.trim(),
         };
         _unitOptions = mergedUnits.toList();
@@ -281,7 +291,12 @@ class _AddProductDialogState extends State<AddProductDialog> {
             ? _expiryController.text.trim()
             : null,
         bonusQty: double.tryParse(_bonusController.text.trim()) ?? 0.0,
-        packSize: double.tryParse(_packSizeController.text.trim()) ?? 1.0,
+        packSize: _secondaryUnits.isNotEmpty
+            ? _secondaryUnits.first.resolveBaseMultiplier(_secondaryUnits)
+            : (double.tryParse(_packSizeController.text.trim()) ?? 1.0),
+        secondaryUnit:
+            _secondaryUnits.isNotEmpty ? _secondaryUnits.first.unitName : null,
+        secondaryUnitsJson: ProductSecondaryUnit.encodeList(_secondaryUnits),
         isFeatured: _isFeatured,
         isExpirable: _isExpirable,
       );
@@ -413,449 +428,466 @@ class _AddProductDialogState extends State<AddProductDialog> {
         side: BorderSide(
             color: isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0)),
       ),
-      child: Container(
+      child: SizedBox(
         width: 620,
-        padding: const EdgeInsets.all(24),
-        decoration: BoxDecoration(
-          color: isDark ? const Color(0xFF1E293B) : Colors.white,
-          borderRadius: BorderRadius.circular(16),
-        ),
-        child: _loading
-            ? const Center(child: CircularProgressIndicator())
-            : Form(
-                key: _formKey,
-                child: SingleChildScrollView(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Row(
-                            children: [
-                              Icon(
-                                widget.productToEdit == null
-                                    ? Icons.add_box_outlined
-                                    : Icons.edit_note,
-                                color: isDark
-                                    ? const Color(0xFF818CF8)
-                                    : const Color(0xFF004EEB),
-                                size: 24,
-                              ),
-                              const SizedBox(width: 10),
-                              Text(
-                                widget.productToEdit == null
-                                    ? 'Add New Product'
-                                    : 'Edit Product',
-                                style: TextStyle(
-                                  fontSize: 18,
-                                  fontWeight: FontWeight.bold,
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: _loading
+              ? const Center(child: CircularProgressIndicator())
+              : Form(
+                  key: _formKey,
+                  child: SingleChildScrollView(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Row(
+                              children: [
+                                Icon(
+                                  widget.productToEdit == null
+                                      ? Icons.add_box_outlined
+                                      : Icons.edit_note,
                                   color: isDark
-                                      ? Colors.white
-                                      : const Color(0xFF0F172A),
+                                      ? const Color(0xFF818CF8)
+                                      : const Color(0xFF004EEB),
+                                  size: 24,
                                 ),
-                              ),
-                            ],
-                          ),
-                          IconButton(
-                            icon: Icon(Icons.close,
-                                color: isDark
-                                    ? const Color(0xFF94A3B8)
-                                    : const Color(0xFF64748B)),
-                            onPressed: () => Navigator.of(context).pop(),
-                          ),
-                        ],
-                      ),
-                      Divider(
-                          height: 20,
-                          color: isDark
-                              ? const Color(0xFF334155)
-                              : const Color(0xFFE2E8F0)),
-
-                      // Name
-                      TextFormField(
-                        controller: _nameController,
-                        decoration: InputDecoration(
-                          labelText: PosLocalization.tr('Product Name *'),
-                          hintText: PosLocalization.tr(
-                              'e.g. Wireless Ergonomic Mouse'),
-                          isDense: true,
-                        ),
-                        validator: (v) => v == null || v.trim().isEmpty
-                            ? 'Product name is required'
-                            : null,
-                      ),
-                      const SizedBox(height: 14),
-
-                      // SKU & Barcode Row
-                      Row(
-                        children: [
-                          Expanded(
-                            child: TextFormField(
-                              controller: _skuController,
-                              decoration: InputDecoration(
-                                labelText: PosLocalization.tr(
-                                    'SKU (Stock Keeping Unit) *'),
-                                hintText: PosLocalization.tr('e.g. ELEC-1042'),
-                                isDense: true,
-                                suffixIcon: IconButton(
-                                  tooltip: PosLocalization.tr('Generate SKU'),
-                                  icon: const Icon(Icons.auto_fix_high,
-                                      size: 18, color: Color(0xFF004EEB)),
-                                  onPressed: _generateSku,
+                                const SizedBox(width: 10),
+                                Text(
+                                  widget.productToEdit == null
+                                      ? 'Add New Product'
+                                      : 'Edit Product',
+                                  style: TextStyle(
+                                    fontSize: 18,
+                                    fontWeight: FontWeight.bold,
+                                    color: isDark
+                                        ? Colors.white
+                                        : const Color(0xFF0F172A),
+                                  ),
                                 ),
-                              ),
-                              validator: (v) => v == null || v.trim().isEmpty
-                                  ? 'SKU is required'
-                                  : null,
+                              ],
                             ),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: TextFormField(
-                              controller: _barcodeController,
-                              decoration: InputDecoration(
-                                labelText: PosLocalization.tr(
-                                    'Barcode (EAN/UPC/Code128)'),
-                                hintText: PosLocalization.tr(
-                                    'Leave blank to match SKU'),
-                                isDense: true,
-                              ),
+                            IconButton(
+                              icon: Icon(Icons.close,
+                                  color: isDark
+                                      ? const Color(0xFF94A3B8)
+                                      : const Color(0xFF64748B)),
+                              onPressed: () => Navigator.of(context).pop(),
                             ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 14),
-
-                      // Category & Brand
-                      Row(
-                        children: [
-                          Expanded(
-                            child: SearchableDropdownField<Category>(
-                              label: PosLocalization.tr('Category'),
-                              selectedItem: _selectedCategory,
-                              items: _categories,
-                              labelBuilder: (c) => c.name,
-                              placeholder: 'Select Category...',
-                              searchHint: 'Search category...',
-                              prefixIcon: Icons.category_outlined,
-                              height: 40,
-                              allowClear: true,
-                              onChanged: (val) =>
-                                  setState(() => _selectedCategory = val),
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: SearchableDropdownField<Brand>(
-                              label: PosLocalization.tr('Brand'),
-                              selectedItem: _selectedBrand,
-                              items: _brands,
-                              labelBuilder: (b) => b.name,
-                              placeholder: 'Select Brand...',
-                              searchHint: 'Search brand...',
-                              prefixIcon: Icons.branding_watermark_outlined,
-                              height: 40,
-                              allowClear: true,
-                              onChanged: (val) =>
-                                  setState(() => _selectedBrand = val),
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          SizedBox(
-                            width: 110,
-                            child: DropdownButtonFormField<String>(
-                              decoration: InputDecoration(
-                                  labelText: PosLocalization.tr('Unit'),
-                                  isDense: true),
-                              initialValue: _unitOptions.contains(_selectedUnit)
-                                  ? _selectedUnit
-                                  : _unitOptions.first,
-                              items: _unitOptions
-                                  .map((u) => DropdownMenuItem(
-                                      value: u,
-                                      child: Text(
-                                        u,
-                                        overflow: TextOverflow.ellipsis,
-                                      )))
-                                  .toList(),
-                              onChanged: (val) =>
-                                  setState(() => _selectedUnit = val ?? 'Pc'),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 14),
-
-                      // Pricing: Purchase Price, Profit Margin %, Selling Price
-                      Row(
-                        children: [
-                          Expanded(
-                            flex: 4,
-                            child: TextFormField(
-                              controller: _purchasePriceController,
-                              keyboardType:
-                                  const TextInputType.numberWithOptions(
-                                      decimal: true),
-                              onChanged: _onCostChanged,
-                              decoration: InputDecoration(
-                                labelText: PosLocalization.tr('Cost Price'),
-                                prefixText: '$currency ',
-                                isDense: true,
-                              ),
-                              validator: (v) {
-                                if (v != null &&
-                                    v.trim().isNotEmpty &&
-                                    double.tryParse(v.trim()) == null) {
-                                  return 'Invalid cost';
-                                }
-                                return null;
-                              },
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            flex: 3,
-                            child: TextFormField(
-                              controller: _marginController,
-                              keyboardType:
-                                  const TextInputType.numberWithOptions(
-                                      decimal: true),
-                              onChanged: _onMarginChanged,
-                              style: const TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                  color: Color(0xFF10B981)),
-                              decoration: InputDecoration(
-                                labelText: PosLocalization.tr('Margin %'),
-                                suffixText: '%',
-                                isDense: true,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            flex: 4,
-                            child: TextFormField(
-                              controller: _sellingPriceController,
-                              keyboardType:
-                                  const TextInputType.numberWithOptions(
-                                      decimal: true),
-                              onChanged: _onSellingChanged,
-                              decoration: InputDecoration(
-                                labelText:
-                                    PosLocalization.tr('Selling Price *'),
-                                prefixText: '$currency ',
-                                isDense: true,
-                              ),
-                              validator: (v) => v == null || v.trim().isEmpty
-                                  ? 'Selling price is required'
-                                  : null,
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 14),
-
-                      // Initial Stock & Alert Quantity
-                      Row(
-                        children: [
-                          Expanded(
-                            child: TextFormField(
-                              controller: _stockController,
-                              keyboardType:
-                                  const TextInputType.numberWithOptions(
-                                      decimal: true),
-                              decoration: InputDecoration(
-                                labelText: PosLocalization.tr(
-                                    'Opening Stock Quantity'),
-                                isDense: true,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: TextFormField(
-                              controller: _alertController,
-                              keyboardType:
-                                  const TextInputType.numberWithOptions(
-                                      decimal: true),
-                              decoration: InputDecoration(
-                                labelText: PosLocalization.tr(
-                                    'Alert Quantity (Reorder Point)'),
-                                isDense: true,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 14),
-
-                      // Optional: Batch Number & Expiry Date (ONLY if enabled in settings)
-                      if (_settings?.isBatchExpiryEnabled == true ||
-                          _settings?.isPharmacy == true) ...[
-                        const SizedBox(height: 10),
-                        CheckboxListTile(
-                          value: _isExpirable,
-                          dense: true,
-                          contentPadding: EdgeInsets.zero,
-                          controlAffinity: ListTileControlAffinity.leading,
-                          title: Text(
-                            PosLocalization.tr(
-                                'Expirable Product (Track Expiry Date)'),
-                            style: const TextStyle(
-                                fontSize: 12, fontWeight: FontWeight.w600),
-                          ),
-                          onChanged: (v) {
-                            setState(() {
-                              _isExpirable = v ?? false;
-                              if (!_isExpirable) _expiryController.clear();
-                            });
-                          },
+                          ],
                         ),
-                        const SizedBox(height: 8),
+                        Divider(
+                            height: 20,
+                            color: isDark
+                                ? const Color(0xFF334155)
+                                : const Color(0xFFE2E8F0)),
+
+                        // Name
+                        TextFormField(
+                          controller: _nameController,
+                          decoration: InputDecoration(
+                            labelText: PosLocalization.tr('Product Name *'),
+                            hintText: PosLocalization.tr(
+                                'e.g. Wireless Ergonomic Mouse'),
+                            isDense: true,
+                          ),
+                          validator: (v) => v == null || v.trim().isEmpty
+                              ? 'Product name is required'
+                              : null,
+                        ),
+                        const SizedBox(height: 14),
+
+                        // SKU & Barcode Row
                         Row(
                           children: [
                             Expanded(
                               child: TextFormField(
-                                controller: _batchController,
+                                controller: _skuController,
                                 decoration: InputDecoration(
-                                  labelText:
-                                      PosLocalization.tr('Batch / Lot No'),
-                                  hintText: 'e.g. 02260',
+                                  labelText: PosLocalization.tr(
+                                      'SKU (Stock Keeping Unit) *'),
+                                  hintText:
+                                      PosLocalization.tr('e.g. ELEC-1042'),
+                                  isDense: true,
+                                  suffixIcon: IconButton(
+                                    tooltip: PosLocalization.tr('Generate SKU'),
+                                    icon: const Icon(Icons.auto_fix_high,
+                                        size: 18, color: Color(0xFF004EEB)),
+                                    onPressed: _generateSku,
+                                  ),
+                                ),
+                                validator: (v) => v == null || v.trim().isEmpty
+                                    ? 'SKU is required'
+                                    : null,
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: TextFormField(
+                                controller: _barcodeController,
+                                decoration: InputDecoration(
+                                  labelText: PosLocalization.tr(
+                                      'Barcode (EAN/UPC/Code128)'),
+                                  hintText: PosLocalization.tr(
+                                      'Leave blank to match SKU'),
                                   isDense: true,
                                 ),
                               ),
                             ),
-                            if (_isExpirable) ...[
-                              const SizedBox(width: 12),
+                          ],
+                        ),
+                        const SizedBox(height: 14),
+
+                        // Category & Brand
+                        Row(
+                          children: [
+                            Expanded(
+                              child: SearchableDropdownField<Category>(
+                                label: PosLocalization.tr('Category'),
+                                selectedItem: _selectedCategory,
+                                items: _categories,
+                                labelBuilder: (c) => c.name,
+                                placeholder: 'Select Category...',
+                                searchHint: 'Search category...',
+                                prefixIcon: Icons.category_outlined,
+                                height: 40,
+                                allowClear: true,
+                                onChanged: (val) =>
+                                    setState(() => _selectedCategory = val),
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: SearchableDropdownField<Brand>(
+                                label: PosLocalization.tr('Brand'),
+                                selectedItem: _selectedBrand,
+                                items: _brands,
+                                labelBuilder: (b) => b.name,
+                                placeholder: 'Select Brand...',
+                                searchHint: 'Search brand...',
+                                prefixIcon: Icons.branding_watermark_outlined,
+                                height: 40,
+                                allowClear: true,
+                                onChanged: (val) =>
+                                    setState(() => _selectedBrand = val),
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            SizedBox(
+                              width: 155,
+                              child: SmartMenuDropdown<String>(
+                                value: _unitOptions.contains(_selectedUnit)
+                                    ? _selectedUnit
+                                    : _unitOptions.first,
+                                items: _unitOptions,
+                                labelBuilder: (u) => u,
+                                decoration: const InputDecoration(
+                                  labelText: 'Base Unit',
+                                  border: OutlineInputBorder(),
+                                  isDense: true,
+                                ),
+                                onChanged: (val) =>
+                                    setState(() => _selectedUnit = val),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        ProductSecondaryUnitsSection(
+                          baseUnitLabel: _selectedUnit,
+                          dbUnits: _dbUnits,
+                          secondaryUnits: _secondaryUnits,
+                          onCustomUnitCreated: _loadMeta,
+                          onChanged: (next) {
+                            setState(() {
+                              _secondaryUnits = next;
+                              if (next.isNotEmpty) {
+                                _packSizeController.text =
+                                    ProductSecondaryUnit.formatQty(
+                                  next.first.resolveBaseMultiplier(next),
+                                );
+                              } else {
+                                _packSizeController.text = '1';
+                              }
+                            });
+                          },
+                        ),
+                        const SizedBox(height: 14),
+
+                        // Pricing: Purchase Price, Profit Margin %, Selling Price
+                        Row(
+                          children: [
+                            Expanded(
+                              flex: 4,
+                              child: TextFormField(
+                                controller: _purchasePriceController,
+                                keyboardType:
+                                    const TextInputType.numberWithOptions(
+                                        decimal: true),
+                                onChanged: _onCostChanged,
+                                decoration: InputDecoration(
+                                  labelText: PosLocalization.tr('Cost Price'),
+                                  prefixText: '$currency ',
+                                  isDense: true,
+                                ),
+                                validator: (v) {
+                                  if (v != null &&
+                                      v.trim().isNotEmpty &&
+                                      double.tryParse(v.trim()) == null) {
+                                    return 'Invalid cost';
+                                  }
+                                  return null;
+                                },
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              flex: 3,
+                              child: TextFormField(
+                                controller: _marginController,
+                                keyboardType:
+                                    const TextInputType.numberWithOptions(
+                                        decimal: true),
+                                onChanged: _onMarginChanged,
+                                style: const TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                    color: Color(0xFF10B981)),
+                                decoration: InputDecoration(
+                                  labelText: PosLocalization.tr('Margin %'),
+                                  suffixText: '%',
+                                  isDense: true,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              flex: 4,
+                              child: TextFormField(
+                                controller: _sellingPriceController,
+                                keyboardType:
+                                    const TextInputType.numberWithOptions(
+                                        decimal: true),
+                                onChanged: _onSellingChanged,
+                                decoration: InputDecoration(
+                                  labelText:
+                                      PosLocalization.tr('Selling Price *'),
+                                  prefixText: '$currency ',
+                                  isDense: true,
+                                ),
+                                validator: (v) => v == null || v.trim().isEmpty
+                                    ? 'Selling price is required'
+                                    : null,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 14),
+
+                        // Initial Stock & Alert Quantity
+                        Row(
+                          children: [
+                            Expanded(
+                              child: TextFormField(
+                                controller: _stockController,
+                                keyboardType:
+                                    const TextInputType.numberWithOptions(
+                                        decimal: true),
+                                decoration: InputDecoration(
+                                  labelText: PosLocalization.tr(
+                                      'Opening Stock Quantity'),
+                                  isDense: true,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: TextFormField(
+                                controller: _alertController,
+                                keyboardType:
+                                    const TextInputType.numberWithOptions(
+                                        decimal: true),
+                                decoration: InputDecoration(
+                                  labelText: PosLocalization.tr(
+                                      'Alert Quantity (Reorder Point)'),
+                                  isDense: true,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 14),
+
+                        // Optional: Batch Number & Expiry Date (ONLY if enabled in settings)
+                        if (_settings?.isBatchExpiryEnabled == true ||
+                            _settings?.isPharmacy == true) ...[
+                          const SizedBox(height: 10),
+                          CheckboxListTile(
+                            value: _isExpirable,
+                            dense: true,
+                            contentPadding: EdgeInsets.zero,
+                            controlAffinity: ListTileControlAffinity.leading,
+                            title: Text(
+                              PosLocalization.tr(
+                                  'Expirable Product (Track Expiry Date)'),
+                              style: const TextStyle(
+                                  fontSize: 12, fontWeight: FontWeight.w600),
+                            ),
+                            onChanged: (v) {
+                              setState(() {
+                                _isExpirable = v ?? false;
+                                if (!_isExpirable) _expiryController.clear();
+                              });
+                            },
+                          ),
+                          const SizedBox(height: 8),
+                          Row(
+                            children: [
                               Expanded(
                                 child: TextFormField(
-                                  controller: _expiryController,
+                                  controller: _batchController,
                                   decoration: InputDecoration(
-                                    labelText: PosLocalization.tr(
-                                        'Expiry Date (MM-YYYY)'),
-                                    hintText: 'e.g. 12-2028',
+                                    labelText:
+                                        PosLocalization.tr('Batch / Lot No'),
+                                    hintText: 'e.g. 02260',
                                     isDense: true,
-                                    suffixIcon: IconButton(
-                                      icon: const Icon(Icons.calendar_month,
-                                          size: 18, color: Color(0xFF004EEB)),
-                                      tooltip: PosLocalization.tr(
-                                          'Select Expiry Date'),
-                                      onPressed: _pickExpiryDate,
-                                    ),
                                   ),
                                 ),
                               ),
-                            ],
-                            if (_settings?.isPharmacy == true) ...[
-                              const SizedBox(width: 12),
-                              SizedBox(
-                                width: 110,
-                                child: TextFormField(
-                                  controller: _bonusController,
-                                  keyboardType: TextInputType.number,
-                                  decoration: InputDecoration(
-                                    labelText: PosLocalization.tr('Bonus Free'),
-                                    hintText: '0',
-                                    isDense: true,
+                              if (_isExpirable) ...[
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: TextFormField(
+                                    controller: _expiryController,
+                                    decoration: InputDecoration(
+                                      labelText: PosLocalization.tr(
+                                          'Expiry Date (MM-YYYY)'),
+                                      hintText: 'e.g. 12-2028',
+                                      isDense: true,
+                                      suffixIcon: IconButton(
+                                        icon: const Icon(Icons.calendar_month,
+                                            size: 18, color: Color(0xFF004EEB)),
+                                        tooltip: PosLocalization.tr(
+                                            'Select Expiry Date'),
+                                        onPressed: _pickExpiryDate,
+                                      ),
+                                    ),
                                   ),
                                 ),
+                              ],
+                              if (_settings?.isPharmacy == true) ...[
+                                const SizedBox(width: 12),
+                                SizedBox(
+                                  width: 110,
+                                  child: TextFormField(
+                                    controller: _bonusController,
+                                    keyboardType: TextInputType.number,
+                                    decoration: InputDecoration(
+                                      labelText:
+                                          PosLocalization.tr('Bonus Free'),
+                                      hintText: '0',
+                                      isDense: true,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ],
+                        const SizedBox(height: 16),
+
+                        // Product Image Upload & Preview
+                        Row(
+                          children: [
+                            ProductThumbnail(
+                              imagePath: _pickedImagePath,
+                              imageColor:
+                                  widget.productToEdit?.imageColor ?? '#004EEB',
+                              size: 48,
+                              borderRadius: 8,
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: OutlinedButton.icon(
+                                onPressed:
+                                    _isPickingImage ? null : _pickProductImage,
+                                icon:
+                                    const Icon(Icons.image_outlined, size: 18),
+                                label: Text(
+                                  _isPickingImage
+                                      ? 'Processing Image...'
+                                      : (_pickedImagePath != null
+                                          ? 'Change Product Image'
+                                          : 'Select Product Image (Compressed)'),
+                                ),
+                              ),
+                            ),
+                            if (_pickedImagePath != null) ...[
+                              const SizedBox(width: 8),
+                              IconButton(
+                                tooltip: PosLocalization.tr('Remove Image'),
+                                onPressed: () =>
+                                    setState(() => _pickedImagePath = null),
+                                icon: const Icon(Icons.delete_outline,
+                                    color: Colors.redAccent),
                               ),
                             ],
                           ],
                         ),
-                      ],
-                      const SizedBox(height: 16),
+                        const SizedBox(height: 12),
+                        SwitchListTile(
+                          dense: true,
+                          contentPadding: EdgeInsets.zero,
+                          title: Text(
+                              PosLocalization.tr(
+                                  'Featured Product (Show in POS Featured filter)'),
+                              style: const TextStyle(
+                                  fontSize: 13, fontWeight: FontWeight.w600)),
+                          value: _isFeatured,
+                          onChanged: (val) => setState(() => _isFeatured = val),
+                        ),
+                        const SizedBox(height: 12),
 
-                      // Product Image Upload & Preview
-                      Row(
-                        children: [
-                          ProductThumbnail(
-                            imagePath: _pickedImagePath,
-                            imageColor:
-                                widget.productToEdit?.imageColor ?? '#004EEB',
-                            size: 48,
-                            borderRadius: 8,
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: OutlinedButton.icon(
-                              onPressed:
-                                  _isPickingImage ? null : _pickProductImage,
-                              icon: const Icon(Icons.image_outlined, size: 18),
-                              label: Text(
-                                _isPickingImage
-                                    ? 'Processing Image...'
-                                    : (_pickedImagePath != null
-                                        ? 'Change Product Image'
-                                        : 'Select Product Image (Compressed)'),
-                              ),
+                        // Save buttons
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.end,
+                          children: [
+                            TextButton(
+                              onPressed: () => Navigator.of(context).pop(),
+                              child: Text(PosLocalization.tr('Cancel'),
+                                  style: TextStyle(
+                                      color: isDark
+                                          ? const Color(0xFF94A3B8)
+                                          : const Color(0xFF64748B))),
                             ),
-                          ),
-                          if (_pickedImagePath != null) ...[
-                            const SizedBox(width: 8),
-                            IconButton(
-                              tooltip: PosLocalization.tr('Remove Image'),
-                              onPressed: () =>
-                                  setState(() => _pickedImagePath = null),
-                              icon: const Icon(Icons.delete_outline,
-                                  color: Colors.redAccent),
+                            const SizedBox(width: 12),
+                            ElevatedButton.icon(
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: const Color(0xFF4F46E5),
+                                foregroundColor: Colors.white,
+                                elevation: 0,
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 24, vertical: 14),
+                                shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(8)),
+                              ),
+                              icon: const Icon(Icons.save, size: 18),
+                              label: Text(
+                                _isSaving ? 'Saving...' : 'Save Product',
+                                style: const TextStyle(
+                                    fontWeight: FontWeight.bold),
+                              ),
+                              onPressed: _isSaving ? null : _save,
                             ),
                           ],
-                        ],
-                      ),
-                      const SizedBox(height: 12),
-                      SwitchListTile(
-                        dense: true,
-                        contentPadding: EdgeInsets.zero,
-                        title: Text(
-                            PosLocalization.tr(
-                                'Featured Product (Show in POS Featured filter)'),
-                            style: const TextStyle(
-                                fontSize: 13, fontWeight: FontWeight.w600)),
-                        value: _isFeatured,
-                        onChanged: (val) => setState(() => _isFeatured = val),
-                      ),
-                      const SizedBox(height: 12),
-
-                      // Save buttons
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.end,
-                        children: [
-                          TextButton(
-                            onPressed: () => Navigator.of(context).pop(),
-                            child: Text(PosLocalization.tr('Cancel'),
-                                style: TextStyle(
-                                    color: isDark
-                                        ? const Color(0xFF94A3B8)
-                                        : const Color(0xFF64748B))),
-                          ),
-                          const SizedBox(width: 12),
-                          ElevatedButton.icon(
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: const Color(0xFF4F46E5),
-                              foregroundColor: Colors.white,
-                              elevation: 0,
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 24, vertical: 14),
-                              shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(8)),
-                            ),
-                            icon: const Icon(Icons.save, size: 18),
-                            label: Text(
-                              _isSaving ? 'Saving...' : 'Save Product',
-                              style:
-                                  const TextStyle(fontWeight: FontWeight.bold),
-                            ),
-                            onPressed: _isSaving ? null : _save,
-                          ),
-                        ],
-                      ),
-                    ],
+                        ),
+                      ],
+                    ),
                   ),
                 ),
-              ),
+        ),
       ),
     );
   }

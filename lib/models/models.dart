@@ -14,6 +14,7 @@ export 'category.dart';
 export 'variation_template.dart';
 export 'brand.dart';
 export 'unit.dart';
+export 'product_secondary_unit.dart';
 export 'product_variation.dart';
 export 'selling_price_group.dart';
 export 'warranty.dart';

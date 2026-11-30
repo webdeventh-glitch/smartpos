@@ -7,6 +7,7 @@ import '../../services/database_service.dart';
 import '../../utils/currency_formatter.dart';
 import '../../utils/serial_helper.dart';
 import '../../widgets/searchable_select_dialog.dart';
+import '../../widgets/smart_menu_dropdown.dart';
 import 'product_search_dialog.dart';
 import 'quick_add_supplier_dialog.dart';
 import 'quick_add_product_dialog.dart';
@@ -43,6 +44,7 @@ class _PurchaseLineItem {
   String mfgDate;
   String expDate;
   int? variationId;
+  String unitName = '';
   double unitMultiplier = 1.0;
   double? receivedQuantity;
   List<String> serials = [];
@@ -96,6 +98,10 @@ class _PurchaseLineItem {
     return net > 0 ? net : 0.0;
   }
 
+  /// Effective cost per single Base Unit (e.g. per 1 Piece when purchasing in Containers).
+  double get baseNetUnitCost =>
+      unitMultiplier > 0 ? netUnitCost / unitMultiplier : netUnitCost;
+
   double get lineTotal => _round2(quantity * netUnitCost);
 
   void dispose() {
@@ -122,6 +128,7 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
   List<BusinessLocation> _locations = [];
   List<PaymentAccount> _paymentAccounts = [];
   List<Unit> _dbUnits = [];
+  final Map<int, List<Unit>> _productUnitsCache = {};
   String? _generalError;
 
   final List<_PurchaseLineItem> _lineItems = [];
@@ -314,6 +321,7 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
             line.variationId = (raw['variation_id'] as num?)?.toInt();
             line.unitMultiplier =
                 (raw['unit_multiplier'] as num?)?.toDouble() ?? 1.0;
+            line.unitName = raw['unit_name']?.toString() ?? '';
             line.receivedQuantity =
                 (raw['received_quantity'] as num?)?.toDouble();
             line.serials =
@@ -350,6 +358,11 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
       _round2(_lineItems.fold(0.0, (sum, it) => sum + it.lineTotal));
   double get _totalUnitsCount =>
       _lineItems.fold(0.0, (sum, it) => sum + it.quantity);
+  double get _totalBaseUnitsCount => _lineItems.fold(
+      0.0,
+      (sum, it) =>
+          sum +
+          (it.quantity * (it.unitMultiplier > 0 ? it.unitMultiplier : 1.0)));
 
   double get _orderDiscountCalculated {
     final val = double.tryParse(_discountAmountCtrl.text.trim()) ?? 0.0;
@@ -440,10 +453,139 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
       sellingPrice: selling,
       batchNumber: p.batchNumber ?? '',
       expDate: p.isExpirable ? (p.expiryDate ?? '') : '',
-    );
+    )..unitName = p.unit;
 
     setState(() {
       _lineItems.add(item);
+      _recalcPaidAmount(forceFull: true, notify: false);
+    });
+  }
+
+  String _baseUnitShort(Product p) {
+    final trimmed = p.unit.trim();
+    if (trimmed.contains('(') && trimmed.contains(')')) {
+      return trimmed.split('(').last.replaceAll(')', '').trim();
+    }
+    return trimmed.isNotEmpty ? trimmed : 'Pc';
+  }
+
+  List<Unit> _buildSyncUnitsFallback(Product p) {
+    final baseShort = _baseUnitShort(p);
+    final units = <Unit>[
+      Unit(
+        id: 0,
+        actualName: p.unit.trim().isNotEmpty ? p.unit.trim() : 'Piece (Pc)',
+        shortName: baseShort,
+        allowDecimal: _allowsDecimalForProduct(p),
+        baseUnitMultiplier: 1.0,
+      ),
+    ];
+    final secUnits = p.secondaryUnits;
+    if (secUnits.isNotEmpty) {
+      for (final sec in secUnits) {
+        final mult = sec.resolveBaseMultiplier(secUnits);
+        units.add(
+          Unit(
+            id: -(units.length),
+            actualName: sec.formatUnitLabel(secUnits, baseShort),
+            shortName: sec.shortName.isNotEmpty ? sec.shortName : sec.unitName,
+            allowDecimal: sec.allowDecimal,
+            baseUnitMultiplier: mult,
+          ),
+        );
+      }
+    } else if ((p.secondaryUnit != null &&
+            p.secondaryUnit!.trim().isNotEmpty) &&
+        p.packSize > 1.0) {
+      final packFmt = p.packSize % 1 == 0
+          ? p.packSize.toInt().toString()
+          : p.packSize.toStringAsFixed(2);
+      units.add(
+        Unit(
+          id: -1,
+          actualName: '${p.secondaryUnit} ($packFmt $baseShort)',
+          shortName: p.secondaryUnit!,
+          allowDecimal: false,
+          baseUnitMultiplier: p.packSize,
+        ),
+      );
+    } else {
+      for (final dbU in _dbUnits) {
+        if (dbU.baseUnitId != null && dbU.baseUnitMultiplier > 1.0) {
+          final matchesBase = _dbUnits.any((b) =>
+              b.id == dbU.baseUnitId &&
+              (b.actualName.toLowerCase() == p.unit.toLowerCase() ||
+                  '${b.actualName} (${b.shortName})'.toLowerCase() ==
+                      p.unit.toLowerCase()));
+          if (matchesBase) {
+            units.add(dbU);
+          }
+        }
+      }
+    }
+    return units;
+  }
+
+  List<Unit> _getLineUnits(_PurchaseLineItem it) {
+    final pid = it.product.id;
+    if (pid != null && _productUnitsCache.containsKey(pid)) {
+      final cached = _productUnitsCache[pid]!;
+      if (cached.isNotEmpty) return cached;
+    }
+    final built = _buildSyncUnitsFallback(it.product);
+    if (pid != null) {
+      _productUnitsCache[pid] = built;
+    }
+    return built;
+  }
+
+  String _unitOptionKey(Unit u) =>
+      '${u.actualName}|${u.baseUnitMultiplier.toStringAsFixed(4)}';
+
+  Unit _resolveSelectedUnitForLine(_PurchaseLineItem it, List<Unit> units) {
+    if (units.isEmpty) {
+      return Unit(
+        actualName: it.product.unit,
+        shortName: _baseUnitShort(it.product),
+        allowDecimal: _allowsDecimalForProduct(it.product),
+        baseUnitMultiplier: 1.0,
+      );
+    }
+    if (it.unitName.trim().isNotEmpty) {
+      final byExactName = units.where(
+        (u) => u.actualName.toLowerCase() == it.unitName.trim().toLowerCase(),
+      );
+      if (byExactName.isNotEmpty) return byExactName.first;
+    }
+    final byMult = units.where(
+      (u) => (u.baseUnitMultiplier - it.unitMultiplier).abs() < 0.0001,
+    );
+    if (byMult.isNotEmpty) return byMult.first;
+    return units.first;
+  }
+
+  void _changeLineUnit(_PurchaseLineItem it, Unit selected) {
+    final oldMult = it.unitMultiplier > 0 ? it.unitMultiplier : 1.0;
+    final newMult =
+        selected.baseUnitMultiplier > 0 ? selected.baseUnitMultiplier : 1.0;
+    setState(() {
+      if ((newMult - oldMult).abs() > 0.0001 && it.unitCostBeforeDiscount > 0) {
+        it.unitCostBeforeDiscount =
+            _round2(it.unitCostBeforeDiscount * (newMult / oldMult));
+        it.costBeforeDiscCtrl.text =
+            it.unitCostBeforeDiscount.toStringAsFixed(2);
+      }
+      it.unitMultiplier = newMult;
+      it.unitName = selected.actualName;
+
+      final allowDec = _allowsDecimalForLine(it);
+      final qStr = it.qtyCtrl.text.trim();
+      final q = double.tryParse(qStr);
+      if (q != null &&
+          q > 0 &&
+          (allowDec || (!qStr.contains('.') && q == q.roundToDouble()))) {
+        it.qtyError = null;
+      }
       _recalcPaidAmount(forceFull: true, notify: false);
     });
   }
@@ -997,8 +1139,9 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
                     ],
                   ),
                   const SizedBox(height: 14),
-                  DropdownButtonFormField<int>(
-                    initialValue: selectedWarranty,
+                  SmartMenuDropdown<int>(
+                    value: selectedWarranty,
+                    items: const [144, 300, 60, 120, 12],
                     decoration: InputDecoration(
                       labelText: PosLocalization.tr('Warranty Period',
                           settings: widget.settings),
@@ -1006,29 +1149,15 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
                           const Icon(Icons.verified_user_outlined, size: 18),
                       isDense: true,
                     ),
-                    items: const [
-                      DropdownMenuItem(
-                          value: 144,
-                          child: Text('12 Years (144 Mos) - Product Warranty')),
-                      DropdownMenuItem(
-                          value: 300,
-                          child: Text(
-                              '25 Years (300 Mos) - Performance Warranty')),
-                      DropdownMenuItem(
-                          value: 60,
-                          child: Text('5 Years (60 Mos) - Inverter Warranty')),
-                      DropdownMenuItem(
-                          value: 120,
-                          child:
-                              Text('10 Years (120 Mos) - Inverter / Battery')),
-                      DropdownMenuItem(
-                          value: 12, child: Text('1 Year (12 Mos) - Standard')),
-                    ],
-                    onChanged: (val) {
-                      if (val != null) {
-                        setDlgState(() => selectedWarranty = val);
-                      }
+                    labelBuilder: (val) => switch (val) {
+                      144 => '12 Years (144 Mos) - Product Warranty',
+                      300 => '25 Years (300 Mos) - Performance Warranty',
+                      60 => '5 Years (60 Mos) - Inverter Warranty',
+                      120 => '10 Years (120 Mos) - Inverter / Battery',
+                      _ => '1 Year (12 Mos) - Standard',
                     },
+                    onChanged: (val) =>
+                        setDlgState(() => selectedWarranty = val),
                   ),
                   const SizedBox(height: 16),
                   Container(
@@ -1122,6 +1251,12 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
     );
   }
 
+  bool _allowsDecimalForLine(_PurchaseLineItem it) {
+    final units = _getLineUnits(it);
+    final selected = _resolveSelectedUnitForLine(it, units);
+    return selected.allowDecimal;
+  }
+
   bool _allowsDecimalForProduct(Product product) {
     final target = product.unit.toLowerCase().trim();
     for (final u in _dbUnits) {
@@ -1160,7 +1295,7 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
 
     bool hasLineFieldError = false;
     for (final it in _lineItems) {
-      final allowDec = _allowsDecimalForProduct(it.product);
+      final allowDec = _allowsDecimalForLine(it);
       final rawQty = it.qtyCtrl.text.trim();
       final parsedQty = double.tryParse(rawQty);
       if (rawQty.isEmpty || parsedQty == null || parsedQty <= 0) {
@@ -1205,12 +1340,13 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
     }
 
     final belowCostItem = _lineItems.cast<_PurchaseLineItem?>().firstWhere(
-          (it) => it!.sellingPrice > 0 && it.sellingPrice < it.netUnitCost,
+          (it) => it!.sellingPrice > 0 && it.sellingPrice < it.baseNetUnitCost,
           orElse: () => null,
         );
     if (belowCostItem != null) {
+      final sym = '${widget.settings.currencySymbol} ';
       setState(() => _generalError =
-          'Loss Guard Warning: "${belowCostItem.product.name}" selling price (${widget.settings.currencySymbol}${belowCostItem.sellingPrice.toStringAsFixed(2)}) is less than purchase cost (${widget.settings.currencySymbol}${belowCostItem.netUnitCost.toStringAsFixed(2)})! Please increase selling price to avoid losses.');
+          'Loss Guard Warning: "${belowCostItem.product.name}" selling price (${CurrencyFormatter.exact(belowCostItem.sellingPrice, currency: sym, settings: widget.settings)}) is less than purchase cost (${CurrencyFormatter.exact(belowCostItem.baseNetUnitCost, currency: sym, settings: widget.settings)})! Please increase selling price to avoid losses.');
       return;
     }
 
@@ -1220,8 +1356,9 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
     }
 
     if (_amountPaid > _grandTotal + 0.01) {
+      final sym = '${widget.settings.currencySymbol} ';
       setState(() => _generalError =
-          'Paid amount (${widget.settings.currencySymbol}$_amountPaid) exceeds grand total (${widget.settings.currencySymbol}$_grandTotal).');
+          'Paid amount (${CurrencyFormatter.exact(_amountPaid, currency: sym, settings: widget.settings)}) exceeds grand total (${CurrencyFormatter.exact(_grandTotal, currency: sym, settings: widget.settings)}).');
       return;
     }
 
@@ -1244,6 +1381,7 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
           'sku': it.product.sku,
           'quantity': it.quantity,
           'bonus_quantity': it.bonusQty,
+          'unit_name': it.unitName.isNotEmpty ? it.unitName : it.product.unit,
           'unit_multiplier': it.unitMultiplier,
           if (it.receivedQuantity != null)
             'received_quantity': it.receivedQuantity,
@@ -1879,24 +2017,26 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
                           child: SingleChildScrollView(
                             controller: _hTableScroll,
                             scrollDirection: Axis.horizontal,
+                            padding: const EdgeInsets.only(bottom: 14),
                             child: SizedBox(
-                              width: 1410,
+                              width: 1730,
                               child: Table(
                                 columnWidths: const {
                                   0: FixedColumnWidth(40), // #
                                   1: FlexColumnWidth(2.6), // Product Name
-                                  2: FixedColumnWidth(110), // Quantity
-                                  3: FixedColumnWidth(85), // Bonus Qty
-                                  4: FixedColumnWidth(110), // Cost Before Disc
-                                  5: FixedColumnWidth(90), // Disc %
-                                  6: FixedColumnWidth(100), // Net Cost
-                                  7: FixedColumnWidth(110), // Line Total
-                                  8: FixedColumnWidth(95), // Profit Margin %
-                                  9: FixedColumnWidth(
+                                  2: FixedColumnWidth(115), // Quantity
+                                  3: FixedColumnWidth(215), // Unit
+                                  4: FixedColumnWidth(85), // Bonus Qty
+                                  5: FixedColumnWidth(125), // Cost Before Disc
+                                  6: FixedColumnWidth(90), // Disc %
+                                  7: FixedColumnWidth(130), // Net Cost
+                                  8: FixedColumnWidth(140), // Line Total
+                                  9: FixedColumnWidth(95), // Profit Margin %
+                                  10: FixedColumnWidth(
                                       115), // Unit Selling Price
-                                  10: FixedColumnWidth(130), // Lot / Batch No
-                                  11: FixedColumnWidth(140), // MFG / EXP Date
-                                  12: FixedColumnWidth(50), // Delete
+                                  11: FixedColumnWidth(130), // Lot / Batch No
+                                  12: FixedColumnWidth(140), // MFG / EXP Date
+                                  13: FixedColumnWidth(50), // Delete
                                 },
                                 defaultVerticalAlignment:
                                     TableCellVerticalAlignment.middle,
@@ -1911,6 +2051,7 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
                                       _th('#'),
                                       _th('Product Name & SKU'),
                                       _th('Purchase Qty'),
+                                      _th('Unit'),
                                       _th('Bonus (Free)'),
                                       _th('Unit Cost (Gross)'),
                                       _th('Disc %'),
@@ -1926,6 +2067,19 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
                                   ..._lineItems.asMap().entries.map((entry) {
                                     final idx = entry.key;
                                     final it = entry.value;
+                                    final lineUnits = _getLineUnits(it);
+                                    final selectedUnit =
+                                        _resolveSelectedUnitForLine(
+                                            it, lineUnits);
+                                    final unitKeys =
+                                        lineUnits.map(_unitOptionKey).toList();
+                                    final currentUnitKey =
+                                        _unitOptionKey(selectedUnit);
+                                    final totalBaseInRow =
+                                        (it.quantity + it.bonusQty) *
+                                            (it.unitMultiplier > 0
+                                                ? it.unitMultiplier
+                                                : 1.0);
                                     final rowBg = idx.isOdd
                                         ? (isDark
                                             ? const Color(0xFF1E293B)
@@ -1975,7 +2129,7 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
                                               ),
                                               const SizedBox(height: 2),
                                               Text(
-                                                'SKU: ${it.product.sku} • Stock: ${it.product.stockQuantity.toInt()} ${it.product.unit}',
+                                                'SKU: ${it.product.sku} • Stock: ${it.product.stockQuantity % 1 == 0 ? CurrencyFormatter.count(it.product.stockQuantity.toInt()) : it.product.stockQuantity.toStringAsFixed(1)} ${it.product.unit}',
                                                 style: TextStyle(
                                                     fontSize: 11,
                                                     color: textSecondary),
@@ -1988,64 +2142,123 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
                                         Padding(
                                           padding: const EdgeInsets.symmetric(
                                               horizontal: 6, vertical: 6),
-                                          child: TextFormField(
-                                            controller: it.qtyCtrl,
-                                            keyboardType:
-                                                _allowsDecimalForProduct(
-                                                        it.product)
-                                                    ? const TextInputType
-                                                        .numberWithOptions(
-                                                        decimal: true)
-                                                    : TextInputType.number,
-                                            textAlign: TextAlign.center,
-                                            style: TextStyle(
-                                                fontSize: 13,
-                                                fontWeight: FontWeight.bold,
-                                                color: textPrimary),
+                                          child: Column(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              TextFormField(
+                                                controller: it.qtyCtrl,
+                                                keyboardType:
+                                                    _allowsDecimalForLine(it)
+                                                        ? const TextInputType
+                                                            .numberWithOptions(
+                                                            decimal: true)
+                                                        : TextInputType.number,
+                                                textAlign: TextAlign.center,
+                                                style: TextStyle(
+                                                    fontSize: 13,
+                                                    fontWeight: FontWeight.bold,
+                                                    color: textPrimary),
+                                                decoration: inputDeco.copyWith(
+                                                  errorText: it.qtyError,
+                                                  errorMaxLines: 2,
+                                                  contentPadding:
+                                                      const EdgeInsets
+                                                          .symmetric(
+                                                          horizontal: 6,
+                                                          vertical: 8),
+                                                ),
+                                                onChanged: (val) {
+                                                  final allowDec =
+                                                      _allowsDecimalForLine(it);
+                                                  final trimmed = val.trim();
+                                                  final qty =
+                                                      double.tryParse(trimmed);
+                                                  if (trimmed.isEmpty ||
+                                                      qty == null ||
+                                                      qty <= 0) {
+                                                    it.qtyError = 'Qty > 0';
+                                                  } else if (!allowDec &&
+                                                      (trimmed.contains('.') ||
+                                                          qty !=
+                                                              qty.roundToDouble())) {
+                                                    it.qtyError = 'No decimals';
+                                                  } else {
+                                                    it.qtyError = null;
+                                                    it.quantity = qty;
+                                                  }
+                                                  _generalError = null;
+                                                  _recalcPaidAmount(
+                                                      forceFull: true);
+                                                },
+                                              ),
+                                              if (it.unitMultiplier > 1.0)
+                                                Padding(
+                                                  padding:
+                                                      const EdgeInsets.only(
+                                                          top: 3),
+                                                  child: Text(
+                                                    '= ${totalBaseInRow % 1 == 0 ? CurrencyFormatter.count(totalBaseInRow.toInt()) : totalBaseInRow.toStringAsFixed(2)} ${_baseUnitShort(it.product)}',
+                                                    style: const TextStyle(
+                                                      fontSize: 10,
+                                                      fontWeight:
+                                                          FontWeight.w700,
+                                                      color: Color(0xFF0F766E),
+                                                    ),
+                                                  ),
+                                                ),
+                                            ],
+                                          ),
+                                        ),
+
+                                        // 3: Purchase Unit (Product-Wise Conversion)
+                                        Padding(
+                                          padding: const EdgeInsets.symmetric(
+                                              horizontal: 6, vertical: 6),
+                                          child: SmartMenuDropdown<String>(
+                                            value: currentUnitKey,
+                                            items: unitKeys,
+                                            menuMinWidth: 230,
+                                            labelBuilder: (k) {
+                                              final match = lineUnits
+                                                  .cast<Unit?>()
+                                                  .firstWhere(
+                                                    (u) =>
+                                                        _unitOptionKey(u!) == k,
+                                                    orElse: () => null,
+                                                  );
+                                              return match?.actualName ??
+                                                  it.product.unit;
+                                            },
                                             decoration: inputDeco.copyWith(
-                                              errorText: it.qtyError,
-                                              errorMaxLines: 2,
                                               contentPadding:
                                                   const EdgeInsets.symmetric(
-                                                      horizontal: 6,
+                                                      horizontal: 8,
                                                       vertical: 8),
                                             ),
                                             onChanged: (val) {
-                                              final allowDec =
-                                                  _allowsDecimalForProduct(
-                                                      it.product);
-                                              final trimmed = val.trim();
-                                              final qty =
-                                                  double.tryParse(trimmed);
-                                              if (trimmed.isEmpty ||
-                                                  qty == null ||
-                                                  qty <= 0) {
-                                                it.qtyError = 'Qty > 0';
-                                              } else if (!allowDec &&
-                                                  (trimmed.contains('.') ||
-                                                      qty !=
-                                                          qty.roundToDouble())) {
-                                                it.qtyError = 'No decimals';
-                                              } else {
-                                                it.qtyError = null;
-                                                it.quantity = qty;
+                                              final chosen = lineUnits
+                                                  .cast<Unit?>()
+                                                  .firstWhere(
+                                                    (u) =>
+                                                        _unitOptionKey(u!) ==
+                                                        val,
+                                                    orElse: () => null,
+                                                  );
+                                              if (chosen != null) {
+                                                _changeLineUnit(it, chosen);
                                               }
-                                              _generalError = null;
-                                              _recalcPaidAmount(
-                                                  forceFull: true);
                                             },
                                           ),
                                         ),
 
-                                        // 3: Bonus / Free Qty
+                                        // 4: Bonus / Free Qty
                                         Padding(
                                           padding: const EdgeInsets.symmetric(
                                               horizontal: 6, vertical: 6),
                                           child: TextFormField(
                                             controller: it.bonusCtrl,
                                             keyboardType:
-                                                _allowsDecimalForProduct(
-                                                        it.product)
+                                                _allowsDecimalForLine(it)
                                                     ? const TextInputType
                                                         .numberWithOptions(
                                                         decimal: true)
@@ -2066,8 +2279,7 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
                                             ),
                                             onChanged: (val) {
                                               final allowDec =
-                                                  _allowsDecimalForProduct(
-                                                      it.product);
+                                                  _allowsDecimalForLine(it);
                                               final trimmed = val.trim();
                                               final b = trimmed.isEmpty
                                                   ? 0.0
@@ -2117,7 +2329,8 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
                                               it.unitCostBeforeDiscount = cost;
                                               if (cost > 0 &&
                                                   it.profitMarginPercent > 0) {
-                                                final sell = it.netUnitCost *
+                                                final sell = it
+                                                        .baseNetUnitCost *
                                                     (1 +
                                                         (it.profitMarginPercent /
                                                             100));
@@ -2166,13 +2379,21 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
                                         Padding(
                                           padding: const EdgeInsets.symmetric(
                                               horizontal: 8, vertical: 8),
-                                          child: Text(
-                                            '$currency${it.netUnitCost.toStringAsFixed(2)}',
-                                            textAlign: TextAlign.center,
-                                            style: TextStyle(
-                                                fontSize: 13,
-                                                fontWeight: FontWeight.bold,
-                                                color: textPrimary),
+                                          child: FittedBox(
+                                            fit: BoxFit.scaleDown,
+                                            child: Text(
+                                              CurrencyFormatter.exact(
+                                                it.netUnitCost,
+                                                currency: '$currency ',
+                                                settings: widget.settings,
+                                              ),
+                                              textAlign: TextAlign.center,
+                                              maxLines: 1,
+                                              style: TextStyle(
+                                                  fontSize: 13,
+                                                  fontWeight: FontWeight.bold,
+                                                  color: textPrimary),
+                                            ),
                                           ),
                                         ),
 
@@ -2180,13 +2401,21 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
                                         Padding(
                                           padding: const EdgeInsets.symmetric(
                                               horizontal: 8, vertical: 8),
-                                          child: Text(
-                                            '$currency${it.lineTotal.toStringAsFixed(2)}',
-                                            textAlign: TextAlign.center,
-                                            style: const TextStyle(
-                                                fontSize: 13,
-                                                fontWeight: FontWeight.w900,
-                                                color: Color(0xFF10B981)),
+                                          child: FittedBox(
+                                            fit: BoxFit.scaleDown,
+                                            child: Text(
+                                              CurrencyFormatter.exact(
+                                                it.lineTotal,
+                                                currency: '$currency ',
+                                                settings: widget.settings,
+                                              ),
+                                              textAlign: TextAlign.center,
+                                              maxLines: 1,
+                                              style: const TextStyle(
+                                                  fontSize: 13,
+                                                  fontWeight: FontWeight.w900,
+                                                  color: Color(0xFF10B981)),
+                                            ),
                                           ),
                                         ),
 
@@ -2214,9 +2443,10 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
                                                   double.tryParse(val.trim()) ??
                                                       0.0;
                                               it.profitMarginPercent = margin;
-                                              if (it.netUnitCost > 0) {
-                                                final sell = it.netUnitCost *
-                                                    (1 + (margin / 100));
+                                              if (it.baseNetUnitCost > 0) {
+                                                final sell =
+                                                    it.baseNetUnitCost *
+                                                        (1 + (margin / 100));
                                                 it.sellingPrice = sell;
                                                 it.sellingCtrl.text =
                                                     sell.toStringAsFixed(2);
@@ -2251,12 +2481,12 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
                                                   double.tryParse(val.trim()) ??
                                                       0.0;
                                               it.sellingPrice = sell;
-                                              if (it.netUnitCost > 0 &&
-                                                  sell > it.netUnitCost) {
-                                                final margin =
-                                                    ((sell - it.netUnitCost) /
-                                                            it.netUnitCost) *
-                                                        100;
+                                              if (it.baseNetUnitCost > 0 &&
+                                                  sell > it.baseNetUnitCost) {
+                                                final margin = ((sell -
+                                                            it.baseNetUnitCost) /
+                                                        it.baseNetUnitCost) *
+                                                    100;
                                                 it.profitMarginPercent = margin;
                                                 it.marginCtrl.text =
                                                     margin.toStringAsFixed(1);
@@ -2492,7 +2722,11 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
                                       color: textSecondary),
                                 ),
                                 Text(
-                                  '${_lineItems.length} products (${_totalUnitsCount.toInt()} units)',
+                                  (_totalBaseUnitsCount - _totalUnitsCount)
+                                              .abs() >
+                                          0.01
+                                      ? '${CurrencyFormatter.count(_lineItems.length)} products (${_totalUnitsCount % 1 == 0 ? CurrencyFormatter.count(_totalUnitsCount.toInt()) : _totalUnitsCount.toStringAsFixed(2)} units • ${_totalBaseUnitsCount % 1 == 0 ? CurrencyFormatter.count(_totalBaseUnitsCount.toInt()) : _totalBaseUnitsCount.toStringAsFixed(2)} base stock)'
+                                      : '${CurrencyFormatter.count(_lineItems.length)} products (${_totalUnitsCount % 1 == 0 ? CurrencyFormatter.count(_totalUnitsCount.toInt()) : _totalUnitsCount.toStringAsFixed(2)} units)',
                                   style: TextStyle(
                                       fontSize: 13,
                                       fontWeight: FontWeight.bold,
@@ -2510,7 +2744,11 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
                                       color: textSecondary),
                                 ),
                                 Text(
-                                  '$currency${_totalGoodsSubtotal.toStringAsFixed(2)}',
+                                  CurrencyFormatter.exact(
+                                    _totalGoodsSubtotal,
+                                    currency: '$currency ',
+                                    settings: widget.settings,
+                                  ),
                                   style: const TextStyle(
                                       fontSize: 16,
                                       fontWeight: FontWeight.w900,
@@ -2571,30 +2809,26 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
                                                   fontWeight: FontWeight.w600,
                                                   color: textPrimary)),
                                           const SizedBox(height: 5),
-                                          DropdownButtonFormField<String>(
-                                            isExpanded: true,
-                                            dropdownColor: cardBg,
+                                          SmartMenuDropdown<String>(
+                                            value: _safeDiscountType,
+                                            items: const [
+                                              'none',
+                                              'fixed',
+                                              'percentage'
+                                            ],
                                             decoration: inputDeco,
-                                            style: TextStyle(
+                                            textStyle: TextStyle(
                                                 fontSize: 13,
                                                 color: textPrimary),
-                                            initialValue: _safeDiscountType,
-                                            items: const [
-                                              DropdownMenuItem(
-                                                  value: 'none',
-                                                  child: Text(
-                                                      'None (No Discount)')),
-                                              DropdownMenuItem(
-                                                  value: 'fixed',
-                                                  child: Text('Fixed Amount')),
-                                              DropdownMenuItem(
-                                                  value: 'percentage',
-                                                  child:
-                                                      Text('Percentage (%)')),
-                                            ],
+                                            labelBuilder: (val) =>
+                                                switch (val) {
+                                              'fixed' => 'Fixed Amount',
+                                              'percentage' => 'Percentage (%)',
+                                              _ => 'None (No Discount)',
+                                            },
                                             onChanged: (val) {
                                               setState(() {
-                                                _discountType = val ?? 'none';
+                                                _discountType = val;
                                                 _recalcPaidAmount(
                                                     forceFull:
                                                         widget.purchaseToEdit ==
@@ -2652,25 +2886,31 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
                                                   fontWeight: FontWeight.w600,
                                                   color: textPrimary)),
                                           const SizedBox(height: 5),
-                                          DropdownButtonFormField<double>(
-                                            isExpanded: true,
-                                            dropdownColor: cardBg,
-                                            decoration: inputDeco,
-                                            style: TextStyle(
-                                                fontSize: 13,
-                                                color: textPrimary),
-                                            initialValue: _taxRate,
-                                            items: _buildPurchaseTaxRateItems(),
-                                            onChanged: (val) {
-                                              setState(() {
-                                                _taxRate = val ?? 0.0;
-                                                _recalcPaidAmount(
-                                                    forceFull:
-                                                        widget.purchaseToEdit ==
-                                                            null);
-                                              });
-                                            },
-                                          ),
+                                          Builder(builder: (context) {
+                                            final taxMap =
+                                                _purchaseTaxRateMap();
+                                            final keys = taxMap.keys.toList()
+                                              ..sort();
+                                            return SmartMenuDropdown<double>(
+                                              value: _taxRate,
+                                              items: keys,
+                                              decoration: inputDeco,
+                                              textStyle: TextStyle(
+                                                  fontSize: 13,
+                                                  color: textPrimary),
+                                              labelBuilder: (r) =>
+                                                  taxMap[r] ?? '$r%',
+                                              onChanged: (val) {
+                                                setState(() {
+                                                  _taxRate = val;
+                                                  _recalcPaidAmount(
+                                                      forceFull: widget
+                                                              .purchaseToEdit ==
+                                                          null);
+                                                });
+                                              },
+                                            );
+                                          }),
                                         ],
                                       ),
                                     ),
@@ -2680,24 +2920,23 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
                                 Row(
                                   children: [
                                     Expanded(
-                                      child: DropdownButtonFormField<String>(
-                                        isExpanded: true,
-                                        dropdownColor: cardBg,
-                                        decoration: inputDeco,
-                                        initialValue: _safeDiscountType,
+                                      child: SmartMenuDropdown<String>(
+                                        value: _safeDiscountType,
                                         items: const [
-                                          DropdownMenuItem(
-                                              value: 'none',
-                                              child: Text('No Disc')),
-                                          DropdownMenuItem(
-                                              value: 'fixed',
-                                              child: Text('Fixed')),
-                                          DropdownMenuItem(
-                                              value: 'percentage',
-                                              child: Text('Percent (%)')),
+                                          'none',
+                                          'fixed',
+                                          'percentage'
                                         ],
+                                        decoration: inputDeco,
+                                        textStyle: TextStyle(
+                                            fontSize: 13, color: textPrimary),
+                                        labelBuilder: (val) => switch (val) {
+                                          'fixed' => 'Fixed',
+                                          'percentage' => 'Percent (%)',
+                                          _ => 'No Disc',
+                                        },
                                         onChanged: (val) => setState(() {
-                                          _discountType = val ?? 'none';
+                                          _discountType = val;
                                           _recalcPaidAmount(
                                               forceFull:
                                                   widget.purchaseToEdit ==
@@ -2721,19 +2960,24 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
                                   ],
                                 ),
                                 const SizedBox(height: 12),
-                                DropdownButtonFormField<double>(
-                                  isExpanded: true,
-                                  dropdownColor: cardBg,
-                                  decoration: inputDeco,
-                                  initialValue: _taxRate,
-                                  items: _buildPurchaseTaxRateItems(),
-                                  onChanged: (val) => setState(() {
-                                    _taxRate = val ?? 0.0;
-                                    _recalcPaidAmount(
-                                        forceFull:
-                                            widget.purchaseToEdit == null);
-                                  }),
-                                ),
+                                Builder(builder: (context) {
+                                  final taxMap = _purchaseTaxRateMap();
+                                  final keys = taxMap.keys.toList()..sort();
+                                  return SmartMenuDropdown<double>(
+                                    value: _taxRate,
+                                    items: keys,
+                                    decoration: inputDeco,
+                                    textStyle: TextStyle(
+                                        fontSize: 13, color: textPrimary),
+                                    labelBuilder: (r) => taxMap[r] ?? '$r%',
+                                    onChanged: (val) => setState(() {
+                                      _taxRate = val;
+                                      _recalcPaidAmount(
+                                          forceFull:
+                                              widget.purchaseToEdit == null);
+                                    }),
+                                  );
+                                }),
                               ],
                               const SizedBox(height: 14),
 
@@ -2839,25 +3083,41 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
                               children: [
                                 _calcChip(
                                     'Goods Subtotal',
-                                    '$currency${_totalGoodsSubtotal.toStringAsFixed(2)}',
+                                    CurrencyFormatter.exact(
+                                      _totalGoodsSubtotal,
+                                      currency: '$currency ',
+                                      settings: widget.settings,
+                                    ),
                                     textSecondary,
                                     textPrimary),
                                 if (_orderDiscountCalculated > 0)
                                   _calcChip(
                                       'Discount (-)',
-                                      '$currency${_orderDiscountCalculated.toStringAsFixed(2)}',
+                                      CurrencyFormatter.exact(
+                                        _orderDiscountCalculated,
+                                        currency: '$currency ',
+                                        settings: widget.settings,
+                                      ),
                                       textSecondary,
                                       const Color(0xFFEF4444)),
                                 if (_orderTaxCalculated > 0)
                                   _calcChip(
                                       'Tax (+)',
-                                      '$currency${_orderTaxCalculated.toStringAsFixed(2)}',
+                                      CurrencyFormatter.exact(
+                                        _orderTaxCalculated,
+                                        currency: '$currency ',
+                                        settings: widget.settings,
+                                      ),
                                       textSecondary,
                                       const Color(0xFFF59E0B)),
                                 if (_shippingCharges > 0)
                                   _calcChip(
                                       'Shipping (+)',
-                                      '$currency${_shippingCharges.toStringAsFixed(2)}',
+                                      CurrencyFormatter.exact(
+                                        _shippingCharges,
+                                        currency: '$currency ',
+                                        settings: widget.settings,
+                                      ),
                                       textSecondary,
                                       const Color(0xFF3B82F6)),
                               ],
@@ -2873,7 +3133,11 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
                                         color: textSecondary)),
                                 const SizedBox(height: 2),
                                 Text(
-                                  '$currency${_grandTotal.toStringAsFixed(2)}',
+                                  CurrencyFormatter.exact(
+                                    _grandTotal,
+                                    currency: '$currency ',
+                                    settings: widget.settings,
+                                  ),
                                   style: const TextStyle(
                                       fontSize: 24,
                                       fontWeight: FontWeight.w900,
@@ -2890,268 +3154,493 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
                 const SizedBox(height: 20),
 
                 // ================= CARD 4: Payment & Account Settlement =================
-                Container(
-                  decoration: BoxDecoration(
-                    color: cardBg,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: borderColor),
-                  ),
-                  padding: const EdgeInsets.all(20),
-                  child: Column(
+                Builder(builder: (context) {
+                  final isCredit = _grandTotal > 0 && _amountPaid <= 0.005;
+                  final isFullPaid = !isCredit && _balanceDue <= 0.005;
+                  final isPartial = !isCredit && !isFullPaid;
+
+                  final statusColor = isFullPaid
+                      ? const Color(0xFF10B981)
+                      : isPartial
+                          ? const Color(0xFFD97706)
+                          : const Color(0xFFEF4444);
+                  final statusLabel = isFullPaid
+                      ? 'PAID IN FULL'
+                      : isPartial
+                          ? 'PARTIAL PAYMENT'
+                          : 'CREDIT / UNPAID';
+
+                  Widget modeCard({
+                    required String title,
+                    required String subtitle,
+                    required IconData icon,
+                    required bool selected,
+                    required Color accent,
+                    required VoidCallback onTap,
+                  }) {
+                    return InkWell(
+                      onTap: onTap,
+                      borderRadius: BorderRadius.circular(10),
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 150),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 12, vertical: 10),
+                        decoration: BoxDecoration(
+                          color: selected
+                              ? accent.withValues(alpha: isDark ? 0.18 : 0.08)
+                              : (isDark
+                                  ? const Color(0xFF0F172A)
+                                  : const Color(0xFFF8FAFC)),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(
+                            color: selected ? accent : borderColor,
+                            width: selected ? 1.5 : 1.0,
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            Container(
+                              width: 32,
+                              height: 32,
+                              decoration: BoxDecoration(
+                                color: accent.withValues(
+                                    alpha: selected ? 0.16 : 0.08),
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: Icon(icon, size: 17, color: accent),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    title,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.bold,
+                                      color: selected ? accent : textPrimary,
+                                    ),
+                                  ),
+                                  Text(
+                                    subtitle,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      color: textSecondary,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            if (selected)
+                              Icon(Icons.check_circle_rounded,
+                                  size: 18, color: accent),
+                          ],
+                        ),
+                      ),
+                    );
+                  }
+
+                  final amountPaidField = Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          const Icon(Icons.payments_outlined,
-                              color: Color(0xFF10B981), size: 19),
+                          Expanded(
+                            child: Text('Amount Paid Now ($currency) *',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                    color: textPrimary)),
+                          ),
                           const SizedBox(width: 8),
-                          Text('Payment & Supplier Settlement',
+                          Flexible(
+                            child: Text(
+                              CurrencyFormatter.exact(
+                                _amountPaid,
+                                currency: '$currency ',
+                                settings: widget.settings,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                               style: TextStyle(
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.bold,
-                                  color: textPrimary)),
+                                fontSize: 12,
+                                fontWeight: FontWeight.w800,
+                                color: statusColor,
+                              ),
+                            ),
+                          ),
                         ],
                       ),
-                      const Divider(height: 24),
-                      LayoutBuilder(
-                        builder: (context, constraints) {
-                          final isWide = constraints.maxWidth >= 900;
-                          return Column(
-                            children: [
-                              if (isWide)
-                                Row(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    // Amount Paid
-                                    Expanded(
-                                      flex: 3,
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Text('Amount Paid ($currency) *',
-                                              style: TextStyle(
-                                                  fontSize: 12,
-                                                  fontWeight: FontWeight.w600,
-                                                  color: textPrimary)),
-                                          const SizedBox(height: 5),
-                                          TextFormField(
-                                            controller: _paidAmountCtrl,
-                                            keyboardType: const TextInputType
-                                                .numberWithOptions(
-                                                decimal: true),
-                                            style: TextStyle(
-                                                fontSize: 14,
-                                                fontWeight: FontWeight.bold,
-                                                color: textPrimary),
-                                            decoration: inputDeco,
-                                            onChanged: (_) => setState(() {}),
-                                          ),
-                                          const SizedBox(height: 6),
-                                          Row(
-                                            children: [
-                                              _quickPayChip('Full Paid', () {
-                                                _paidAmountCtrl.text =
-                                                    _grandTotal
-                                                        .toStringAsFixed(2);
-                                                setState(() {});
-                                              }),
-                                              const SizedBox(width: 6),
-                                              _quickPayChip('Full Due', () {
-                                                _paidAmountCtrl.text = '0.00';
-                                                setState(() {});
-                                              }),
-                                              const SizedBox(width: 6),
-                                              _quickPayChip('50% Half', () {
-                                                _paidAmountCtrl.text =
-                                                    (_grandTotal / 2)
-                                                        .toStringAsFixed(2);
-                                                setState(() {});
-                                              }),
-                                            ],
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                    const SizedBox(width: 14),
-                                    // Remaining Balance Due Badge
-                                    Expanded(
-                                      flex: 2,
-                                      child: Container(
-                                        padding: const EdgeInsets.all(14),
-                                        decoration: BoxDecoration(
-                                          color: _balanceDue > 0
-                                              ? const Color(0xFFEF4444)
-                                                  .withValues(alpha: 0.08)
-                                              : const Color(0xFF10B981)
-                                                  .withValues(alpha: 0.08),
-                                          borderRadius:
-                                              BorderRadius.circular(8),
-                                          border: Border.all(
-                                            color: _balanceDue > 0
-                                                ? const Color(0xFFEF4444)
-                                                    .withValues(alpha: 0.3)
-                                                : const Color(0xFF10B981)
-                                                    .withValues(alpha: 0.3),
-                                          ),
-                                        ),
-                                        child: Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          children: [
-                                            Text(
-                                              _balanceDue > 0
-                                                  ? 'SUPPLIER PAYABLE DUE'
-                                                  : 'ACCOUNT CLEARED',
-                                              style: TextStyle(
-                                                fontSize: 11,
-                                                fontWeight: FontWeight.bold,
-                                                letterSpacing: 0.5,
-                                                color: _balanceDue > 0
-                                                    ? const Color(0xFFEF4444)
-                                                    : const Color(0xFF10B981),
-                                              ),
-                                            ),
-                                            const SizedBox(height: 4),
-                                            Text(
-                                              '$currency${_balanceDue.toStringAsFixed(2)}',
-                                              style: TextStyle(
-                                                fontSize: 18,
-                                                fontWeight: FontWeight.w900,
-                                                color: _balanceDue > 0
-                                                    ? const Color(0xFFEF4444)
-                                                    : const Color(0xFF10B981),
-                                              ),
-                                            ),
-                                            const SizedBox(height: 2),
-                                            Text(
-                                              _balanceDue > 0
-                                                  ? 'Will be added to vendor ledger khata'
-                                                  : 'Zero balance carried forward',
-                                              style: TextStyle(
-                                                  fontSize: 11,
-                                                  color: textSecondary),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 14),
-                                    // Payment Method
-                                    Expanded(
-                                      flex: 2,
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Text('Payment Method',
-                                              style: TextStyle(
-                                                  fontSize: 12,
-                                                  fontWeight: FontWeight.w600,
-                                                  color: textPrimary)),
-                                          const SizedBox(height: 5),
-                                          DropdownButtonFormField<String>(
-                                            isExpanded: true,
-                                            dropdownColor: cardBg,
-                                            decoration: inputDeco,
-                                            style: TextStyle(
-                                                fontSize: 13,
-                                                color: textPrimary),
-                                            initialValue:
-                                                _paymentMethod.trim().isEmpty
-                                                    ? 'cash'
-                                                    : _paymentMethod,
-                                            items:
-                                                _buildPurchasePaymentMethodItems(),
-                                            onChanged: (val) => setState(() =>
-                                                _paymentMethod = val ?? 'cash'),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                    const SizedBox(width: 14),
-                                    // Payment Account
-                                    Expanded(
-                                      flex: 2,
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Text('Payment Account',
-                                              style: TextStyle(
-                                                  fontSize: 12,
-                                                  fontWeight: FontWeight.w600,
-                                                  color: textPrimary)),
-                                          const SizedBox(height: 5),
-                                          SearchableDropdownField<
-                                              PaymentAccount>(
-                                            selectedItem:
-                                                _selectedPaymentAccount,
-                                            items: _paymentAccounts,
-                                            labelBuilder: (a) =>
-                                                '${a.name} ($currency${a.currentBalance.toStringAsFixed(0)})',
-                                            subtitleBuilder: (a) => a
-                                                    .accountType.isNotEmpty
-                                                ? a.accountType.toUpperCase()
-                                                : null,
-                                            placeholder:
-                                                'Select Payment Account...',
-                                            searchHint:
-                                                'Search payment account...',
-                                            prefixIcon: Icons
-                                                .account_balance_wallet_outlined,
-                                            height: 40,
-                                            allowClear: true,
-                                            clearLabel: 'None / Default',
-                                            onChanged: (val) => setState(() =>
-                                                _selectedPaymentAccount = val),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ],
-                                )
-                              else ...[
-                                TextFormField(
-                                  controller: _paidAmountCtrl,
-                                  keyboardType:
-                                      const TextInputType.numberWithOptions(
-                                          decimal: true),
-                                  decoration: inputDeco.copyWith(
-                                      labelText: 'Amount Paid ($currency)'),
-                                  onChanged: (_) => setState(() {}),
-                                ),
-                                const SizedBox(height: 10),
-                                DropdownButtonFormField<String>(
-                                  isExpanded: true,
-                                  dropdownColor: cardBg,
-                                  decoration: inputDeco.copyWith(
-                                      labelText: 'Payment Method'),
-                                  initialValue: _paymentMethod.trim().isEmpty
-                                      ? 'cash'
-                                      : _paymentMethod,
-                                  items: _buildPurchasePaymentMethodItems(),
-                                  onChanged: (val) => setState(
-                                      () => _paymentMethod = val ?? 'cash'),
-                                ),
-                              ],
-                              const SizedBox(height: 14),
-                              TextFormField(
-                                controller: _paymentNoteCtrl,
-                                style:
-                                    TextStyle(fontSize: 13, color: textPrimary),
-                                decoration: inputDeco.copyWith(
-                                  hintText:
-                                      'Payment note, Cheque number, or Bank transfer reference ID...',
-                                ),
-                              ),
-                            ],
-                          );
-                        },
+                      const SizedBox(height: 6),
+                      TextFormField(
+                        controller: _paidAmountCtrl,
+                        keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true),
+                        style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w800,
+                            color: textPrimary),
+                        decoration: inputDeco.copyWith(
+                          prefixText: '$currency ',
+                          prefixStyle: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.bold,
+                            color: textSecondary,
+                          ),
+                        ),
+                        onChanged: (_) => setState(() {}),
+                      ),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        children: [
+                          _quickPayChip('25%', () {
+                            _paidAmountCtrl.text =
+                                (_grandTotal * 0.25).toStringAsFixed(2);
+                            setState(() {});
+                          }),
+                          _quickPayChip('50% Half', () {
+                            _paidAmountCtrl.text =
+                                (_grandTotal * 0.5).toStringAsFixed(2);
+                            setState(() {});
+                          }),
+                          _quickPayChip('75%', () {
+                            _paidAmountCtrl.text =
+                                (_grandTotal * 0.75).toStringAsFixed(2);
+                            setState(() {});
+                          }),
+                          _quickPayChip(
+                              'Full (${CurrencyFormatter.exact(_grandTotal, currency: '$currency ', settings: widget.settings)})',
+                              () {
+                            _paidAmountCtrl.text =
+                                _grandTotal.toStringAsFixed(2);
+                            setState(() {});
+                          }),
+                        ],
                       ),
                     ],
-                  ),
-                ),
+                  );
+
+                  final paymentMethodField = Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Payment Method',
+                          style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: textPrimary)),
+                      const SizedBox(height: 6),
+                      Builder(builder: (context) {
+                        final methods = _purchasePaymentMethodMap();
+                        final current = _paymentMethod.trim().isEmpty
+                            ? 'cash'
+                            : _paymentMethod;
+                        return SmartMenuDropdown<String>(
+                          value: current,
+                          items: methods.keys.toList(),
+                          enabled: !isCredit,
+                          decoration: inputDeco,
+                          textStyle: TextStyle(
+                            fontSize: 13,
+                            color: isCredit ? textSecondary : textPrimary,
+                          ),
+                          labelBuilder: (k) => methods[k] ?? k.toUpperCase(),
+                          onChanged: (val) =>
+                              setState(() => _paymentMethod = val),
+                        );
+                      }),
+                      if (isCredit)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 5),
+                          child: Text(
+                            'No cash/bank debit (Full Credit)',
+                            style:
+                                TextStyle(fontSize: 11, color: textSecondary),
+                          ),
+                        ),
+                    ],
+                  );
+
+                  final paymentAccountField = Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Payment Account',
+                          style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: textPrimary)),
+                      const SizedBox(height: 6),
+                      Opacity(
+                        opacity: isCredit ? 0.55 : 1.0,
+                        child: IgnorePointer(
+                          ignoring: isCredit,
+                          child: SearchableDropdownField<PaymentAccount>(
+                            selectedItem: _selectedPaymentAccount,
+                            items: _paymentAccounts,
+                            labelBuilder: (a) =>
+                                '${a.name} (${CurrencyFormatter.exact(a.currentBalance, currency: '$currency ', settings: widget.settings)})',
+                            subtitleBuilder: (a) => a.accountType.isNotEmpty
+                                ? a.accountType.toUpperCase()
+                                : null,
+                            placeholder: 'Select Payment Account...',
+                            searchHint: 'Search payment account...',
+                            prefixIcon: Icons.account_balance_wallet_outlined,
+                            height: 40,
+                            allowClear: true,
+                            clearLabel: 'None / Default',
+                            onChanged: (val) =>
+                                setState(() => _selectedPaymentAccount = val),
+                          ),
+                        ),
+                      ),
+                    ],
+                  );
+
+                  final dueSummaryCard = Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: statusColor.withValues(alpha: 0.08),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                        color: statusColor.withValues(alpha: 0.35),
+                      ),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Expanded(
+                              child: Text(
+                                _balanceDue > 0
+                                    ? 'SUPPLIER PAYABLE DUE'
+                                    : 'ACCOUNT CLEARED',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.bold,
+                                  letterSpacing: 0.5,
+                                  color: statusColor,
+                                ),
+                              ),
+                            ),
+                            if (_calculatedDueDate != null && _balanceDue > 0)
+                              Padding(
+                                padding: const EdgeInsets.only(left: 6),
+                                child: Text(
+                                  'Due ${DateFormat('dd MMM').format(_calculatedDueDate!)}',
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.bold,
+                                    color: statusColor,
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          CurrencyFormatter.exact(
+                            _balanceDue,
+                            currency: '$currency ',
+                            settings: widget.settings,
+                          ),
+                          style: TextStyle(
+                            fontSize: 20,
+                            fontWeight: FontWeight.w900,
+                            color: statusColor,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          _balanceDue > 0
+                              ? 'Will be added to vendor ledger khata'
+                              : 'Zero balance carried forward',
+                          style: TextStyle(fontSize: 11, color: textSecondary),
+                        ),
+                      ],
+                    ),
+                  );
+
+                  return Container(
+                    decoration: BoxDecoration(
+                      color: cardBg,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: borderColor),
+                    ),
+                    padding: const EdgeInsets.all(20),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            const Icon(Icons.payments_outlined,
+                                color: Color(0xFF10B981), size: 19),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text('Payment & Supplier Settlement',
+                                  style: TextStyle(
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.bold,
+                                      color: textPrimary)),
+                            ),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 10, vertical: 4),
+                              decoration: BoxDecoration(
+                                color: statusColor.withValues(alpha: 0.12),
+                                borderRadius: BorderRadius.circular(20),
+                                border: Border.all(
+                                    color: statusColor.withValues(alpha: 0.35)),
+                              ),
+                              child: Text(
+                                statusLabel,
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w800,
+                                  color: statusColor,
+                                  letterSpacing: 0.4,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const Divider(height: 22),
+
+                        // Payment Type Mode Selector (Full Paid / Partial / Credit)
+                        LayoutBuilder(
+                          builder: (context, modeConstraints) {
+                            final wideModes = modeConstraints.maxWidth >= 680;
+                            final cards = [
+                              modeCard(
+                                title: 'Full Paid (Cash / Bank)',
+                                subtitle: '100% paid now, zero due',
+                                icon: Icons.check_circle_outline_rounded,
+                                selected: isFullPaid,
+                                accent: const Color(0xFF10B981),
+                                onTap: () {
+                                  _paidAmountCtrl.text =
+                                      _grandTotal.toStringAsFixed(2);
+                                  setState(() {});
+                                },
+                              ),
+                              modeCard(
+                                title: 'Partial Payment',
+                                subtitle: 'Pay part now, rest on credit',
+                                icon: Icons.pie_chart_outline_rounded,
+                                selected: isPartial,
+                                accent: const Color(0xFFD97706),
+                                onTap: () {
+                                  if (isFullPaid || isCredit) {
+                                    _paidAmountCtrl.text =
+                                        (_grandTotal / 2).toStringAsFixed(2);
+                                  }
+                                  setState(() {});
+                                },
+                              ),
+                              modeCard(
+                                title: 'Credit (Full Due)',
+                                subtitle: 'Add full bill to supplier khata',
+                                icon: Icons.receipt_long_outlined,
+                                selected: isCredit,
+                                accent: const Color(0xFFEF4444),
+                                onTap: () {
+                                  _paidAmountCtrl.text = '0.00';
+                                  setState(() {});
+                                },
+                              ),
+                            ];
+                            if (wideModes) {
+                              return Row(
+                                children: [
+                                  Expanded(child: cards[0]),
+                                  const SizedBox(width: 12),
+                                  Expanded(child: cards[1]),
+                                  const SizedBox(width: 12),
+                                  Expanded(child: cards[2]),
+                                ],
+                              );
+                            }
+                            return Column(
+                              children: [
+                                cards[0],
+                                const SizedBox(height: 8),
+                                cards[1],
+                                const SizedBox(height: 8),
+                                cards[2],
+                              ],
+                            );
+                          },
+                        ),
+                        const SizedBox(height: 16),
+
+                        LayoutBuilder(
+                          builder: (context, constraints) {
+                            final isWide = constraints.maxWidth >= 900;
+                            return Column(
+                              children: [
+                                if (isWide)
+                                  Row(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Expanded(flex: 3, child: amountPaidField),
+                                      const SizedBox(width: 14),
+                                      Expanded(
+                                          flex: 2, child: paymentMethodField),
+                                      const SizedBox(width: 14),
+                                      Expanded(
+                                          flex: 2, child: paymentAccountField),
+                                      const SizedBox(width: 14),
+                                      Expanded(flex: 2, child: dueSummaryCard),
+                                    ],
+                                  )
+                                else ...[
+                                  amountPaidField,
+                                  const SizedBox(height: 12),
+                                  Row(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Expanded(child: paymentMethodField),
+                                      const SizedBox(width: 10),
+                                      Expanded(child: paymentAccountField),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 12),
+                                  dueSummaryCard,
+                                ],
+                                const SizedBox(height: 14),
+                                TextFormField(
+                                  controller: _paymentNoteCtrl,
+                                  style: TextStyle(
+                                      fontSize: 13, color: textPrimary),
+                                  decoration: inputDeco.copyWith(
+                                    prefixIcon: const Icon(Icons.notes_rounded,
+                                        size: 18),
+                                    hintText:
+                                        'Payment note, Cheque number, or Bank transfer reference ID...',
+                                  ),
+                                ),
+                              ],
+                            );
+                          },
+                        ),
+                      ],
+                    ),
+                  );
+                }),
                 const SizedBox(height: 24),
 
                 // ================= Action Footer Bar =================
@@ -3268,7 +3757,7 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
           selectedItem: _selectedSupplier,
           items: _suppliers,
           labelBuilder: (s) =>
-              '${s.name}${s.balance > 0 ? " (Due: $currency${s.balance.toStringAsFixed(0)})" : ""}',
+              '${s.name}${s.balance > 0 ? " (Due: ${CurrencyFormatter.exact(s.balance, currency: '$currency ', settings: widget.settings)})" : ""}',
           subtitleBuilder: (s) => [
             if (s.phone.isNotEmpty) 'Ph: ${s.phone}',
             if (s.address.isNotEmpty) s.address,
@@ -3360,7 +3849,7 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
     );
   }
 
-  List<DropdownMenuItem<double>> _buildPurchaseTaxRateItems() {
+  Map<double, String> _purchaseTaxRateMap() {
     final presetRates = <double, String>{
       0.0: 'None (0%)',
       5.0: '5% Standard Tax',
@@ -3370,16 +3859,10 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
     if (!presetRates.containsKey(_taxRate)) {
       presetRates[_taxRate] = '${_taxRate.toStringAsFixed(2)}% Custom Tax';
     }
-    final sortedKeys = presetRates.keys.toList()..sort();
-    return sortedKeys
-        .map((r) => DropdownMenuItem<double>(
-              value: r,
-              child: Text(presetRates[r]!),
-            ))
-        .toList();
+    return presetRates;
   }
 
-  List<DropdownMenuItem<String>> _buildPurchasePaymentMethodItems() {
+  Map<String, String> _purchasePaymentMethodMap() {
     final presetMethods = <String, String>{
       'cash': 'Cash in Hand',
       'bank_transfer': 'Bank Transfer',
@@ -3390,12 +3873,7 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
     if (!presetMethods.containsKey(current)) {
       presetMethods[current] = current.toUpperCase();
     }
-    return presetMethods.entries
-        .map((e) => DropdownMenuItem<String>(
-              value: e.key,
-              child: Text(e.value),
-            ))
-        .toList();
+    return presetMethods;
   }
 
   String get _safeDiscountType =>
@@ -3425,19 +3903,13 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
             style: TextStyle(
                 fontSize: 12, fontWeight: FontWeight.w600, color: textPrimary)),
         const SizedBox(height: 5),
-        DropdownButtonFormField<String>(
-          isExpanded: true,
-          dropdownColor: cardBg,
+        SmartMenuDropdown<String>(
+          value: currentStatus,
+          items: statusOptions.keys.toList(),
           decoration: inputDeco,
-          style: TextStyle(fontSize: 13, color: textPrimary),
-          initialValue: currentStatus,
-          items: statusOptions.entries
-              .map((e) => DropdownMenuItem<String>(
-                    value: e.key,
-                    child: Text(e.value),
-                  ))
-              .toList(),
-          onChanged: (val) => setState(() => _status = val ?? 'received'),
+          textStyle: TextStyle(fontSize: 13, color: textPrimary),
+          labelBuilder: (k) => statusOptions[k] ?? k.toUpperCase(),
+          onChanged: (val) => setState(() => _status = val),
         ),
       ],
     );
@@ -3517,18 +3989,13 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
             const SizedBox(width: 8),
             Expanded(
               flex: 3,
-              child: DropdownButtonFormField<String>(
-                isExpanded: true,
-                dropdownColor: cardBg,
+              child: SmartMenuDropdown<String>(
+                value: _safePayTermType,
+                items: const ['days', 'months'],
                 decoration: inputDeco,
-                style: TextStyle(fontSize: 13, color: textPrimary),
-                initialValue: _safePayTermType,
-                items: const [
-                  DropdownMenuItem(value: 'days', child: Text('Days')),
-                  DropdownMenuItem(value: 'months', child: Text('Months')),
-                ],
-                onChanged: (val) =>
-                    setState(() => _payTermType = val ?? 'days'),
+                textStyle: TextStyle(fontSize: 13, color: textPrimary),
+                labelBuilder: (val) => val == 'months' ? 'Months' : 'Days',
+                onChanged: (val) => setState(() => _payTermType = val),
               ),
             ),
           ],

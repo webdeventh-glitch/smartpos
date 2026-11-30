@@ -7,6 +7,7 @@ import '../../services/auth_service.dart';
 import '../../services/database_service.dart';
 import '../../services/localization_service.dart';
 import '../../utils/currency_formatter.dart';
+import '../../widgets/smart_menu_dropdown.dart';
 import 'add_expense_screen.dart';
 
 class ExpensesScreen extends StatefulWidget {
@@ -140,19 +141,21 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                   ),
                 ),
                 const SizedBox(height: 12),
-                DropdownButtonFormField<String>(
-                  initialValue: method,
+                SmartMenuDropdown<String>(
+                  value: method,
+                  items: const [
+                    'Cash',
+                    'Bank Transfer',
+                    'Card / POS',
+                    'Cheque'
+                  ],
                   decoration: const InputDecoration(
                     labelText: 'Payment Method *',
                     border: OutlineInputBorder(),
                     isDense: true,
                   ),
-                  items: const ['Cash', 'Bank Transfer', 'Card / POS', 'Cheque']
-                      .map((m) => DropdownMenuItem(value: m, child: Text(m)))
-                      .toList(),
-                  onChanged: (v) {
-                    if (v != null) setDlgState(() => method = v);
-                  },
+                  labelBuilder: (m) => m,
+                  onChanged: (v) => setDlgState(() => method = v),
                 ),
                 const SizedBox(height: 12),
                 TextField(
@@ -501,31 +504,27 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                       Container(
                         height: 38,
                         padding: const EdgeInsets.symmetric(horizontal: 10),
+                        alignment: Alignment.center,
                         decoration: BoxDecoration(
                           color: inputBg,
                           borderRadius: BorderRadius.circular(8),
                           border: Border.all(color: borderColor),
                         ),
-                        child: DropdownButtonHideUnderline(
-                          child: DropdownButton<String>(
-                            value: _statusFilter,
-                            style: TextStyle(fontSize: 12, color: textPrimary),
-                            items: const [
-                              DropdownMenuItem(
-                                  value: 'all', child: Text('Payment: All')),
-                              DropdownMenuItem(
-                                  value: 'paid', child: Text('Paid')),
-                              DropdownMenuItem(
-                                  value: 'partial', child: Text('Partial')),
-                              DropdownMenuItem(
-                                  value: 'due', child: Text('Due')),
-                            ],
-                            onChanged: (v) {
-                              if (v != null) {
-                                setState(() => _statusFilter = v);
-                              }
-                            },
-                          ),
+                        child: SmartMenuDropdown<String>(
+                          value: _statusFilter,
+                          items: const ['all', 'paid', 'partial', 'due'],
+                          compact: true,
+                          isExpanded: false,
+                          menuMinWidth: 140,
+                          textStyle:
+                              TextStyle(fontSize: 12, color: textPrimary),
+                          labelBuilder: (val) => switch (val) {
+                            'paid' => 'Paid',
+                            'partial' => 'Partial',
+                            'due' => 'Due',
+                            _ => 'Payment: All',
+                          },
+                          onChanged: (v) => setState(() => _statusFilter = v),
                         ),
                       ),
                       const SizedBox(width: 10),
@@ -776,10 +775,9 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
   }
 
   Widget _buildActionsMenu(Expense e, bool isDark) {
-    return PopupMenuButton<String>(
+    return SmartPopupMenu<String>(
       tooltip: PosLocalization.tr('Actions'),
-      color: isDark ? const Color(0xFF1E293B) : Colors.white,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      minWidth: 185,
       onSelected: (action) {
         switch (action) {
           case 'view':
@@ -796,51 +794,32 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
             break;
         }
       },
-      itemBuilder: (ctx) => [
-        const PopupMenuItem(
+      items: [
+        const SmartPopupMenuItem(
           value: 'view',
-          child: Row(
-            children: [
-              Icon(Icons.visibility_outlined,
-                  size: 16, color: Color(0xFF0284C7)),
-              SizedBox(width: 8),
-              Text('View Details'),
-            ],
-          ),
+          icon: Icons.visibility_outlined,
+          label: 'View Details',
+          color: Color(0xFF0284C7),
         ),
-        const PopupMenuItem(
+        const SmartPopupMenuItem(
           value: 'edit',
-          child: Row(
-            children: [
-              Icon(Icons.edit_outlined, size: 16, color: Color(0xFF4F46E5)),
-              SizedBox(width: 8),
-              Text('Edit Expense'),
-            ],
-          ),
+          icon: Icons.edit_outlined,
+          label: 'Edit Expense',
+          color: Color(0xFF4F46E5),
         ),
         if (e.dueAmount > 0)
-          const PopupMenuItem(
+          const SmartPopupMenuItem(
             value: 'pay',
-            child: Row(
-              children: [
-                Icon(Icons.payments_outlined,
-                    size: 16, color: Color(0xFF16A34A)),
-                SizedBox(width: 8),
-                Text('Add Payment',
-                    style: TextStyle(
-                        color: Color(0xFF16A34A), fontWeight: FontWeight.bold)),
-              ],
-            ),
+            icon: Icons.payments_outlined,
+            label: 'Add Payment',
+            color: Color(0xFF16A34A),
+            fontWeight: FontWeight.bold,
           ),
-        const PopupMenuItem(
+        const SmartPopupMenuItem(
           value: 'delete',
-          child: Row(
-            children: [
-              Icon(Icons.delete_outline, size: 16, color: Color(0xFFEF4444)),
-              SizedBox(width: 8),
-              Text('Delete', style: TextStyle(color: Color(0xFFEF4444))),
-            ],
-          ),
+          icon: Icons.delete_outline,
+          label: 'Delete',
+          color: Color(0xFFEF4444),
         ),
       ],
       child: Container(

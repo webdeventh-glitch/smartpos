@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../models/business_settings.dart';
 import '../services/localization_service.dart';
 import '../services/print_service.dart';
+import 'smart_menu_dropdown.dart';
 
 /// In-app Windows Print Preview & Direct Printer Selection Dialog.
 /// Renders the actual PDF pages via WinRT PdfDocument and dispatches straight to
@@ -73,10 +74,13 @@ class _NativePrintDialogState extends State<NativePrintDialog> {
     try {
       final cleanTitle =
           widget.title.replaceAll(RegExp(r'[^a-zA-Z0-9_\-]'), '_');
-      var pdfBytes = await PrintService.htmlToPdfBytes(
-        widget.htmlContent,
-        title: cleanTitle,
-      );
+      Uint8List? pdfBytes;
+      if (widget.htmlContent.trim().isNotEmpty) {
+        pdfBytes = await PrintService.htmlToPdfBytes(
+          widget.htmlContent,
+          title: cleanTitle,
+        );
+      }
       if ((pdfBytes == null || pdfBytes.isEmpty) &&
           widget.pdfFallback != null) {
         pdfBytes = await widget.pdfFallback!();
@@ -330,15 +334,14 @@ class _NativePrintDialogState extends State<NativePrintDialog> {
                             ),
                           ),
                           const SizedBox(height: 6),
-                          DropdownButtonFormField<String>(
-                            initialValue:
-                                (_bundle?.printers ?? const <String>[])
-                                        .contains(_selectedPrinter)
-                                    ? _selectedPrinter
-                                    : null,
-                            isExpanded: true,
-                            dropdownColor: cardBg,
-                            style:
+                          SmartMenuDropdown<String>(
+                            value: (_bundle?.printers ?? const <String>[])
+                                    .contains(_selectedPrinter)
+                                ? _selectedPrinter
+                                : null,
+                            items: _bundle?.printers ?? const <String>[],
+                            enabled: !(_loading || _printing),
+                            textStyle:
                                 TextStyle(fontSize: 12.5, color: textPrimary),
                             decoration: InputDecoration(
                               isDense: true,
@@ -351,21 +354,8 @@ class _NativePrintDialogState extends State<NativePrintDialog> {
                                 borderSide: BorderSide(color: borderColor),
                               ),
                             ),
-                            hint: Text(
-                              'Select Windows Printer',
-                              style:
-                                  TextStyle(fontSize: 12, color: textSecondary),
-                            ),
-                            items: (_bundle?.printers ?? const <String>[])
-                                .map((p) => DropdownMenuItem<String>(
-                                      value: p,
-                                      child: Text(
-                                        p,
-                                        overflow: TextOverflow.ellipsis,
-                                        maxLines: 1,
-                                      ),
-                                    ))
-                                .toList(),
+                            hintText: 'Select Windows Printer',
+                            labelBuilder: (p) => p,
                             onChanged: _loading || _printing
                                 ? null
                                 : (val) =>

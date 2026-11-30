@@ -7,6 +7,7 @@ import '../../services/database_service.dart';
 import '../../services/pdf_export_service.dart';
 import '../../widgets/data_table_pagination_bar.dart';
 import '../../widgets/searchable_select_dialog.dart';
+import '../../widgets/smart_menu_dropdown.dart';
 import '../../services/localization_service.dart';
 
 /// Step 6.2: Purchase Orders Workflow (Ordered -> Partial -> Received + Supplier Email).
@@ -554,30 +555,27 @@ class _PurchaseOrdersScreenState extends State<PurchaseOrdersScreen> {
                     Row(
                       children: [
                         Expanded(
-                          child: DropdownButtonFormField<String>(
-                            initialValue: paymentMethod,
+                          child: SmartMenuDropdown<String>(
+                            value: paymentMethod,
+                            items: const [
+                              'cash',
+                              'bank_transfer',
+                              'cheque',
+                              'card'
+                            ],
                             decoration: InputDecoration(
                               labelText: PosLocalization.tr('Payment Method'),
                               isDense: true,
                               border: const OutlineInputBorder(),
                             ),
-                            items: [
-                              DropdownMenuItem(
-                                  value: 'cash',
-                                  child: Text(PosLocalization.tr('Cash'))),
-                              DropdownMenuItem(
-                                  value: 'bank_transfer',
-                                  child: Text(
-                                      PosLocalization.tr('Bank Transfer'))),
-                              DropdownMenuItem(
-                                  value: 'cheque',
-                                  child: Text(PosLocalization.tr('Cheque'))),
-                              DropdownMenuItem(
-                                  value: 'card',
-                                  child: Text(PosLocalization.tr('Card'))),
-                            ],
-                            onChanged: (v) =>
-                                setDlg(() => paymentMethod = v ?? 'cash'),
+                            labelBuilder: (val) =>
+                                PosLocalization.tr(switch (val) {
+                              'bank_transfer' => 'Bank Transfer',
+                              'cheque' => 'Cheque',
+                              'card' => 'Card',
+                              _ => 'Cash',
+                            }),
+                            onChanged: (v) => setDlg(() => paymentMethod = v),
                           ),
                         ),
                         const SizedBox(width: 10),

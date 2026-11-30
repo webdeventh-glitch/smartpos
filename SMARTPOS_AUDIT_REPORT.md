@@ -390,9 +390,11 @@ flowchart TD
 #### Phase 2 — Recommended Upgrades (P3: Maintainability & Retail Excellence)
 - [x] **Step 10A — High-Value Retail Features (Section 7):**
   - Add `unit_cost_at_sale` COGS snapshotting, tax-inclusive pricing mode, blind cash-register closing + cash in/out drops, interactive barcode stock-take, selling price group auto-pricing, and 30/60/90+ day aging Khata statements + balance reconciliation.
-- [ ] **Step 10B — Modular God-File Refactoring (Section 6):**
-  - Decompose `pos_terminal_screen.dart` (11.9k LOC) and `settings_screen.dart` (11.4k LOC) into modular controllers/widgets.
-  - *In progress:* Extracted `lib/screens/settings/components/receipt_preview_panel.dart`, `lib/screens/settings/components/settings_ui_cards.dart`, and `lib/screens/pos/components/pos_ui_widgets.dart`.
+- [x] **Step 10B — Modular God-File Refactoring (Section 6):**
+  - Decomposed `lib/screens/settings/settings_screen.dart` down to 3,274 lines and `lib/screens/pos/pos_terminal_screen.dart` down to 4,882 lines via modular tabs, panes, controllers, and dialog components.
+  - Extracted under `lib/screens/settings/components/`: `ai_settings_tab.dart`, `bill_customization_tab.dart` (`BillCustomizationTab` & `InvoiceLayoutsSection`), `database_purge_tab.dart`, `embedded_server_card.dart`, `invoice_schemes_tab.dart`, `license_management_tab.dart`, `locations_tab.dart`, `receipt_preview_panel.dart`, `receipt_settings_controller.dart`, `settings_ui_cards.dart`, `software_update_backup_tab.dart`, and `tax_rates_tab.dart`.
+  - Extracted under `lib/screens/pos/components/`: `pos_cart_pane.dart`, `pos_catalog_pane.dart`, `pos_footer_bar.dart`, `pos_hotkey_manager.dart`, `pos_item_entry_dialogs.dart`, `pos_order_adjustment_dialogs.dart`, `pos_price_checker_dialog.dart`, `pos_shortcuts_dialog.dart`, `pos_summary_bar.dart`, `pos_top_bar.dart`, `pos_ui_widgets.dart`, and `pos_variation_pharma_dialogs.dart`.
+  - Verified with `flutter analyze --no-pub lib test` (0 issues) and `flutter test --no-pub` (342/342 tests passing).
 
 ---
 

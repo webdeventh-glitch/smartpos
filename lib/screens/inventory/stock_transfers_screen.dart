@@ -7,6 +7,7 @@ import '../../services/auth_service.dart';
 import '../../services/database_service.dart';
 import '../../services/localization_service.dart';
 import '../../widgets/searchable_select_dialog.dart';
+import '../../widgets/smart_menu_dropdown.dart';
 
 class StockTransfersScreen extends StatefulWidget {
   final BusinessSettings settings;
@@ -249,8 +250,13 @@ class _StockTransfersScreenState extends State<StockTransfersScreen>
                                 children: [
                                   _fieldLabel('Transfer Status',
                                       isRequired: true),
-                                  DropdownButtonFormField<String>(
-                                    initialValue: status,
+                                  SmartMenuDropdown<String>(
+                                    value: status,
+                                    items: const [
+                                      'completed',
+                                      'in_transit',
+                                      'pending'
+                                    ],
                                     decoration: InputDecoration(
                                       isDense: true,
                                       contentPadding:
@@ -269,30 +275,15 @@ class _StockTransfersScreenState extends State<StockTransfersScreen>
                                           borderSide: const BorderSide(
                                               color: Color(0xFFE2E8F0))),
                                     ),
-                                    items: [
-                                      DropdownMenuItem(
-                                          value: 'completed',
-                                          child: Text(
-                                              PosLocalization.tr(
-                                                  'Completed (Immediate Stock Move)'),
-                                              style: const TextStyle(
-                                                  fontSize: 13))),
-                                      DropdownMenuItem(
-                                          value: 'in_transit',
-                                          child: Text(
-                                              PosLocalization.tr('In Transit'),
-                                              style: const TextStyle(
-                                                  fontSize: 13))),
-                                      DropdownMenuItem(
-                                          value: 'pending',
-                                          child: Text(
-                                              PosLocalization.tr(
-                                                  'Pending Approval'),
-                                              style: const TextStyle(
-                                                  fontSize: 13))),
-                                    ],
-                                    onChanged: (val) => setDlgState(
-                                        () => status = val ?? status),
+                                    labelBuilder: (val) =>
+                                        PosLocalization.tr(switch (val) {
+                                      'completed' =>
+                                        'Completed (Immediate Stock Move)',
+                                      'in_transit' => 'In Transit',
+                                      _ => 'Pending Approval',
+                                    }),
+                                    onChanged: (val) =>
+                                        setDlgState(() => status = val),
                                   ),
                                 ],
                               ),
@@ -834,8 +825,13 @@ class _StockTransfersScreenState extends State<StockTransfersScreen>
                                 children: [
                                   _fieldLabel('Adjustment Type',
                                       isRequired: true),
-                                  DropdownButtonFormField<String>(
-                                    initialValue: type,
+                                  SmartMenuDropdown<String>(
+                                    value: type,
+                                    items: const [
+                                      'normal',
+                                      'abnormal',
+                                      'increase'
+                                    ],
                                     decoration: InputDecoration(
                                       isDense: true,
                                       contentPadding:
@@ -854,31 +850,16 @@ class _StockTransfersScreenState extends State<StockTransfersScreen>
                                           borderSide: const BorderSide(
                                               color: Color(0xFFE2E8F0))),
                                     ),
-                                    items: [
-                                      DropdownMenuItem(
-                                          value: 'normal',
-                                          child: Text(
-                                              PosLocalization.tr(
-                                                  'Normal (Breakage, Spoiled)'),
-                                              style: const TextStyle(
-                                                  fontSize: 13))),
-                                      DropdownMenuItem(
-                                          value: 'abnormal',
-                                          child: Text(
-                                              PosLocalization.tr(
-                                                  'Abnormal (Theft, Accident)'),
-                                              style: const TextStyle(
-                                                  fontSize: 13))),
-                                      DropdownMenuItem(
-                                          value: 'increase',
-                                          child: Text(
-                                              PosLocalization.tr(
-                                                  'Stock Addition / Surplus (+)'),
-                                              style: const TextStyle(
-                                                  fontSize: 13))),
-                                    ],
+                                    labelBuilder: (val) =>
+                                        PosLocalization.tr(switch (val) {
+                                      'abnormal' =>
+                                        'Abnormal (Theft, Accident)',
+                                      'increase' =>
+                                        'Stock Addition / Surplus (+)',
+                                      _ => 'Normal (Breakage, Spoiled)',
+                                    }),
                                     onChanged: (val) =>
-                                        setDlgState(() => type = val ?? type),
+                                        setDlgState(() => type = val),
                                   ),
                                 ],
                               ),
@@ -1323,8 +1304,9 @@ class _StockTransfersScreenState extends State<StockTransfersScreen>
                       style: const TextStyle(
                           fontSize: 12, fontWeight: FontWeight.w600)),
                   const SizedBox(height: 8),
-                  DropdownButtonFormField<String>(
-                    initialValue: selectedStatus,
+                  SmartMenuDropdown<String>(
+                    value: selectedStatus,
+                    items: const ['completed', 'in_transit', 'pending'],
                     decoration: InputDecoration(
                       isDense: true,
                       contentPadding: const EdgeInsets.symmetric(
@@ -1334,56 +1316,14 @@ class _StockTransfersScreenState extends State<StockTransfersScreen>
                       border: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(8)),
                     ),
-                    items: [
-                      DropdownMenuItem(
-                        value: 'completed',
-                        child: Row(
-                          children: [
-                            const Icon(Icons.check_circle_rounded,
-                                size: 16, color: Color(0xFF10B981)),
-                            const SizedBox(width: 8),
-                            Text(
-                                PosLocalization.tr(
-                                    'Completed (Delivered & Verified)'),
-                                style: const TextStyle(
-                                    fontSize: 13, fontWeight: FontWeight.w600)),
-                          ],
-                        ),
-                      ),
-                      DropdownMenuItem(
-                        value: 'in_transit',
-                        child: Row(
-                          children: [
-                            const Icon(Icons.local_shipping_rounded,
-                                size: 16, color: Color(0xFF3B82F6)),
-                            const SizedBox(width: 8),
-                            Text(
-                                PosLocalization.tr(
-                                    'In Transit (Dispatched from Source)'),
-                                style: const TextStyle(
-                                    fontSize: 13, fontWeight: FontWeight.w600)),
-                          ],
-                        ),
-                      ),
-                      DropdownMenuItem(
-                        value: 'pending',
-                        child: Row(
-                          children: [
-                            const Icon(Icons.hourglass_bottom_rounded,
-                                size: 16, color: Color(0xFFD97706)),
-                            const SizedBox(width: 8),
-                            Text(
-                                PosLocalization.tr(
-                                    'Pending (Awaiting Dispatch)'),
-                                style: const TextStyle(
-                                    fontSize: 13, fontWeight: FontWeight.w600)),
-                          ],
-                        ),
-                      ),
-                    ],
-                    onChanged: (val) {
-                      if (val != null) setDlgState(() => selectedStatus = val);
-                    },
+                    labelBuilder: (val) => PosLocalization.tr(switch (val) {
+                      'completed' => 'Completed (Delivered & Verified)',
+                      'in_transit' => 'In Transit (Dispatched from Source)',
+                      _ => 'Pending (Awaiting Dispatch)',
+                    }),
+                    selectedBuilder: (ctx, val) => _transferStatusRow(val),
+                    itemBuilder: (ctx, val, _) => _transferStatusRow(val),
+                    onChanged: (val) => setDlgState(() => selectedStatus = val),
                   ),
                   const SizedBox(height: 14),
                   Container(
@@ -2022,6 +1962,40 @@ class _StockTransfersScreenState extends State<StockTransfersScreen>
             fontWeight:
                 isActive || isPassed ? FontWeight.bold : FontWeight.normal,
             color: color,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _transferStatusRow(String status) {
+    final (icon, color, label) = switch (status) {
+      'completed' => (
+          Icons.check_circle_rounded,
+          const Color(0xFF10B981),
+          'Completed (Delivered & Verified)'
+        ),
+      'in_transit' => (
+          Icons.local_shipping_rounded,
+          const Color(0xFF3B82F6),
+          'In Transit (Dispatched from Source)'
+        ),
+      _ => (
+          Icons.hourglass_bottom_rounded,
+          const Color(0xFFD97706),
+          'Pending (Awaiting Dispatch)'
+        ),
+    };
+    return Row(
+      children: [
+        Icon(icon, size: 16, color: color),
+        const SizedBox(width: 8),
+        Flexible(
+          child: Text(
+            PosLocalization.tr(label),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
           ),
         ),
       ],

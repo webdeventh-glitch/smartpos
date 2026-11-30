@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import '../../models/models.dart';
 import '../../services/database_service.dart';
 import '../../widgets/searchable_select_dialog.dart';
+import '../../widgets/smart_menu_dropdown.dart';
 import 'product_search_dialog.dart';
 import '../../services/localization_service.dart';
 
@@ -512,28 +513,24 @@ class _AddPurchaseDialogState extends State<AddPurchaseDialog> {
                                           fontWeight: FontWeight.w600,
                                           color: textPrimary)),
                                   const SizedBox(height: 4),
-                                  DropdownButtonFormField<String>(
-                                    dropdownColor: cardBg,
-                                    decoration: inputDeco,
-                                    style: TextStyle(
-                                        fontSize: 13, color: textPrimary),
-                                    initialValue: _status,
-                                    items: [
-                                      DropdownMenuItem(
-                                          value: 'received',
-                                          child: Text(PosLocalization.tr(
-                                              'Received (Restock)'))),
-                                      DropdownMenuItem(
-                                          value: 'pending',
-                                          child: Text(PosLocalization.tr(
-                                              'Pending Approval'))),
-                                      DropdownMenuItem(
-                                          value: 'ordered',
-                                          child: Text(
-                                              PosLocalization.tr('Ordered'))),
+                                  SmartMenuDropdown<String>(
+                                    value: _status,
+                                    items: const [
+                                      'received',
+                                      'pending',
+                                      'ordered'
                                     ],
-                                    onChanged: (val) => setState(
-                                        () => _status = val ?? 'received'),
+                                    decoration: inputDeco,
+                                    textStyle: TextStyle(
+                                        fontSize: 13, color: textPrimary),
+                                    labelBuilder: (val) =>
+                                        PosLocalization.tr(switch (val) {
+                                      'received' => 'Received (Restock)',
+                                      'pending' => 'Pending Approval',
+                                      _ => 'Ordered',
+                                    }),
+                                    onChanged: (val) =>
+                                        setState(() => _status = val),
                                   ),
                                 ],
                               ),

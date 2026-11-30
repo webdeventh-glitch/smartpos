@@ -8,6 +8,7 @@ import '../../services/localization_service.dart';
 import '../../services/regional_data_service.dart';
 import '../../utils/currency_formatter.dart';
 import '../../widgets/searchable_select_dialog.dart';
+import '../../widgets/smart_menu_dropdown.dart';
 
 /// Full-page UltimatePOS-style Add / Edit Expense screen.
 class AddExpenseScreen extends StatefulWidget {
@@ -750,20 +751,15 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
                                   ),
                                   const SizedBox(width: 8),
                                   Expanded(
-                                    child: DropdownButtonFormField<String>(
-                                      initialValue: _recurringUnit,
+                                    child: SmartMenuDropdown<String>(
+                                      value: _recurringUnit,
+                                      items: const ['Days', 'Months', 'Years'],
+                                      enabled: _isRecurring,
                                       decoration: _inputDeco(isDark),
-                                      items: const ['Days', 'Months', 'Years']
-                                          .map((u) => DropdownMenuItem(
-                                              value: u, child: Text(u)))
-                                          .toList(),
+                                      labelBuilder: (u) => u,
                                       onChanged: _isRecurring
-                                          ? (v) {
-                                              if (v != null) {
-                                                setState(
-                                                    () => _recurringUnit = v);
-                                              }
-                                            }
+                                          ? (v) =>
+                                              setState(() => _recurringUnit = v)
                                           : null,
                                     ),
                                   ),

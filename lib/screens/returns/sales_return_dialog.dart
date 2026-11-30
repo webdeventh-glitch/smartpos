@@ -5,6 +5,7 @@ import '../../models/models.dart';
 import '../../services/database_service.dart';
 import '../../services/localization_service.dart';
 import '../../widgets/searchable_select_dialog.dart';
+import '../../widgets/smart_menu_dropdown.dart';
 
 class SalesReturnDialog extends StatefulWidget {
   final BusinessSettings settings;
@@ -1661,22 +1662,17 @@ class _SalesReturnDialogState extends State<SalesReturnDialog> {
           Row(
             children: [
               Expanded(
-                child: DropdownButtonFormField<String>(
-                  initialValue: _refundMethod,
+                child: SmartMenuDropdown<String>(
+                  value: _refundMethod,
+                  items: const ['cash', 'credit_note', 'bank'],
                   decoration: const InputDecoration(
                       labelText: 'Refund Payment Mode', isDense: true),
-                  dropdownColor:
-                      isDark ? const Color(0xFF1E293B) : Colors.white,
-                  items: const [
-                    DropdownMenuItem(
-                        value: 'cash', child: Text('Cash Refund (Paid Out)')),
-                    DropdownMenuItem(
-                        value: 'credit_note',
-                        child: Text('Credit Note (Customer Balance)')),
-                    DropdownMenuItem(
-                        value: 'bank', child: Text('Bank / Digital Transfer')),
-                  ],
-                  onChanged: (v) => setState(() => _refundMethod = v ?? 'cash'),
+                  labelBuilder: (val) => switch (val) {
+                    'credit_note' => 'Credit Note (Customer Balance)',
+                    'bank' => 'Bank / Digital Transfer',
+                    _ => 'Cash Refund (Paid Out)',
+                  },
+                  onChanged: (v) => setState(() => _refundMethod = v),
                 ),
               ),
               const SizedBox(width: 14),

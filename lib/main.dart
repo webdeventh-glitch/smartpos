@@ -22,9 +22,11 @@ import 'screens/setup/setup_wizard_screen.dart';
 import 'screens/main_shell.dart';
 
 List<String> _appLaunchArgs = const [];
+bool _handledLaunchResetArg = false;
 
 void main([List<String> args = const []]) {
   _appLaunchArgs = args;
+  _handledLaunchResetArg = false;
   WidgetsFlutterBinding.ensureInitialized();
 
   FlutterError.onError = (FlutterErrorDetails details) {
@@ -105,21 +107,21 @@ class _DatabaseInitializerState extends State<_DatabaseInitializer> {
   Future<BusinessSettings> _bootstrap() async {
     final dbService = await DatabaseService.initialize();
 
-    if (kDebugMode &&
+    if (!_handledLaunchResetArg &&
         (_appLaunchArgs.contains('--setup') ||
             _appLaunchArgs.contains('--reset') ||
             _appLaunchArgs.contains('--fresh-install'))) {
-      AppLogger.info(
-          'Bootstrap', 'Forced setup requested via debug launch argument.');
-      await dbService.factoryResetForNewBusiness();
-    } else if (!kDebugMode &&
-        (_appLaunchArgs.contains('--setup') ||
-            _appLaunchArgs.contains('--reset') ||
-            _appLaunchArgs.contains('--fresh-install'))) {
-      AppLogger.warning(
-        'Bootstrap',
-        'Ignored destructive launch arguments (--setup/--reset/--fresh-install) in non-debug build.',
-      );
+      _handledLaunchResetArg = true;
+      if (kDebugMode) {
+        AppLogger.info(
+            'Bootstrap', 'Forced setup requested via debug launch argument.');
+        await dbService.factoryResetForNewBusiness();
+      } else {
+        AppLogger.warning(
+          'Bootstrap',
+          'Ignored destructive launch arguments (--setup/--reset/--fresh-install) in non-debug build.',
+        );
+      }
     }
 
     var settings = await dbService.getBusinessSettings();
@@ -379,8 +381,11 @@ class _DatabaseInitializerState extends State<_DatabaseInitializer> {
                         backgroundColor: const Color(0xFF0038B8),
                         foregroundColor: Colors.white,
                       ),
-                      onPressed: () =>
-                          setState(() => _initFuture = _bootstrap()),
+                      onPressed: () {
+                        setState(() {
+                          _initFuture = _bootstrap();
+                        });
+                      },
                       child: const Text('Retry Connection'),
                     ),
                   ],
@@ -397,7 +402,9 @@ class _DatabaseInitializerState extends State<_DatabaseInitializer> {
           return SetupWizardScreen(
             settings: settings,
             onSetupComplete: (configuredSettings) {
-              setState(() => _initFuture = _bootstrap());
+              setState(() {
+                _initFuture = _bootstrap();
+              });
             },
           );
         }
@@ -410,7 +417,9 @@ class _DatabaseInitializerState extends State<_DatabaseInitializer> {
               return QulopLockoutScreen(
                 settings: settings,
                 onLicenseActivated: (updatedSettings) {
-                  setState(() => _initFuture = _bootstrap());
+                  setState(() {
+                    _initFuture = _bootstrap();
+                  });
                 },
               );
             }
@@ -426,7 +435,9 @@ class _DatabaseInitializerState extends State<_DatabaseInitializer> {
                       // AuthService updates currentUserNotifier automatically
                     },
                     onReconfigureDatabase: () {
-                      setState(() => _initFuture = _bootstrap());
+                      setState(() {
+                        _initFuture = _bootstrap();
+                      });
                     },
                   );
                 }

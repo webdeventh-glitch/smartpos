@@ -3,6 +3,7 @@ import '../../models/models.dart';
 import '../../services/database_service.dart';
 import '../../services/localization_service.dart';
 import '../../widgets/searchable_select_dialog.dart';
+import '../../widgets/smart_menu_dropdown.dart';
 
 class QuickAddProductDialog extends StatefulWidget {
   final BusinessSettings settings;
@@ -420,27 +421,17 @@ class _QuickAddProductDialogState extends State<QuickAddProductDialog> {
                                             fontWeight: FontWeight.w600,
                                             color: textPrimary)),
                                     const SizedBox(height: 5),
-                                    DropdownButtonFormField<String>(
-                                      dropdownColor: cardBg,
-                                      isExpanded: true,
-                                      decoration: inputDeco,
-                                      style: TextStyle(
-                                          fontSize: 13, color: textPrimary),
-                                      initialValue: _unitOptions.contains(_unit)
+                                    SmartMenuDropdown<String>(
+                                      value: _unitOptions.contains(_unit)
                                           ? _unit
                                           : _unitOptions.first,
-                                      items: _unitOptions
-                                          .map((u) => DropdownMenuItem(
-                                                value: u,
-                                                child: Text(
-                                                  u,
-                                                  overflow:
-                                                      TextOverflow.ellipsis,
-                                                ),
-                                              ))
-                                          .toList(),
-                                      onChanged: (val) => setState(() =>
-                                          _unit = val ?? _unitOptions.first),
+                                      items: _unitOptions,
+                                      decoration: inputDeco,
+                                      textStyle: TextStyle(
+                                          fontSize: 13, color: textPrimary),
+                                      labelBuilder: (u) => u,
+                                      onChanged: (val) =>
+                                          setState(() => _unit = val),
                                     ),
                                   ],
                                 ),

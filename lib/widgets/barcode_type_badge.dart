@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:pdf/widgets.dart' as pw;
 import '../services/localization_service.dart';
+import 'smart_menu_dropdown.dart';
 
 /// Shared symbology helpers, visual mini-barcode icons, and dropdown builder
 /// for consistent barcode type selection across Add Product and Settings.
@@ -211,77 +212,75 @@ class BarcodeTypeDropdown extends StatelessWidget {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final normalized = BarcodeTypeBadge.normalize(value);
 
-    return DropdownButtonFormField<String>(
-      key: ValueKey('barcode_type_$normalized'),
-      initialValue: normalized,
-      isExpanded: true,
+    return SmartMenuDropdown<String>(
+      value: normalized,
+      items: BarcodeTypeBadge.supportedTypes,
+      labelBuilder: (t) => t,
       decoration: decoration ??
           const InputDecoration(
             isDense: true,
             contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
           ),
-      selectedItemBuilder: (ctx) => BarcodeTypeBadge.supportedTypes
-          .map(
-            (t) => Row(
-              children: [
-                BarcodeSymbologyIcon(barcodeType: t, width: 36, height: 20),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    t,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          )
-          .toList(),
-      items: BarcodeTypeBadge.supportedTypes
-          .map(
-            (t) => DropdownMenuItem<String>(
-              value: t,
-              child: Row(
-                children: [
-                  BarcodeSymbologyIcon(barcodeType: t, width: 40, height: 22),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          t,
-                          style: const TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        if (showSubtitlesInMenu)
-                          Text(
-                            BarcodeTypeBadge.subtitleFor(t),
-                            style: TextStyle(
-                              fontSize: 10.5,
-                              color: isDark
-                                  ? const Color(0xFF94A3B8)
-                                  : const Color(0xFF64748B),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                ],
+      selectedBuilder: (ctx, t) => Row(
+        children: [
+          BarcodeSymbologyIcon(barcodeType: t, width: 36, height: 20),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              t,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
               ),
             ),
-          )
-          .toList(),
-      onChanged: (val) {
-        if (val != null) onChanged(val);
-      },
+          ),
+        ],
+      ),
+      itemBuilder: (ctx, t, isSelected) => Row(
+        children: [
+          BarcodeSymbologyIcon(barcodeType: t, width: 40, height: 22),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  t,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: isSelected ? FontWeight.w700 : FontWeight.w600,
+                    color: isSelected ? const Color(0xFF4F46E5) : null,
+                  ),
+                ),
+                if (showSubtitlesInMenu)
+                  Text(
+                    BarcodeTypeBadge.subtitleFor(t),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 10.5,
+                      color: isDark
+                          ? const Color(0xFF94A3B8)
+                          : const Color(0xFF64748B),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          if (isSelected)
+            const Icon(
+              Icons.check_rounded,
+              size: 16,
+              color: Color(0xFF4F46E5),
+            ),
+        ],
+      ),
+      onChanged: onChanged,
     );
   }
 }

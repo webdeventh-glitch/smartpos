@@ -246,6 +246,21 @@ class DatabaseSchema {
         'audit_gap_closure_fiscal_lock_product_meta_expense_register_retry',
       );
     }
+    if (fromVersion < 22 && toVersion >= 22) {
+      await _applyV22ProductWiseUnitsAndBaseCatalog(db);
+      await _recordMigration(
+        db,
+        22,
+        'product_wise_secondary_units_and_20_base_24_secondary_catalog',
+      );
+    }
+  }
+
+  static Future<void> _applyV22ProductWiseUnitsAndBaseCatalog(
+      DatabaseExecutor db) async {
+    await _addColumnIfMissing(db, 'units', 'unit_role', "TEXT DEFAULT 'base'");
+    await _addColumnIfMissing(db, 'products', 'secondary_units_json', 'TEXT');
+    await ensureProductWiseUnitCatalog(db);
   }
 
   static Future<void> _applyV21AuditGapClosure(DatabaseExecutor db) async {
@@ -444,28 +459,61 @@ class DatabaseSchema {
         allow_decimal INTEGER DEFAULT 0,
         base_unit_id INTEGER,
         base_unit_multiplier REAL DEFAULT 1.0,
-        category TEXT DEFAULT 'count'
+        category TEXT DEFAULT 'count',
+        unit_role TEXT DEFAULT 'base'
       );
     ''');
     await _addColumnIfMissing(db, 'units', 'category', "TEXT DEFAULT 'count'");
+    await _addColumnIfMissing(db, 'units', 'unit_role', "TEXT DEFAULT 'base'");
     await _addColumnIfMissing(db, 'products', 'sub_unit_ids', 'TEXT');
     await _addColumnIfMissing(db, 'products', 'secondary_unit', 'TEXT');
+    await _addColumnIfMissing(db, 'products', 'secondary_units_json', 'TEXT');
     await seedFiveUnitCategories(db);
   }
 
-  static Future<void> seedFiveUnitCategories(DatabaseExecutor db) async {
-    Future<int> ensureUnit({
-      required String actualName,
-      required String shortName,
-      required String category,
-      bool allowDecimal = false,
-      int? baseUnitId,
-      double multiplier = 1.0,
+  static Future<void> seedFiveUnitCategories(DatabaseExecutor db) =>
+      ensureProductWiseUnitCatalog(db);
+
+  /// Seeds and normalizes the canonical 20 Base Units and 24 Secondary
+  /// (product-wise) Units while preserving existing primary IDs.
+  static Future<void> ensureProductWiseUnitCatalog(DatabaseExecutor db) async {
+    const legacyBaseAliases = <String, List<String>>{
+      'piece': ['pieces', 'pcs'],
+      'kilogram': ['kilograms'],
+      'gram': ['grams', 'gm'],
+      'liter': ['liters', 'ltr'],
+      'milliliter': ['milliliters'],
+      'meter': ['meters', 'mtr'],
+      'inch': ['inches'],
+      'foot': ['feet / foot', 'feet'],
+      'yard': ['gaz / yard (0.914 mtr)', 'gaz'],
+      'square foot': ['square feet (sq ft)', 'sq ft'],
+      'dozen': ['dzn'],
+    };
+
+    const legacySecondaryAliases = <String, List<String>>{
+      'pack': ['pack'],
+      'bundle': ['bundle'],
+      'roll': ['roll'],
+      'coil': ['coil'],
+    };
+
+    Future<int> ensurePreset(
+      UnitPreset preset, {
+      List<String> extraAliases = const [],
     }) async {
+      final candidateNames = <String>{
+        preset.actualName.toLowerCase(),
+        preset.shortName.toLowerCase(),
+        ...extraAliases.map((a) => a.toLowerCase()),
+      }.toList();
+      final placeholders = List.filled(candidateNames.length, '?').join(', ');
       final rows = await db.query(
         'units',
-        where: 'LOWER(actual_name) = ? OR LOWER(short_name) = ?',
-        whereArgs: [actualName.toLowerCase(), shortName.toLowerCase()],
+        where:
+            'LOWER(actual_name) IN ($placeholders) OR LOWER(short_name) IN ($placeholders)',
+        whereArgs: [...candidateNames, ...candidateNames],
+        orderBy: 'id ASC',
         limit: 1,
       );
       if (rows.isNotEmpty) {
@@ -473,268 +521,48 @@ class DatabaseSchema {
         await db.update(
           'units',
           {
-            'category': category,
-            if (baseUnitId != null) 'base_unit_id': baseUnitId,
-            if (multiplier != 1.0) 'base_unit_multiplier': multiplier,
+            'actual_name': preset.actualName,
+            'short_name': preset.shortName,
+            'category': preset.category,
+            'unit_role': preset.unitRole,
+            if (preset.unitRole == UnitRole.base) 'base_unit_id': null,
+            if (preset.unitRole == UnitRole.base) 'base_unit_multiplier': 1.0,
           },
           where: 'id = ?',
           whereArgs: [id],
         );
         return id;
-      } else {
-        return await db.insert('units', {
-          'actual_name': actualName,
-          'short_name': shortName,
-          'category': category,
-          'allow_decimal': allowDecimal ? 1 : 0,
-          if (baseUnitId != null) 'base_unit_id': baseUnitId,
-          'base_unit_multiplier': multiplier,
-        });
       }
+      return await db.insert('units', {
+        'actual_name': preset.actualName,
+        'short_name': preset.shortName,
+        'category': preset.category,
+        'allow_decimal': preset.allowDecimal ? 1 : 0,
+        'base_unit_multiplier': 1.0,
+        'unit_role': preset.unitRole,
+      });
     }
 
-    // 1. Count - Pieces, Box, Dozen, Pack (clean base units, Ultimate POS style)
-    await ensureUnit(
-        actualName: 'Pieces',
-        shortName: 'Pc',
-        category: 'count',
-        allowDecimal: false);
-    await ensureUnit(
-        actualName: 'Box',
-        shortName: 'Box',
-        category: 'count',
-        allowDecimal: false);
-    await ensureUnit(
-        actualName: 'Dozen',
-        shortName: 'Dzn',
-        category: 'count',
-        allowDecimal: false);
-    await ensureUnit(
-        actualName: 'Pack',
-        shortName: 'Pack',
-        category: 'count',
-        allowDecimal: false);
+    for (final preset in UnitCatalogPresets.baseUnits) {
+      await ensurePreset(
+        preset,
+        extraAliases:
+            legacyBaseAliases[preset.actualName.toLowerCase()] ?? const [],
+      );
+    }
 
-    // 2. Weight (Wazan) - Kilograms, Grams, Pao, Aadha Kg, 3 Pao, Dhari, Mann, Bori
-    final kgId = await ensureUnit(
-        actualName: 'Kilograms',
-        shortName: 'Kg',
-        category: 'weight',
-        allowDecimal: true);
-    await ensureUnit(
-        actualName: 'Grams',
-        shortName: 'Gm',
-        category: 'weight',
-        allowDecimal: true,
-        baseUnitId: kgId,
-        multiplier: 0.001);
-    await ensureUnit(
-        actualName: 'Pao (250 Grams)',
-        shortName: 'Pao',
-        category: 'weight',
-        allowDecimal: true,
-        baseUnitId: kgId,
-        multiplier: 0.25);
-    await ensureUnit(
-        actualName: 'Aadha Kg (500 Grams)',
-        shortName: '0.5Kg',
-        category: 'weight',
-        allowDecimal: true,
-        baseUnitId: kgId,
-        multiplier: 0.5);
-    await ensureUnit(
-        actualName: '3 Pao (750 Grams)',
-        shortName: '3 Pao',
-        category: 'weight',
-        allowDecimal: true,
-        baseUnitId: kgId,
-        multiplier: 0.75);
-    await ensureUnit(
-        actualName: 'Dhari (5 Kg)',
-        shortName: 'Dhari',
-        category: 'weight',
-        allowDecimal: true,
-        baseUnitId: kgId,
-        multiplier: 5.0);
-    await ensureUnit(
-        actualName: 'Mann (40 Kg)',
-        shortName: 'Mann',
-        category: 'weight',
-        allowDecimal: true,
-        baseUnitId: kgId,
-        multiplier: 40.0);
-    await ensureUnit(
-        actualName: 'Bori / Bag (50 Kg)',
-        shortName: 'Bori',
-        category: 'weight',
-        allowDecimal: true,
-        baseUnitId: kgId,
-        multiplier: 50.0);
-
-    // 3. Volume (Liquid) - Liters, Milliliters, Bottle, Can, Carton
-    final ltrId = await ensureUnit(
-        actualName: 'Liters',
-        shortName: 'Ltr',
-        category: 'volume',
-        allowDecimal: true);
-    await ensureUnit(
-        actualName: 'Milliliters',
-        shortName: 'Ml',
-        category: 'volume',
-        allowDecimal: true,
-        baseUnitId: ltrId,
-        multiplier: 0.001);
-    await ensureUnit(
-        actualName: 'Bottle (250 ML)',
-        shortName: '250ml',
-        category: 'volume',
-        allowDecimal: true,
-        baseUnitId: ltrId,
-        multiplier: 0.25);
-    await ensureUnit(
-        actualName: 'Bottle (500 ML)',
-        shortName: '0.5L',
-        category: 'volume',
-        allowDecimal: true,
-        baseUnitId: ltrId,
-        multiplier: 0.5);
-    await ensureUnit(
-        actualName: 'Bottle (1.5 Liters)',
-        shortName: '1.5L',
-        category: 'volume',
-        allowDecimal: true,
-        baseUnitId: ltrId,
-        multiplier: 1.5);
-    await ensureUnit(
-        actualName: 'Can (5 Liters)',
-        shortName: '5L Can',
-        category: 'volume',
-        allowDecimal: true,
-        baseUnitId: ltrId,
-        multiplier: 5.0);
-    await ensureUnit(
-        actualName: 'Tin / Carton (16 Liters)',
-        shortName: '16L Tin',
-        category: 'volume',
-        allowDecimal: true,
-        baseUnitId: ltrId,
-        multiplier: 16.0);
-
-    // 4. Length / Area - Meters, Feet, Inches, Yard, Coil, Roll, Bundle, Fabric Pieces, Sq Ft
-    final mtrId = await ensureUnit(
-        actualName: 'Meters',
-        shortName: 'Mtr',
-        category: 'length',
-        allowDecimal: true);
-    await ensureUnit(
-        actualName: 'Feet / Foot',
-        shortName: 'Ft',
-        category: 'length',
-        allowDecimal: true);
-    await ensureUnit(
-        actualName: 'Inches',
-        shortName: 'In',
-        category: 'length',
-        allowDecimal: true);
-    await ensureUnit(
-        actualName: 'Gaz / Yard (0.914 Mtr)',
-        shortName: 'Gaz',
-        category: 'length',
-        allowDecimal: true,
-        baseUnitId: mtrId,
-        multiplier: 0.9144);
-    await ensureUnit(
-        actualName: 'Coil (90 Mtr)',
-        shortName: 'Coil',
-        category: 'length',
-        allowDecimal: true,
-        baseUnitId: mtrId,
-        multiplier: 90.0);
-    await ensureUnit(
-        actualName: 'Roll (100 Mtr)',
-        shortName: 'Roll',
-        category: 'length',
-        allowDecimal: true,
-        baseUnitId: mtrId,
-        multiplier: 100.0);
-    await ensureUnit(
-        actualName: 'Bundle (50 Mtr)',
-        shortName: 'Bundle',
-        category: 'length',
-        allowDecimal: true,
-        baseUnitId: mtrId,
-        multiplier: 50.0);
-    await ensureUnit(
-        actualName: 'Shalwar Piece (2.25 Mtr)',
-        shortName: '2.25m',
-        category: 'length',
-        allowDecimal: true,
-        baseUnitId: mtrId,
-        multiplier: 2.25);
-    await ensureUnit(
-        actualName: 'Suit Piece (2.5 Mtr)',
-        shortName: '2.5m',
-        category: 'length',
-        allowDecimal: true,
-        baseUnitId: mtrId,
-        multiplier: 2.5);
-    await ensureUnit(
-        actualName: 'Full Suit (4 Mtr)',
-        shortName: '4m',
-        category: 'length',
-        allowDecimal: true,
-        baseUnitId: mtrId,
-        multiplier: 4.0);
-    await ensureUnit(
-        actualName: 'Thaan (20 Mtr)',
-        shortName: 'Thaan',
-        category: 'length',
-        allowDecimal: true,
-        baseUnitId: mtrId,
-        multiplier: 20.0);
-    await ensureUnit(
-        actualName: 'Square Feet (Sq Ft)',
-        shortName: 'Sq Ft',
-        category: 'length',
-        allowDecimal: true);
-
-    // 5. Time / Services - Hours, Minutes, Half Hour, Day, Session
-    final hrId = await ensureUnit(
-        actualName: 'Hours',
-        shortName: 'Hr',
-        category: 'time',
-        allowDecimal: true);
-    await ensureUnit(
-        actualName: 'Minutes',
-        shortName: 'Min',
-        category: 'time',
-        allowDecimal: false,
-        baseUnitId: hrId,
-        multiplier: 0.01667);
-    await ensureUnit(
-        actualName: 'Half Hour (30 Mins)',
-        shortName: '30 Min',
-        category: 'time',
-        allowDecimal: false,
-        baseUnitId: hrId,
-        multiplier: 0.5);
-    await ensureUnit(
-        actualName: 'Day (Full Day Rental)',
-        shortName: 'Day',
-        category: 'time',
-        allowDecimal: false,
-        baseUnitId: hrId,
-        multiplier: 24.0);
-    await ensureUnit(
-        actualName: 'Session (Service / Slot)',
-        shortName: 'Session',
-        category: 'time',
-        allowDecimal: false);
+    for (final preset in UnitCatalogPresets.secondaryUnits) {
+      await ensurePreset(
+        preset,
+        extraAliases:
+            legacySecondaryAliases[preset.actualName.toLowerCase()] ?? const [],
+      );
+    }
 
     await deduplicateUnits(db);
   }
 
-  /// Removes redundant or duplicate units from database table, preserving canonical base units
+  /// Removes redundant or duplicate units from database table, preserving canonical base & secondary units.
   static Future<void> deduplicateUnits(DatabaseExecutor db) async {
     final rows = await db.query('units', orderBy: 'id ASC');
     final seen = <String, int>{};
@@ -744,6 +572,7 @@ class DatabaseSchema {
       final id = r['id'] as int;
       final actual = (r['actual_name'] as String? ?? '').trim().toLowerCase();
       final short = (r['short_name'] as String? ?? '').trim().toLowerCase();
+      final role = (r['unit_role'] as String? ?? '').trim().toLowerCase();
 
       String key = short;
       if (key == 'kg' || actual == 'kilogram' || actual == 'kilograms') {
@@ -758,7 +587,10 @@ class DatabaseSchema {
           actual == 'liter' ||
           actual == 'liters') {
         key = 'ltr';
-      } else if (key == 'm' || actual == 'meter' || actual == 'meters') {
+      } else if (key == 'm' ||
+          key == 'mtr' ||
+          actual == 'meter' ||
+          actual == 'meters') {
         key = 'm';
       } else if (key == 'hr' || actual == 'hour' || actual == 'hours') {
         key = 'hr';
@@ -767,11 +599,13 @@ class DatabaseSchema {
           actual == 'gram' ||
           actual == 'grams') {
         key = 'gm';
+      } else if (key == 'dz' || key == 'dzn' || actual == 'dozen') {
+        key = 'dz';
       } else if (key.isEmpty) {
         key = actual;
       }
 
-      final compositeKey = '${r['category'] ?? ''}_$key';
+      final compositeKey = '${role}_${r['category'] ?? ''}_$key';
       if (seen.containsKey(compositeKey)) {
         toDelete.add(id);
       } else {
@@ -1768,7 +1602,9 @@ class DatabaseSchema {
         short_name TEXT NOT NULL,
         allow_decimal INTEGER DEFAULT 0,
         base_unit_id INTEGER,
-        base_unit_multiplier REAL DEFAULT 1.0
+        base_unit_multiplier REAL DEFAULT 1.0,
+        category TEXT DEFAULT 'count',
+        unit_role TEXT DEFAULT 'base'
       );
     ''');
     await db.execute('''
@@ -1927,22 +1763,8 @@ class DatabaseSchema {
       });
     }
 
-    // Seed units if empty
-    final unitRes = await db.rawQuery('SELECT COUNT(*) as c FROM units');
-    if (((unitRes.first['c'] as int?) ?? 0) == 0) {
-      await db.insert('units',
-          {'actual_name': 'Pieces', 'short_name': 'Pc', 'allow_decimal': 0});
-      await db.insert('units', {
-        'actual_name': 'Box (12 Pcs)',
-        'short_name': 'Box',
-        'allow_decimal': 0,
-        'base_unit_multiplier': 12.0
-      });
-      await db.insert('units',
-          {'actual_name': 'Kilograms', 'short_name': 'Kg', 'allow_decimal': 1});
-      await db.insert('units',
-          {'actual_name': 'Liters', 'short_name': 'Ltr', 'allow_decimal': 1});
-    }
+    // Seed canonical 20 Base + 24 Secondary units if empty
+    await ensureProductWiseUnitCatalog(db);
 
     // Seed price groups if empty
     final pgRes =
@@ -3386,6 +3208,9 @@ class DatabaseSchema {
         is_expirable INTEGER DEFAULT 0,
         tax_inclusive INTEGER DEFAULT 0,
         manage_stock INTEGER DEFAULT 1,
+        sub_unit_ids TEXT,
+        secondary_unit TEXT,
+        secondary_units_json TEXT,
         description TEXT DEFAULT '',
         sub_category TEXT DEFAULT ''
       )
@@ -3635,7 +3460,9 @@ class DatabaseSchema {
         short_name TEXT NOT NULL,
         allow_decimal INTEGER DEFAULT 0,
         base_unit_id INTEGER,
-        base_unit_multiplier REAL DEFAULT 1.0
+        base_unit_multiplier REAL DEFAULT 1.0,
+        category TEXT DEFAULT 'count',
+        unit_role TEXT DEFAULT 'base'
       )
     ''');
 
@@ -4228,18 +4055,7 @@ class DatabaseSchema {
     });
 
     // 6. Standard Units
-    await db.insert('units',
-        {'actual_name': 'Pieces', 'short_name': 'Pc', 'allow_decimal': 0});
-    await db.insert('units', {
-      'actual_name': 'Box (12 Pcs)',
-      'short_name': 'Box',
-      'allow_decimal': 0,
-      'base_unit_multiplier': 12.0
-    });
-    await db.insert('units',
-        {'actual_name': 'Kilograms', 'short_name': 'Kg', 'allow_decimal': 1});
-    await db.insert('units',
-        {'actual_name': 'Liters', 'short_name': 'Ltr', 'allow_decimal': 1});
+    await ensureProductWiseUnitCatalog(db);
 
     // 7. Standard Selling Price Groups
     await db.insert('selling_price_groups', {

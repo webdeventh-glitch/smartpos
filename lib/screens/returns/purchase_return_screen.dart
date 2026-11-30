@@ -4,6 +4,7 @@ import '../../models/models.dart';
 import '../../services/database_service.dart';
 import '../../services/localization_service.dart';
 import '../../widgets/searchable_select_dialog.dart';
+import '../../widgets/smart_menu_dropdown.dart';
 
 class PurchaseReturnScreen extends StatefulWidget {
   final BusinessSettings settings;
@@ -242,28 +243,16 @@ class _PurchaseReturnScreenState extends State<PurchaseReturnScreen> {
                   ),
                   const SizedBox(height: 14),
                   _label('Settlement / Refund Method *', isDark),
-                  DropdownButtonFormField<String>(
-                    initialValue: refundMethod,
-                    dropdownColor:
-                        isDark ? const Color(0xFF1E293B) : Colors.white,
+                  SmartMenuDropdown<String>(
+                    value: refundMethod,
+                    items: const ['credit_note', 'cash', 'bank'],
                     decoration: const InputDecoration(isDense: true),
-                    items: const [
-                      DropdownMenuItem(
-                        value: 'credit_note',
-                        child:
-                            Text('Debit Note (Reduce Vendor Payable Balance)'),
-                      ),
-                      DropdownMenuItem(
-                        value: 'cash',
-                        child: Text('Cash Refund (Add to Open Cash Register)'),
-                      ),
-                      DropdownMenuItem(
-                        value: 'bank',
-                        child: Text('Bank Refund (Credit Bank Account)'),
-                      ),
-                    ],
-                    onChanged: (v) =>
-                        setDlgState(() => refundMethod = v ?? 'credit_note'),
+                    labelBuilder: (val) => switch (val) {
+                      'cash' => 'Cash Refund (Add to Open Cash Register)',
+                      'bank' => 'Bank Refund (Credit Bank Account)',
+                      _ => 'Debit Note (Reduce Vendor Payable Balance)',
+                    },
+                    onChanged: (v) => setDlgState(() => refundMethod = v),
                   ),
                   const SizedBox(height: 14),
                   _label('Return Reason / Damage Report', isDark),

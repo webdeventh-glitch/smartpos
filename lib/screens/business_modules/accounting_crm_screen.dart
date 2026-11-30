@@ -3,6 +3,7 @@ import '../../models/models.dart';
 import '../../services/app_logger.dart';
 import '../../services/database_service.dart';
 import '../../services/localization_service.dart';
+import '../../widgets/smart_menu_dropdown.dart';
 
 class AccountingCrmScreen extends StatefulWidget {
   final BusinessSettings settings;
@@ -288,9 +289,9 @@ class _AccountingCrmScreenState extends State<AccountingCrmScreen>
                             : const Color(0xFF64748B)),
                   ),
                   const SizedBox(height: 4),
-                  DropdownButtonFormField<String>(
-                    initialValue: debitAcc,
-                    isExpanded: true,
+                  SmartMenuDropdown<String>(
+                    value: debitAcc,
+                    items: debitOptions.toSet().toList(),
                     decoration: InputDecoration(
                       isDense: true,
                       filled: true,
@@ -300,15 +301,8 @@ class _AccountingCrmScreenState extends State<AccountingCrmScreen>
                       border: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(8)),
                     ),
-                    items: debitOptions
-                        .toSet()
-                        .map((acc) => DropdownMenuItem(
-                            value: acc,
-                            child: Text(acc,
-                                style: const TextStyle(fontSize: 13))))
-                        .toList(),
-                    onChanged: (val) =>
-                        setDlgState(() => debitAcc = val ?? debitAcc),
+                    labelBuilder: (acc) => acc,
+                    onChanged: (val) => setDlgState(() => debitAcc = val),
                   ),
                   const SizedBox(height: 12),
                   Text(
@@ -321,9 +315,9 @@ class _AccountingCrmScreenState extends State<AccountingCrmScreen>
                             : const Color(0xFF64748B)),
                   ),
                   const SizedBox(height: 4),
-                  DropdownButtonFormField<String>(
-                    initialValue: creditAcc,
-                    isExpanded: true,
+                  SmartMenuDropdown<String>(
+                    value: creditAcc,
+                    items: creditOptions.toSet().toList(),
                     decoration: InputDecoration(
                       isDense: true,
                       filled: true,
@@ -333,15 +327,8 @@ class _AccountingCrmScreenState extends State<AccountingCrmScreen>
                       border: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(8)),
                     ),
-                    items: creditOptions
-                        .toSet()
-                        .map((acc) => DropdownMenuItem(
-                            value: acc,
-                            child: Text(acc,
-                                style: const TextStyle(fontSize: 13))))
-                        .toList(),
-                    onChanged: (val) =>
-                        setDlgState(() => creditAcc = val ?? creditAcc),
+                    labelBuilder: (acc) => acc,
+                    onChanged: (val) => setDlgState(() => creditAcc = val),
                   ),
                   const SizedBox(height: 12),
                   Text(

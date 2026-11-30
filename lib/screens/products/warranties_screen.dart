@@ -6,6 +6,7 @@ import '../../services/auth_service.dart';
 import '../../services/database_service.dart';
 import '../../services/localization_service.dart';
 import '../../widgets/data_table_pagination_bar.dart';
+import '../../widgets/smart_menu_dropdown.dart';
 
 class WarrantiesScreen extends StatefulWidget {
   final BusinessSettings settings;
@@ -166,12 +167,10 @@ class _WarrantiesScreenState extends State<WarrantiesScreen> {
                                       settings: widget.settings),
                                   isDark),
                               const SizedBox(height: 6),
-                              DropdownButtonFormField<String>(
-                                initialValue: durationType,
-                                dropdownColor: isDark
-                                    ? const Color(0xFF1E293B)
-                                    : Colors.white,
-                                style: TextStyle(
+                              SmartMenuDropdown<String>(
+                                value: durationType,
+                                items: const ['days', 'months', 'years'],
+                                textStyle: TextStyle(
                                     fontSize: 13,
                                     color: isDark
                                         ? Colors.white
@@ -180,23 +179,11 @@ class _WarrantiesScreenState extends State<WarrantiesScreen> {
                                     PosLocalization.tr('Type',
                                         settings: widget.settings),
                                     isDark),
-                                items: ['days', 'months', 'years']
-                                    .map((t) => DropdownMenuItem(
-                                        value: t,
-                                        child: Text(
-                                            PosLocalization.tr(t.toUpperCase(),
-                                                settings: widget.settings),
-                                            style: TextStyle(
-                                                color: isDark
-                                                    ? Colors.white
-                                                    : const Color(
-                                                        0xFF0F172A)))))
-                                    .toList(),
-                                onChanged: (val) {
-                                  if (val != null) {
-                                    setDlgState(() => durationType = val);
-                                  }
-                                },
+                                labelBuilder: (t) => PosLocalization.tr(
+                                    t.toUpperCase(),
+                                    settings: widget.settings),
+                                onChanged: (val) =>
+                                    setDlgState(() => durationType = val),
                               ),
                             ],
                           ),

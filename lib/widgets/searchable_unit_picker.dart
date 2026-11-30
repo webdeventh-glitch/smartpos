@@ -78,7 +78,10 @@ class _UnitSearchDialogState extends State<UnitSearchDialog> {
           actual == 'liter' ||
           actual == 'liters') {
         key = 'ltr';
-      } else if (key == 'm' || actual == 'meter' || actual == 'meters') {
+      } else if (key == 'm' ||
+          key == 'mtr' ||
+          actual == 'meter' ||
+          actual == 'meters') {
         key = 'm';
       } else if (key == 'hr' || actual == 'hour' || actual == 'hours') {
         key = 'hr';
@@ -87,6 +90,8 @@ class _UnitSearchDialogState extends State<UnitSearchDialog> {
           actual == 'gram' ||
           actual == 'grams') {
         key = 'gm';
+      } else if (key == 'dz' || key == 'dzn' || actual == 'dozen') {
+        key = 'dz';
       } else if (key.isEmpty) {
         key = actual;
       }
@@ -102,11 +107,13 @@ class _UnitSearchDialogState extends State<UnitSearchDialog> {
       }
     }
 
-    // Sort: base units first, then sub-units alphabetically
+    // Sort: base role units first, then secondary units alphabetically
     final list = map.values.toList();
     list.sort((a, b) {
-      final aIsBase = a.baseUnitId == null || a.baseUnitMultiplier == 1.0;
-      final bIsBase = b.baseUnitId == null || b.baseUnitMultiplier == 1.0;
+      final aIsBase =
+          a.isBase && (a.baseUnitId == null || a.baseUnitMultiplier == 1.0);
+      final bIsBase =
+          b.isBase && (b.baseUnitId == null || b.baseUnitMultiplier == 1.0);
       if (aIsBase && !bIsBase) return -1;
       if (!aIsBase && bIsBase) return 1;
       return a.actualName.compareTo(b.actualName);

@@ -5,6 +5,7 @@ import '../../services/database_service.dart';
 import 'account_statement_dialog.dart';
 import '../../services/localization_service.dart';
 import '../../widgets/searchable_select_dialog.dart';
+import '../../widgets/smart_menu_dropdown.dart';
 
 class PaymentAccountsScreen extends StatefulWidget {
   final BusinessSettings settings;
@@ -205,8 +206,9 @@ class _PaymentAccountsScreenState extends State<PaymentAccountsScreen>
                         ),
                         const SizedBox(height: 14),
                         _fieldLabel('Account Type', isRequired: true),
-                        DropdownButtonFormField<String>(
-                          initialValue: type,
+                        SmartMenuDropdown<String>(
+                          value: type,
+                          items: const ['cash', 'bank', 'pos_terminal'],
                           decoration: InputDecoration(
                             isDense: true,
                             contentPadding: const EdgeInsets.symmetric(
@@ -222,28 +224,13 @@ class _PaymentAccountsScreenState extends State<PaymentAccountsScreen>
                                 borderSide:
                                     const BorderSide(color: Color(0xFFE2E8F0))),
                           ),
-                          items: [
-                            DropdownMenuItem(
-                                value: 'cash',
-                                child: Text(
-                                    PosLocalization.tr(
-                                        'Cash Drawer / Register'),
-                                    style: const TextStyle(fontSize: 13))),
-                            DropdownMenuItem(
-                                value: 'bank',
-                                child: Text(
-                                    PosLocalization.tr(
-                                        'Bank Operating Account'),
-                                    style: const TextStyle(fontSize: 13))),
-                            DropdownMenuItem(
-                                value: 'pos_terminal',
-                                child: Text(
-                                    PosLocalization.tr(
-                                        'POS Merchant Terminal / Gateway'),
-                                    style: const TextStyle(fontSize: 13))),
-                          ],
-                          onChanged: (val) =>
-                              setDlgState(() => type = val ?? type),
+                          labelBuilder: (val) =>
+                              PosLocalization.tr(switch (val) {
+                            'bank' => 'Bank Operating Account',
+                            'pos_terminal' => 'POS Merchant Terminal / Gateway',
+                            _ => 'Cash Drawer / Register',
+                          }),
+                          onChanged: (val) => setDlgState(() => type = val),
                         ),
                         const SizedBox(height: 14),
                         _fieldLabel('Opening Balance ($currency)',
@@ -800,8 +787,14 @@ class _PaymentAccountsScreenState extends State<PaymentAccountsScreen>
                         ),
                         const SizedBox(height: 14),
                         _fieldLabel('Payment Method', isRequired: true),
-                        DropdownButtonFormField<String>(
-                          initialValue: paymentMethod,
+                        SmartMenuDropdown<String>(
+                          value: paymentMethod,
+                          items: const [
+                            'cash',
+                            'bank_transfer',
+                            'card',
+                            'other',
+                          ],
                           decoration: InputDecoration(
                             isDense: true,
                             contentPadding: const EdgeInsets.symmetric(
@@ -815,25 +808,15 @@ class _PaymentAccountsScreenState extends State<PaymentAccountsScreen>
                                 borderSide:
                                     const BorderSide(color: Color(0xFFE2E8F0))),
                           ),
-                          items: [
-                            DropdownMenuItem(
-                                value: 'cash',
-                                child: Text(PosLocalization.tr('Cash'))),
-                            DropdownMenuItem(
-                                value: 'bank_transfer',
-                                child: Text(PosLocalization.tr(
-                                    'Bank Transfer / Cheque'))),
-                            DropdownMenuItem(
-                                value: 'card',
-                                child: Text(PosLocalization.tr(
-                                    'Card / Online Terminal'))),
-                            DropdownMenuItem(
-                                value: 'other',
-                                child: Text(PosLocalization.tr(
-                                    'Owner Capital / Other'))),
-                          ],
+                          labelBuilder: (val) =>
+                              PosLocalization.tr(switch (val) {
+                            'bank_transfer' => 'Bank Transfer / Cheque',
+                            'card' => 'Card / Online Terminal',
+                            'other' => 'Owner Capital / Other',
+                            _ => 'Cash',
+                          }),
                           onChanged: (val) =>
-                              setDlgState(() => paymentMethod = val ?? 'cash'),
+                              setDlgState(() => paymentMethod = val),
                         ),
                         const SizedBox(height: 14),
                         _fieldLabel('Description / Deposit Note'),

@@ -9,6 +9,7 @@ import '../../widgets/data_table_pagination_bar.dart';
 import '../../widgets/product_thumbnail.dart';
 import '../../widgets/searchable_select_dialog.dart';
 import '../../widgets/skeleton_loader.dart';
+import '../../widgets/smart_menu_dropdown.dart';
 import 'add_product_dialog.dart';
 import 'add_product_screen.dart';
 import 'product_detail_dialog.dart';
@@ -1430,60 +1431,33 @@ class _ProductsListScreenState extends State<ProductsListScreen> {
                       // Stock Status Dropdown
                       Expanded(
                         flex: 2,
-                        child: DropdownButtonFormField<String>(
-                          isExpanded: true,
-                          initialValue: _stockFilter,
-                          dropdownColor:
-                              isDark ? const Color(0xFF1E293B) : Colors.white,
-                          style: TextStyle(
+                        child: SmartMenuDropdown<String>(
+                          value: _stockFilter,
+                          items: const [
+                            'all',
+                            'in_stock',
+                            'low_stock',
+                            'out_of_stock',
+                          ],
+                          textStyle: TextStyle(
                               fontSize: 13,
                               color: isDark
                                   ? Colors.white
                                   : const Color(0xFF0F172A)),
                           decoration:
                               _dropdownDeco('Stock Status', isDark: isDark),
-                          items: [
-                            DropdownMenuItem(
-                                value: 'all',
-                                child: Text('All Stock Levels',
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                        color: isDark
-                                            ? Colors.white
-                                            : const Color(0xFF0F172A)))),
-                            DropdownMenuItem(
-                                value: 'in_stock',
-                                child: Text('In Stock',
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                        color: isDark
-                                            ? Colors.white
-                                            : const Color(0xFF0F172A)))),
-                            DropdownMenuItem(
-                                value: 'low_stock',
-                                child: Text('Low Stock Alert',
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                        color: isDark
-                                            ? Colors.white
-                                            : const Color(0xFF0F172A)))),
-                            DropdownMenuItem(
-                                value: 'out_of_stock',
-                                child: Text('Out of Stock',
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                        color: isDark
-                                            ? Colors.white
-                                            : const Color(0xFF0F172A)))),
-                          ],
+                          labelBuilder: (val) => switch (val) {
+                            'in_stock' => 'In Stock',
+                            'low_stock' => 'Low Stock Alert',
+                            'out_of_stock' => 'Out of Stock',
+                            _ => 'All Stock Levels',
+                          },
                           onChanged: (val) {
-                            if (val != null) {
-                              setState(() {
-                                _stockFilter = val;
-                                _currentPage = 1;
-                              });
-                              _load(refreshMetadata: false);
-                            }
+                            setState(() {
+                              _stockFilter = val;
+                              _currentPage = 1;
+                            });
+                            _load(refreshMetadata: false);
                           },
                         ),
                       ),
@@ -2247,10 +2221,9 @@ class _ProductsListScreenState extends State<ProductsListScreen> {
   }
 
   Widget _buildProductActionsMenu(Product p, bool isDark) {
-    return PopupMenuButton<String>(
+    return SmartPopupMenu<String>(
       tooltip: PosLocalization.tr('Actions'),
-      color: isDark ? const Color(0xFF1E293B) : Colors.white,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      minWidth: 225,
       onSelected: (action) {
         switch (action) {
           case 'labels':
@@ -2288,48 +2261,48 @@ class _ProductsListScreenState extends State<ProductsListScreen> {
             break;
         }
       },
-      itemBuilder: (_) => [
+      items: [
         if (_canPrintLabels)
-          PopupMenuItem(
+          SmartPopupMenuItem(
             value: 'labels',
-            child: _productMenuRow(
-                Icons.qr_code_2_rounded, PosLocalization.tr('Labels'), isDark),
+            icon: Icons.qr_code_2_rounded,
+            label: PosLocalization.tr('Labels'),
           ),
-        PopupMenuItem(
+        SmartPopupMenuItem(
           value: 'view',
-          child: _productMenuRow(
-              Icons.visibility_outlined, PosLocalization.tr('View'), isDark),
+          icon: Icons.visibility_outlined,
+          label: PosLocalization.tr('View'),
         ),
         if (_canEditProduct)
-          PopupMenuItem(
+          SmartPopupMenuItem(
             value: 'edit',
-            child: _productMenuRow(
-                Icons.edit_outlined, PosLocalization.tr('Edit'), isDark),
+            icon: Icons.edit_outlined,
+            label: PosLocalization.tr('Edit'),
           ),
         if (_canDeleteProduct)
-          PopupMenuItem(
+          SmartPopupMenuItem(
             value: 'delete',
-            child: _productMenuRow(Icons.delete_outline_rounded,
-                PosLocalization.tr('Delete'), isDark,
-                color: const Color(0xFFEF4444)),
+            icon: Icons.delete_outline_rounded,
+            label: PosLocalization.tr('Delete'),
+            color: const Color(0xFFEF4444),
           ),
-        const PopupMenuDivider(),
+        const SmartPopupMenuDivider(),
         if (_canQuickStockIn)
-          PopupMenuItem(
+          SmartPopupMenuItem(
             value: 'opening_stock',
-            child: _productMenuRow(Icons.storage_rounded,
-                PosLocalization.tr('Add or edit opening stock'), isDark),
+            icon: Icons.storage_rounded,
+            label: PosLocalization.tr('Add or edit opening stock'),
           ),
-        PopupMenuItem(
+        SmartPopupMenuItem(
           value: 'history',
-          child: _productMenuRow(Icons.history_rounded,
-              PosLocalization.tr('Product stock history'), isDark),
+          icon: Icons.history_rounded,
+          label: PosLocalization.tr('Product stock history'),
         ),
         if (_canCreateProduct)
-          PopupMenuItem(
+          SmartPopupMenuItem(
             value: 'duplicate',
-            child: _productMenuRow(Icons.copy_rounded,
-                PosLocalization.tr('Duplicate Product'), isDark),
+            icon: Icons.copy_rounded,
+            label: PosLocalization.tr('Duplicate Product'),
           ),
       ],
       child: FittedBox(
@@ -2365,21 +2338,6 @@ class _ProductsListScreenState extends State<ProductsListScreen> {
           ),
         ),
       ),
-    );
-  }
-
-  Widget _productMenuRow(IconData icon, String label, bool isDark,
-      {Color? color}) {
-    final c = color ?? (isDark ? Colors.white70 : const Color(0xFF334155));
-    return Row(
-      children: [
-        Icon(icon, size: 17, color: c),
-        const SizedBox(width: 10),
-        Text(
-          label,
-          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: c),
-        ),
-      ],
     );
   }
 }

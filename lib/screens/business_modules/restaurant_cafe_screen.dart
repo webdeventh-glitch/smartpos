@@ -4,6 +4,7 @@ import '../../services/app_logger.dart';
 import '../../services/database_service.dart';
 import '../../services/thermal_printer_service.dart';
 import '../../services/localization_service.dart';
+import '../../widgets/smart_menu_dropdown.dart';
 import 'kitchen_display_system_screen.dart';
 
 class RestaurantCafeScreen extends StatefulWidget {
@@ -1166,11 +1167,11 @@ class _RestaurantCafeScreenState extends State<RestaurantCafeScreen>
                                               fontSize: 11,
                                               color: Color(0xFF94A3B8))),
                                       const SizedBox(height: 6),
-                                      PopupMenuButton<String>(
+                                      SmartPopupMenu<String>(
                                         tooltip: PosLocalization.tr(
                                             'Change KOT Status',
                                             settings: widget.settings),
-                                        initialValue: k['status'] as String?,
+                                        minWidth: 150,
                                         onSelected: (newStatus) async {
                                           final id = k['id'] as int? ?? 0;
                                           final db = await DatabaseService
@@ -1179,26 +1180,17 @@ class _RestaurantCafeScreenState extends State<RestaurantCafeScreen>
                                               id, newStatus);
                                           _loadData();
                                         },
-                                        itemBuilder: (context) => [
-                                          PopupMenuItem(
-                                            value: 'Cooking',
-                                            child: Text(PosLocalization.tr(
-                                                'Cooking',
-                                                settings: widget.settings)),
-                                          ),
-                                          PopupMenuItem(
-                                            value: 'Ready',
-                                            child: Text(PosLocalization.tr(
-                                                'Ready',
-                                                settings: widget.settings)),
-                                          ),
-                                          PopupMenuItem(
-                                            value: 'Served',
-                                            child: Text(PosLocalization.tr(
-                                                'Served',
-                                                settings: widget.settings)),
-                                          ),
-                                        ],
+                                        items: ['Cooking', 'Ready', 'Served']
+                                            .map(
+                                              (st) =>
+                                                  SmartPopupMenuItem<String>(
+                                                value: st,
+                                                label: PosLocalization.tr(st,
+                                                    settings: widget.settings),
+                                                isSelected: k['status'] == st,
+                                              ),
+                                            )
+                                            .toList(),
                                         child: Container(
                                           padding: const EdgeInsets.symmetric(
                                               horizontal: 10, vertical: 4),

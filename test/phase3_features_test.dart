@@ -566,6 +566,64 @@ void main() {
       await tester.pump(const Duration(milliseconds: 500));
       expect(find.text('Save Role Permissions'), findsOneWidget);
     });
+
+    testWidgets(
+        'UserManagementScreen Staff table renders at narrow desktop width without RenderFlex overflow',
+        (tester) async {
+      await tester.runAsync(() async {
+        final existing = await dbService.getUsers();
+        if (!existing.any((u) => u.username == 'webdeventh')) {
+          await dbService.addUser(
+            User(
+              name: 'Qari Tayyab',
+              username: 'webdeventh',
+              password: AuthService.hashPassword('AdminPass123!'),
+              email: 'admin@alhamdullilahsolaragency.com',
+              role: 'superadmin',
+              branchName: 'Main Branch HQ',
+              canEditPrice: true,
+              canGiveDiscount: true,
+              maxDiscountPercent: 100.0,
+              canViewCostPrice: true,
+            ),
+          );
+        }
+      });
+      AuthService.switchUser(
+        User(
+          id: 1,
+          name: 'Qari Tayyab',
+          username: 'webdeventh',
+          password: 'x',
+          role: 'superadmin',
+        ),
+      );
+      tester.view.physicalSize = const Size(1100, 768);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: UserManagementScreen(
+              settings: BusinessSettings(businessName: 'Alhamdullilah Solar'),
+            ),
+          ),
+        ),
+      );
+      for (int i = 0; i < 15; i++) {
+        await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 100)));
+        await tester.pump();
+        if (find.text('Staff Member').evaluate().isNotEmpty) break;
+      }
+
+      expect(tester.takeException(), isNull);
+      expect(find.text('Filter Role: All Roles'), findsOneWidget);
+      expect(find.text('Staff Member'), findsOneWidget);
+      expect(find.text('Qari Tayyab'), findsOneWidget);
+    });
   });
 
   group('Step 3.6: Activity Log / Audit Trail & ReportsScreen Tab', () {

@@ -10,6 +10,7 @@ import '../../services/ai_assistant_service.dart';
 import '../../utils/currency_formatter.dart';
 import '../../widgets/universal_print_preview_dialog.dart';
 import '../../widgets/skeleton_loader.dart';
+import '../../widgets/smart_menu_dropdown.dart';
 import '../pos/pos_power_dialogs.dart';
 import '../products/product_detail_dialog.dart';
 import '../contacts/contact_ledger_dialog.dart';
@@ -3679,57 +3680,38 @@ class _ReportsScreenState extends State<ReportsScreen>
             children: [
               SizedBox(
                 width: 230,
-                child: DropdownButtonFormField<String>(
-                  initialValue: _activityEntityFilter,
-                  isExpanded: true,
+                child: SmartMenuDropdown<String>(
+                  value: _activityEntityFilter,
+                  items: const [
+                    'All',
+                    'sale',
+                    'quotation',
+                    'product',
+                    'purchase',
+                    'contact',
+                    'customer_group',
+                    'tax_group',
+                    'user',
+                    'role',
+                    'business_settings',
+                  ],
                   decoration: const InputDecoration(
                       labelText: 'Entity Filter', isDense: true),
-                  items: const [
-                    DropdownMenuItem(
-                        value: 'All',
-                        child: Text('All Entities',
-                            overflow: TextOverflow.ellipsis)),
-                    DropdownMenuItem(
-                        value: 'sale',
-                        child: Text('Sales', overflow: TextOverflow.ellipsis)),
-                    DropdownMenuItem(
-                        value: 'quotation',
-                        child: Text('Quotations',
-                            overflow: TextOverflow.ellipsis)),
-                    DropdownMenuItem(
-                        value: 'product',
-                        child:
-                            Text('Products', overflow: TextOverflow.ellipsis)),
-                    DropdownMenuItem(
-                        value: 'purchase',
-                        child:
-                            Text('Purchases', overflow: TextOverflow.ellipsis)),
-                    DropdownMenuItem(
-                        value: 'contact',
-                        child:
-                            Text('Contacts', overflow: TextOverflow.ellipsis)),
-                    DropdownMenuItem(
-                        value: 'customer_group',
-                        child: Text('Customer Groups',
-                            overflow: TextOverflow.ellipsis)),
-                    DropdownMenuItem(
-                        value: 'tax_group',
-                        child: Text('Tax Groups',
-                            overflow: TextOverflow.ellipsis)),
-                    DropdownMenuItem(
-                        value: 'user',
-                        child: Text('Users', overflow: TextOverflow.ellipsis)),
-                    DropdownMenuItem(
-                        value: 'role',
-                        child: Text('Roles & RBAC',
-                            overflow: TextOverflow.ellipsis)),
-                    DropdownMenuItem(
-                        value: 'business_settings',
-                        child:
-                            Text('Settings', overflow: TextOverflow.ellipsis)),
-                  ],
+                  labelBuilder: (val) => switch (val) {
+                    'All' => 'All Entities',
+                    'sale' => 'Sales',
+                    'quotation' => 'Quotations',
+                    'product' => 'Products',
+                    'purchase' => 'Purchases',
+                    'contact' => 'Contacts',
+                    'customer_group' => 'Customer Groups',
+                    'tax_group' => 'Tax Groups',
+                    'user' => 'Users',
+                    'role' => 'Roles & RBAC',
+                    'business_settings' => 'Settings',
+                    _ => val,
+                  },
                   onChanged: (val) {
-                    if (val == null) return;
                     setState(() => _activityEntityFilter = val);
                     _reloadActivityLogs();
                   },
@@ -3737,31 +3719,19 @@ class _ReportsScreenState extends State<ReportsScreen>
               ),
               SizedBox(
                 width: 185,
-                child: DropdownButtonFormField<String>(
-                  initialValue: _activityActionFilter,
-                  isExpanded: true,
+                child: SmartMenuDropdown<String>(
+                  value: _activityActionFilter,
+                  items: const ['All', 'created', 'updated', 'deleted'],
                   decoration: const InputDecoration(
                       labelText: 'Action Filter', isDense: true),
-                  items: const [
-                    DropdownMenuItem(
-                        value: 'All',
-                        child: Text('All Actions',
-                            overflow: TextOverflow.ellipsis)),
-                    DropdownMenuItem(
-                        value: 'created',
-                        child:
-                            Text('Created', overflow: TextOverflow.ellipsis)),
-                    DropdownMenuItem(
-                        value: 'updated',
-                        child:
-                            Text('Updated', overflow: TextOverflow.ellipsis)),
-                    DropdownMenuItem(
-                        value: 'deleted',
-                        child:
-                            Text('Deleted', overflow: TextOverflow.ellipsis)),
-                  ],
+                  labelBuilder: (val) => switch (val) {
+                    'All' => 'All Actions',
+                    'created' => 'Created',
+                    'updated' => 'Updated',
+                    'deleted' => 'Deleted',
+                    _ => val,
+                  },
                   onChanged: (val) {
-                    if (val == null) return;
                     setState(() => _activityActionFilter = val);
                     _reloadActivityLogs();
                   },

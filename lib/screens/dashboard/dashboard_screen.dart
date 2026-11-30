@@ -8,6 +8,7 @@ import '../../services/database_service.dart';
 import '../../services/localization_service.dart';
 import '../../services/print_service.dart';
 import '../../widgets/skeleton_loader.dart';
+import '../../widgets/smart_menu_dropdown.dart';
 import '../../widgets/status_pill.dart';
 import '../../widgets/universal_print_preview_dialog.dart';
 import '../pos/receipt_dialog.dart';
@@ -472,69 +473,65 @@ class _DashboardScreenState extends State<DashboardScreen> {
                             BoxShadow(color: Color(0x15000000), blurRadius: 4)
                           ],
                         ),
-                        child: DropdownButtonHideUnderline(
-                          child: DropdownButton<String>(
-                            value: _dateFilter,
-                            icon: const Icon(Icons.keyboard_arrow_down_rounded,
-                                size: 18, color: Color(0xFF334155)),
-                            style: const TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w700,
-                              color: Color(0xFF1E293B),
-                            ),
-                            items: [
-                              'Today',
-                              'This Week',
-                              'This Month',
-                              'This Quarter',
-                              'This Year',
-                              'Custom Range',
-                            ]
-                                .map((f) => DropdownMenuItem(
-                                    value: f,
-                                    child: Text(PosLocalization.tr(f,
-                                        settings: widget.settings))))
-                                .toList(),
-                            onChanged: (val) async {
-                              if (val == null) return;
-                              if (val == 'Custom Range') {
-                                final picked = await showDateRangePicker(
-                                  context: context,
-                                  firstDate: DateTime(2020),
-                                  lastDate: DateTime.now()
-                                      .add(const Duration(days: 365)),
-                                  initialDateRange: _customStartDate != null &&
-                                          _customEndDate != null
-                                      ? DateTimeRange(
-                                          start: _customStartDate!,
-                                          end: _customEndDate!)
-                                      : DateTimeRange(
-                                          start: DateTime.now().subtract(
-                                              const Duration(days: 30)),
-                                          end: DateTime.now(),
-                                        ),
-                                );
-                                if (picked != null && mounted) {
-                                  setState(() {
-                                    _dateFilter = val;
-                                    _customStartDate = picked.start;
-                                    _customEndDate = DateTime(
-                                      picked.end.year,
-                                      picked.end.month,
-                                      picked.end.day,
-                                      23,
-                                      59,
-                                      59,
-                                    );
-                                  });
-                                  await _loadDashboardData(isRefresh: true);
-                                }
-                              } else {
-                                setState(() => _dateFilter = val);
+                        child: SmartMenuDropdown<String>(
+                          value: _dateFilter,
+                          items: const [
+                            'Today',
+                            'This Week',
+                            'This Month',
+                            'This Quarter',
+                            'This Year',
+                            'Custom Range',
+                          ],
+                          compact: true,
+                          isExpanded: false,
+                          menuMinWidth: 170,
+                          iconColor: const Color(0xFF334155),
+                          textStyle: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: Color(0xFF1E293B),
+                          ),
+                          labelBuilder: (f) =>
+                              PosLocalization.tr(f, settings: widget.settings),
+                          onChanged: (val) async {
+                            if (val == 'Custom Range') {
+                              final picked = await showDateRangePicker(
+                                context: context,
+                                firstDate: DateTime(2020),
+                                lastDate: DateTime.now()
+                                    .add(const Duration(days: 365)),
+                                initialDateRange: _customStartDate != null &&
+                                        _customEndDate != null
+                                    ? DateTimeRange(
+                                        start: _customStartDate!,
+                                        end: _customEndDate!)
+                                    : DateTimeRange(
+                                        start: DateTime.now()
+                                            .subtract(const Duration(days: 30)),
+                                        end: DateTime.now(),
+                                      ),
+                              );
+                              if (picked != null && mounted) {
+                                setState(() {
+                                  _dateFilter = val;
+                                  _customStartDate = picked.start;
+                                  _customEndDate = DateTime(
+                                    picked.end.year,
+                                    picked.end.month,
+                                    picked.end.day,
+                                    23,
+                                    59,
+                                    59,
+                                  );
+                                });
                                 await _loadDashboardData(isRefresh: true);
                               }
-                            },
-                          ),
+                            } else {
+                              setState(() => _dateFilter = val);
+                              await _loadDashboardData(isRefresh: true);
+                            }
+                          },
                         ),
                       ),
                       const SizedBox(width: 8),

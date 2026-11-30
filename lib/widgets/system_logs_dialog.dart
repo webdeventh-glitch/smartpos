@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 import '../services/app_logger.dart';
 import '../services/localization_service.dart';
+import 'smart_menu_dropdown.dart';
 
 /// Interactive System & Error Logs Viewer dialog for Super Admin / Developers.
 /// Allows viewing, filtering, searching, copying, and exporting error logs.
@@ -318,32 +319,19 @@ class _SystemLogsDialogState extends State<SystemLogsDialog> {
                             style: const TextStyle(
                                 fontSize: 12, fontWeight: FontWeight.bold)),
                         const SizedBox(width: 8),
-                        DropdownButton<File?>(
+                        SmartMenuDropdown<File?>(
                           value: _selectedFile,
-                          dropdownColor:
-                              isDark ? const Color(0xFF1E293B) : Colors.white,
-                          style: TextStyle(
-                              fontSize: 12,
-                              color: isDark ? Colors.white : Colors.black87),
-                          isDense: true,
-                          underline: const SizedBox.shrink(),
-                          items: [
-                            if (_logFiles.isEmpty)
-                              DropdownMenuItem<File?>(
-                                value: null,
-                                child: Text(
-                                    'Live Memory (Recent ${_logLines.length} lines)'),
-                              )
-                            else
-                              ..._logFiles.map((f) => DropdownMenuItem<File?>(
-                                    value: f,
-                                    child: Text(
-                                      '${p.basename(f.path)} (${(f.lengthSync() / 1024).toStringAsFixed(1)} KB)',
-                                      style: const TextStyle(
-                                          fontFamily: 'monospace'),
-                                    ),
-                                  )),
-                          ],
+                          items: _logFiles.isEmpty ? const [null] : _logFiles,
+                          compact: true,
+                          isExpanded: false,
+                          menuMinWidth: 260,
+                          textStyle: TextStyle(
+                            fontSize: 12,
+                            color: isDark ? Colors.white : Colors.black87,
+                          ),
+                          labelBuilder: (f) => f == null
+                              ? 'Live Memory (Recent ${_logLines.length} lines)'
+                              : '${p.basename(f.path)} (${(f.lengthSync() / 1024).toStringAsFixed(1)} KB)',
                           onChanged: (file) {
                             if (file != null) _selectFile(file);
                           },

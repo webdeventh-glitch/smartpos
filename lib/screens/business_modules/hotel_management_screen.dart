@@ -4,6 +4,7 @@ import '../../models/models.dart';
 import '../../services/app_logger.dart';
 import '../../services/database_service.dart';
 import '../../services/localization_service.dart';
+import '../../widgets/smart_menu_dropdown.dart';
 
 class HotelManagementScreen extends StatefulWidget {
   final BusinessSettings settings;
@@ -697,11 +698,10 @@ class _HotelManagementScreenState extends State<HotelManagementScreen> {
                     ),
                   ),
                   const SizedBox(height: 12),
-                  DropdownButtonFormField<String>(
-                    initialValue: selectedCategory,
-                    dropdownColor:
-                        isDark ? const Color(0xFF1E293B) : Colors.white,
-                    style: TextStyle(
+                  SmartMenuDropdown<String>(
+                    value: selectedCategory,
+                    items: categories,
+                    textStyle: TextStyle(
                         color: isDark ? Colors.white : const Color(0xFF0F172A),
                         fontSize: 13),
                     decoration: InputDecoration(
@@ -712,17 +712,10 @@ class _HotelManagementScreenState extends State<HotelManagementScreen> {
                               ? const Color(0xFF94A3B8)
                               : const Color(0xFF64748B)),
                     ),
-                    items: categories
-                        .map((c) => DropdownMenuItem(
-                            value: c,
-                            child: Text(PosLocalization.tr(c,
-                                settings: widget.settings))))
-                        .toList(),
-                    onChanged: (val) {
-                      if (val != null) {
-                        setModalState(() => selectedCategory = val);
-                      }
-                    },
+                    labelBuilder: (c) =>
+                        PosLocalization.tr(c, settings: widget.settings),
+                    onChanged: (val) =>
+                        setModalState(() => selectedCategory = val),
                   ),
                   const SizedBox(height: 12),
                   TextField(

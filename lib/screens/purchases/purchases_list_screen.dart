@@ -13,6 +13,7 @@ import 'purchase_receipt_dialog.dart';
 import '../products/print_labels_screen.dart';
 import '../returns/purchase_return_screen.dart';
 import '../../services/localization_service.dart';
+import '../../widgets/smart_menu_dropdown.dart';
 import '../../utils/currency_formatter.dart';
 
 class PurchasesListScreen extends StatefulWidget {
@@ -236,8 +237,9 @@ class _PurchasesListScreenState extends State<PurchasesListScreen> {
                       style: const TextStyle(
                           fontSize: 12, fontWeight: FontWeight.w600)),
                   const SizedBox(height: 8),
-                  DropdownButtonFormField<String>(
-                    initialValue: selectedStatus,
+                  SmartMenuDropdown<String>(
+                    value: selectedStatus,
+                    items: const ['received', 'pending', 'ordered'],
                     decoration: InputDecoration(
                       isDense: true,
                       contentPadding: const EdgeInsets.symmetric(
@@ -249,53 +251,14 @@ class _PurchasesListScreenState extends State<PurchasesListScreen> {
                       border: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(8)),
                     ),
-                    items: [
-                      DropdownMenuItem(
-                        value: 'received',
-                        child: Row(
-                          children: [
-                            const Icon(Icons.check_circle_rounded,
-                                size: 16, color: Color(0xFF10B981)),
-                            const SizedBox(width: 8),
-                            Text(
-                                PosLocalization.tr('Received (Goods In Store)'),
-                                style: const TextStyle(
-                                    fontSize: 13, fontWeight: FontWeight.w600)),
-                          ],
-                        ),
-                      ),
-                      DropdownMenuItem(
-                        value: 'pending',
-                        child: Row(
-                          children: [
-                            const Icon(Icons.hourglass_bottom_rounded,
-                                size: 16, color: Color(0xFFD97706)),
-                            const SizedBox(width: 8),
-                            Text(
-                                PosLocalization.tr(
-                                    'Pending (Awaiting Delivery)'),
-                                style: const TextStyle(
-                                    fontSize: 13, fontWeight: FontWeight.w600)),
-                          ],
-                        ),
-                      ),
-                      DropdownMenuItem(
-                        value: 'ordered',
-                        child: Row(
-                          children: [
-                            const Icon(Icons.assignment_rounded,
-                                size: 16, color: Color(0xFF6366F1)),
-                            const SizedBox(width: 8),
-                            Text(PosLocalization.tr('Ordered (Purchase Order)'),
-                                style: const TextStyle(
-                                    fontSize: 13, fontWeight: FontWeight.w600)),
-                          ],
-                        ),
-                      ),
-                    ],
-                    onChanged: (val) {
-                      if (val != null) setDlgState(() => selectedStatus = val);
-                    },
+                    labelBuilder: (val) => PosLocalization.tr(switch (val) {
+                      'received' => 'Received (Goods In Store)',
+                      'pending' => 'Pending (Awaiting Delivery)',
+                      _ => 'Ordered (Purchase Order)',
+                    }),
+                    selectedBuilder: (ctx, val) => _purchaseStatusRow(val),
+                    itemBuilder: (ctx, val, _) => _purchaseStatusRow(val),
+                    onChanged: (val) => setDlgState(() => selectedStatus = val),
                   ),
                   const SizedBox(height: 14),
                   Container(
@@ -627,7 +590,8 @@ class _PurchasesListScreenState extends State<PurchasesListScreen> {
                   const SizedBox(width: 12),
                   // Status Filter Dropdown
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                     decoration: BoxDecoration(
                       color: isDark
                           ? const Color(0xFF0F172A)
@@ -638,48 +602,44 @@ class _PurchasesListScreenState extends State<PurchasesListScreen> {
                               ? const Color(0xFF334155)
                               : const Color(0xFFE2E8F0)),
                     ),
-                    child: DropdownButtonHideUnderline(
-                      child: DropdownButton<String>(
-                        dropdownColor:
-                            isDark ? const Color(0xFF1E293B) : Colors.white,
-                        value: _statusFilter,
-                        style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            color: isDark
-                                ? Colors.white
-                                : const Color(0xFF0F172A)),
-                        items: [
-                          DropdownMenuItem(
-                              value: 'all',
-                              child: Text(PosLocalization.tr('Status: All'))),
-                          DropdownMenuItem(
-                              value: 'received',
-                              child: Text(PosLocalization.tr('Received'))),
-                          DropdownMenuItem(
-                              value: 'partial',
-                              child: Text(PosLocalization.tr('Partial'))),
-                          DropdownMenuItem(
-                              value: 'pending',
-                              child: Text(PosLocalization.tr('Pending'))),
-                          DropdownMenuItem(
-                              value: 'ordered',
-                              child: Text(PosLocalization.tr('Ordered'))),
-                        ],
-                        onChanged: (val) {
-                          setState(() {
-                            _statusFilter = val ?? 'all';
-                            _currentPage = 1;
-                          });
-                          _load(refreshStats: false);
-                        },
+                    child: SmartMenuDropdown<String>(
+                      value: _statusFilter,
+                      items: const [
+                        'all',
+                        'received',
+                        'partial',
+                        'pending',
+                        'ordered'
+                      ],
+                      compact: true,
+                      isExpanded: false,
+                      menuMinWidth: 160,
+                      textStyle: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: isDark ? Colors.white : const Color(0xFF0F172A),
                       ),
+                      labelBuilder: (val) => PosLocalization.tr(switch (val) {
+                        'received' => 'Received',
+                        'partial' => 'Partial',
+                        'pending' => 'Pending',
+                        'ordered' => 'Ordered',
+                        _ => 'Status: All',
+                      }),
+                      onChanged: (val) {
+                        setState(() {
+                          _statusFilter = val;
+                          _currentPage = 1;
+                        });
+                        _load(refreshStats: false);
+                      },
                     ),
                   ),
                   const SizedBox(width: 8),
                   // Payment Status Filter Dropdown
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                     decoration: BoxDecoration(
                       color: isDark
                           ? const Color(0xFF0F172A)
@@ -690,39 +650,30 @@ class _PurchasesListScreenState extends State<PurchasesListScreen> {
                               ? const Color(0xFF334155)
                               : const Color(0xFFE2E8F0)),
                     ),
-                    child: DropdownButtonHideUnderline(
-                      child: DropdownButton<String>(
-                        dropdownColor:
-                            isDark ? const Color(0xFF1E293B) : Colors.white,
-                        value: _paymentFilter,
-                        style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            color: isDark
-                                ? Colors.white
-                                : const Color(0xFF0F172A)),
-                        items: [
-                          DropdownMenuItem(
-                              value: 'all',
-                              child: Text(PosLocalization.tr('Payment: All'))),
-                          DropdownMenuItem(
-                              value: 'paid',
-                              child: Text(PosLocalization.tr('Paid'))),
-                          DropdownMenuItem(
-                              value: 'due',
-                              child: Text(PosLocalization.tr('Due / Unpaid'))),
-                          DropdownMenuItem(
-                              value: 'partial',
-                              child: Text(PosLocalization.tr('Partial'))),
-                        ],
-                        onChanged: (val) {
-                          setState(() {
-                            _paymentFilter = val ?? 'all';
-                            _currentPage = 1;
-                          });
-                          _load(refreshStats: false);
-                        },
+                    child: SmartMenuDropdown<String>(
+                      value: _paymentFilter,
+                      items: const ['all', 'paid', 'due', 'partial'],
+                      compact: true,
+                      isExpanded: false,
+                      menuMinWidth: 160,
+                      textStyle: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: isDark ? Colors.white : const Color(0xFF0F172A),
                       ),
+                      labelBuilder: (val) => PosLocalization.tr(switch (val) {
+                        'paid' => 'Paid',
+                        'due' => 'Due / Unpaid',
+                        'partial' => 'Partial',
+                        _ => 'Payment: All',
+                      }),
+                      onChanged: (val) {
+                        setState(() {
+                          _paymentFilter = val;
+                          _currentPage = 1;
+                        });
+                        _load(refreshStats: false);
+                      },
                     ),
                   ),
                 ],
@@ -1152,10 +1103,9 @@ class _PurchasesListScreenState extends State<PurchasesListScreen> {
     final canDelete =
         AuthService.currentUser?.hasPermission('purchase.delete') ?? true;
 
-    return PopupMenuButton<String>(
+    return SmartPopupMenu<String>(
       tooltip: PosLocalization.tr('Actions'),
-      color: isDark ? const Color(0xFF1E293B) : Colors.white,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      minWidth: 210,
       onSelected: (action) {
         switch (action) {
           case 'view':
@@ -1216,57 +1166,54 @@ class _PurchasesListScreenState extends State<PurchasesListScreen> {
             break;
         }
       },
-      itemBuilder: (ctx) => [
-        PopupMenuItem(
+      items: [
+        SmartPopupMenuItem(
           value: 'view',
-          child: _menuItemRow(
-              Icons.visibility_outlined, PosLocalization.tr('View'), isDark),
+          icon: Icons.visibility_outlined,
+          label: PosLocalization.tr('View'),
         ),
-        PopupMenuItem(
+        SmartPopupMenuItem(
           value: 'print',
-          child: _menuItemRow(
-              Icons.print_outlined, PosLocalization.tr('Print'), isDark),
+          icon: Icons.print_outlined,
+          label: PosLocalization.tr('Print'),
         ),
         if (canEdit)
-          PopupMenuItem(
+          SmartPopupMenuItem(
             value: 'edit',
-            child: _menuItemRow(
-                Icons.edit_outlined, PosLocalization.tr('Edit'), isDark),
+            icon: Icons.edit_outlined,
+            label: PosLocalization.tr('Edit'),
           ),
         if (canDelete)
-          PopupMenuItem(
+          SmartPopupMenuItem(
             value: 'delete',
-            child: _menuItemRow(Icons.delete_outline_rounded,
-                PosLocalization.tr('Delete'), isDark,
-                color: const Color(0xFFEF4444)),
+            icon: Icons.delete_outline_rounded,
+            label: PosLocalization.tr('Delete'),
+            color: const Color(0xFFEF4444),
           ),
-        PopupMenuItem(
+        SmartPopupMenuItem(
           value: 'labels',
-          child: _menuItemRow(
-              Icons.qr_code_2_rounded, PosLocalization.tr('Labels'), isDark),
+          icon: Icons.qr_code_2_rounded,
+          label: PosLocalization.tr('Labels'),
         ),
-        const PopupMenuDivider(),
-        PopupMenuItem(
+        const SmartPopupMenuDivider(),
+        SmartPopupMenuItem(
           value: 'payments',
-          child: _menuItemRow(
-            Icons.payments_outlined,
-            p.dueAmount > 0
-                ? PosLocalization.tr('Pay / View Payments')
-                : PosLocalization.tr('View Payments'),
-            isDark,
-            color: p.dueAmount > 0 ? const Color(0xFF059669) : null,
-          ),
+          icon: Icons.payments_outlined,
+          label: p.dueAmount > 0
+              ? PosLocalization.tr('Pay / View Payments')
+              : PosLocalization.tr('View Payments'),
+          color: p.dueAmount > 0 ? const Color(0xFF059669) : null,
         ),
-        PopupMenuItem(
+        SmartPopupMenuItem(
           value: 'return',
-          child: _menuItemRow(Icons.assignment_return_outlined,
-              PosLocalization.tr('Purchase Return'), isDark),
+          icon: Icons.assignment_return_outlined,
+          label: PosLocalization.tr('Purchase Return'),
         ),
         if (canEdit)
-          PopupMenuItem(
+          SmartPopupMenuItem(
             value: 'status',
-            child: _menuItemRow(Icons.edit_note_rounded,
-                PosLocalization.tr('Update Status'), isDark),
+            icon: Icons.edit_note_rounded,
+            label: PosLocalization.tr('Update Status'),
           ),
       ],
       child: FittedBox(
@@ -1302,21 +1249,6 @@ class _PurchasesListScreenState extends State<PurchasesListScreen> {
           ),
         ),
       ),
-    );
-  }
-
-  Widget _menuItemRow(IconData icon, String label, bool isDark,
-      {Color? color}) {
-    final c = color ?? (isDark ? Colors.white70 : const Color(0xFF334155));
-    return Row(
-      children: [
-        Icon(icon, size: 17, color: c),
-        const SizedBox(width: 10),
-        Text(
-          label,
-          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: c),
-        ),
-      ],
     );
   }
 
@@ -1373,6 +1305,40 @@ class _PurchasesListScreenState extends State<PurchasesListScreen> {
           ),
         ],
       ),
+    );
+  }
+
+  Widget _purchaseStatusRow(String status) {
+    final (icon, color, label) = switch (status) {
+      'received' => (
+          Icons.check_circle_rounded,
+          const Color(0xFF10B981),
+          'Received (Goods In Store)'
+        ),
+      'pending' => (
+          Icons.hourglass_bottom_rounded,
+          const Color(0xFFD97706),
+          'Pending (Awaiting Delivery)'
+        ),
+      _ => (
+          Icons.assignment_rounded,
+          const Color(0xFF6366F1),
+          'Ordered (Purchase Order)'
+        ),
+    };
+    return Row(
+      children: [
+        Icon(icon, size: 16, color: color),
+        const SizedBox(width: 8),
+        Flexible(
+          child: Text(
+            PosLocalization.tr(label),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+          ),
+        ),
+      ],
     );
   }
 }

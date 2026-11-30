@@ -6,6 +6,7 @@ import '../../services/auth_service.dart';
 import '../../services/database_service.dart';
 import '../../services/database_schema.dart';
 import '../../widgets/data_table_pagination_bar.dart';
+import '../../widgets/smart_menu_dropdown.dart';
 import '../../services/localization_service.dart';
 
 class UnitsScreen extends StatefulWidget {
@@ -20,6 +21,7 @@ class UnitsScreen extends StatefulWidget {
 class _UnitsScreenState extends State<UnitsScreen> {
   List<Unit> _units = [];
   String _search = '';
+  String _roleFilter = 'all';
   bool _loading = true;
   int _currentPage = 1;
   int _pageSize = 10;
@@ -85,6 +87,7 @@ class _UnitsScreenState extends State<UnitsScreen> {
     bool isMultipleOfOther = toEdit?.baseUnitId != null;
     int? selectedBaseUnit = toEdit?.baseUnitId;
     final String selectedCategory = toEdit?.category ?? 'count';
+    String selectedRole = toEdit?.unitRole ?? UnitRole.base;
     String? generalError;
     String? nameError;
     String? shortError;
@@ -239,38 +242,44 @@ class _UnitsScreenState extends State<UnitsScreen> {
                               children: [
                                 _fieldLabel('Allow decimal:*', isDark),
                                 const SizedBox(height: 6),
-                                DropdownButtonFormField<bool>(
-                                  initialValue: allowDecimal,
-                                  dropdownColor: isDark
-                                      ? const Color(0xFF1E293B)
-                                      : Colors.white,
-                                  style: TextStyle(
+                                SmartMenuDropdown<bool>(
+                                  value: allowDecimal,
+                                  items: const [false, true],
+                                  textStyle: TextStyle(
                                       fontSize: 13,
                                       color: isDark
                                           ? Colors.white
                                           : const Color(0xFF0F172A)),
                                   decoration:
                                       _inputDeco('Allow decimal', isDark),
-                                  items: const [
-                                    DropdownMenuItem<bool>(
-                                      value: false,
-                                      child: Text('No (Whole numbers)'),
-                                    ),
-                                    DropdownMenuItem<bool>(
-                                      value: true,
-                                      child: Text('Yes (1.5 kg, 0.25 ltr)'),
-                                    ),
-                                  ],
-                                  onChanged: (val) {
-                                    if (val != null) {
-                                      setDlgState(() => allowDecimal = val);
-                                    }
-                                  },
+                                  labelBuilder: (val) => val
+                                      ? 'Yes (1.5 kg, 0.25 ltr)'
+                                      : 'No (Whole numbers)',
+                                  onChanged: (val) =>
+                                      setDlgState(() => allowDecimal = val),
                                 ),
                               ],
                             ),
                           ),
                         ],
+                      ),
+                      const SizedBox(height: 14),
+                      _fieldLabel('Unit Role:*', isDark),
+                      const SizedBox(height: 6),
+                      SmartMenuDropdown<String>(
+                        value: selectedRole,
+                        items: const [UnitRole.base, UnitRole.secondary],
+                        textStyle: TextStyle(
+                            fontSize: 13,
+                            color: isDark
+                                ? Colors.white
+                                : const Color(0xFF0F172A)),
+                        decoration: _inputDeco('Unit Role', isDark),
+                        labelBuilder: (val) => val == UnitRole.base
+                            ? 'Base Unit (Global — Pc, Kg, L, m...)'
+                            : 'Secondary Unit (Product-Wise — Pack, Box, Ctn...)',
+                        onChanged: (val) =>
+                            setDlgState(() => selectedRole = val),
                       ),
                       const SizedBox(height: 14),
                       // Ultimate POS style: Checkbox + "1 [Unit] = [Multiplier] [Base Unit]"
@@ -411,13 +420,12 @@ class _UnitsScreenState extends State<UnitsScreen> {
                                   const SizedBox(width: 10),
                                   Expanded(
                                     flex: 4,
-                                    child: DropdownButtonFormField<int?>(
-                                      initialValue: safeBaseUnitId,
-                                      isExpanded: true,
-                                      dropdownColor: isDark
-                                          ? const Color(0xFF1E293B)
-                                          : Colors.white,
-                                      style: TextStyle(
+                                    child: SmartMenuDropdown<int?>(
+                                      value: safeBaseUnitId,
+                                      items: baseCandidates
+                                          .map((u) => u.id)
+                                          .toList(),
+                                      textStyle: TextStyle(
                                           fontSize: 13,
                                           color: isDark
                                               ? Colors.white
@@ -427,19 +435,15 @@ class _UnitsScreenState extends State<UnitsScreen> {
                                               .copyWith(
                                                   errorText: baseUnitError,
                                                   errorMaxLines: 2),
-                                      items: baseCandidates
-                                          .map((u) => DropdownMenuItem<int?>(
-                                              value: u.id,
-                                              child: Text(
-                                                '${u.actualName} (${u.shortName})',
-                                                overflow: TextOverflow.ellipsis,
-                                                style: TextStyle(
-                                                    color: isDark
-                                                        ? Colors.white
-                                                        : const Color(
-                                                            0xFF0F172A)),
-                                              )))
-                                          .toList(),
+                                      hintText: 'Select Base Unit',
+                                      labelBuilder: (id) {
+                                        final u = baseCandidates
+                                            .where((c) => c.id == id)
+                                            .firstOrNull;
+                                        return u == null
+                                            ? 'Select Base Unit'
+                                            : '${u.actualName} (${u.shortName})';
+                                      },
                                       onChanged: (val) => setDlgState(() {
                                         selectedBaseUnit = val;
                                         baseUnitError = null;
@@ -545,6 +549,7 @@ class _UnitsScreenState extends State<UnitsScreen> {
                                     baseUnitId: effectiveBase,
                                     baseUnitMultiplier: mult,
                                     category: baseCategory,
+                                    unitRole: selectedRole,
                                   ));
                                 } else {
                                   await db.updateUnit(Unit(
@@ -555,6 +560,7 @@ class _UnitsScreenState extends State<UnitsScreen> {
                                     baseUnitId: effectiveBase,
                                     baseUnitMultiplier: mult,
                                     category: selectedCategory,
+                                    unitRole: selectedRole,
                                   ));
                                 }
 
@@ -657,11 +663,16 @@ class _UnitsScreenState extends State<UnitsScreen> {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final baseCount = _units.where((u) => u.isBase).length;
+    final secondaryCount = _units.where((u) => u.isSecondary).length;
     final filtered = _units.where((u) {
+      if (_roleFilter == UnitRole.base && !u.isBase) return false;
+      if (_roleFilter == UnitRole.secondary && !u.isSecondary) return false;
       if (_search.isEmpty) return true;
       return u.actualName.toLowerCase().contains(_search) ||
           u.shortName.toLowerCase().contains(_search) ||
-          u.category.toLowerCase().contains(_search);
+          u.category.toLowerCase().contains(_search) ||
+          u.unitRole.toLowerCase().contains(_search);
     }).toList();
 
     final totalFiltered = filtered.length;
@@ -823,7 +834,39 @@ class _UnitsScreenState extends State<UnitsScreen> {
                 ],
               ),
             ),
-            const SizedBox(height: 20),
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                ChoiceChip(
+                  selected: _roleFilter == 'all',
+                  label: Text('All Units (${_units.length})'),
+                  onSelected: (_) => setState(() {
+                    _roleFilter = 'all';
+                    _currentPage = 1;
+                  }),
+                ),
+                ChoiceChip(
+                  selected: _roleFilter == UnitRole.base,
+                  label: Text('Base Units ($baseCount)'),
+                  onSelected: (_) => setState(() {
+                    _roleFilter = UnitRole.base;
+                    _currentPage = 1;
+                  }),
+                ),
+                ChoiceChip(
+                  selected: _roleFilter == UnitRole.secondary,
+                  label:
+                      Text('Secondary Units — Product-Wise ($secondaryCount)'),
+                  onSelected: (_) => setState(() {
+                    _roleFilter = UnitRole.secondary;
+                    _currentPage = 1;
+                  }),
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
 
             // Units Data Table
             if (_loading)
@@ -983,17 +1026,66 @@ class _UnitsScreenState extends State<UnitsScreen> {
                                                   crossAxisAlignment:
                                                       CrossAxisAlignment.start,
                                                   children: [
-                                                    Text(
-                                                      u.actualName,
-                                                      style: TextStyle(
-                                                        fontWeight:
-                                                            FontWeight.w700,
-                                                        fontSize: 13,
-                                                        color: isDark
-                                                            ? Colors.white
-                                                            : const Color(
-                                                                0xFF0F172A),
-                                                      ),
+                                                    Wrap(
+                                                      spacing: 8,
+                                                      crossAxisAlignment:
+                                                          WrapCrossAlignment
+                                                              .center,
+                                                      children: [
+                                                        Text(
+                                                          u.actualName,
+                                                          style: TextStyle(
+                                                            fontWeight:
+                                                                FontWeight.w700,
+                                                            fontSize: 13,
+                                                            color: isDark
+                                                                ? Colors.white
+                                                                : const Color(
+                                                                    0xFF0F172A),
+                                                          ),
+                                                        ),
+                                                        Container(
+                                                          padding:
+                                                              const EdgeInsets
+                                                                  .symmetric(
+                                                                  horizontal: 7,
+                                                                  vertical: 2),
+                                                          decoration:
+                                                              BoxDecoration(
+                                                            color: u.isSecondary
+                                                                ? const Color(
+                                                                        0xFF4F46E5)
+                                                                    .withValues(
+                                                                        alpha:
+                                                                            0.12)
+                                                                : const Color(
+                                                                        0xFF0284C7)
+                                                                    .withValues(
+                                                                        alpha:
+                                                                            0.12),
+                                                            borderRadius:
+                                                                BorderRadius
+                                                                    .circular(
+                                                                        4),
+                                                          ),
+                                                          child: Text(
+                                                            u.isSecondary
+                                                                ? 'Secondary'
+                                                                : 'Base',
+                                                            style: TextStyle(
+                                                              fontSize: 10,
+                                                              fontWeight:
+                                                                  FontWeight
+                                                                      .bold,
+                                                              color: u.isSecondary
+                                                                  ? const Color(
+                                                                      0xFF4F46E5)
+                                                                  : const Color(
+                                                                      0xFF0284C7),
+                                                            ),
+                                                          ),
+                                                        ),
+                                                      ],
                                                     ),
                                                     if (subText != null)
                                                       Text(

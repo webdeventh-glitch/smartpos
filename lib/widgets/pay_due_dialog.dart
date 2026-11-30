@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../models/models.dart';
 import '../services/database_service.dart';
 import '../services/localization_service.dart';
+import 'smart_menu_dropdown.dart';
 
 enum DuePaymentType {
   sale,
@@ -439,10 +440,14 @@ class _PayDueDialogState extends State<PayDueDialog> {
                           ),
                         ),
                         const SizedBox(height: 6),
-                        DropdownButtonFormField<String>(
-                          initialValue: _paymentMethod,
-                          dropdownColor:
-                              isDark ? const Color(0xFF1E293B) : Colors.white,
+                        SmartMenuDropdown<String>(
+                          value: _paymentMethod,
+                          items: const [
+                            'cash',
+                            'card',
+                            'bank_transfer',
+                            'cheque'
+                          ],
                           decoration: InputDecoration(
                             isDense: true,
                             filled: true,
@@ -451,26 +456,19 @@ class _PayDueDialogState extends State<PayDueDialog> {
                             border: OutlineInputBorder(
                                 borderRadius: BorderRadius.circular(8)),
                           ),
-                          items: [
-                            DropdownMenuItem(
-                                value: 'cash',
-                                child: Text(PosLocalization.tr('Cash',
-                                    settings: widget.settings))),
-                            DropdownMenuItem(
-                                value: 'card',
-                                child: Text(PosLocalization.tr('Card / POS',
-                                    settings: widget.settings))),
-                            DropdownMenuItem(
-                                value: 'bank_transfer',
-                                child: Text(PosLocalization.tr('Bank Transfer',
-                                    settings: widget.settings))),
-                            DropdownMenuItem(
-                                value: 'cheque',
-                                child: Text(PosLocalization.tr('Cheque',
-                                    settings: widget.settings))),
-                          ],
+                          labelBuilder: (val) => switch (val) {
+                            'card' => PosLocalization.tr('Card / POS',
+                                settings: widget.settings),
+                            'bank_transfer' => PosLocalization.tr(
+                                'Bank Transfer',
+                                settings: widget.settings),
+                            'cheque' => PosLocalization.tr('Cheque',
+                                settings: widget.settings),
+                            _ => PosLocalization.tr('Cash',
+                                settings: widget.settings),
+                          },
                           onChanged: (val) =>
-                              setState(() => _paymentMethod = val ?? 'cash'),
+                              setState(() => _paymentMethod = val),
                         ),
                       ],
                     ),
@@ -492,10 +490,13 @@ class _PayDueDialogState extends State<PayDueDialog> {
                           ),
                         ),
                         const SizedBox(height: 6),
-                        DropdownButtonFormField<String>(
-                          initialValue: _accountName,
-                          dropdownColor:
-                              isDark ? const Color(0xFF1E293B) : Colors.white,
+                        SmartMenuDropdown<String>(
+                          value: _accountName,
+                          items: const [
+                            'Cash Register',
+                            'Main Bank Account',
+                            'Petty Cash',
+                          ],
                           decoration: InputDecoration(
                             isDense: true,
                             filled: true,
@@ -504,23 +505,10 @@ class _PayDueDialogState extends State<PayDueDialog> {
                             border: OutlineInputBorder(
                                 borderRadius: BorderRadius.circular(8)),
                           ),
-                          items: [
-                            DropdownMenuItem(
-                                value: 'Cash Register',
-                                child: Text(PosLocalization.tr('Cash Register',
-                                    settings: widget.settings))),
-                            DropdownMenuItem(
-                                value: 'Main Bank Account',
-                                child: Text(PosLocalization.tr(
-                                    'Main Bank Account',
-                                    settings: widget.settings))),
-                            DropdownMenuItem(
-                                value: 'Petty Cash',
-                                child: Text(PosLocalization.tr('Petty Cash',
-                                    settings: widget.settings))),
-                          ],
-                          onChanged: (val) => setState(
-                              () => _accountName = val ?? 'Cash Register'),
+                          labelBuilder: (val) => PosLocalization.tr(val,
+                              settings: widget.settings),
+                          onChanged: (val) =>
+                              setState(() => _accountName = val),
                         ),
                       ],
                     ),

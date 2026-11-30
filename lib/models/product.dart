@@ -1,3 +1,4 @@
+import 'product_secondary_unit.dart';
 import 'product_variation.dart';
 
 /// Product representation in Smart POS (Single or Variable)
@@ -35,6 +36,8 @@ class Product {
       subUnitIds; // Comma-separated unit IDs allowed for this product (Ultimate POS style)
   final String?
       secondaryUnit; // Optional custom sub-unit name (e.g. Coil, Roll, Strip, Pallet)
+  final String?
+      secondaryUnitsJson; // JSON list of ProductSecondaryUnit conversions relative to base unit
   final bool taxInclusive;
   final String? description;
   final String? subCategory;
@@ -71,10 +74,14 @@ class Product {
     this.rackLocation,
     this.subUnitIds,
     this.secondaryUnit,
+    this.secondaryUnitsJson,
     this.taxInclusive = false,
     this.description,
     this.subCategory,
   }) : _isExpirableFlag = isExpirable;
+
+  List<ProductSecondaryUnit> get secondaryUnits =>
+      ProductSecondaryUnit.decodeList(secondaryUnitsJson);
 
   bool get isExpirable =>
       (_isExpirableFlag ?? false) || (expiryDate?.trim().isNotEmpty ?? false);
@@ -123,6 +130,8 @@ class Product {
         if (rackLocation != null) 'rack_location': rackLocation,
         if (subUnitIds != null) 'sub_unit_ids': subUnitIds,
         if (secondaryUnit != null) 'secondary_unit': secondaryUnit,
+        if (secondaryUnitsJson != null)
+          'secondary_units_json': secondaryUnitsJson,
         'tax_inclusive': taxInclusive ? 1 : 0,
         if (description != null) 'description': description,
         if (subCategory != null) 'sub_category': subCategory,
@@ -163,6 +172,7 @@ class Product {
         rackLocation: map['rack_location'] as String?,
         subUnitIds: map['sub_unit_ids'] as String?,
         secondaryUnit: map['secondary_unit'] as String?,
+        secondaryUnitsJson: map['secondary_units_json'] as String?,
         taxInclusive: (map['tax_inclusive'] as int? ?? 0) == 1,
         description: map['description'] as String?,
         subCategory: map['sub_category'] as String?,
@@ -201,6 +211,7 @@ class Product {
     String? rackLocation,
     String? subUnitIds,
     String? secondaryUnit,
+    String? secondaryUnitsJson,
     bool? taxInclusive,
     String? description,
     String? subCategory,
@@ -237,6 +248,7 @@ class Product {
         rackLocation: rackLocation ?? this.rackLocation,
         subUnitIds: subUnitIds ?? this.subUnitIds,
         secondaryUnit: secondaryUnit ?? this.secondaryUnit,
+        secondaryUnitsJson: secondaryUnitsJson ?? this.secondaryUnitsJson,
         taxInclusive: taxInclusive ?? this.taxInclusive,
         description: description ?? this.description,
         subCategory: subCategory ?? this.subCategory,

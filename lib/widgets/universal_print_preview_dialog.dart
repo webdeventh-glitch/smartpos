@@ -4,6 +4,7 @@ import '../models/models.dart';
 import '../services/localization_service.dart';
 import '../services/pdf_export_service.dart';
 import '../services/print_service.dart';
+import 'smart_menu_dropdown.dart';
 
 class UniversalPrintPreviewDialog extends StatefulWidget {
   final String title;
@@ -153,43 +154,35 @@ class _UniversalPrintPreviewDialogState
                       children: [
                         // Paper Size Dropdown
                         Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 10),
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 10, vertical: 6),
                           decoration: BoxDecoration(
                             color: const Color(0xFF1E293B),
                             borderRadius: BorderRadius.circular(8),
                             border: Border.all(color: const Color(0xFF334155)),
                           ),
-                          child: DropdownButtonHideUnderline(
-                            child: DropdownButton<String>(
-                              value: _selectedPaperSize,
-                              dropdownColor: const Color(0xFF0F172A),
-                              style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.bold),
-                              items: [
-                                DropdownMenuItem(
-                                    value: '80mm',
-                                    child: Text(PosLocalization.tr(
-                                        '80mm Thermal (POS)',
-                                        settings: widget.settings))),
-                                DropdownMenuItem(
-                                    value: '58mm',
-                                    child: Text(PosLocalization.tr(
-                                        '58mm Thermal (Mini)',
-                                        settings: widget.settings))),
-                                DropdownMenuItem(
-                                    value: 'a4',
-                                    child: Text(PosLocalization.tr(
-                                        'A4 Standard Sheet',
-                                        settings: widget.settings))),
-                              ],
-                              onChanged: (val) {
-                                if (val != null) {
-                                  setState(() => _selectedPaperSize = val);
-                                }
-                              },
+                          child: SmartMenuDropdown<String>(
+                            value: _selectedPaperSize,
+                            items: const ['80mm', '58mm', 'a4'],
+                            compact: true,
+                            isExpanded: false,
+                            menuMinWidth: 190,
+                            iconColor: Colors.white70,
+                            textStyle: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 12,
+                              fontWeight: FontWeight.bold,
                             ),
+                            labelBuilder: (val) => PosLocalization.tr(
+                              switch (val) {
+                                '58mm' => '58mm Thermal (Mini)',
+                                'a4' => 'A4 Standard Sheet',
+                                _ => '80mm Thermal (POS)',
+                              },
+                              settings: widget.settings,
+                            ),
+                            onChanged: (val) =>
+                                setState(() => _selectedPaperSize = val),
                           ),
                         ),
                         const SizedBox(width: 10),

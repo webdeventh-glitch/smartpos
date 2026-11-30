@@ -40,6 +40,9 @@ class ProductRepository extends BaseRepository {
         u.contains('gram') ||
         u.contains('gm') ||
         u == 'g' ||
+        u.contains('mg') ||
+        u.contains('metric ton') ||
+        u == 'mt' ||
         u.contains('mann') ||
         u.contains('maund') ||
         u.contains('dhari') ||
@@ -48,17 +51,24 @@ class ProductRepository extends BaseRepository {
         u.contains('liter') ||
         u.contains('litre') ||
         u.contains('ltr') ||
+        u == 'l' ||
         u.contains('ml') ||
         u.contains('meter') ||
         u.contains('mtr') ||
         u == 'm' ||
+        u == 'cm' ||
+        u == 'mm' ||
+        u == 'km' ||
+        u.contains('inch') ||
+        u == 'in' ||
         u.contains('foot') ||
         u.contains('feet') ||
-        u.contains('ft') ||
+        u == 'ft' ||
         u.contains('yard') ||
-        u.contains('yd') ||
+        u == 'yd' ||
         u.contains('gaz') ||
         u.contains('sq') ||
+        u.contains('m²') ||
         u.contains('hour') ||
         u == 'hr';
   }
@@ -123,6 +133,31 @@ class ProductRepository extends BaseRepository {
     // Explicit "none" means this product is sold strictly in its primary unit only
     final rawSubIds = product.subUnitIds?.trim() ?? '';
     if (rawSubIds.toLowerCase() == 'none') {
+      return results;
+    }
+
+    // 1b. Product-wise configured Secondary Units (with hierarchical chains,
+    // e.g. Pack = 36 Pc, Container = 6 Pack = 216 Pc).
+    final productSecondary = product.secondaryUnits;
+    if (productSecondary.isNotEmpty) {
+      for (final sec in productSecondary) {
+        final effMult = sec.resolveBaseMultiplier(productSecondary);
+        final displayLabel = sec.formatUnitLabel(productSecondary, baseShort);
+        final shortLabel = sec.shortName.trim().isNotEmpty
+            ? sec.shortName.trim()
+            : sec.unitName;
+        if (!results.any(
+            (r) => r.actualName.toLowerCase() == displayLabel.toLowerCase())) {
+          results.add(Unit(
+            actualName: displayLabel,
+            shortName: shortLabel,
+            allowDecimal: sec.allowDecimal,
+            baseUnitMultiplier: effMult,
+            category: matchedBase?.category ?? 'count',
+            unitRole: UnitRole.secondary,
+          ));
+        }
+      }
       return results;
     }
 

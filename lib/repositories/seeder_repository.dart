@@ -3493,45 +3493,54 @@ class SeederRepository extends BaseRepository {
   /// Complete Factory Reset: Wipes all business data, clears user credentials, resets settings
   /// to unconfigured so SetupWizardScreen creates the sole new Super Admin cleanly.
   Future<BusinessSettings> factoryResetForNewBusiness() async {
-    await purgeAllBusinessData();
-    await db.delete('users');
+    final prevSuppress = DatabaseService.suppressSync;
+    DatabaseService.suppressSync = true;
+    try {
+      await purgeAllBusinessData();
+      await db.delete('users');
 
-    final resetSettings = BusinessSettings(
-      id: 1,
-      businessName: 'Smart POS System',
-      branchName: 'Main Branch HQ',
-      currencySymbol: 'Rs',
-      currencyCode: 'PKR',
-      defaultTaxRate: 5.0,
-      phone: '',
-      email: '',
-      address: '',
-      invoicePrefix: 'INV-',
-      receiptFooter: '',
-      purchaseKey: '',
-      businessType: 'general',
-      isConfigured: false,
-      industryPresets: '',
-      enabledModules: '',
-      primaryDbType: 'mysql',
-      dbHost: 'localhost',
-      dbPort: 3306,
-      dbName: 'smartpos',
-      dbUser: 'root',
-      dbPassword: '',
-      syncMode: 'offline',
-      trialStartDate: DateTime.now().toIso8601String(),
-    );
-    await dbService.settingsRepo.updateBusinessSettings(resetSettings);
-    await AuthService.logout();
-    if (dbService.dbFilePath != null &&
-        dbService.dbFilePath != inMemoryDatabasePath) {
-      await dbService.checkpointWal();
-      await DatabaseEncryptionService.sealVaultSnapshot(dbService.dbFilePath!);
+      final resetSettings = BusinessSettings(
+        id: 1,
+        businessName: 'Smart POS System',
+        branchName: 'Main Branch HQ',
+        currencySymbol: 'Rs',
+        currencyCode: 'PKR',
+        defaultTaxRate: 5.0,
+        phone: '',
+        email: '',
+        address: '',
+        invoicePrefix: 'INV-',
+        receiptFooter: '',
+        purchaseKey: '',
+        businessType: 'general',
+        isConfigured: false,
+        industryPresets: '',
+        enabledModules: '',
+        primaryDbType: 'mysql',
+        autoStartEmbeddedServer: true,
+        embeddedServerPort: 3307,
+        dbHost: 'localhost',
+        dbPort: 3307,
+        dbName: 'smartpos',
+        dbUser: 'root',
+        dbPassword: '',
+        syncMode: 'offline',
+        trialStartDate: DateTime.now().toIso8601String(),
+      );
+      await dbService.settingsRepo.updateBusinessSettings(resetSettings);
+      await AuthService.logout();
+      if (dbService.dbFilePath != null &&
+          dbService.dbFilePath != inMemoryDatabasePath) {
+        await dbService.checkpointWal();
+        await DatabaseEncryptionService.sealVaultSnapshot(
+            dbService.dbFilePath!);
+      }
+      AppLogger.info('DatabaseService',
+          'Factory reset completed; Setup Wizard ready for new Super Admin.');
+      return resetSettings;
+    } finally {
+      DatabaseService.suppressSync = prevSuppress;
     }
-    AppLogger.info('DatabaseService',
-        'Factory reset completed; Setup Wizard ready for new Super Admin.');
-    return resetSettings;
   }
 
   /// Bulk Seed 2,500 Medicines, 1,500 Customers, 100 Suppliers, 15 Salesmen

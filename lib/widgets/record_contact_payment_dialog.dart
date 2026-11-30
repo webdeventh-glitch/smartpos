@@ -6,6 +6,7 @@ import '../services/database_service.dart';
 import '../services/localization_service.dart';
 import '../services/number_to_words_service.dart';
 import '../services/regional_data_service.dart';
+import 'smart_menu_dropdown.dart';
 
 /// Enterprise Add / Record Payment Modal
 /// Supports real-time Amount in Words, Financial Overview Cards,
@@ -799,52 +800,61 @@ class _RecordContactPaymentDialogState
             style: TextStyle(
                 fontSize: 13, fontWeight: FontWeight.bold, color: textPrimary)),
         const SizedBox(height: 6),
-        Container(
-          height: 44,
-          decoration: BoxDecoration(
-            border: Border.all(color: borderColor),
-            borderRadius: BorderRadius.circular(6),
-            color: isDark ? const Color(0xFF1E293B) : Colors.white,
-          ),
-          child: DropdownButtonHideUnderline(
-            child: DropdownButton<String>(
-              value: _paymentMethod,
-              isExpanded: true,
-              dropdownColor: isDark ? const Color(0xFF1E293B) : Colors.white,
-              padding: const EdgeInsets.symmetric(horizontal: 10),
-              icon: const Icon(Icons.arrow_drop_down, size: 20),
-              items: [
-                _buildMethodItem('cash', Icons.money_rounded, 'Cash'),
-                _buildMethodItem(
-                    'bank_transfer', Icons.account_balance_rounded, 'Bank'),
-                _buildMethodItem('card', Icons.credit_card_rounded, 'Card'),
-                _buildMethodItem(
-                    'cheque', Icons.receipt_long_rounded, 'Cheque'),
-              ],
-              onChanged: (val) {
-                if (val != null) setState(() => _paymentMethod = val);
-              },
+        SmartMenuDropdown<String>(
+          value: _paymentMethod,
+          items: const ['cash', 'bank_transfer', 'card', 'cheque'],
+          decoration: InputDecoration(
+            isDense: true,
+            filled: true,
+            fillColor: isDark ? const Color(0xFF1E293B) : Colors.white,
+            contentPadding:
+                const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(6),
+              borderSide: BorderSide(color: borderColor),
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(6),
+              borderSide: BorderSide(color: borderColor),
             ),
           ),
+          labelBuilder: (val) => PosLocalization.tr(
+            switch (val) {
+              'bank_transfer' => 'Bank',
+              'card' => 'Card',
+              'cheque' => 'Cheque',
+              _ => 'Cash',
+            },
+            settings: widget.settings,
+          ),
+          selectedBuilder: (context, val) => _buildMethodOptionRow(val),
+          itemBuilder: (context, val, _) => _buildMethodOptionRow(val),
+          onChanged: (val) => setState(() => _paymentMethod = val),
         ),
       ],
     );
   }
 
-  DropdownMenuItem<String> _buildMethodItem(
-      String value, IconData icon, String titleKey) {
-    return DropdownMenuItem<String>(
-      value: value,
-      child: Row(
-        children: [
-          Icon(icon, size: 16, color: const Color(0xFF059669)),
-          const SizedBox(width: 8),
-          Text(
+  Widget _buildMethodOptionRow(String value) {
+    final (icon, titleKey) = switch (value) {
+      'bank_transfer' => (Icons.account_balance_rounded, 'Bank'),
+      'card' => (Icons.credit_card_rounded, 'Card'),
+      'cheque' => (Icons.receipt_long_rounded, 'Cheque'),
+      _ => (Icons.money_rounded, 'Cash'),
+    };
+    return Row(
+      children: [
+        Icon(icon, size: 16, color: const Color(0xFF059669)),
+        const SizedBox(width: 8),
+        Flexible(
+          child: Text(
             PosLocalization.tr(titleKey, settings: widget.settings),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
             style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 

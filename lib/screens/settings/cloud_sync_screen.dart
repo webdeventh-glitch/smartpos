@@ -4,6 +4,7 @@ import '../../services/app_logger.dart';
 import '../../services/database_service.dart';
 import '../../services/cloud_sync_service.dart';
 import '../../services/localization_service.dart';
+import '../../widgets/smart_menu_dropdown.dart';
 
 class CloudSyncScreen extends StatefulWidget {
   final BusinessSettings settings;
@@ -610,18 +611,11 @@ class _CloudSyncScreenState extends State<CloudSyncScreen> {
                         const SizedBox(width: 14),
                         Expanded(
                           flex: 1,
-                          child: DropdownButtonFormField<int>(
-                            initialValue: const {0, 1, 5, 15, 30}
+                          child: SmartMenuDropdown<int>(
+                            value: const {0, 1, 5, 15, 30}
                                     .contains(_intervalMinutes)
                                 ? _intervalMinutes
                                 : _intervalMinutes.clamp(0, 1440),
-                            decoration: InputDecoration(
-                              labelText: PosLocalization.tr(
-                                  'Auto-Sync Interval',
-                                  settings: widget.settings),
-                              prefixIcon: const Icon(Icons.timer_rounded),
-                              border: const OutlineInputBorder(),
-                            ),
                             items: ({
                               0,
                               1,
@@ -630,32 +624,27 @@ class _CloudSyncScreenState extends State<CloudSyncScreen> {
                               30,
                               _intervalMinutes.clamp(0, 1440)
                             }.toList()
-                                  ..sort())
-                                .map(
-                                  (mins) => DropdownMenuItem<int>(
-                                    value: mins,
-                                    child: Text(
-                                      mins == 0
-                                          ? PosLocalization.tr('Manual Only',
-                                              settings: widget.settings)
-                                          : (mins == 1
-                                              ? PosLocalization.tr(
-                                                  'Every 1 min',
-                                                  settings: widget.settings)
-                                              : PosLocalization.trParams(
-                                                  'Every {mins} mins',
-                                                  {'mins': '$mins'},
-                                                  settings: widget.settings,
-                                                )),
-                                    ),
-                                  ),
-                                )
-                                .toList(),
-                            onChanged: (val) {
-                              if (val != null) {
-                                setState(() => _intervalMinutes = val);
-                              }
-                            },
+                              ..sort()),
+                            decoration: InputDecoration(
+                              labelText: PosLocalization.tr(
+                                  'Auto-Sync Interval',
+                                  settings: widget.settings),
+                              prefixIcon: const Icon(Icons.timer_rounded),
+                              border: const OutlineInputBorder(),
+                            ),
+                            labelBuilder: (mins) => mins == 0
+                                ? PosLocalization.tr('Manual Only',
+                                    settings: widget.settings)
+                                : (mins == 1
+                                    ? PosLocalization.tr('Every 1 min',
+                                        settings: widget.settings)
+                                    : PosLocalization.trParams(
+                                        'Every {mins} mins',
+                                        {'mins': '$mins'},
+                                        settings: widget.settings,
+                                      )),
+                            onChanged: (val) =>
+                                setState(() => _intervalMinutes = val),
                           ),
                         ),
                       ],

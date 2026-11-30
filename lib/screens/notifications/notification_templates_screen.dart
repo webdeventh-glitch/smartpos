@@ -4,6 +4,7 @@ import '../../services/app_logger.dart';
 import '../../services/database_service.dart';
 import '../../services/messaging_service.dart';
 import '../../services/localization_service.dart';
+import '../../widgets/smart_menu_dropdown.dart';
 
 class NotificationTemplatesScreen extends StatefulWidget {
   final BusinessSettings settings;
@@ -157,82 +158,63 @@ class _NotificationTemplatesScreenState
                   Row(
                     children: [
                       Expanded(
-                        child: DropdownButtonFormField<String>(
-                          initialValue: provider,
+                        child: SmartMenuDropdown<String>(
+                          value: provider,
+                          items: const [
+                            'zong',
+                            'ufone',
+                            'jazz',
+                            'telenor',
+                            'sendpk',
+                            'generic_http',
+                            'twilio',
+                          ],
                           decoration: InputDecoration(
                               labelText: PosLocalization.tr(
                                   'Provider / Network Preset'),
                               isDense: true,
                               border: const OutlineInputBorder()),
-                          items: [
-                            DropdownMenuItem(
-                                value: 'zong',
-                                child: Text(PosLocalization.tr(
-                                    'Zong Corporate Branded SMS'))),
-                            DropdownMenuItem(
-                                value: 'ufone',
-                                child: Text(
-                                    PosLocalization.tr('Ufone Corporate SMS'))),
-                            DropdownMenuItem(
-                                value: 'jazz',
-                                child: Text(PosLocalization.tr(
-                                    'Jazz / Mobilink Business'))),
-                            DropdownMenuItem(
-                                value: 'telenor',
-                                child: Text(PosLocalization.tr(
-                                    'Telenor Corporate SMS'))),
-                            DropdownMenuItem(
-                                value: 'sendpk',
-                                child: Text(PosLocalization.tr(
-                                    'SendPK / Pakistan Aggregator'))),
-                            DropdownMenuItem(
-                                value: 'generic_http',
-                                child: Text(PosLocalization.tr(
-                                    'Generic Custom REST API'))),
-                            DropdownMenuItem(
-                                value: 'twilio',
-                                child: Text(PosLocalization.tr(
-                                    'Twilio International API'))),
-                          ],
+                          labelBuilder: (val) =>
+                              PosLocalization.tr(switch (val) {
+                            'zong' => 'Zong Corporate Branded SMS',
+                            'ufone' => 'Ufone Corporate SMS',
+                            'jazz' => 'Jazz / Mobilink Business',
+                            'telenor' => 'Telenor Corporate SMS',
+                            'sendpk' => 'SendPK / Pakistan Aggregator',
+                            'twilio' => 'Twilio International API',
+                            _ => 'Generic Custom REST API',
+                          }),
                           onChanged: (val) {
-                            if (val != null) {
-                              setDlgState(() {
-                                provider = val;
-                                if (val == 'sendpk') {
-                                  urlCtrl.text =
-                                      'https://sendpk.com/api/sms.php?username={key}&password={secret}&sender={mask}&mobile={to}&message={message}';
-                                  method = 'GET';
-                                } else if (val == 'twilio') {
-                                  urlCtrl.text =
-                                      'https://api.twilio.com/2010-04-01/Accounts/{key}/Messages.json';
-                                  method = 'POST';
-                                }
-                              });
-                            }
+                            setDlgState(() {
+                              provider = val;
+                              if (val == 'sendpk') {
+                                urlCtrl.text =
+                                    'https://sendpk.com/api/sms.php?username={key}&password={secret}&sender={mask}&mobile={to}&message={message}';
+                                method = 'GET';
+                              } else if (val == 'twilio') {
+                                urlCtrl.text =
+                                    'https://api.twilio.com/2010-04-01/Accounts/{key}/Messages.json';
+                                method = 'POST';
+                              }
+                            });
                           },
                         ),
                       ),
                       const SizedBox(width: 12),
                       Expanded(
-                        child: DropdownButtonFormField<String>(
-                          initialValue: method,
+                        child: SmartMenuDropdown<String>(
+                          value: method,
+                          items: const ['GET', 'POST'],
                           decoration: InputDecoration(
                               labelText: PosLocalization.tr('HTTP Method'),
                               isDense: true,
                               border: const OutlineInputBorder()),
-                          items: [
-                            DropdownMenuItem(
-                                value: 'GET',
-                                child: Text(
-                                    PosLocalization.tr('GET (Query URL)'))),
-                            DropdownMenuItem(
-                                value: 'POST',
-                                child: Text(
-                                    PosLocalization.tr('POST (JSON Body)'))),
-                          ],
-                          onChanged: (val) {
-                            if (val != null) setDlgState(() => method = val);
-                          },
+                          labelBuilder: (val) => PosLocalization.tr(
+                            val == 'POST'
+                                ? 'POST (JSON Body)'
+                                : 'GET (Query URL)',
+                          ),
+                          onChanged: (val) => setDlgState(() => method = val),
                         ),
                       ),
                     ],

@@ -3,6 +3,7 @@ import '../../models/models.dart';
 import '../../services/app_logger.dart';
 import '../../services/database_service.dart';
 import '../../services/localization_service.dart';
+import '../../widgets/smart_menu_dropdown.dart';
 
 class QuickCustomerDialog extends StatefulWidget {
   final Function(Contact) onCustomerAdded;
@@ -429,42 +430,30 @@ class _QuickCustomerDialogState extends State<QuickCustomerDialog> {
 
               // Customer Group / Tiered Pricing
               _fieldLabel('Customer Group / Pricing Tier', isDark),
-              DropdownButtonFormField<int?>(
-                initialValue: _selectedGroupId != null &&
+              SmartMenuDropdown<int?>(
+                value: _selectedGroupId != null &&
                         _groups.any((g) => g.id == _selectedGroupId)
                     ? _selectedGroupId
                     : null,
+                items: <int?>[
+                  null,
+                  ..._groups.map((g) => g.id),
+                ],
                 decoration: _inputDecoration(
                   hintText: PosLocalization.tr('Retail Base Price'),
                   prefixIcon: Icons.groups_outlined,
                   isDark: isDark,
                 ),
-                dropdownColor: isDark ? const Color(0xFF0F172A) : Colors.white,
-                items: [
-                  DropdownMenuItem<int?>(
-                    value: null,
-                    child: Text(
-                      PosLocalization.tr('Retail (Standard Base Price)'),
-                      style: TextStyle(
-                          fontSize: 13,
-                          color:
-                              isDark ? Colors.white : const Color(0xFF0F172A)),
-                    ),
-                  ),
-                  ..._groups.map(
-                    (g) => DropdownMenuItem<int?>(
-                      value: g.id,
-                      child: Text(
-                        '${g.name} (${g.amount >= 0 ? "+${g.amount.toStringAsFixed(1)}%" : "${g.amount.toStringAsFixed(1)}%"})',
-                        style: TextStyle(
-                            fontSize: 13,
-                            color: isDark
-                                ? Colors.white
-                                : const Color(0xFF0F172A)),
-                      ),
-                    ),
-                  ),
-                ],
+                labelBuilder: (id) {
+                  if (id == null) {
+                    return PosLocalization.tr('Retail (Standard Base Price)');
+                  }
+                  final g = _groups.firstWhere((e) => e.id == id);
+                  final signAmt = g.amount >= 0
+                      ? '+${g.amount.toStringAsFixed(1)}%'
+                      : '${g.amount.toStringAsFixed(1)}%';
+                  return '${g.name} ($signAmt)';
+                },
                 onChanged: (val) => setState(() => _selectedGroupId = val),
               ),
               const SizedBox(height: 24),

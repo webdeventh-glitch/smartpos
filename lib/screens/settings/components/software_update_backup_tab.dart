@@ -1,0 +1,1378 @@
+import 'dart:io';
+import 'package:flutter/material.dart';
+import '../../../models/models.dart';
+import '../../../services/app_logger.dart';
+import '../../../services/backup_update_service.dart';
+import '../../../services/database_encryption_service.dart';
+import '../../../services/database_service.dart';
+import '../../../services/local_api_service.dart';
+import '../../../services/localization_service.dart';
+import '../../../widgets/smart_menu_dropdown.dart';
+import '../../../widgets/system_logs_dialog.dart';
+import 'settings_ui_cards.dart';
+
+/// Modular Tab 6: AES-256 Encryption, Local REST API Monitor, Online/Offline
+/// Software Updates, and Backup & Restore Center.
+class SoftwareUpdateBackupTab extends StatefulWidget {
+  final BusinessSettings settings;
+  final Function(BusinessSettings) onSettingsUpdated;
+
+  const SoftwareUpdateBackupTab({
+    super.key,
+    required this.settings,
+    required this.onSettingsUpdated,
+  });
+
+  @override
+  State<SoftwareUpdateBackupTab> createState() =>
+      _SoftwareUpdateBackupTabState();
+}
+
+class _SoftwareUpdateBackupTabState extends State<SoftwareUpdateBackupTab> {
+  final TextEditingController _encPassphraseCtrl = TextEditingController();
+  final TextEditingController _offlinePkgCtrl = TextEditingController();
+  final TextEditingController _updateFeedUrlCtrl = TextEditingController();
+  late TextEditingController _backupIntervalHoursCtrl;
+  late TextEditingController _backupRetentionCtrl;
+
+  bool _isUpdatingEncryptionKey = false;
+  bool _isCheckingUpdate = false;
+  Map<String, dynamic>? _updateInfo;
+  bool _isApplyingUpdate = false;
+  String _updateStatusMessage = '';
+  bool _isCreatingBackup = false;
+  List<FileSystemEntity> _backupFiles = [];
+  bool _isLoadingBackups = false;
+  bool _isStartingApi = false;
+  bool _autoBackupEnabled = false;
+  String _backupFrequency = 'daily';
+  bool _isSavingBackupSchedule = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final s = widget.settings;
+    _autoBackupEnabled = s.autoBackupEnabled;
+    _backupFrequency =
+        s.backupFrequency.isNotEmpty ? s.backupFrequency : 'daily';
+    _backupIntervalHoursCtrl = TextEditingController(
+      text: '${s.backupIntervalHours > 0 ? s.backupIntervalHours : 24}',
+    );
+    _backupRetentionCtrl = TextEditingController(
+      text: '${s.backupRetentionCount > 0 ? s.backupRetentionCount : 10}',
+    );
+    _loadBackups();
+    _loadUpdateFeedUrl();
+  }
+
+  Future<void> _loadUpdateFeedUrl() async {
+    final feedUrl = await BackupUpdateService.instance.loadUpdateFeedUrl();
+    if (mounted && _updateFeedUrlCtrl.text.isEmpty && feedUrl.isNotEmpty) {
+      setState(() => _updateFeedUrlCtrl.text = feedUrl);
+    }
+  }
+
+  @override
+  void dispose() {
+    _encPassphraseCtrl.dispose();
+    _offlinePkgCtrl.dispose();
+    _updateFeedUrlCtrl.dispose();
+    _backupIntervalHoursCtrl.dispose();
+    _backupRetentionCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadBackups() async {
+    setState(() => _isLoadingBackups = true);
+    try {
+      final list = await BackupUpdateService.instance.listBackups();
+      if (mounted) {
+        setState(() {
+          _backupFiles = list;
+          _isLoadingBackups = false;
+        });
+      }
+    } catch (e, st) {
+      AppLogger.error('SettingsScreen', 'Failed loading backup files', e, st);
+      if (mounted) setState(() => _isLoadingBackups = false);
+    }
+  }
+
+  Future<void> _createInstantBackup() async {
+    setState(() => _isCreatingBackup = true);
+    try {
+      final file = await BackupUpdateService.instance.createBackup();
+      await _loadBackups();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            backgroundColor: const Color(0xFF10B981),
+            content: Text('Instant database backup saved:\n${file.path}'),
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+              backgroundColor: Colors.red,
+              content: Text('Backup creation failed: $e')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isCreatingBackup = false);
+    }
+  }
+
+  Future<void> _confirmAndRestoreBackup(FileSystemEntity entity) async {
+    final fileName = entity.path.split(Platform.pathSeparator).last;
+    final needsPassphrase =
+        await DatabaseEncryptionService.isPortablePassphraseBackup(
+            File(entity.path));
+    final passCtrl = TextEditingController();
+    String? enteredPassphrase;
+    if (!mounted) {
+      passCtrl.dispose();
+      return;
+    }
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Row(
+          children: [
+            Icon(Icons.warning_amber_rounded, color: Colors.orange, size: 28),
+            SizedBox(width: 10),
+            Text('Confirm Database Restore'),
+          ],
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Are you sure you want to restore from "$fileName"?\n\n'
+              'WARNING: This will overwrite current SQLite data with this backup copy '
+              'and sign out the active session.',
+            ),
+            if (needsPassphrase) ...[
+              const SizedBox(height: 14),
+              TextField(
+                controller: passCtrl,
+                obscureText: true,
+                decoration: const InputDecoration(
+                  labelText: 'Backup Passphrase',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+            ],
+          ],
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Cancel')),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.red, foregroundColor: Colors.white),
+            onPressed: () {
+              enteredPassphrase = passCtrl.text;
+              Navigator.pop(ctx, true);
+            },
+            child: const Text('Yes, Overwrite & Restore'),
+          ),
+        ],
+      ),
+    );
+    passCtrl.dispose();
+
+    if (confirmed == true) {
+      if (!mounted) return;
+      try {
+        final messenger = ScaffoldMessenger.maybeOf(context);
+        final success = await BackupUpdateService.instance.restoreFromBackup(
+          entity.path,
+          passphrase: enteredPassphrase,
+          onSettingsReloaded: widget.onSettingsUpdated,
+        );
+        messenger?.showSnackBar(
+          SnackBar(
+            backgroundColor: success ? const Color(0xFF10B981) : Colors.red,
+            content: Text(success
+                ? 'Database restored successfully! Please sign in again.'
+                : 'Failed to restore database (invalid passphrase or corrupted backup).'),
+          ),
+        );
+        if (success && mounted) {
+          Navigator.of(context, rootNavigator: true)
+              .popUntil((route) => route.isFirst);
+        }
+      } catch (e) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+                backgroundColor: Colors.red,
+                content: Text('Restore error: $e')),
+          );
+        }
+      }
+    }
+  }
+
+  Future<void> _checkOnlineUpdates() async {
+    setState(() {
+      _isCheckingUpdate = true;
+      _updateStatusMessage = '';
+    });
+    try {
+      final enteredUrl = _updateFeedUrlCtrl.text.trim();
+      if (enteredUrl.isNotEmpty) {
+        await BackupUpdateService.instance.saveUpdateFeedUrl(enteredUrl);
+      }
+      final info = await BackupUpdateService.instance.checkOnlineUpdate(
+        settings: widget.settings,
+        feedUrlOverride: enteredUrl.isNotEmpty ? enteredUrl : null,
+      );
+      if (mounted) {
+        setState(() {
+          _updateInfo = info;
+          if (info['blocked_reason'] != null) {
+            _updateStatusMessage = info['blocked_reason'].toString();
+          } else if (info['error'] != null) {
+            _updateStatusMessage = info['error'].toString();
+          } else if (info['message'] != null) {
+            _updateStatusMessage = info['message'].toString();
+          } else if (info['has_update'] == false) {
+            _updateStatusMessage =
+                'You are already on the latest version (v${BackupUpdateService.currentAppVersion}+${BackupUpdateService.currentBuildNumber}).';
+          }
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+              backgroundColor: Colors.red,
+              content: Text('Update check failed: $e')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isCheckingUpdate = false);
+    }
+  }
+
+  Future<void> _applyOnlineUpdate() async {
+    if (_updateInfo == null || _updateInfo!['has_update'] != true) return;
+    setState(() => _isApplyingUpdate = true);
+    try {
+      final prep =
+          await BackupUpdateService.instance.downloadAndPrepareSafeUpdate(
+        updateInfo: _updateInfo!,
+        settings: widget.settings,
+      );
+      if (prep['success'] != true) {
+        if (mounted) {
+          setState(() {
+            _updateStatusMessage =
+                prep['error']?.toString() ?? 'Failed preparing update.';
+          });
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+                backgroundColor: Colors.red,
+                content: Text(prep['error']?.toString() ?? 'Update failed')),
+          );
+        }
+        return;
+      }
+
+      if (mounted) {
+        setState(() {
+          _updateStatusMessage =
+              'Verified SHA-256 & saved encrypted DB backup (${prep['backup_path']}). Launching silent upgrade...';
+        });
+      }
+      await BackupUpdateService.instance.launchPreparedInstallerSafely(
+        prep['installer_path'] as String,
+      );
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+              backgroundColor: Colors.red,
+              content: Text('Update application error: $e')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isApplyingUpdate = false);
+    }
+  }
+
+  Future<void> _applyOfflineUpdate() async {
+    final pathVal = _offlinePkgCtrl.text.trim();
+    if (pathVal.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+            backgroundColor: Colors.orange,
+            content: Text('Please enter installer or package file path.')),
+      );
+      return;
+    }
+
+    setState(() => _isApplyingUpdate = true);
+    try {
+      final res = await BackupUpdateService.instance.applyOfflineUpdatePackage(
+        pathVal,
+        launchExe: pathVal.toLowerCase().endsWith('.exe'),
+      );
+      if (mounted) {
+        if (res['success'] == true) {
+          setState(() {
+            _updateStatusMessage = '${res['message']}';
+          });
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              backgroundColor: Color(0xFF10B981),
+              content: Text('Pre-update backup created & update verified!'),
+            ),
+          );
+        } else {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+                backgroundColor: Colors.red,
+                content: Text('Error: ${res['error']}')),
+          );
+        }
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+              backgroundColor: Colors.red,
+              content: Text('Offline update error: $e')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isApplyingUpdate = false);
+    }
+  }
+
+  Future<void> _toggleLocalApi() async {
+    setState(() => _isStartingApi = true);
+    try {
+      if (LocalApiService.instance.isRunning) {
+        await LocalApiService.instance.stopServer();
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+                content: Text('Embedded Local REST API server stopped.')),
+          );
+        }
+      } else {
+        final ok = await LocalApiService.instance
+            .startServer(port: widget.settings.serverPort);
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              backgroundColor: ok ? const Color(0xFF10B981) : Colors.red,
+              content: Text(
+                ok
+                    ? 'Local REST API running on port ${LocalApiService.instance.port}'
+                    : 'Failed to bind Local REST API on port ${widget.settings.serverPort}',
+              ),
+            ),
+          );
+        }
+      }
+    } finally {
+      if (mounted) setState(() => _isStartingApi = false);
+    }
+  }
+
+  String _formatFileSize(int bytes) {
+    if (bytes < 1024) return '$bytes B';
+    if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(1)} KB';
+    return '${(bytes / (1024 * 1024)).toStringAsFixed(2)} MB';
+  }
+
+  String _formatFileDate(DateTime dt) {
+    return '${dt.year}-${dt.month.toString().padLeft(2, '0')}-${dt.day.toString().padLeft(2, '0')} '
+        '${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')}';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final serverRunning = LocalApiService.instance.isRunning;
+    final serverPort = LocalApiService.instance.port;
+
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Section 0: Database Encryption & Windows Credential Store Security
+          Container(
+            padding: const EdgeInsets.all(20),
+            margin: const EdgeInsets.only(bottom: 20),
+            decoration: BoxDecoration(
+              color: isDark ? const Color(0xFF1E293B) : Colors.white,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(
+                color:
+                    isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0),
+              ),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF10B981).withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: const Icon(
+                        Icons.enhanced_encryption_rounded,
+                        color: Color(0xFF10B981),
+                        size: 22,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    const Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'AES-256-GCM Encryption & Windows Credential Store',
+                            style: TextStyle(
+                                fontSize: 15, fontWeight: FontWeight.bold),
+                          ),
+                          SizedBox(height: 2),
+                          Text(
+                            'Master key is stored inside Windows Credential Manager (never in plain text files). Backups and stored API/DB secrets are encrypted with AES-256-GCM.',
+                            style: TextStyle(
+                                fontSize: 12, color: Color(0xFF64748B)),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: _encPassphraseCtrl,
+                        obscureText: true,
+                        decoration: const InputDecoration(
+                          labelText:
+                              'Optional Custom Encryption Passphrase (min 8 chars)',
+                          isDense: true,
+                          border: OutlineInputBorder(),
+                          prefixIcon: Icon(Icons.key_rounded, size: 18),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    ElevatedButton.icon(
+                      onPressed: _isUpdatingEncryptionKey
+                          ? null
+                          : () async {
+                              final messenger = ScaffoldMessenger.of(context);
+                              final phrase = _encPassphraseCtrl.text.trim();
+                              if (phrase.length < 8) {
+                                messenger.showSnackBar(
+                                  const SnackBar(
+                                    content: Text(
+                                        'Passphrase must be at least 8 characters.'),
+                                    backgroundColor: Colors.red,
+                                  ),
+                                );
+                                return;
+                              }
+                              setState(() => _isUpdatingEncryptionKey = true);
+                              try {
+                                final db = await DatabaseService.initialize();
+                                await DatabaseEncryptionService
+                                    .rotateEncryptionPassphrase(
+                                  db,
+                                  phrase,
+                                );
+                                _encPassphraseCtrl.clear();
+                                if (mounted) {
+                                  messenger.showSnackBar(
+                                    const SnackBar(
+                                      content: Text(
+                                          'Encryption key rotated across all stored secrets and vault re-sealed in Windows Credential Store.'),
+                                      backgroundColor: Color(0xFF10B981),
+                                    ),
+                                  );
+                                }
+                              } catch (e, st) {
+                                if (context.mounted) {
+                                  await AppErrorHandler.showErrorDialog(
+                                    context,
+                                    title: 'Encryption Key Update Failed',
+                                    message:
+                                        'Could not update encryption key in Windows Credential Store.',
+                                    error: e,
+                                    stackTrace: st,
+                                    tag: 'SettingsScreen',
+                                  );
+                                }
+                              } finally {
+                                if (mounted) {
+                                  setState(
+                                      () => _isUpdatingEncryptionKey = false);
+                                }
+                              }
+                            },
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFF4F46E5),
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 16, vertical: 13),
+                      ),
+                      icon: const Icon(Icons.vpn_lock_rounded, size: 16),
+                      label: Text(_isUpdatingEncryptionKey
+                          ? 'Updating...'
+                          : 'Set Encryption Key'),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+
+          // Section 1: Embedded Local REST API Server Monitor
+          Container(
+            padding: const EdgeInsets.all(24),
+            decoration: BoxDecoration(
+              color: isDark ? const Color(0xFF1E293B) : Colors.white,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(
+                  color: isDark
+                      ? const Color(0xFF334155)
+                      : const Color(0xFFE2E8F0)),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.04),
+                  blurRadius: 10,
+                  offset: const Offset(0, 4),
+                ),
+              ],
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: (serverRunning
+                                ? const Color(0xFF10B981)
+                                : const Color(0xFF64748B))
+                            .withValues(alpha: 0.15),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Icon(
+                        Icons.wifi_tethering_rounded,
+                        color: serverRunning
+                            ? const Color(0xFF10B981)
+                            : const Color(0xFF64748B),
+                        size: 24,
+                      ),
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              const Text(
+                                'Smart POS Embedded Local REST API Server',
+                                style: TextStyle(
+                                    fontSize: 16, fontWeight: FontWeight.bold),
+                              ),
+                              const SizedBox(width: 12),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 10, vertical: 4),
+                                decoration: BoxDecoration(
+                                  color: (serverRunning
+                                          ? const Color(0xFF10B981)
+                                          : Colors.grey)
+                                      .withValues(alpha: 0.2),
+                                  borderRadius: BorderRadius.circular(20),
+                                  border: Border.all(
+                                    color: serverRunning
+                                        ? const Color(0xFF10B981)
+                                        : Colors.grey,
+                                  ),
+                                ),
+                                child: Text(
+                                  serverRunning ? '● LIVE ACTIVE' : '○ STOPPED',
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.bold,
+                                    color: serverRunning
+                                        ? const Color(0xFF10B981)
+                                        : Colors.grey,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            serverRunning
+                                ? 'Companion Flutter Mobile Apps (Waiter KOT, Field Sales, Live Owner Dashboard) can connect to http://127.0.0.1:$serverPort'
+                                : 'Local REST Server is inactive. Start the server to accept connections from mobile terminals and LAN clients.',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: isDark
+                                  ? const Color(0xFF94A3B8)
+                                  : const Color(0xFF64748B),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    ElevatedButton.icon(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: serverRunning
+                            ? const Color(0xFFEF4444)
+                            : const Color(0xFF10B981),
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 18, vertical: 14),
+                        shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10)),
+                      ),
+                      icon: _isStartingApi
+                          ? const SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: CircularProgressIndicator(
+                                  strokeWidth: 2, color: Colors.white))
+                          : Icon(
+                              serverRunning
+                                  ? Icons.stop_circle_rounded
+                                  : Icons.play_circle_fill_rounded,
+                              size: 20),
+                      label: Text(_isStartingApi
+                          ? 'Switching...'
+                          : (serverRunning ? 'Stop Server' : 'Start Server')),
+                      onPressed: _isStartingApi ? null : _toggleLocalApi,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                const Divider(height: 1),
+                const SizedBox(height: 14),
+                Text(
+                  'Active REST Endpoints (Local Wi-Fi Network):',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.bold,
+                    color: isDark
+                        ? const Color(0xFFCBD5E1)
+                        : const Color(0xFF475569),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                const Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    SettingsApiChip(
+                        title: 'GET /health',
+                        subtitle: 'System health & DB connectivity',
+                        color: Color(0xFF3B82F6)),
+                    SettingsApiChip(
+                        title: 'GET /products',
+                        subtitle: 'Real-time inventory & stock query',
+                        color: Color(0xFF10B981)),
+                    SettingsApiChip(
+                        title: 'GET /contacts',
+                        subtitle: 'Customer balances & credit ledgers',
+                        color: Color(0xFF8B5CF6)),
+                    SettingsApiChip(
+                        title: 'GET /reports/summary',
+                        subtitle: 'Owner shift & sales overview',
+                        color: Color(0xFFF59E0B)),
+                    SettingsApiChip(
+                        title: 'POST /orders',
+                        subtitle: 'Push orders from Waiter KOT/Mobile POS',
+                        color: Color(0xFFEC4899)),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 24),
+
+          // Section 2: Online and Offline Updates Grid
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Container(
+                  padding: const EdgeInsets.all(24),
+                  decoration: BoxDecoration(
+                    color: isDark ? const Color(0xFF1E293B) : Colors.white,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(
+                        color: isDark
+                            ? const Color(0xFF334155)
+                            : const Color(0xFFE2E8F0)),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.all(10),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFF3B82F6)
+                                  .withValues(alpha: 0.12),
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: const Icon(Icons.cloud_download_rounded,
+                                color: Color(0xFF3B82F6), size: 24),
+                          ),
+                          const SizedBox(width: 12),
+                          const Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text('Online Software Update',
+                                    style: TextStyle(
+                                        fontSize: 15,
+                                        fontWeight: FontWeight.bold)),
+                                Text(
+                                    'Check cloud repository for patches & releases',
+                                    style: TextStyle(
+                                        fontSize: 11, color: Colors.grey)),
+                              ],
+                            ),
+                          ),
+                          ElevatedButton.icon(
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: const Color(0xFF0038B8),
+                              foregroundColor: Colors.white,
+                              shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(8)),
+                            ),
+                            icon: _isCheckingUpdate
+                                ? const SizedBox(
+                                    width: 14,
+                                    height: 14,
+                                    child: CircularProgressIndicator(
+                                        strokeWidth: 2, color: Colors.white))
+                                : const Icon(Icons.refresh_rounded, size: 16),
+                            label: Text(_isCheckingUpdate
+                                ? 'Checking...'
+                                : 'Check Now'),
+                            onPressed:
+                                _isCheckingUpdate ? null : _checkOnlineUpdates,
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 16),
+                      Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: isDark
+                              ? const Color(0xFF0F172A)
+                              : const Color(0xFFF1F5F9),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            const Text('Installed Version:',
+                                style: TextStyle(
+                                    fontSize: 12, fontWeight: FontWeight.w600)),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 8, vertical: 3),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFF0038B8)
+                                    .withValues(alpha: 0.15),
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              child: const Text(
+                                'v${BackupUpdateService.currentAppVersion}+${BackupUpdateService.currentBuildNumber} Enterprise',
+                                style: TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 12,
+                                    color: Color(0xFF0038B8)),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      TextField(
+                        controller: _updateFeedUrlCtrl,
+                        style: const TextStyle(fontSize: 12),
+                        decoration: InputDecoration(
+                          isDense: true,
+                          labelText: 'Vendor Update Feed URL (version.json)',
+                          hintText:
+                              'https://yourdomain.com/updates/smartpos/version.json',
+                          prefixIcon: const Icon(Icons.link_rounded, size: 18),
+                          border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(8)),
+                          contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 12, vertical: 10),
+                        ),
+                      ),
+                      if (_updateInfo != null &&
+                          _updateInfo!['has_update'] == true &&
+                          _updateInfo!['update_allowed'] == true) ...[
+                        const SizedBox(height: 16),
+                        Container(
+                          padding: const EdgeInsets.all(14),
+                          decoration: BoxDecoration(
+                            color:
+                                const Color(0xFF10B981).withValues(alpha: 0.1),
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(
+                                color: const Color(0xFF10B981)
+                                    .withValues(alpha: 0.3)),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  const Icon(Icons.new_releases_rounded,
+                                      color: Color(0xFF10B981), size: 20),
+                                  const SizedBox(width: 8),
+                                  Text(
+                                    'Update Available: v${_updateInfo!['latest_version']}',
+                                    style: const TextStyle(
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 13,
+                                        color: Color(0xFF10B981)),
+                                  ),
+                                  const Spacer(),
+                                  Text(
+                                    '${_updateInfo!['download_size_mb']} MB',
+                                    style: const TextStyle(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.bold,
+                                        color: Colors.grey),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 8),
+                              Text(
+                                _updateInfo!['release_notes'] ?? '',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  height: 1.4,
+                                  color: isDark
+                                      ? const Color(0xFFCBD5E1)
+                                      : const Color(0xFF334155),
+                                ),
+                              ),
+                              const SizedBox(height: 12),
+                              SizedBox(
+                                width: double.infinity,
+                                child: ElevatedButton.icon(
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor: const Color(0xFF10B981),
+                                    foregroundColor: Colors.white,
+                                    shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(8)),
+                                  ),
+                                  icon: _isApplyingUpdate
+                                      ? const SizedBox(
+                                          width: 16,
+                                          height: 16,
+                                          child: CircularProgressIndicator(
+                                              strokeWidth: 2,
+                                              color: Colors.white))
+                                      : const Icon(Icons.download_rounded,
+                                          size: 18),
+                                  label: Text(_isApplyingUpdate
+                                      ? 'Downloading & Applying Patch...'
+                                      : 'Download & Apply v${_updateInfo!['latest_version']} Patch'),
+                                  onPressed: _isApplyingUpdate
+                                      ? null
+                                      : _applyOnlineUpdate,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: 16),
+                      const Divider(height: 1),
+                      const SizedBox(height: 14),
+                      const Text(
+                        'Offline / Air-Gapped Migration (.pkg / .zip)',
+                        style: TextStyle(
+                            fontSize: 13, fontWeight: FontWeight.bold),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        'For high-security air-gapped terminals without internet connection.',
+                        style: TextStyle(
+                            fontSize: 11,
+                            color: isDark
+                                ? const Color(0xFF94A3B8)
+                                : const Color(0xFF64748B)),
+                      ),
+                      const SizedBox(height: 10),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: TextField(
+                              controller: _offlinePkgCtrl,
+                              style: const TextStyle(fontSize: 12),
+                              decoration: InputDecoration(
+                                isDense: true,
+                                labelText: 'Package File Path',
+                                prefixIcon: const Icon(Icons.folder_zip_rounded,
+                                    size: 18),
+                                border: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(8)),
+                                contentPadding: const EdgeInsets.symmetric(
+                                    horizontal: 12, vertical: 10),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          ElevatedButton.icon(
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: const Color(0xFF6366F1),
+                              foregroundColor: Colors.white,
+                              shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(8)),
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 14, vertical: 12),
+                            ),
+                            icon: const Icon(Icons.install_desktop_rounded,
+                                size: 16),
+                            label: const Text('Apply Package',
+                                style: TextStyle(fontSize: 12)),
+                            onPressed:
+                                _isApplyingUpdate ? null : _applyOfflineUpdate,
+                          ),
+                        ],
+                      ),
+                      if (_updateStatusMessage.isNotEmpty) ...[
+                        const SizedBox(height: 12),
+                        Container(
+                          padding: const EdgeInsets.all(10),
+                          decoration: BoxDecoration(
+                            color:
+                                const Color(0xFF10B981).withValues(alpha: 0.1),
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(color: const Color(0xFF10B981)),
+                          ),
+                          child: Text(
+                            _updateStatusMessage,
+                            style: const TextStyle(
+                                fontSize: 11,
+                                color: Color(0xFF10B981),
+                                fontWeight: FontWeight.w600),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(width: 24),
+
+              // Right Column: Database Backup & Restore Center
+              Expanded(
+                child: Container(
+                  padding: const EdgeInsets.all(24),
+                  decoration: BoxDecoration(
+                    color: isDark ? const Color(0xFF1E293B) : Colors.white,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(
+                        color: isDark
+                            ? const Color(0xFF334155)
+                            : const Color(0xFFE2E8F0)),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.all(10),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFF10B981)
+                                  .withValues(alpha: 0.12),
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: const Icon(Icons.shield_rounded,
+                                color: Color(0xFF10B981), size: 24),
+                          ),
+                          const SizedBox(width: 12),
+                          const Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text('1-Click SQLite Backup & Restore',
+                                    style: TextStyle(
+                                        fontSize: 15,
+                                        fontWeight: FontWeight.bold)),
+                                Text(
+                                    'Instant safe snapshot with rollback capability',
+                                    style: TextStyle(
+                                        fontSize: 11, color: Colors.grey)),
+                              ],
+                            ),
+                          ),
+                          ElevatedButton.icon(
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: const Color(0xFF10B981),
+                              foregroundColor: Colors.white,
+                              shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(8)),
+                            ),
+                            icon: _isCreatingBackup
+                                ? const SizedBox(
+                                    width: 14,
+                                    height: 14,
+                                    child: CircularProgressIndicator(
+                                        strokeWidth: 2, color: Colors.white))
+                                : const Icon(Icons.save_rounded, size: 16),
+                            label: Text(
+                                _isCreatingBackup ? 'Saving...' : 'Backup Now'),
+                            onPressed:
+                                _isCreatingBackup ? null : _createInstantBackup,
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 16),
+                      Container(
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: isDark
+                              ? const Color(0xFF0F172A)
+                              : const Color(0xFFF8FAFC),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(
+                              color: isDark
+                                  ? const Color(0xFF334155)
+                                  : const Color(0xFFE2E8F0)),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                const Icon(Icons.schedule_rounded,
+                                    size: 18, color: Color(0xFF4F46E5)),
+                                const SizedBox(width: 8),
+                                const Expanded(
+                                  child: Text(
+                                    'Automated Backup Scheduler & Retention',
+                                    style: TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.bold),
+                                  ),
+                                ),
+                                Switch(
+                                  value: _autoBackupEnabled,
+                                  onChanged: (v) =>
+                                      setState(() => _autoBackupEnabled = v),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 8),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: SmartMenuDropdown<String>(
+                                    value: _backupFrequency,
+                                    items: const ['daily', 'weekly', 'custom'],
+                                    decoration: const InputDecoration(
+                                      labelText: 'Frequency',
+                                      isDense: true,
+                                      border: OutlineInputBorder(),
+                                    ),
+                                    labelBuilder: (val) => switch (val) {
+                                      'weekly' => 'Weekly (7d)',
+                                      'custom' => 'Custom Hours',
+                                      _ => 'Daily (24h)',
+                                    },
+                                    onChanged: (v) =>
+                                        setState(() => _backupFrequency = v),
+                                  ),
+                                ),
+                                if (_backupFrequency == 'custom') ...[
+                                  const SizedBox(width: 8),
+                                  SizedBox(
+                                    width: 100,
+                                    child: TextField(
+                                      controller: _backupIntervalHoursCtrl,
+                                      keyboardType: TextInputType.number,
+                                      decoration: const InputDecoration(
+                                        labelText: 'Every (hrs)',
+                                        isDense: true,
+                                        border: OutlineInputBorder(),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                                const SizedBox(width: 8),
+                                SizedBox(
+                                  width: 110,
+                                  child: TextField(
+                                    controller: _backupRetentionCtrl,
+                                    keyboardType: TextInputType.number,
+                                    decoration: const InputDecoration(
+                                      labelText: 'Keep Last N',
+                                      isDense: true,
+                                      border: OutlineInputBorder(),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                ElevatedButton(
+                                  onPressed: _isSavingBackupSchedule
+                                      ? null
+                                      : () async {
+                                          final messenger =
+                                              ScaffoldMessenger.of(context);
+                                          setState(() =>
+                                              _isSavingBackupSchedule = true);
+                                          try {
+                                            final hrs = int.tryParse(
+                                                    _backupIntervalHoursCtrl
+                                                        .text
+                                                        .trim()) ??
+                                                24;
+                                            final keep = int.tryParse(
+                                                    _backupRetentionCtrl.text
+                                                        .trim()) ??
+                                                10;
+                                            final updated =
+                                                widget.settings.copyWith(
+                                              autoBackupEnabled:
+                                                  _autoBackupEnabled,
+                                              backupFrequency: _backupFrequency,
+                                              backupIntervalHours:
+                                                  hrs > 0 ? hrs : 24,
+                                              backupRetentionCount:
+                                                  keep > 0 ? keep : 10,
+                                            );
+                                            final db = await DatabaseService
+                                                .initialize();
+                                            await db.updateBusinessSettings(
+                                                updated);
+                                            if (updated.autoBackupEnabled) {
+                                              await BackupUpdateService.instance
+                                                  .runScheduledBackupIfDue(
+                                                settings: updated,
+                                                db: db,
+                                              );
+                                              await _loadBackups();
+                                            }
+                                            widget.onSettingsUpdated(updated);
+                                            if (mounted) {
+                                              messenger.showSnackBar(
+                                                const SnackBar(
+                                                  content: Text(
+                                                      'Automated backup schedule saved!'),
+                                                  backgroundColor:
+                                                      Color(0xFF10B981),
+                                                ),
+                                              );
+                                            }
+                                          } catch (e) {
+                                            if (mounted) {
+                                              messenger.showSnackBar(
+                                                SnackBar(
+                                                  content: Text(
+                                                      'Failed to save backup schedule: $e'),
+                                                  backgroundColor: Colors.red,
+                                                ),
+                                              );
+                                            }
+                                          } finally {
+                                            if (mounted) {
+                                              setState(() =>
+                                                  _isSavingBackupSchedule =
+                                                      false);
+                                            }
+                                          }
+                                        },
+                                  child: Text(_isSavingBackupSchedule
+                                      ? 'Saving...'
+                                      : 'Save Schedule'),
+                                ),
+                              ],
+                            ),
+                            if (widget.settings.lastAutoBackupAt.isNotEmpty)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 6),
+                                child: Text(
+                                  'Last Auto Backup: ${widget.settings.lastAutoBackupAt}',
+                                  style: const TextStyle(
+                                      fontSize: 10.5, color: Colors.grey),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      Row(
+                        children: [
+                          Text(
+                            'Stored Database Backups (${_backupFiles.length})',
+                            style: const TextStyle(
+                                fontSize: 12, fontWeight: FontWeight.bold),
+                          ),
+                          const Spacer(),
+                          OutlinedButton.icon(
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: const Color(0xFFEF4444),
+                              side: const BorderSide(color: Color(0xFFEF4444)),
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 10, vertical: 6),
+                              shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(6)),
+                            ),
+                            icon:
+                                const Icon(Icons.bug_report_rounded, size: 14),
+                            label: Text(
+                              PosLocalization.tr('View Error Logs',
+                                  settings: widget.settings),
+                              style: const TextStyle(
+                                  fontSize: 11, fontWeight: FontWeight.bold),
+                            ),
+                            onPressed: () => SystemLogsDialog.show(context),
+                          ),
+                          const SizedBox(width: 8),
+                          IconButton(
+                            icon: const Icon(Icons.refresh, size: 18),
+                            tooltip: 'Refresh Backups',
+                            onPressed: _loadBackups,
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      Container(
+                        constraints: const BoxConstraints(maxHeight: 280),
+                        decoration: BoxDecoration(
+                          color: isDark
+                              ? const Color(0xFF0F172A)
+                              : const Color(0xFFF8FAFC),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(
+                              color: isDark
+                                  ? const Color(0xFF334155)
+                                  : const Color(0xFFE2E8F0)),
+                        ),
+                        child: _isLoadingBackups
+                            ? const Center(
+                                child: Padding(
+                                    padding: EdgeInsets.all(24),
+                                    child: CircularProgressIndicator()))
+                            : _backupFiles.isEmpty
+                                ? Center(
+                                    child: Padding(
+                                      padding: const EdgeInsets.all(24),
+                                      child: Column(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          const Icon(Icons.folder_open_rounded,
+                                              size: 36, color: Colors.grey),
+                                          const SizedBox(height: 8),
+                                          Text(
+                                            'No manual backups saved yet.\nClick "Backup Now" to create your first safe snapshot.',
+                                            textAlign: TextAlign.center,
+                                            style: TextStyle(
+                                                fontSize: 11,
+                                                color: Colors.grey.shade500),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  )
+                                : ListView.separated(
+                                    shrinkWrap: true,
+                                    itemCount: _backupFiles.length,
+                                    separatorBuilder: (_, __) =>
+                                        const Divider(height: 1),
+                                    itemBuilder: (ctx, idx) {
+                                      final item = _backupFiles[idx];
+                                      final name = item.path
+                                          .split(Platform.pathSeparator)
+                                          .last;
+                                      FileStat? stat;
+                                      try {
+                                        stat = item.statSync();
+                                      } catch (_) {
+                                        stat = null;
+                                      }
+                                      return ListTile(
+                                        dense: true,
+                                        leading: const Icon(
+                                            Icons.storage_rounded,
+                                            color: Color(0xFF0038B8),
+                                            size: 20),
+                                        title: Text(
+                                          name,
+                                          style: const TextStyle(
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w600),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                        subtitle: Text(
+                                          stat != null
+                                              ? 'Size: ${_formatFileSize(stat.size)} • Date: ${_formatFileDate(stat.modified)}'
+                                              : 'Backup file unavailable',
+                                          style: const TextStyle(
+                                              fontSize: 10, color: Colors.grey),
+                                        ),
+                                        trailing: OutlinedButton(
+                                          style: OutlinedButton.styleFrom(
+                                            foregroundColor: Colors.red,
+                                            side: const BorderSide(
+                                                color: Colors.red),
+                                            padding: const EdgeInsets.symmetric(
+                                                horizontal: 10, vertical: 4),
+                                            minimumSize: Size.zero,
+                                            tapTargetSize: MaterialTapTargetSize
+                                                .shrinkWrap,
+                                          ),
+                                          onPressed: () =>
+                                              _confirmAndRestoreBackup(item),
+                                          child: const Text('Restore',
+                                              style: TextStyle(fontSize: 11)),
+                                        ),
+                                      );
+                                    },
+                                  ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}

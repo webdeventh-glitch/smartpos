@@ -4,6 +4,7 @@ import '../../services/app_logger.dart';
 import '../../services/database_service.dart';
 import '../../services/thermal_printer_service.dart';
 import '../../services/localization_service.dart';
+import '../../widgets/smart_menu_dropdown.dart';
 
 /// Modular ESC/POS Thermal Printer Management & Auto-Print settings panel
 /// embedded inside Settings -> Bill Customization & Printing (Step 4.1).
@@ -133,50 +134,38 @@ class _PrinterManagementSectionState extends State<PrinterManagementSection> {
                   Row(
                     children: [
                       Expanded(
-                        child: DropdownButtonFormField<String>(
-                          initialValue: connType,
+                        child: SmartMenuDropdown<String>(
+                          value: connType,
+                          items: const ['network', 'windows'],
                           decoration: InputDecoration(
                             labelText: PosLocalization.tr('Connection Type'),
                             isDense: true,
                             border: const OutlineInputBorder(),
                           ),
-                          items: [
-                            DropdownMenuItem(
-                                value: 'network',
-                                child: Text(PosLocalization.tr(
-                                    'Network (LAN TCP/IP)'))),
-                            DropdownMenuItem(
-                                value: 'windows',
-                                child: Text(PosLocalization.tr(
-                                    'Windows USB / Shared'))),
-                          ],
-                          onChanged: (v) {
-                            if (v != null) setDlgState(() => connType = v);
-                          },
+                          labelBuilder: (val) => PosLocalization.tr(
+                            val == 'windows'
+                                ? 'Windows USB / Shared'
+                                : 'Network (LAN TCP/IP)',
+                          ),
+                          onChanged: (v) => setDlgState(() => connType = v),
                         ),
                       ),
                       const SizedBox(width: 10),
                       Expanded(
-                        child: DropdownButtonFormField<String>(
-                          initialValue: paperWidth,
+                        child: SmartMenuDropdown<String>(
+                          value: paperWidth,
+                          items: const ['80mm', '58mm'],
                           decoration: InputDecoration(
                             labelText: PosLocalization.tr('Roll Width'),
                             isDense: true,
                             border: const OutlineInputBorder(),
                           ),
-                          items: [
-                            DropdownMenuItem(
-                                value: '80mm',
-                                child: Text(
-                                    PosLocalization.tr('80mm (48 chars)'))),
-                            DropdownMenuItem(
-                                value: '58mm',
-                                child: Text(
-                                    PosLocalization.tr('58mm (32 chars)'))),
-                          ],
-                          onChanged: (v) {
-                            if (v != null) setDlgState(() => paperWidth = v);
-                          },
+                          labelBuilder: (val) => PosLocalization.tr(
+                            val == '58mm'
+                                ? '58mm (32 chars)'
+                                : '80mm (48 chars)',
+                          ),
+                          onChanged: (v) => setDlgState(() => paperWidth = v),
                         ),
                       ),
                     ],
@@ -227,20 +216,17 @@ class _PrinterManagementSectionState extends State<PrinterManagementSection> {
                     ),
                   ],
                   const SizedBox(height: 12),
-                  DropdownButtonFormField<String>(
-                    initialValue: capProfile,
+                  SmartMenuDropdown<String>(
+                    value: capProfile,
+                    items: ThermalPrinterService.capabilityProfiles,
                     decoration: InputDecoration(
                       labelText:
                           PosLocalization.tr('Capability Profile (ESC/POS)'),
                       isDense: true,
                       border: const OutlineInputBorder(),
                     ),
-                    items: ThermalPrinterService.capabilityProfiles
-                        .map((p) => DropdownMenuItem(value: p, child: Text(p)))
-                        .toList(),
-                    onChanged: (v) {
-                      if (v != null) setDlgState(() => capProfile = v);
-                    },
+                    labelBuilder: (p) => p,
+                    onChanged: (v) => setDlgState(() => capProfile = v),
                   ),
                   const SizedBox(height: 8),
                   SwitchListTile.adaptive(

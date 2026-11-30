@@ -372,9 +372,13 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
       final qty = (item['quantity'] as num).toDouble();
       final bonusQty = (item['bonus_quantity'] as num?)?.toDouble() ?? 0.0;
       final unitMult = (item['unit_multiplier'] as num?)?.toDouble() ?? 1.0;
-      final stockDelta = (qty + bonusQty) * (unitMult > 0 ? unitMult : 1.0);
+      final safeMult = unitMult > 0 ? unitMult : 1.0;
+      final stockDelta = (qty + bonusQty) * safeMult;
       final unitCost = (item['purchase_price'] as num?)?.toDouble() ??
           (item['unit_cost'] as num?)?.toDouble();
+      final baseUnitCost = unitCost != null
+          ? double.parse((unitCost / safeMult).toStringAsFixed(2))
+          : null;
       final sellingPrice = (item['selling_price'] as num?)?.toDouble();
       final batchNo =
           (item['batch_number'] ?? item['lot_number'])?.toString().trim();
@@ -384,8 +388,10 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
 
       if (productId != null) {
         if (isReceived) {
-          double? resolvedCost = unitCost;
-          if (unitCost != null && useWeightedAverageCost && stockDelta > 0) {
+          double? resolvedCost = baseUnitCost;
+          if (baseUnitCost != null &&
+              useWeightedAverageCost &&
+              stockDelta > 0) {
             if (variationId != null) {
               final vRows = await txn.query(
                 'variations',
@@ -400,11 +406,12 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
                         .clamp(0.0, double.infinity);
                 final oldCost =
                     (vRows.first['purchase_price'] as num?)?.toDouble() ??
-                        unitCost;
+                        baseUnitCost;
                 final totalQty = oldQty + stockDelta;
                 if (oldQty > 0 && totalQty > 0) {
                   resolvedCost = double.parse(
-                    (((oldQty * oldCost) + (stockDelta * unitCost)) / totalQty)
+                    (((oldQty * oldCost) + (stockDelta * baseUnitCost)) /
+                            totalQty)
                         .toStringAsFixed(2),
                   );
                 }
@@ -423,11 +430,12 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
                         .clamp(0.0, double.infinity);
                 final oldCost =
                     (pRows.first['purchase_price'] as num?)?.toDouble() ??
-                        unitCost;
+                        baseUnitCost;
                 final totalQty = oldQty + stockDelta;
                 if (oldQty > 0 && totalQty > 0) {
                   resolvedCost = double.parse(
-                    (((oldQty * oldCost) + (stockDelta * unitCost)) / totalQty)
+                    (((oldQty * oldCost) + (stockDelta * baseUnitCost)) /
+                            totalQty)
                         .toStringAsFixed(2),
                   );
                 }
@@ -643,10 +651,13 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
               ? 0.0
               : ((item['bonus_quantity'] as num?)?.toDouble() ?? 0.0);
           final unitMult = (item['unit_multiplier'] as num?)?.toDouble() ?? 1.0;
-          final stockDelta =
-              (remainingQty + bonusQty) * (unitMult > 0 ? unitMult : 1.0);
-          final unitCost = (item['purchase_price'] as num?)?.toDouble() ??
+          final safeMult = unitMult > 0 ? unitMult : 1.0;
+          final stockDelta = (remainingQty + bonusQty) * safeMult;
+          final rawUnitCost = (item['purchase_price'] as num?)?.toDouble() ??
               (item['unit_cost'] as num?)?.toDouble();
+          final unitCost = rawUnitCost != null
+              ? double.parse((rawUnitCost / safeMult).toStringAsFixed(2))
+              : null;
           final sellingPrice = (item['selling_price'] as num?)?.toDouble();
           final batchNo =
               (item['batch_number'] ?? item['lot_number'])?.toString().trim();
@@ -1332,16 +1343,19 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
 
         final productId = line['product_id'] as int?;
         final variationId = line['variation_id'] as int?;
+        final baseUnitCost = unitCost > 0
+            ? double.parse((unitCost / safeMult).toStringAsFixed(2))
+            : 0.0;
         if (productId != null) {
-          if (variationId != null && unitCost > 0) {
+          if (variationId != null && baseUnitCost > 0) {
             await txn.rawUpdate(
               'UPDATE variations SET purchase_price = ? WHERE id = ?',
-              [unitCost, variationId],
+              [baseUnitCost, variationId],
             );
-          } else if (unitCost > 0) {
+          } else if (baseUnitCost > 0) {
             await txn.rawUpdate(
               'UPDATE products SET purchase_price = ? WHERE id = ?',
-              [unitCost, productId],
+              [baseUnitCost, productId],
             );
           }
           if (sellingPrice != null && sellingPrice > 0) {

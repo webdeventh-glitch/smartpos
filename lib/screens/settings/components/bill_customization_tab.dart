@@ -1,0 +1,1219 @@
+import 'package:flutter/material.dart';
+import '../../../models/models.dart';
+import '../../../services/localization_service.dart';
+import '../../../services/number_to_words_service.dart';
+import '../../../widgets/smart_menu_dropdown.dart';
+import '../printer_management_section.dart';
+import 'receipt_preview_panel.dart';
+import 'receipt_settings_controller.dart';
+import 'settings_ui_cards.dart';
+
+/// Quick invoice layout presets, column visibility toggles, and bilingual
+/// printing section embedded in Tab 3 (InvoiceSchemesTab).
+class InvoiceLayoutsSection extends StatelessWidget {
+  final ReceiptSettingsController controller;
+  final BusinessSettings settings;
+  final BusinessSettings Function() buildFullSnapshot;
+  final Function(BusinessSettings) onSettingsUpdated;
+  final String currencySymbol;
+  final String currencyCode;
+
+  const InvoiceLayoutsSection({
+    super.key,
+    required this.controller,
+    required this.settings,
+    required this.buildFullSnapshot,
+    required this.onSettingsUpdated,
+    required this.currencySymbol,
+    required this.currencyCode,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final primaryColor =
+        isDark ? const Color(0xFF818CF8) : const Color(0xFF0038B8);
+    return AnimatedBuilder(
+      animation: controller,
+      builder: (context, _) =>
+          _buildInvoiceLayoutsSection(context, isDark, primaryColor),
+    );
+  }
+
+  Widget _buildInvoiceLayoutsSection(
+    BuildContext context,
+    bool isDark,
+    Color primaryColor,
+  ) {
+    return Container(
+      padding: const EdgeInsets.all(22),
+      decoration: BoxDecoration(
+        color: isDark ? const Color(0xFF1E293B) : Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+            color: isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0)),
+        boxShadow: [
+          BoxShadow(
+            color: isDark ? Colors.black26 : const Color(0x04000000),
+            blurRadius: 10,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Section Header
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF4F46E5).withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: const Icon(Icons.design_services_rounded,
+                        color: Color(0xFF4F46E5), size: 24),
+                  ),
+                  const SizedBox(width: 14),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Invoice Layouts & Print Designs',
+                        style: TextStyle(
+                          fontSize: 17,
+                          fontWeight: FontWeight.w900,
+                          color:
+                              isDark ? Colors.white : const Color(0xFF0F172A),
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        'Select layout format and configure columns for Batch No., Expiry Date, Khata balance & Warranties.',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: isDark
+                              ? const Color(0xFF94A3B8)
+                              : const Color(0xFF64748B),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+              Row(
+                children: [
+                  OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: const Color(0xFF4F46E5),
+                      side: const BorderSide(color: Color(0xFF4F46E5)),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 14, vertical: 10),
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(8)),
+                    ),
+                    icon: const Icon(Icons.preview_rounded, size: 16),
+                    label: const Text('Live A4 Preview',
+                        style: TextStyle(
+                            fontWeight: FontWeight.bold, fontSize: 12)),
+                    onPressed: () => controller.openUniversalPreviewDialog(
+                        context, settings),
+                  ),
+                  const SizedBox(width: 10),
+                  ElevatedButton.icon(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFF0284C7),
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 14, vertical: 10),
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(8)),
+                    ),
+                    icon: const Icon(Icons.print_outlined, size: 16),
+                    label: const Text('Test Print',
+                        style: TextStyle(
+                            fontWeight: FontWeight.bold, fontSize: 12)),
+                    onPressed: () =>
+                        controller.testPrintSampleReceipt(context, settings),
+                  ),
+                  const SizedBox(width: 10),
+                  ElevatedButton.icon(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFF10B981),
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 16, vertical: 10),
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(8)),
+                    ),
+                    icon: const Icon(Icons.save_rounded, size: 16),
+                    label: Text(
+                        controller.isSaving ? 'Saving...' : 'Save Layout',
+                        style: const TextStyle(
+                            fontWeight: FontWeight.bold, fontSize: 12)),
+                    onPressed: controller.isSaving
+                        ? null
+                        : () => controller.save(context,
+                            buildFullSnapshot: buildFullSnapshot,
+                            onSettingsUpdated: onSettingsUpdated),
+                  ),
+                ],
+              ),
+            ],
+          ),
+          const SizedBox(height: 20),
+          const Divider(height: 1),
+          const SizedBox(height: 16),
+
+          // 1. Template Design Picker (Ultimate POS Style)
+          const Text(
+            'Invoice Template Design',
+            style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'Choose your layout style. Detailed A4 includes Batch & Expiry columns recommended for Medicine, Pharmacy & Wholesale agencies.',
+            style: TextStyle(
+                fontSize: 11.5,
+                color:
+                    isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B)),
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              _buildLayoutDesignCard(
+                title: 'Detailed A4 (Agency & Expiry)',
+                badge: 'Recommended',
+                badgeColor: const Color(0xFF10B981),
+                desc:
+                    'Full-feature 9-column invoice with Batch No., Expiry Date, Bonus, Rate, Discount, Khata Due & Drug Act 1976 Form 2A Warranty.',
+                icon: Icons.local_hospital_rounded,
+                selected: controller.paperSize == 'a4' &&
+                    controller.invoiceLayoutDesign == 'detailed',
+                onTap: () {
+                  controller.update(() {
+                    controller.paperSize = 'a4';
+                    controller.invoiceLayoutDesign = 'detailed';
+                    controller.showBatchOnInvoice = true;
+                    controller.showExpiryOnInvoice = true;
+                    controller.showWarrantyOnInvoice = true;
+                  });
+                },
+                isDark: isDark,
+              ),
+              const SizedBox(width: 12),
+              _buildLayoutDesignCard(
+                title: 'Classic A4 (Standard Retail)',
+                badge: 'General Trading',
+                badgeColor: const Color(0xFF0284C7),
+                desc:
+                    'Clean corporate layout without batch/expiry columns for general retail, electronics, garments & supermarkets.',
+                icon: Icons.description_rounded,
+                selected: controller.paperSize == 'a4' &&
+                    controller.invoiceLayoutDesign == 'classic',
+                onTap: () {
+                  controller.update(() {
+                    controller.paperSize = 'a4';
+                    controller.invoiceLayoutDesign = 'classic';
+                    controller.showBatchOnInvoice = false;
+                    controller.showExpiryOnInvoice = false;
+                  });
+                },
+                isDark: isDark,
+              ),
+              const SizedBox(width: 12),
+              _buildLayoutDesignCard(
+                title: '80mm Thermal Slip (POS)',
+                badge: 'Counter Roll',
+                badgeColor: const Color(0xFF7C3AED),
+                desc:
+                    'Standard thermal receipt roll for rapid checkout, customer slips, and thermal POS printers.',
+                icon: Icons.receipt_long_rounded,
+                selected: controller.paperSize == '80mm',
+                onTap: () {
+                  controller.update(() => controller.paperSize = '80mm');
+                },
+                isDark: isDark,
+              ),
+              const SizedBox(width: 12),
+              _buildLayoutDesignCard(
+                title: '58mm Mini Thermal',
+                badge: 'Mobile Bluetooth',
+                badgeColor: const Color(0xFFD97706),
+                desc:
+                    'Compact mobile slip for handheld Bluetooth and delivery printers.',
+                icon: Icons.receipt_rounded,
+                selected: controller.paperSize == '58mm',
+                onTap: () {
+                  controller.update(() => controller.paperSize = '58mm');
+                },
+                isDark: isDark,
+              ),
+            ],
+          ),
+          const SizedBox(height: 24),
+          const Divider(height: 1),
+          const SizedBox(height: 16),
+
+          // 2. Product Columns & Elements Visibility
+          const Text(
+            'Product Columns & Print Elements',
+            style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'Enable or disable specific columns on the invoice table. Perfect for customizing medicine expiry details, brands, and customer ledger dues.',
+            style: TextStyle(
+                fontSize: 11.5,
+                color:
+                    isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B)),
+          ),
+          const SizedBox(height: 12),
+
+          Wrap(
+            spacing: 12,
+            runSpacing: 10,
+            children: [
+              _buildCheckboxChip(
+                label: 'Show Product Expiry Date',
+                value: controller.showExpiryOnInvoice,
+                icon: Icons.event_available_rounded,
+                onChanged: (val) => controller
+                    .update(() => controller.showExpiryOnInvoice = val),
+                isDark: isDark,
+              ),
+              _buildCheckboxChip(
+                label: 'Show Batch / Lot Number',
+                value: controller.showBatchOnInvoice,
+                icon: Icons.qr_code_scanner_rounded,
+                onChanged: (val) => controller
+                    .update(() => controller.showBatchOnInvoice = val),
+                isDark: isDark,
+              ),
+              _buildCheckboxChip(
+                label: 'Show Product Brand',
+                value: controller.showBrandOnInvoice,
+                icon: Icons.branding_watermark_rounded,
+                onChanged: (val) => controller
+                    .update(() => controller.showBrandOnInvoice = val),
+                isDark: isDark,
+              ),
+              _buildCheckboxChip(
+                label: 'Show SKU / Product Code',
+                value: controller.showSkuOnInvoice,
+                icon: Icons.barcode_reader,
+                onChanged: (val) =>
+                    controller.update(() => controller.showSkuOnInvoice = val),
+                isDark: isDark,
+              ),
+              _buildCheckboxChip(
+                label: 'Show Customer Khata Balance',
+                value: controller.showCustomerBalanceOnReceipt,
+                icon: Icons.account_balance_wallet_rounded,
+                onChanged: (val) => controller.update(
+                    () => controller.showCustomerBalanceOnReceipt = val),
+                isDark: isDark,
+              ),
+              _buildCheckboxChip(
+                label: 'Show Drug Act Legal Warranty',
+                value: controller.showWarrantyOnInvoice,
+                icon: Icons.verified_user_rounded,
+                onChanged: (val) => controller
+                    .update(() => controller.showWarrantyOnInvoice = val),
+                isDark: isDark,
+              ),
+              _buildCheckboxChip(
+                label: 'Show Amount in Words',
+                value: controller.showTotalInWords,
+                icon: Icons.spellcheck_rounded,
+                onChanged: (val) =>
+                    controller.update(() => controller.showTotalInWords = val),
+                isDark: isDark,
+              ),
+              _buildCheckboxChip(
+                label: 'Show FBR / Digital QR Code',
+                value: controller.showQrOnReceipt,
+                icon: Icons.qr_code_2_rounded,
+                onChanged: (val) =>
+                    controller.update(() => controller.showQrOnReceipt = val),
+                isDark: isDark,
+              ),
+              _buildCheckboxChip(
+                label: 'Show Tax Breakdown (GST / NTN)',
+                value: controller.showTaxBreakdownOnReceipt,
+                icon: Icons.percent_rounded,
+                onChanged: (val) => controller
+                    .update(() => controller.showTaxBreakdownOnReceipt = val),
+                isDark: isDark,
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: isDark ? const Color(0xFF1E293B) : const Color(0xFFF8FAFC),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                  color: isDark
+                      ? const Color(0xFF334155)
+                      : const Color(0xFFE2E8F0)),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // Row 1: Primary Language Selection
+                Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(8),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF10B981).withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: const Icon(Icons.language,
+                          size: 20, color: Color(0xFF10B981)),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            PosLocalization.tr(
+                              'Primary Language',
+                              primaryOverride: controller.primaryLanguage,
+                              secondaryOverride: controller.secondaryLanguage,
+                              enableSecondaryOverride:
+                                  controller.enableSecondaryLanguage,
+                            ),
+                            style: const TextStyle(
+                                fontWeight: FontWeight.bold, fontSize: 13),
+                          ),
+                          Text(
+                            controller.primaryLanguage == 'en'
+                                ? 'Default system language. Secondary language can optionally be enabled.'
+                                : 'Pure single-language mode: 100% of menus, screens, and receipts run in this language.',
+                            style: TextStyle(
+                                fontSize: 11,
+                                color:
+                                    isDark ? Colors.white60 : Colors.black54),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    SmartMenuDropdown<String>(
+                      value: controller.primaryLanguage,
+                      items: PosLocalization.supportedLanguages
+                          .map((l) => l.code)
+                          .toList(),
+                      compact: true,
+                      isExpanded: false,
+                      menuMinWidth: 210,
+                      textStyle: const TextStyle(
+                          fontSize: 13, fontWeight: FontWeight.w600),
+                      labelBuilder: (code) {
+                        final l = PosLocalization.supportedLanguages.firstWhere(
+                            (e) => e.code == code,
+                            orElse: () =>
+                                PosLocalization.supportedLanguages.first);
+                        return '${l.name} (${l.nativeName})';
+                      },
+                      onChanged: (val) {
+                        controller.update(() {
+                          controller.primaryLanguage = val;
+                          controller.totalInWordsLanguage = val;
+                          if (controller.primaryLanguage != 'en') {
+                            controller.enableSecondaryLanguage = false;
+                          }
+                        });
+                        controller.save(context,
+                            buildFullSnapshot: buildFullSnapshot,
+                            onSettingsUpdated: onSettingsUpdated,
+                            showSnackbar: true);
+                      },
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                const Divider(height: 1),
+                const SizedBox(height: 10),
+
+                // Row 2: Secondary Language (Only active when Primary is English)
+                if (controller.primaryLanguage != 'en') ...[
+                  Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                    decoration: BoxDecoration(
+                      color: isDark
+                          ? const Color(0xFF0F172A).withValues(alpha: 0.5)
+                          : const Color(0xFFF1F5F9),
+                      borderRadius: BorderRadius.circular(6),
+                      border: Border.all(
+                        color: isDark
+                            ? const Color(0xFF334155)
+                            : const Color(0xFFE2E8F0),
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.info_outline,
+                          size: 16,
+                          color: isDark
+                              ? const Color(0xFF94A3B8)
+                              : const Color(0xFF64748B),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            'Secondary language is not needed because Primary Language is set to ${controller.primaryLanguage.toUpperCase()}. The entire software runs purely in this language.',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontStyle: FontStyle.italic,
+                              color: isDark
+                                  ? const Color(0xFF94A3B8)
+                                  : const Color(0xFF64748B),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ] else ...[
+                  Row(
+                    children: [
+                      Checkbox(
+                        value: controller.enableSecondaryLanguage,
+                        activeColor: const Color(0xFF4F46E5),
+                        shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(4)),
+                        onChanged: (val) {
+                          controller.update(() => controller
+                              .enableSecondaryLanguage = val ?? false);
+                          controller.save(context,
+                              buildFullSnapshot: buildFullSnapshot,
+                              onSettingsUpdated: onSettingsUpdated,
+                              showSnackbar: true);
+                        },
+                      ),
+                      Expanded(
+                        child: GestureDetector(
+                          onTap: () {
+                            controller.update(() =>
+                                controller.enableSecondaryLanguage =
+                                    !controller.enableSecondaryLanguage);
+                            controller.save(context,
+                                buildFullSnapshot: buildFullSnapshot,
+                                onSettingsUpdated: onSettingsUpdated,
+                                showSnackbar: true);
+                          },
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  const Text(
+                                    'Enable Secondary Language (Optional)',
+                                    style: TextStyle(
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 13),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 6, vertical: 1.5),
+                                    decoration: BoxDecoration(
+                                      color: controller.enableSecondaryLanguage
+                                          ? const Color(0xFF4F46E5)
+                                              .withValues(alpha: 0.12)
+                                          : (isDark
+                                              ? Colors.white10
+                                              : const Color(0xFFF1F5F9)),
+                                      borderRadius: BorderRadius.circular(4),
+                                    ),
+                                    child: Text(
+                                      controller.enableSecondaryLanguage
+                                          ? 'Active'
+                                          : 'Disabled (Clean UI)',
+                                      style: TextStyle(
+                                        fontSize: 10,
+                                        fontWeight: FontWeight.bold,
+                                        color:
+                                            controller.enableSecondaryLanguage
+                                                ? const Color(0xFF4F46E5)
+                                                : (isDark
+                                                    ? Colors.white54
+                                                    : Colors.black45),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              Text(
+                                controller.enableSecondaryLanguage
+                                    ? 'Show bilingual subtitles on navigation sidebar and secondary receipt translations'
+                                    : 'When disabled, only primary language is displayed across the entire app with zero clutter',
+                                style: TextStyle(
+                                    fontSize: 11,
+                                    color: isDark
+                                        ? Colors.white60
+                                        : Colors.black54),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      if (controller.enableSecondaryLanguage) ...[
+                        const SizedBox(width: 12),
+                        SmartMenuDropdown<String>(
+                          value: controller.secondaryLanguage != 'en'
+                              ? controller.secondaryLanguage
+                              : 'ur',
+                          items: PosLocalization.secondaryLanguageOptions
+                              .map((l) => l.code)
+                              .toList(),
+                          compact: true,
+                          isExpanded: false,
+                          menuMinWidth: 210,
+                          textStyle: const TextStyle(
+                              fontSize: 13, fontWeight: FontWeight.w600),
+                          labelBuilder: (code) {
+                            final l = PosLocalization.secondaryLanguageOptions
+                                .firstWhere((e) => e.code == code,
+                                    orElse: () => PosLocalization
+                                        .secondaryLanguageOptions.first);
+                            return '${l.name} (${l.nativeName})';
+                          },
+                          onChanged: (val) {
+                            controller.update(
+                                () => controller.secondaryLanguage = val);
+                            controller.save(context,
+                                buildFullSnapshot: buildFullSnapshot,
+                                onSettingsUpdated: onSettingsUpdated,
+                                showSnackbar: true);
+                          },
+                        ),
+                      ],
+                    ],
+                  ),
+                ],
+
+                // Row 3: Live Preview Banner (when Show Amount in Words is enabled)
+                if (controller.showTotalInWords) ...[
+                  const SizedBox(height: 10),
+                  Container(
+                    width: double.infinity,
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                    decoration: BoxDecoration(
+                      color: isDark
+                          ? const Color(0xFF0F172A)
+                          : const Color(0xFFEFF6FF),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(
+                          color: isDark
+                              ? const Color(0xFF1E3A8A)
+                              : const Color(0xFFBFDBFE)),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            const Icon(Icons.preview_rounded,
+                                size: 14, color: Color(0xFF3B82F6)),
+                            const SizedBox(width: 6),
+                            Text(
+                              'Live Words Preview (${currencySymbol.isNotEmpty ? currencySymbol : "Rs"} 3,650.00):',
+                              style: const TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.bold,
+                                  color: Color(0xFF3B82F6)),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          'Primary (${controller.primaryLanguage.toUpperCase()}): ${NumberToWordsService.convert(3650.0, language: controller.primaryLanguage, currencySymbol: currencySymbol, currencyCode: currencyCode)}',
+                          style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: isDark
+                                  ? Colors.white70
+                                  : const Color(0xFF1E293B)),
+                        ),
+                        if (controller.enableSecondaryLanguage) ...[
+                          const SizedBox(height: 2),
+                          Text(
+                            'Secondary (${controller.secondaryLanguage.toUpperCase()}): ${NumberToWordsService.convert(3650.0, language: controller.secondaryLanguage, currencySymbol: currencySymbol, currencyCode: currencyCode)}',
+                            style: TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w600,
+                                color: isDark
+                                    ? const Color(0xFFA7F3D0)
+                                    : const Color(0xFF059669)),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 12),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    ElevatedButton.icon(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFF10B981),
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 18, vertical: 10),
+                        shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(8)),
+                        elevation: 0,
+                      ),
+                      icon: const Icon(Icons.check_circle_rounded, size: 16),
+                      label: Text(
+                        controller.isSaving
+                            ? 'Saving...'
+                            : 'Save Language & Invoice Settings',
+                        style: const TextStyle(
+                            fontWeight: FontWeight.bold, fontSize: 12),
+                      ),
+                      onPressed: controller.isSaving
+                          ? null
+                          : () => controller.save(context,
+                              buildFullSnapshot: buildFullSnapshot,
+                              onSettingsUpdated: onSettingsUpdated,
+                              showSnackbar: true),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 20),
+          const Divider(height: 1),
+          const SizedBox(height: 16),
+
+          // 3. Invoice Header Title & Customization
+          Row(
+            children: [
+              Expanded(
+                child: TextFormField(
+                  controller: controller.invoiceHeadingCtrl,
+                  decoration: const InputDecoration(
+                    labelText:
+                        'Invoice Heading / Title (e.g. TAX INVOICE, COMMERCIAL INVOICE)',
+                    prefixIcon: Icon(Icons.title_rounded, size: 18),
+                    isDense: true,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: TextFormField(
+                  controller: controller.taglineCtrl,
+                  decoration: const InputDecoration(
+                    labelText:
+                        'Header Sub-title / Agency License (e.g. Drug License # / NTN)',
+                    prefixIcon: Icon(Icons.subtitles_rounded, size: 18),
+                    isDense: true,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildLayoutDesignCard({
+    required String title,
+    required String badge,
+    required Color badgeColor,
+    required String desc,
+    required IconData icon,
+    required bool selected,
+    required VoidCallback onTap,
+    required bool isDark,
+  }) =>
+      SettingsLayoutDesignCard(
+        title: title,
+        badge: badge,
+        badgeColor: badgeColor,
+        desc: desc,
+        icon: icon,
+        selected: selected,
+        onTap: onTap,
+        isDark: isDark,
+      );
+
+  Widget _buildCheckboxChip({
+    required String label,
+    required bool value,
+    required IconData icon,
+    required ValueChanged<bool> onChanged,
+    required bool isDark,
+  }) =>
+      SettingsCheckboxChip(
+        label: label,
+        value: value,
+        icon: icon,
+        onChanged: onChanged,
+        isDark: isDark,
+      );
+}
+
+/// Thermal bill and A4 invoice customization tab (Tab 7 in SettingsScreen).
+class BillCustomizationTab extends StatelessWidget {
+  final ReceiptSettingsController controller;
+  final BusinessSettings settings;
+  final BusinessSettings Function() buildFullSnapshot;
+  final Function(BusinessSettings) onSettingsUpdated;
+  final String currencySymbol;
+
+  const BillCustomizationTab({
+    super.key,
+    required this.controller,
+    required this.settings,
+    required this.buildFullSnapshot,
+    required this.onSettingsUpdated,
+    required this.currencySymbol,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final primaryColor =
+        isDark ? const Color(0xFF818CF8) : const Color(0xFF0038B8);
+    return AnimatedBuilder(
+      animation: controller,
+      builder: (context, _) =>
+          _buildBillCustomizationTab(context, isDark, primaryColor),
+    );
+  }
+
+  Widget _buildBillCustomizationTab(
+    BuildContext context,
+    bool isDark,
+    Color primaryColor,
+  ) {
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // ESC/POS Thermal Printer & Auto-Print Setup (Phase 4.1)
+          PrinterManagementSection(
+            settings: settings,
+            onSettingsUpdated: onSettingsUpdated,
+          ),
+          const SizedBox(height: 24),
+
+          // Header Card
+          Container(
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(
+              color: isDark ? const Color(0xFF1E293B) : Colors.white,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                  color: isDark
+                      ? const Color(0xFF334155)
+                      : const Color(0xFFE2E8F0)),
+              boxShadow: [
+                BoxShadow(
+                  color: isDark ? Colors.black26 : const Color(0x04000000),
+                  blurRadius: 10,
+                  offset: const Offset(0, 4),
+                ),
+              ],
+            ),
+            child: Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: primaryColor.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child:
+                      Icon(Icons.print_rounded, color: primaryColor, size: 28),
+                ),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Bill Printing & Receipt Customization Setup',
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w900,
+                          color:
+                              isDark ? Colors.white : const Color(0xFF0F172A),
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Configure your thermal slip layout (80mm/58mm/A4), return policy, barcodes, verification QR code, and customer balance.',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          color: isDark
+                              ? const Color(0xFF94A3B8)
+                              : const Color(0xFF64748B),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 12),
+                OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: primaryColor,
+                    side: BorderSide(color: primaryColor),
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 14, vertical: 12),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(8)),
+                  ),
+                  icon: const Icon(Icons.preview_rounded, size: 18),
+                  label: const Text('Live Preview',
+                      style: TextStyle(fontWeight: FontWeight.bold)),
+                  onPressed: () =>
+                      controller.openUniversalPreviewDialog(context, settings),
+                ),
+                const SizedBox(width: 10),
+                ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF0284C7),
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 14, vertical: 12),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(8)),
+                  ),
+                  icon: const Icon(Icons.print_outlined, size: 18),
+                  label: const Text('Test Print',
+                      style: TextStyle(fontWeight: FontWeight.bold)),
+                  onPressed: () =>
+                      controller.testPrintSampleReceipt(context, settings),
+                ),
+                const SizedBox(width: 10),
+                ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF10B981),
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 18, vertical: 12),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(8)),
+                  ),
+                  icon: const Icon(Icons.save_rounded, size: 18),
+                  label: Text(
+                      controller.isSaving ? 'Saving...' : 'Save Settings',
+                      style: const TextStyle(fontWeight: FontWeight.bold)),
+                  onPressed: controller.isSaving
+                      ? null
+                      : () => controller.save(context,
+                          buildFullSnapshot: buildFullSnapshot,
+                          onSettingsUpdated: onSettingsUpdated),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 20),
+
+          // Two-column layout: Left Controls, Right Live Preview
+          LayoutBuilder(
+            builder: (ctx, constraints) {
+              final isWide = constraints.maxWidth >= 900;
+              final leftControls =
+                  _buildReceiptConfigControls(context, isDark, primaryColor);
+              final rightPreview = _buildLiveReceiptPreview(isDark);
+
+              if (isWide) {
+                return Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(flex: 3, child: leftControls),
+                    const SizedBox(width: 24),
+                    SizedBox(width: 380, child: rightPreview),
+                  ],
+                );
+              } else {
+                return Column(
+                  children: [
+                    leftControls,
+                    const SizedBox(height: 24),
+                    rightPreview,
+                  ],
+                );
+              }
+            },
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildReceiptConfigControls(
+    BuildContext context,
+    bool isDark,
+    Color primaryColor,
+  ) {
+    return Container(
+      padding: const EdgeInsets.all(22),
+      decoration: BoxDecoration(
+        color: isDark ? const Color(0xFF1E293B) : Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+            color: isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Paper Size Section
+          const Text(
+            'Receipt Paper Size / Printer Format',
+            style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            'Select the default format supported by your counter POS printer (80mm standard, 58mm portable, or A4 agency invoice).',
+            style: TextStyle(
+                fontSize: 12,
+                color:
+                    isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B)),
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              _buildPaperSizeOption(
+                label: '80mm Thermal',
+                desc: 'Standard Counter Roll',
+                icon: Icons.receipt_long,
+                value: '80mm',
+                isDark: isDark,
+              ),
+              const SizedBox(width: 12),
+              _buildPaperSizeOption(
+                label: '58mm Mini',
+                desc: 'Mobile Bluetooth / USB',
+                icon: Icons.receipt,
+                value: '58mm',
+                isDark: isDark,
+              ),
+              const SizedBox(width: 12),
+              _buildPaperSizeOption(
+                label: 'A4 Standard',
+                desc: 'Wholesale / Laser Page',
+                icon: Icons.description_rounded,
+                value: 'a4',
+                isDark: isDark,
+              ),
+            ],
+          ),
+          const SizedBox(height: 24),
+          const Divider(height: 1),
+          const SizedBox(height: 20),
+
+          // Header Text Inputs
+          const Text('Receipt Header & Sub-title',
+              style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
+          const SizedBox(height: 12),
+          TextFormField(
+            controller: controller.taglineCtrl,
+            onChanged: (_) => controller.update(() {}),
+            decoration: const InputDecoration(
+              labelText: 'Header Tagline / Business Slogan',
+              hintText: 'e.g. Wholesale & Retail Distributor',
+              prefixIcon: Icon(Icons.subtitles_rounded, size: 18),
+              isDense: true,
+            ),
+          ),
+          const SizedBox(height: 14),
+          TextFormField(
+            controller: controller.noteCtrl,
+            onChanged: (_) => controller.update(() {}),
+            decoration: const InputDecoration(
+              labelText: 'Header Greeting / Welcome Note',
+              hintText: 'e.g. Welcome to our store!',
+              prefixIcon: Icon(Icons.waving_hand_rounded, size: 18),
+              isDense: true,
+            ),
+          ),
+          const SizedBox(height: 24),
+          const Divider(height: 1),
+          const SizedBox(height: 20),
+
+          // Return Policy & Copies
+          const Text('Footer Terms & Print Copies',
+              style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
+          const SizedBox(height: 12),
+          TextFormField(
+            controller: controller.returnPolicyCtrl,
+            maxLines: 2,
+            onChanged: (_) => controller.update(() {}),
+            decoration: const InputDecoration(
+              labelText: 'Return & Exchange Policy / Warranty Terms',
+              hintText:
+                  'e.g. Goods once sold can only be exchanged within 7 days with original receipt.',
+              prefixIcon: Icon(Icons.policy_rounded, size: 18),
+              isDense: true,
+            ),
+          ),
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              Expanded(
+                child: SmartMenuDropdown<int>(
+                  value: controller.invoicePrintCopies,
+                  items: const [1, 2, 3],
+                  decoration: const InputDecoration(
+                    labelText: 'Number of Print Copies',
+                    prefixIcon: Icon(Icons.content_copy_rounded, size: 18),
+                    isDense: true,
+                  ),
+                  labelBuilder: (val) => switch (val) {
+                    2 => '2 Copies (Customer + Store Copy)',
+                    3 => '3 Copies (Customer + Store + Accounts)',
+                    _ => '1 Copy (Customer Receipt)',
+                  },
+                  onChanged: (val) => controller
+                      .update(() => controller.invoicePrintCopies = val),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 24),
+          const Divider(height: 1),
+          const SizedBox(height: 20),
+
+          // Toggles Section
+          const Text('Print Elements & Visibility Toggles',
+              style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
+          const SizedBox(height: 6),
+          Text(
+            'Turn sections ON or OFF to match your preferred thermal receipt length and detail level.',
+            style: TextStyle(
+                fontSize: 12,
+                color:
+                    isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B)),
+          ),
+          const SizedBox(height: 12),
+          _buildToggleRow(
+            title: 'Show Store Logo & Title',
+            desc: 'Prints business name and visual logo at receipt apex',
+            value: controller.showLogoOnReceipt,
+            onChanged: (val) =>
+                controller.update(() => controller.showLogoOnReceipt = val),
+            isDark: isDark,
+          ),
+          _buildToggleRow(
+            title: 'Show Code128 Barcode',
+            desc: 'Prints scannable barcode for instant returns and lookup',
+            value: controller.showBarcodeOnReceipt,
+            onChanged: (val) =>
+                controller.update(() => controller.showBarcodeOnReceipt = val),
+            isDark: isDark,
+          ),
+          _buildToggleRow(
+            title: 'Show Verification QR Code',
+            desc:
+                'Prints QR code for digital validation and electronic invoicing',
+            value: controller.showQrOnReceipt,
+            onChanged: (val) =>
+                controller.update(() => controller.showQrOnReceipt = val),
+            isDark: isDark,
+          ),
+          _buildToggleRow(
+            title: 'Show Customer Khata / Previous Dues',
+            desc:
+                'Displays previous outstanding balance and current total dues',
+            value: controller.showCustomerBalanceOnReceipt,
+            onChanged: (val) => controller
+                .update(() => controller.showCustomerBalanceOnReceipt = val),
+            isDark: isDark,
+          ),
+          _buildToggleRow(
+            title: 'Show Tax Breakdown (GST / VAT)',
+            desc: 'Displays itemized tax calculations and store NTN/STRN',
+            value: controller.showTaxBreakdownOnReceipt,
+            onChanged: (val) => controller
+                .update(() => controller.showTaxBreakdownOnReceipt = val),
+            isDark: isDark,
+          ),
+          _buildToggleRow(
+            title: 'Show Cashier / Operator Name',
+            desc: 'Displays the name of the cashier who billed the transaction',
+            value: controller.showCashierNameOnReceipt,
+            onChanged: (val) => controller
+                .update(() => controller.showCashierNameOnReceipt = val),
+            isDark: isDark,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildPaperSizeOption({
+    required String label,
+    required String desc,
+    required IconData icon,
+    required String value,
+    required bool isDark,
+  }) =>
+      SettingsPaperSizeOption(
+        label: label,
+        desc: desc,
+        icon: icon,
+        isSelected: controller.paperSize == value,
+        isDark: isDark,
+        onTap: () => controller.update(() => controller.paperSize = value),
+      );
+
+  Widget _buildToggleRow({
+    required String title,
+    required String desc,
+    required bool value,
+    required ValueChanged<bool> onChanged,
+    required bool isDark,
+  }) =>
+      SettingsToggleRow(
+        title: title,
+        desc: desc,
+        value: value,
+        onChanged: onChanged,
+        isDark: isDark,
+      );
+
+  Widget _buildLiveReceiptPreview(bool isDark) => ReceiptPreviewPanel(
+        isDark: isDark,
+        paperSize: controller.paperSize,
+        settings: settings,
+        tagline: controller.taglineCtrl.text.trim(),
+        note: controller.noteCtrl.text.trim(),
+        returnPolicy: controller.returnPolicyCtrl.text.trim(),
+        invoiceHeading: controller.invoiceHeadingCtrl.text.trim(),
+        primaryLanguage: controller.primaryLanguage,
+        currencyText: currencySymbol,
+        showLogoOnReceipt: controller.showLogoOnReceipt,
+        showCashierNameOnReceipt: controller.showCashierNameOnReceipt,
+        showTaxBreakdownOnReceipt: controller.showTaxBreakdownOnReceipt,
+        showCustomerBalanceOnReceipt: controller.showCustomerBalanceOnReceipt,
+        showBarcodeOnReceipt: controller.showBarcodeOnReceipt,
+        showQrOnReceipt: controller.showQrOnReceipt,
+        showBatchOnInvoice: controller.showBatchOnInvoice,
+        showExpiryOnInvoice: controller.showExpiryOnInvoice,
+        showTotalInWords: controller.showTotalInWords,
+        showWarrantyOnInvoice: controller.showWarrantyOnInvoice,
+      );
+}

@@ -13,6 +13,7 @@ import '../../services/print_service.dart';
 import '../../widgets/data_table_pagination_bar.dart';
 import '../../widgets/record_contact_payment_dialog.dart';
 import '../../widgets/searchable_select_dialog.dart';
+import '../../widgets/smart_menu_dropdown.dart';
 import '../../widgets/universal_print_preview_dialog.dart';
 import '../../services/localization_service.dart';
 
@@ -176,30 +177,23 @@ class _CustomersScreenState extends State<CustomersScreen> {
                           ),
                         ),
                         const SizedBox(height: 12),
-                        DropdownButtonFormField<String>(
-                          initialValue: calcType,
+                        SmartMenuDropdown<String>(
+                          value: calcType,
+                          items: [
+                            'percentage',
+                            if (priceGroups.isNotEmpty) 'selling_price_group',
+                          ],
                           decoration: InputDecoration(
                             labelText:
                                 PosLocalization.tr('Price Calculation Type'),
                             isDense: true,
                           ),
-                          items: [
-                            DropdownMenuItem(
-                              value: 'percentage',
-                              child: Text(PosLocalization.tr(
-                                  'Percentage (% Discount / Markup)')),
-                            ),
-                            if (priceGroups.isNotEmpty)
-                              DropdownMenuItem(
-                                value: 'selling_price_group',
-                                child: Text(
-                                    PosLocalization.tr('Selling Price Group')),
-                              ),
-                          ],
-                          onChanged: (v) {
-                            if (v == null) return;
-                            setFormState(() => calcType = v);
-                          },
+                          labelBuilder: (val) => PosLocalization.tr(
+                            val == 'selling_price_group'
+                                ? 'Selling Price Group'
+                                : 'Percentage (% Discount / Markup)',
+                          ),
+                          onChanged: (v) => setFormState(() => calcType = v),
                         ),
                         const SizedBox(height: 12),
                         if (calcType == 'percentage')

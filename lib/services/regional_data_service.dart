@@ -1,9 +1,9 @@
 import 'dart:ffi' as ffi;
 import 'dart:io';
 import 'dart:isolate';
-import 'dart:typed_data';
 import 'package:ffi/ffi.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:image/image.dart' as img;
 import 'package:path/path.dart' as p;
@@ -1223,6 +1223,8 @@ final class _OpenFileNameW extends ffi.Struct {
 
 /// Helper to pick files and manage persistent logos on Windows
 class NativeFileHelper {
+  static const MethodChannel _nativeFilePickerChannel =
+      MethodChannel('smartpos/native_file_picker');
   static bool _isDialogOpen = false;
 
   static ffi.Pointer<Utf16> _allocFilterUtf16(String pipeFilter) {
@@ -1391,6 +1393,22 @@ class NativeFileHelper {
     }
   }
 
+  static void _waitMouseButtonReleaseInIsolate() {
+    if (!Platform.isWindows) return;
+    try {
+      final user32 = ffi.DynamicLibrary.open('user32.dll');
+      final getAsyncKeyState = user32.lookupFunction<
+          ffi.Int16 Function(ffi.Int32), int Function(int)>('GetAsyncKeyState');
+      final kernel32 = ffi.DynamicLibrary.open('kernel32.dll');
+      final sleep = kernel32.lookupFunction<ffi.Void Function(ffi.Uint32),
+          void Function(int)>('Sleep');
+      for (var i = 0; i < 35; i++) {
+        if ((getAsyncKeyState(0x01) & 0x8000) == 0) break;
+        sleep(10);
+      }
+    } catch (_) {}
+  }
+
   static void _restoreForegroundWindow(int hwnd) {
     if (!Platform.isWindows) return;
     try {
@@ -1398,58 +1416,41 @@ class NativeFileHelper {
       final findWindow = user32.lookupFunction<
           ffi.IntPtr Function(ffi.Pointer<Utf16>, ffi.Pointer<Utf16>),
           int Function(ffi.Pointer<Utf16>, ffi.Pointer<Utf16>)>('FindWindowW');
-      final findWindowEx = user32.lookupFunction<
-          ffi.IntPtr Function(
-              ffi.IntPtr, ffi.IntPtr, ffi.Pointer<Utf16>, ffi.Pointer<Utf16>),
-          int Function(int, int, ffi.Pointer<Utf16>,
-              ffi.Pointer<Utf16>)>('FindWindowExW');
-      int targetHwnd = hwnd;
-      if (targetHwnd == 0) {
-        final clsPtr = 'FLUTTER_RUNNER_WIN32_WINDOW'.toNativeUtf16();
-        try {
-          targetHwnd = findWindow(clsPtr, ffi.nullptr);
-        } finally {
-          calloc.free(clsPtr);
-        }
-      }
-      if (targetHwnd == 0) return;
-
       final getAncestor = user32.lookupFunction<
           ffi.IntPtr Function(ffi.IntPtr, ffi.Uint32),
           int Function(int, int)>('GetAncestor');
-      final getWindow = user32.lookupFunction<
-          ffi.IntPtr Function(ffi.IntPtr, ffi.Uint32),
-          int Function(int, int)>('GetWindow');
-      final setFg = user32.lookupFunction<ffi.Int32 Function(ffi.IntPtr),
-          int Function(int)>('SetForegroundWindow');
-      final bringToTop = user32.lookupFunction<ffi.Int32 Function(ffi.IntPtr),
-          int Function(int)>('BringWindowToTop');
-      final setFocus = user32.lookupFunction<ffi.IntPtr Function(ffi.IntPtr),
-          int Function(int)>('SetFocus');
+      final postMessage = user32.lookupFunction<
+          ffi.Int32 Function(ffi.IntPtr, ffi.Uint32, ffi.IntPtr, ffi.IntPtr),
+          int Function(int, int, int, int)>('PostMessageW');
 
-      final rootHwnd = getAncestor(targetHwnd, 2); // GA_ROOT = 2
-      final targetRoot = rootHwnd != 0 ? rootHwnd : targetHwnd;
-      setFg(targetRoot);
-      bringToTop(targetRoot);
-
-      int flutterViewHwnd = 0;
-      final viewClsPtr = 'FLUTTERVIEW'.toNativeUtf16();
+      // Prefer our explicit Flutter top-level runner window over an arbitrary HWND.
+      int targetRoot = 0;
+      final clsPtr = 'FLUTTER_RUNNER_WIN32_WINDOW'.toNativeUtf16();
       try {
-        flutterViewHwnd = findWindowEx(targetRoot, 0, viewClsPtr, ffi.nullptr);
+        targetRoot = findWindow(clsPtr, ffi.nullptr);
       } finally {
-        calloc.free(viewClsPtr);
+        calloc.free(clsPtr);
       }
-      if (flutterViewHwnd == 0) {
-        flutterViewHwnd = getWindow(targetRoot, 5); // GW_CHILD fallback
+      if (targetRoot == 0 && hwnd != 0) {
+        final rootHwnd = getAncestor(hwnd, 2); // GA_ROOT = 2
+        targetRoot = rootHwnd != 0 ? rootHwnd : hwnd;
       }
-      setFocus(flutterViewHwnd != 0 ? flutterViewHwnd : targetRoot);
+      if (targetRoot == 0) return;
+
+      // Queue WM_APP + 101 (0x8065) asynchronously so FlutterWindow::MessageHandler
+      // restores foreground activation & FLUTTERVIEW focus cleanly on the next
+      // message loop tick without re-entering WndProc inside a Dart FFI call.
+      postMessage(targetRoot, 0x8000 + 101, 0, 0);
     } catch (_) {}
   }
 
   static String? _findSmartPickerExe() {
+    final exeDir = p.dirname(Platform.resolvedExecutable);
+    final runnerParent = Directory(exeDir).parent.path;
     final candidatePaths = [
-      p.join(p.dirname(Platform.resolvedExecutable), 'SmartPicker.exe'),
+      p.join(exeDir, 'SmartPicker.exe'),
       p.join(Directory.current.path, 'SmartPicker.exe'),
+      p.join(runnerParent, 'Release', 'SmartPicker.exe'),
       p.join(Directory.current.path, 'build', 'windows', 'x64', 'runner',
           'Release', 'SmartPicker.exe'),
       p.join(Directory.current.path, 'installer', 'tools', 'SmartPicker.exe'),
@@ -1468,32 +1469,47 @@ class NativeFileHelper {
     if (_isDialogOpen) return null;
     _isDialogOpen = true;
     final ownerHwnd = _getForegroundWindow();
+    var usedFallbackPicker = false;
     try {
       // Let the triggering PointerUpEvent / InkWell tap / scheduled frame unwind
-      // completely on Flutter's merged UI+Platform thread before opening Win32 UI.
+      // completely on Flutter's merged UI+Platform thread before opening picker.
       await Future<void>.delayed(const Duration(milliseconds: 32));
 
-      // 1. Primary: Run Win32 GetOpenFileNameW on a dedicated STA background
-      //    isolate so it never blocks or re-enters Flutter's merged UI thread.
+      // 1. Primary (official Flutter Windows pattern): Native COM IFileOpenDialog
+      //    owned directly by FLUTTER_RUNNER_WIN32_WINDOW via MethodChannel so
+      //    Windows natively manages modal disable/re-enable and focus restoration.
       if (Platform.isWindows) {
         try {
-          return await Isolate.run(
-              () => _runWin32OpenFileDialogInIsolate(title, filter));
+          final picked = await _nativeFilePickerChannel.invokeMethod<String>(
+            'pickFile',
+            {'title': title, 'filter': filter},
+          );
+          if (picked != null &&
+              picked.trim().isNotEmpty &&
+              File(picked).existsSync()) {
+            return picked;
+          }
+          return null;
+        } on MissingPluginException {
+          // Running in headless tests or non-Windows runner; fall through.
         } catch (e) {
-          debugPrint('Win32 GetOpenFileNameW isolate failed, falling back: $e');
+          debugPrint('MethodChannel IFileOpenDialog failed, falling back: $e');
         }
       }
 
-      // 2. Fallback: Native C# SmartPicker.exe
+      usedFallbackPicker = true;
+
+      // 2. Fallback: Out-of-process SmartPicker.exe
       final pickerExe = _findSmartPickerExe();
       if (pickerExe != null) {
         try {
           final res = await Process.run(
             pickerExe,
             [title, filter],
-          ).timeout(const Duration(seconds: 45), onTimeout: () {
+          ).timeout(const Duration(minutes: 3), onTimeout: () {
             return ProcessResult(0, -1, '', 'Timed out');
           });
+          await Isolate.run(_waitMouseButtonReleaseInIsolate);
           final picked = (res.stdout as String).trim();
           if (picked.isNotEmpty && File(picked).existsSync()) {
             return picked;
@@ -1504,7 +1520,7 @@ class NativeFileHelper {
         }
       }
 
-      // 3. High-performance STA PowerShell fallback with TopMost foreground form
+      // 3. Fallback: Out-of-process STA PowerShell
       try {
         final script = '''
 Add-Type -AssemblyName System.Windows.Forms
@@ -1527,22 +1543,36 @@ if (\$dialog.ShowDialog(\$form) -eq [System.Windows.Forms.DialogResult]::OK) {
         final res = await Process.run(
           'powershell',
           ['-STA', '-NoProfile', '-Command', script],
-        ).timeout(const Duration(seconds: 45), onTimeout: () {
+        ).timeout(const Duration(minutes: 3), onTimeout: () {
           return ProcessResult(0, -1, '', 'Timed out');
         });
 
+        await Isolate.run(_waitMouseButtonReleaseInIsolate);
         final picked = (res.stdout as String).trim();
         if (picked.isNotEmpty && File(picked).existsSync()) {
           return picked;
         }
+        return null;
       } catch (e) {
         debugPrint('PowerShell fallback file picker error: $e');
+      }
+
+      // 4. Last-resort fallback: Win32 GetOpenFileNameW in dedicated STA isolate
+      if (Platform.isWindows) {
+        try {
+          return await Isolate.run(
+              () => _runWin32OpenFileDialogInIsolate(title, filter));
+        } catch (e) {
+          debugPrint('Win32 GetOpenFileNameW isolate failed: $e');
+        }
       }
       return null;
     } finally {
       _isDialogOpen = false;
-      await Future<void>.delayed(const Duration(milliseconds: 16));
-      _restoreForegroundWindow(ownerHwnd);
+      if (usedFallbackPicker) {
+        await Future<void>.delayed(const Duration(milliseconds: 16));
+        _restoreForegroundWindow(ownerHwnd);
+      }
     }
   }
 

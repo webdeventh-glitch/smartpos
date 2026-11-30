@@ -4,6 +4,7 @@ import '../../services/app_logger.dart';
 import '../../services/database_service.dart';
 import '../../services/pdf_export_service.dart';
 import '../../services/localization_service.dart';
+import '../../widgets/smart_menu_dropdown.dart';
 
 /// UltimatePOS-inspired multi-template Invoice Layout Customizer (Step 4.3).
 /// Supports header branding, column toggles (SKU/Brand/Image/Batch/Expiry/Warranty),
@@ -142,30 +143,27 @@ class _InvoiceLayoutsManagerState extends State<InvoiceLayoutsManager> {
                       ),
                       const SizedBox(width: 10),
                       Expanded(
-                        child: DropdownButtonFormField<String>(
-                          initialValue: design,
+                        child: SmartMenuDropdown<String>(
+                          value: design,
+                          items: const [
+                            'detailed',
+                            'classic',
+                            'elegant',
+                            'slim'
+                          ],
                           decoration: InputDecoration(
                             labelText: PosLocalization.tr('Design Style'),
                             isDense: true,
                             border: const OutlineInputBorder(),
                           ),
-                          items: [
-                            DropdownMenuItem(
-                                value: 'detailed',
-                                child: Text(PosLocalization.tr('Detailed'))),
-                            DropdownMenuItem(
-                                value: 'classic',
-                                child: Text(PosLocalization.tr('Classic'))),
-                            DropdownMenuItem(
-                                value: 'elegant',
-                                child: Text(PosLocalization.tr('Elegant'))),
-                            DropdownMenuItem(
-                                value: 'slim',
-                                child: Text(PosLocalization.tr('Slim'))),
-                          ],
-                          onChanged: (v) {
-                            if (v != null) setDlgState(() => design = v);
-                          },
+                          labelBuilder: (val) =>
+                              PosLocalization.tr(switch (val) {
+                            'classic' => 'Classic',
+                            'elegant' => 'Elegant',
+                            'slim' => 'Slim',
+                            _ => 'Detailed',
+                          }),
+                          onChanged: (v) => setDlgState(() => design = v),
                         ),
                       ),
                     ],
@@ -174,70 +172,50 @@ class _InvoiceLayoutsManagerState extends State<InvoiceLayoutsManager> {
                   Row(
                     children: [
                       Expanded(
-                        child: DropdownButtonFormField<String>(
-                          initialValue: paperSize,
+                        child: SmartMenuDropdown<String>(
+                          value: paperSize,
+                          items: const ['a4', '80mm', '58mm'],
                           decoration: InputDecoration(
                             labelText: PosLocalization.tr('Paper Size'),
                             isDense: true,
                             border: const OutlineInputBorder(),
                           ),
-                          items: [
-                            DropdownMenuItem(
-                                value: 'a4',
-                                child: Text(PosLocalization.tr('A4 Sheet'))),
-                            DropdownMenuItem(
-                                value: '80mm',
-                                child:
-                                    Text(PosLocalization.tr('80mm Thermal'))),
-                            DropdownMenuItem(
-                                value: '58mm',
-                                child:
-                                    Text(PosLocalization.tr('58mm Thermal'))),
-                          ],
-                          onChanged: (v) {
-                            if (v != null) setDlgState(() => paperSize = v);
-                          },
+                          labelBuilder: (val) =>
+                              PosLocalization.tr(switch (val) {
+                            '80mm' => '80mm Thermal',
+                            '58mm' => '58mm Thermal',
+                            _ => 'A4 Sheet',
+                          }),
+                          onChanged: (v) => setDlgState(() => paperSize = v),
                         ),
                       ),
                       const SizedBox(width: 10),
                       Expanded(
-                        child: DropdownButtonFormField<String>(
-                          initialValue: orientation,
+                        child: SmartMenuDropdown<String>(
+                          value: orientation,
+                          items: const ['portrait', 'landscape'],
                           decoration: InputDecoration(
                             labelText: PosLocalization.tr('Orientation'),
                             isDense: true,
                             border: const OutlineInputBorder(),
                           ),
-                          items: [
-                            DropdownMenuItem(
-                                value: 'portrait',
-                                child: Text(PosLocalization.tr('Portrait'))),
-                            DropdownMenuItem(
-                                value: 'landscape',
-                                child: Text(PosLocalization.tr('Landscape'))),
-                          ],
-                          onChanged: (v) {
-                            if (v != null) setDlgState(() => orientation = v);
-                          },
+                          labelBuilder: (val) => PosLocalization.tr(
+                              val == 'landscape' ? 'Landscape' : 'Portrait'),
+                          onChanged: (v) => setDlgState(() => orientation = v),
                         ),
                       ),
                       const SizedBox(width: 10),
                       Expanded(
-                        child: DropdownButtonFormField<double>(
-                          initialValue: fontSize,
+                        child: SmartMenuDropdown<double>(
+                          value: fontSize,
+                          items: const [8.5, 9.0, 10.0, 11.0, 12.0],
                           decoration: InputDecoration(
                             labelText: PosLocalization.tr('Font Size'),
                             isDense: true,
                             border: const OutlineInputBorder(),
                           ),
-                          items: const [8.5, 9.0, 10.0, 11.0, 12.0]
-                              .map((s) => DropdownMenuItem(
-                                  value: s,
-                                  child: Text('${s.toStringAsFixed(1)} pt')))
-                              .toList(),
-                          onChanged: (v) {
-                            if (v != null) setDlgState(() => fontSize = v);
-                          },
+                          labelBuilder: (s) => '${s.toStringAsFixed(1)} pt',
+                          onChanged: (v) => setDlgState(() => fontSize = v),
                         ),
                       ),
                     ],

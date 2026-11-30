@@ -152,7 +152,9 @@ void main() {
         () async {
       final units = await db.getUnits();
       final piecesUnit = units.firstWhere(
-        (u) => u.actualName.toLowerCase() == 'pieces',
+        (u) =>
+            u.actualName.toLowerCase() == 'piece' ||
+            u.actualName.toLowerCase() == 'pieces',
       );
       final containerId = await db.addUnit(Unit(
         actualName: 'Solar Panel Container',

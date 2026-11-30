@@ -4,6 +4,7 @@ import '../../services/app_logger.dart';
 import '../../services/auth_service.dart';
 import '../../services/database_service.dart';
 import '../../services/localization_service.dart';
+import '../../widgets/smart_menu_dropdown.dart';
 
 class UserManagementScreen extends StatefulWidget {
   final BusinessSettings settings;
@@ -167,75 +168,56 @@ class _UserManagementScreenState extends State<UserManagementScreen>
                   Row(
                     children: [
                       Expanded(
-                        child: DropdownButtonFormField<String>(
-                          initialValue: (allowedRoles.isNotEmpty &&
-                                  allowedRoles.any((r) => r.name == role))
+                        child: Builder(builder: (context) {
+                          final roleMap = allowedRoles.isNotEmpty
+                              ? {
+                                  for (final r in allowedRoles)
+                                    r.name: r.displayName
+                                }
+                              : <String, String>{
+                                  'salesman': 'Salesman (Counter / Field)',
+                                  'cashier': 'Cashier (Front Desk)',
+                                  'manager': 'Store Manager / Supervisor',
+                                  if (actorIsSuperAdmin)
+                                    'admin': 'Admin (Operations)',
+                                  if (actorIsSuperAdmin)
+                                    'superadmin': 'Owner / Super Admin',
+                                };
+                          final currentRole = roleMap.containsKey(role)
                               ? role
-                              : (allowedRoles.isNotEmpty
-                                  ? allowedRoles.first.name
-                                  : role),
-                          decoration: const InputDecoration(
-                              labelText: 'Role / Designation',
-                              isDense: true,
-                              border: OutlineInputBorder()),
-                          items: allowedRoles.isNotEmpty
-                              ? allowedRoles
-                                  .map((r) => DropdownMenuItem(
-                                        value: r.name,
-                                        child: Text(r.displayName),
-                                      ))
-                                  .toList()
-                              : [
-                                  const DropdownMenuItem(
-                                      value: 'salesman',
-                                      child:
-                                          Text('Salesman (Counter / Field)')),
-                                  const DropdownMenuItem(
-                                      value: 'cashier',
-                                      child: Text('Cashier (Front Desk)')),
-                                  const DropdownMenuItem(
-                                      value: 'manager',
-                                      child:
-                                          Text('Store Manager / Supervisor')),
-                                  if (actorIsSuperAdmin)
-                                    const DropdownMenuItem(
-                                        value: 'admin',
-                                        child: Text('Admin (Operations)')),
-                                  if (actorIsSuperAdmin)
-                                    const DropdownMenuItem(
-                                        value: 'superadmin',
-                                        child: Text('Owner / Super Admin')),
-                                ],
-                          onChanged: (val) {
-                            if (val != null) setDlgState(() => role = val);
-                          },
-                        ),
+                              : roleMap.keys.first;
+                          return SmartMenuDropdown<String>(
+                            value: currentRole,
+                            items: roleMap.keys.toList(),
+                            decoration: const InputDecoration(
+                                labelText: 'Role / Designation',
+                                isDense: true,
+                                border: OutlineInputBorder()),
+                            labelBuilder: (k) => roleMap[k] ?? k,
+                            onChanged: (val) => setDlgState(() => role = val),
+                          );
+                        }),
                       ),
                       const SizedBox(width: 12),
                       Expanded(
-                        child: DropdownButtonFormField<String>(
-                          initialValue: _locations.any((l) => l.name == branch)
+                        child: Builder(builder: (context) {
+                          final branchItems = _locations.isNotEmpty
+                              ? _locations.map((l) => l.name).toList()
+                              : [branch];
+                          final currentBranch = branchItems.contains(branch)
                               ? branch
-                              : (_locations.isNotEmpty
-                                  ? _locations.first.name
-                                  : branch),
-                          decoration: const InputDecoration(
-                              labelText: 'Assigned Branch',
-                              isDense: true,
-                              border: OutlineInputBorder()),
-                          items: _locations.isNotEmpty
-                              ? _locations
-                                  .map((l) => DropdownMenuItem(
-                                      value: l.name, child: Text(l.name)))
-                                  .toList()
-                              : [
-                                  DropdownMenuItem(
-                                      value: branch, child: Text(branch))
-                                ],
-                          onChanged: (val) {
-                            if (val != null) setDlgState(() => branch = val);
-                          },
-                        ),
+                              : branchItems.first;
+                          return SmartMenuDropdown<String>(
+                            value: currentBranch,
+                            items: branchItems,
+                            decoration: const InputDecoration(
+                                labelText: 'Assigned Branch',
+                                isDense: true,
+                                border: OutlineInputBorder()),
+                            labelBuilder: (val) => val,
+                            onChanged: (val) => setDlgState(() => branch = val),
+                          );
+                        }),
                       ),
                     ],
                   ),
@@ -500,100 +482,77 @@ class _UserManagementScreenState extends State<UserManagementScreen>
                   Row(
                     children: [
                       Expanded(
-                        child: DropdownButtonFormField<String>(
-                          initialValue: (allowedRoles.isNotEmpty &&
-                                  allowedRoles.any((r) => r.name == role))
+                        child: Builder(builder: (context) {
+                          final roleMap = allowedRoles.isNotEmpty
+                              ? {
+                                  for (final r in allowedRoles)
+                                    r.name: r.displayName
+                                }
+                              : <String, String>{
+                                  'salesman': 'Salesman',
+                                  'cashier': 'Cashier',
+                                  'manager': 'Store Manager',
+                                  if (actorIsSuperAdmin) 'admin': 'Admin',
+                                  if (actorIsSuperAdmin)
+                                    'superadmin': 'Owner / Superadmin',
+                                };
+                          final currentRole = roleMap.containsKey(role)
                               ? role
-                              : (allowedRoles.isNotEmpty
-                                  ? allowedRoles.first.name
-                                  : role),
-                          decoration: const InputDecoration(
-                              labelText: 'Role',
-                              isDense: true,
-                              border: OutlineInputBorder()),
-                          items: allowedRoles.isNotEmpty
-                              ? allowedRoles
-                                  .map((r) => DropdownMenuItem(
-                                        value: r.name,
-                                        child: Text(r.displayName),
-                                      ))
-                                  .toList()
-                              : [
-                                  const DropdownMenuItem(
-                                      value: 'salesman',
-                                      child: Text('Salesman')),
-                                  const DropdownMenuItem(
-                                      value: 'cashier', child: Text('Cashier')),
-                                  const DropdownMenuItem(
-                                      value: 'manager',
-                                      child: Text('Store Manager')),
-                                  if (actorIsSuperAdmin)
-                                    const DropdownMenuItem(
-                                        value: 'admin', child: Text('Admin')),
-                                  if (actorIsSuperAdmin)
-                                    const DropdownMenuItem(
-                                        value: 'superadmin',
-                                        child: Text('Owner / Superadmin')),
-                                ],
-                          onChanged: (!actorIsSuperAdmin && isEditingSelf)
-                              ? null
-                              : (val) {
-                                  if (val != null) {
-                                    setDlgState(() => role = val);
-                                  }
-                                },
-                        ),
+                              : roleMap.keys.first;
+                          return SmartMenuDropdown<String>(
+                            value: currentRole,
+                            items: roleMap.keys.toList(),
+                            enabled: !(!actorIsSuperAdmin && isEditingSelf),
+                            decoration: const InputDecoration(
+                                labelText: 'Role',
+                                isDense: true,
+                                border: OutlineInputBorder()),
+                            labelBuilder: (k) => roleMap[k] ?? k,
+                            onChanged: (!actorIsSuperAdmin && isEditingSelf)
+                                ? null
+                                : (val) => setDlgState(() => role = val),
+                          );
+                        }),
                       ),
                       const SizedBox(width: 12),
                       Expanded(
-                        child: DropdownButtonFormField<String>(
-                          initialValue: status,
+                        child: SmartMenuDropdown<String>(
+                          value: status,
+                          items: const ['active', 'inactive'],
+                          enabled: !isEditingSelf,
                           decoration: const InputDecoration(
                               labelText: 'Account Status',
                               isDense: true,
                               border: OutlineInputBorder()),
-                          items: const [
-                            DropdownMenuItem(
-                                value: 'active',
-                                child: Text('Active (Can Login)')),
-                            DropdownMenuItem(
-                                value: 'inactive',
-                                child: Text('Disabled / Suspended')),
-                          ],
+                          labelBuilder: (val) => val == 'inactive'
+                              ? 'Disabled / Suspended'
+                              : 'Active (Can Login)',
                           onChanged: isEditingSelf
                               ? null
-                              : (val) {
-                                  if (val != null) {
-                                    setDlgState(() => status = val);
-                                  }
-                                },
+                              : (val) => setDlgState(() => status = val),
                         ),
                       ),
                     ],
                   ),
                   const SizedBox(height: 12),
-                  DropdownButtonFormField<String>(
-                    initialValue: _locations.any((l) => l.name == branch)
+                  Builder(builder: (context) {
+                    final branchItems = _locations.isNotEmpty
+                        ? _locations.map((l) => l.name).toList()
+                        : [branch];
+                    final currentBranch = branchItems.contains(branch)
                         ? branch
-                        : (_locations.isNotEmpty
-                            ? _locations.first.name
-                            : branch),
-                    decoration: const InputDecoration(
-                        labelText: 'Assigned Branch / Location',
-                        isDense: true,
-                        border: OutlineInputBorder()),
-                    items: _locations.isNotEmpty
-                        ? _locations
-                            .map((l) => DropdownMenuItem(
-                                value: l.name, child: Text(l.name)))
-                            .toList()
-                        : [
-                            DropdownMenuItem(value: branch, child: Text(branch))
-                          ],
-                    onChanged: (val) {
-                      if (val != null) setDlgState(() => branch = val);
-                    },
-                  ),
+                        : branchItems.first;
+                    return SmartMenuDropdown<String>(
+                      value: currentBranch,
+                      items: branchItems,
+                      decoration: const InputDecoration(
+                          labelText: 'Assigned Branch / Location',
+                          isDense: true,
+                          border: OutlineInputBorder()),
+                      labelBuilder: (val) => val,
+                      onChanged: (val) => setDlgState(() => branch = val),
+                    );
+                  }),
                   const SizedBox(height: 12),
                   Row(
                     children: [
@@ -1668,26 +1627,46 @@ class _UserManagementScreenState extends State<UserManagementScreen>
                     ),
                   ),
                 ),
-                const SizedBox(width: 16),
-                DropdownButton<String>(
-                  value: _selectedRoleFilter,
-                  items: const [
-                    DropdownMenuItem(
-                        value: 'All', child: Text('Filter Role: All Roles')),
-                    DropdownMenuItem(
-                        value: 'salesman', child: Text('Salesman Only')),
-                    DropdownMenuItem(
-                        value: 'cashier', child: Text('Cashier Only')),
-                    DropdownMenuItem(
-                        value: 'manager', child: Text('Manager Only')),
-                    DropdownMenuItem(value: 'admin', child: Text('Admin Only')),
-                    DropdownMenuItem(
-                        value: 'superadmin',
-                        child: Text('Super Admin / Owner Only')),
-                  ],
-                  onChanged: (val) {
-                    if (val != null) setState(() => _selectedRoleFilter = val);
-                  },
+                const SizedBox(width: 12),
+                Container(
+                  height: 40,
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: isDark
+                        ? const Color(0xFF0F172A)
+                        : const Color(0xFFF8FAFC),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(
+                      color: isDark
+                          ? const Color(0xFF334155)
+                          : const Color(0xFFCBD5E1),
+                    ),
+                  ),
+                  child: SmartMenuDropdown<String>(
+                    value: _selectedRoleFilter,
+                    items: const [
+                      'All',
+                      'salesman',
+                      'cashier',
+                      'manager',
+                      'admin',
+                      'superadmin',
+                    ],
+                    compact: true,
+                    isExpanded: false,
+                    menuMinWidth: 210,
+                    labelBuilder: (val) => switch (val) {
+                      'salesman' => 'Salesman Only',
+                      'cashier' => 'Cashier Only',
+                      'manager' => 'Manager Only',
+                      'admin' => 'Admin Only',
+                      'superadmin' => 'Super Admin / Owner Only',
+                      _ => 'Filter Role: All Roles',
+                    },
+                    onChanged: (val) =>
+                        setState(() => _selectedRoleFilter = val),
+                  ),
                 ),
               ],
             ),
@@ -1725,210 +1704,245 @@ class _UserManagementScreenState extends State<UserManagementScreen>
                       )
                     : ClipRRect(
                         borderRadius: BorderRadius.circular(12),
-                        child: DataTable(
-                          headingRowColor: WidgetStateProperty.all(
-                            isDark
-                                ? const Color(0xFF0F172A)
-                                : const Color(0xFFF8FAFC),
-                          ),
-                          columns: const [
-                            DataColumn(
-                                label: Text('Staff Member',
-                                    style: TextStyle(
-                                        fontWeight: FontWeight.bold))),
-                            DataColumn(
-                                label: Text('Username',
-                                    style: TextStyle(
-                                        fontWeight: FontWeight.bold))),
-                            DataColumn(
-                                label: Text('Role',
-                                    style: TextStyle(
-                                        fontWeight: FontWeight.bold))),
-                            DataColumn(
-                                label: Text('Counter Authorization',
-                                    style: TextStyle(
-                                        fontWeight: FontWeight.bold))),
-                            DataColumn(
-                                label: Text('Branch / Phone',
-                                    style: TextStyle(
-                                        fontWeight: FontWeight.bold))),
-                            DataColumn(
-                                label: Text('Status',
-                                    style: TextStyle(
-                                        fontWeight: FontWeight.bold))),
-                            DataColumn(
-                                label: Text('Authorization Control',
-                                    style: TextStyle(
-                                        fontWeight: FontWeight.bold))),
-                          ],
-                          rows: filtered.map((u) {
-                            return DataRow(cells: [
-                              DataCell(
-                                Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    CircleAvatar(
-                                      radius: 16,
-                                      backgroundColor: const Color(0xFFEEF2FF),
-                                      child: Text(
-                                        u.name.isNotEmpty
-                                            ? u.name[0].toUpperCase()
-                                            : 'U',
-                                        style: const TextStyle(
-                                            fontWeight: FontWeight.bold,
-                                            color: Color(0xFF4F46E5),
-                                            fontSize: 13),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 10),
-                                    Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      mainAxisAlignment:
-                                          MainAxisAlignment.center,
-                                      children: [
-                                        Text(u.name,
-                                            style: const TextStyle(
-                                                fontWeight: FontWeight.bold,
-                                                fontSize: 13)),
-                                        if (u.email.isNotEmpty)
-                                          Text(u.email,
-                                              style: const TextStyle(
-                                                  fontSize: 11,
-                                                  color: Color(0xFF64748B))),
-                                      ],
-                                    ),
-                                  ],
-                                ),
+                        child: LayoutBuilder(
+                          builder: (context, constraints) =>
+                              SingleChildScrollView(
+                            scrollDirection: Axis.horizontal,
+                            child: ConstrainedBox(
+                              constraints: BoxConstraints(
+                                minWidth: constraints.maxWidth,
                               ),
-                              DataCell(Text(u.username,
-                                  style: const TextStyle(
-                                      fontWeight: FontWeight.w600,
-                                      color: Color(0xFF4F46E5)))),
-                              DataCell(_roleBadge(u.role)),
-                              DataCell(
-                                Wrap(
-                                  spacing: 4,
-                                  runSpacing: 4,
-                                  children: [
-                                    _pill(
-                                      u.canEditPrice
-                                          ? 'Price Edit: ON'
-                                          : 'Price Edit: OFF',
-                                      u.canEditPrice
-                                          ? Colors.orange
-                                          : Colors.grey,
-                                      u.canEditPrice
-                                          ? const Color(0xFFFFF7ED)
-                                          : const Color(0xFFF1F5F9),
-                                    ),
-                                    _pill(
-                                      u.canGiveDiscount
-                                          ? 'Max Disc: ${u.maxDiscountPercent.toInt()}%'
-                                          : 'No Disc',
-                                      u.canGiveDiscount
-                                          ? const Color(0xFF4F46E5)
-                                          : Colors.grey,
-                                      u.canGiveDiscount
-                                          ? const Color(0xFFEEF2FF)
-                                          : const Color(0xFFF1F5F9),
-                                    ),
-                                    _pill(
-                                      u.canViewCostPrice
-                                          ? 'Cost: Visible'
-                                          : 'Cost: Hidden',
-                                      u.canViewCostPrice
-                                          ? const Color(0xFF059669)
-                                          : Colors.red,
-                                      u.canViewCostPrice
-                                          ? const Color(0xFFECFDF5)
-                                          : const Color(0xFFFEF2F2),
-                                    ),
-                                  ],
+                              child: DataTable(
+                                columnSpacing: 20,
+                                horizontalMargin: 16,
+                                dataRowMinHeight: 56,
+                                dataRowMaxHeight: 72,
+                                headingRowColor: WidgetStateProperty.all(
+                                  isDark
+                                      ? const Color(0xFF0F172A)
+                                      : const Color(0xFFF8FAFC),
                                 ),
-                              ),
-                              DataCell(
-                                Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: [
-                                    Text(u.branchName,
-                                        style: const TextStyle(fontSize: 12)),
-                                    if (u.phone.isNotEmpty)
-                                      Text(u.phone,
-                                          style: const TextStyle(
-                                              fontSize: 11,
-                                              color: Color(0xFF64748B))),
-                                  ],
-                                ),
-                              ),
-                              DataCell(
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                      horizontal: 8, vertical: 3),
-                                  decoration: BoxDecoration(
-                                    color: u.status == 'active'
-                                        ? const Color(0xFFECFDF5)
-                                        : const Color(0xFFFEF2F2),
-                                    borderRadius: BorderRadius.circular(6),
-                                  ),
-                                  child: Text(
-                                    u.status == 'active'
-                                        ? 'Active'
-                                        : 'Suspended',
-                                    style: TextStyle(
-                                      color: u.status == 'active'
-                                          ? const Color(0xFF059669)
-                                          : Colors.red,
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 11,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              DataCell(
-                                Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    ElevatedButton.icon(
-                                      style: ElevatedButton.styleFrom(
-                                        backgroundColor:
-                                            const Color(0xFF4F46E5),
-                                        foregroundColor: Colors.white,
-                                        padding: const EdgeInsets.symmetric(
-                                            horizontal: 10, vertical: 6),
-                                        shape: RoundedRectangleBorder(
-                                            borderRadius:
-                                                BorderRadius.circular(6)),
-                                      ),
-                                      icon: const Icon(Icons.shield_outlined,
-                                          size: 14),
-                                      label: const Text('Authorization',
+                                columns: const [
+                                  DataColumn(
+                                      label: Text('Staff Member',
                                           style: TextStyle(
-                                              fontSize: 11,
-                                              fontWeight: FontWeight.bold)),
-                                      onPressed: () =>
-                                          _showPermissionsDialog(u),
-                                    ),
-                                    const SizedBox(width: 4),
-                                    IconButton(
-                                      icon: const Icon(Icons.edit_outlined,
-                                          size: 16, color: Color(0xFF0284C7)),
-                                      tooltip: 'Edit Profile',
-                                      onPressed: () => _showEditUserDialog(u),
-                                    ),
-                                    if (!u.isSuperAdmin)
-                                      IconButton(
-                                        icon: const Icon(Icons.delete_outline,
-                                            size: 16, color: Colors.red),
-                                        tooltip: 'Remove User',
-                                        onPressed: () => _confirmDeleteUser(u),
+                                              fontWeight: FontWeight.bold))),
+                                  DataColumn(
+                                      label: Text('Username',
+                                          style: TextStyle(
+                                              fontWeight: FontWeight.bold))),
+                                  DataColumn(
+                                      label: Text('Role',
+                                          style: TextStyle(
+                                              fontWeight: FontWeight.bold))),
+                                  DataColumn(
+                                      label: Text('Counter Authorization',
+                                          style: TextStyle(
+                                              fontWeight: FontWeight.bold))),
+                                  DataColumn(
+                                      label: Text('Branch / Phone',
+                                          style: TextStyle(
+                                              fontWeight: FontWeight.bold))),
+                                  DataColumn(
+                                      label: Text('Status',
+                                          style: TextStyle(
+                                              fontWeight: FontWeight.bold))),
+                                  DataColumn(
+                                      label: Text('Authorization Control',
+                                          style: TextStyle(
+                                              fontWeight: FontWeight.bold))),
+                                ],
+                                rows: filtered.map((u) {
+                                  return DataRow(cells: [
+                                    DataCell(
+                                      Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          CircleAvatar(
+                                            radius: 16,
+                                            backgroundColor:
+                                                const Color(0xFFEEF2FF),
+                                            child: Text(
+                                              u.name.isNotEmpty
+                                                  ? u.name[0].toUpperCase()
+                                                  : 'U',
+                                              style: const TextStyle(
+                                                  fontWeight: FontWeight.bold,
+                                                  color: Color(0xFF4F46E5),
+                                                  fontSize: 13),
+                                            ),
+                                          ),
+                                          const SizedBox(width: 10),
+                                          Column(
+                                            mainAxisSize: MainAxisSize.min,
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            mainAxisAlignment:
+                                                MainAxisAlignment.center,
+                                            children: [
+                                              Text(u.name,
+                                                  style: const TextStyle(
+                                                      fontWeight:
+                                                          FontWeight.bold,
+                                                      fontSize: 13)),
+                                              if (u.email.isNotEmpty)
+                                                Text(u.email,
+                                                    style: const TextStyle(
+                                                        fontSize: 11,
+                                                        color:
+                                                            Color(0xFF64748B))),
+                                            ],
+                                          ),
+                                        ],
                                       ),
-                                  ],
-                                ),
+                                    ),
+                                    DataCell(Text(u.username,
+                                        style: const TextStyle(
+                                            fontWeight: FontWeight.w600,
+                                            color: Color(0xFF4F46E5)))),
+                                    DataCell(_roleBadge(u.role)),
+                                    DataCell(
+                                      Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          _pill(
+                                            u.canEditPrice
+                                                ? 'Price Edit: ON'
+                                                : 'Price Edit: OFF',
+                                            u.canEditPrice
+                                                ? Colors.orange
+                                                : Colors.grey,
+                                            u.canEditPrice
+                                                ? const Color(0xFFFFF7ED)
+                                                : const Color(0xFFF1F5F9),
+                                          ),
+                                          const SizedBox(width: 4),
+                                          _pill(
+                                            u.canGiveDiscount
+                                                ? 'Max Disc: ${u.maxDiscountPercent.toInt()}%'
+                                                : 'No Disc',
+                                            u.canGiveDiscount
+                                                ? const Color(0xFF4F46E5)
+                                                : Colors.grey,
+                                            u.canGiveDiscount
+                                                ? const Color(0xFFEEF2FF)
+                                                : const Color(0xFFF1F5F9),
+                                          ),
+                                          const SizedBox(width: 4),
+                                          _pill(
+                                            u.canViewCostPrice
+                                                ? 'Cost: Visible'
+                                                : 'Cost: Hidden',
+                                            u.canViewCostPrice
+                                                ? const Color(0xFF059669)
+                                                : Colors.red,
+                                            u.canViewCostPrice
+                                                ? const Color(0xFFECFDF5)
+                                                : const Color(0xFFFEF2F2),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    DataCell(
+                                      Column(
+                                        mainAxisSize: MainAxisSize.min,
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        mainAxisAlignment:
+                                            MainAxisAlignment.center,
+                                        children: [
+                                          Text(u.branchName,
+                                              style: const TextStyle(
+                                                  fontSize: 12)),
+                                          if (u.phone.isNotEmpty)
+                                            Text(u.phone,
+                                                style: const TextStyle(
+                                                    fontSize: 11,
+                                                    color: Color(0xFF64748B))),
+                                        ],
+                                      ),
+                                    ),
+                                    DataCell(
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                            horizontal: 8, vertical: 3),
+                                        decoration: BoxDecoration(
+                                          color: u.status == 'active'
+                                              ? const Color(0xFFECFDF5)
+                                              : const Color(0xFFFEF2F2),
+                                          borderRadius:
+                                              BorderRadius.circular(6),
+                                        ),
+                                        child: Text(
+                                          u.status == 'active'
+                                              ? 'Active'
+                                              : 'Suspended',
+                                          style: TextStyle(
+                                            color: u.status == 'active'
+                                                ? const Color(0xFF059669)
+                                                : Colors.red,
+                                            fontWeight: FontWeight.bold,
+                                            fontSize: 11,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                    DataCell(
+                                      Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          ElevatedButton.icon(
+                                            style: ElevatedButton.styleFrom(
+                                              backgroundColor:
+                                                  const Color(0xFF4F46E5),
+                                              foregroundColor: Colors.white,
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                      horizontal: 10,
+                                                      vertical: 6),
+                                              shape: RoundedRectangleBorder(
+                                                  borderRadius:
+                                                      BorderRadius.circular(6)),
+                                            ),
+                                            icon: const Icon(
+                                                Icons.shield_outlined,
+                                                size: 14),
+                                            label: const Text('Authorization',
+                                                style: TextStyle(
+                                                    fontSize: 11,
+                                                    fontWeight:
+                                                        FontWeight.bold)),
+                                            onPressed: () =>
+                                                _showPermissionsDialog(u),
+                                          ),
+                                          const SizedBox(width: 4),
+                                          IconButton(
+                                            icon: const Icon(
+                                                Icons.edit_outlined,
+                                                size: 16,
+                                                color: Color(0xFF0284C7)),
+                                            tooltip: 'Edit Profile',
+                                            onPressed: () =>
+                                                _showEditUserDialog(u),
+                                          ),
+                                          if (!u.isSuperAdmin)
+                                            IconButton(
+                                              icon: const Icon(
+                                                  Icons.delete_outline,
+                                                  size: 16,
+                                                  color: Colors.red),
+                                              tooltip: 'Remove User',
+                                              onPressed: () =>
+                                                  _confirmDeleteUser(u),
+                                            ),
+                                        ],
+                                      ),
+                                    ),
+                                  ]);
+                                }).toList(),
                               ),
-                            ]);
-                          }).toList(),
+                            ),
+                          ),
                         ),
                       ),
           ),

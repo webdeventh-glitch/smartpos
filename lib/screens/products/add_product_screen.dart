@@ -13,6 +13,8 @@ import '../../services/regional_data_service.dart';
 import '../../widgets/barcode_type_badge.dart';
 import '../../widgets/product_thumbnail.dart';
 import '../../widgets/searchable_select_dialog.dart';
+import '../../widgets/smart_menu_dropdown.dart';
+import 'components/product_secondary_units_section.dart';
 
 class AddProductScreen extends StatefulWidget {
   final BusinessSettings settings;
@@ -64,9 +66,10 @@ class _AddProductScreenState extends State<AddProductScreen> {
   String _productType = 'single'; // 'single' or 'variable'
   List<ProductVariation> _variations = [];
 
-  String _selectedUnit = 'Pieces (Pc)';
+  String _selectedUnit = 'Piece (Pc)';
   final List<String> _units = [];
   List<Unit> _dbUnits = [];
+  List<ProductSecondaryUnit> _secondaryUnits = [];
 
   List<Category> _categories = [];
   Category? _selectedCategory;
@@ -159,11 +162,15 @@ class _AddProductScreenState extends State<AddProductScreen> {
         _variationTemplates = varTemplates;
         _units.clear();
         final seenKeys = <String>{};
-        for (final u in unList) {
-          final label = u.shortName.isNotEmpty &&
-                  u.shortName.toLowerCase() != u.actualName.toLowerCase()
-              ? '${u.actualName} (${u.shortName})'
-              : u.actualName;
+        for (final preset in UnitCatalogPresets.baseUnits) {
+          final label = preset.displayLabel;
+          final key =
+              '${preset.actualName.toLowerCase()}|${preset.shortName.toLowerCase()}';
+          seenKeys.add(key);
+          _units.add(label);
+        }
+        for (final u in unList.where((u) => u.isBase)) {
+          final label = u.displayLabel;
           final key =
               '${u.actualName.toLowerCase()}|${u.shortName.toLowerCase()}';
           if (!seenKeys.contains(key) && !_units.contains(label)) {
@@ -223,6 +230,21 @@ class _AddProductScreenState extends State<AddProductScreen> {
               (p.expiryDate != null && p.expiryDate!.trim().isNotEmpty);
           _bonusQtyCtrl.text = p.bonusQty.toString();
           _packSizeCtrl.text = p.packSize.toString();
+          if (p.secondaryUnits.isNotEmpty) {
+            _secondaryUnits = List<ProductSecondaryUnit>.from(p.secondaryUnits);
+          } else if (p.secondaryUnit != null &&
+              p.secondaryUnit!.trim().isNotEmpty &&
+              p.packSize > 1) {
+            _secondaryUnits = [
+              ProductSecondaryUnit(
+                unitName: p.secondaryUnit!.trim(),
+                shortName: p.secondaryUnit!.trim(),
+                quantityPerParent: p.packSize,
+              ),
+            ];
+          } else {
+            _secondaryUnits = [];
+          }
           _rackLocationCtrl.text = p.rackLocation ?? '';
           _descCtrl.text = p.description ?? '';
           _selectedSubCategory =
@@ -504,22 +526,21 @@ class _AddProductScreenState extends State<AddProductScreen> {
                             const SizedBox(width: 8),
                             Expanded(
                               flex: 4,
-                              child: DropdownButtonFormField<int?>(
-                                initialValue: safeBaseId,
-                                isExpanded: true,
+                              child: SmartMenuDropdown<int?>(
+                                value: safeBaseId,
+                                items: baseCandidates.map((u) => u.id).toList(),
                                 decoration: _inputDecor('Base Unit').copyWith(
                                     errorText: baseUnitError, errorMaxLines: 2),
-                                items: baseCandidates
-                                    .map((u) => DropdownMenuItem<int?>(
-                                          value: u.id,
-                                          child: Text(
-                                            '${u.actualName} (${u.shortName})',
-                                            overflow: TextOverflow.ellipsis,
-                                            style:
-                                                const TextStyle(fontSize: 12),
-                                          ),
-                                        ))
-                                    .toList(),
+                                hintText: 'Base Unit',
+                                textStyle: const TextStyle(fontSize: 12),
+                                labelBuilder: (id) {
+                                  final u = baseCandidates
+                                      .where((c) => c.id == id)
+                                      .firstOrNull;
+                                  return u == null
+                                      ? 'Base Unit'
+                                      : '${u.actualName} (${u.shortName})';
+                                },
                                 onChanged: (v) => setDlgState(() {
                                   selectedBaseUnit = v;
                                   baseUnitError = null;
@@ -1498,7 +1519,12 @@ class _AddProductScreenState extends State<AddProductScreen> {
         batchNumber: batchVal,
         expiryDate: expVal,
         bonusQty: bonusVal,
-        packSize: packVal,
+        packSize: _secondaryUnits.isNotEmpty
+            ? _secondaryUnits.first.resolveBaseMultiplier(_secondaryUnits)
+            : packVal,
+        secondaryUnit:
+            _secondaryUnits.isNotEmpty ? _secondaryUnits.first.unitName : null,
+        secondaryUnitsJson: ProductSecondaryUnit.encodeList(_secondaryUnits),
         rackLocation: _rackLocationCtrl.text.trim().isNotEmpty
             ? _rackLocationCtrl.text.trim()
             : null,
@@ -1541,7 +1567,13 @@ class _AddProductScreenState extends State<AddProductScreen> {
           batchNumber: batchVal,
           expiryDate: expVal,
           bonusQty: bonusVal,
-          packSize: packVal,
+          packSize: _secondaryUnits.isNotEmpty
+              ? _secondaryUnits.first.resolveBaseMultiplier(_secondaryUnits)
+              : packVal,
+          secondaryUnit: _secondaryUnits.isNotEmpty
+              ? _secondaryUnits.first.unitName
+              : null,
+          secondaryUnitsJson: ProductSecondaryUnit.encodeList(_secondaryUnits),
           rackLocation: _rackLocationCtrl.text.trim().isNotEmpty
               ? _rackLocationCtrl.text.trim()
               : null,
@@ -1966,17 +1998,15 @@ class _AddProductScreenState extends State<AddProductScreen> {
                               Expanded(
                                 flex: 4,
                                 child: SearchableDropdownField<String>(
-                                  label: PosLocalization.tr('Unit',
-                                      settings: widget.settings),
+                                  label: 'Base Unit',
                                   isRequired: true,
                                   selectedItem: _selectedUnit.isNotEmpty
                                       ? _selectedUnit
                                       : null,
                                   items: _units,
                                   labelBuilder: (u) => u,
-                                  placeholder: PosLocalization.tr('Select Unit',
-                                      settings: widget.settings),
-                                  searchHint: 'Search unit (e.g. Pc, Box)...',
+                                  placeholder: 'Select Base Unit',
+                                  searchHint: 'Search unit (e.g. Pc, Kg, L)...',
                                   prefixIcon: Icons.straighten_rounded,
                                   onChanged: (val) {
                                     if (val != null) {
@@ -2046,17 +2076,15 @@ class _AddProductScreenState extends State<AddProductScreen> {
                           return Column(
                             children: [
                               SearchableDropdownField<String>(
-                                label: PosLocalization.tr('Unit',
-                                    settings: widget.settings),
+                                label: 'Base Unit',
                                 isRequired: true,
                                 selectedItem: _selectedUnit.isNotEmpty
                                     ? _selectedUnit
                                     : null,
                                 items: _units,
                                 labelBuilder: (u) => u,
-                                placeholder: PosLocalization.tr('Select Unit',
-                                    settings: widget.settings),
-                                searchHint: 'Search unit...',
+                                placeholder: 'Select Base Unit',
+                                searchHint: 'Search base unit...',
                                 prefixIcon: Icons.straighten_rounded,
                                 onChanged: (val) {
                                   if (val != null) {
@@ -2112,6 +2140,27 @@ class _AddProductScreenState extends State<AddProductScreen> {
                           );
                         }
                       }),
+                      const SizedBox(height: 16),
+
+                      ProductSecondaryUnitsSection(
+                        baseUnitLabel: _selectedUnit,
+                        dbUnits: _dbUnits,
+                        secondaryUnits: _secondaryUnits,
+                        onCustomUnitCreated: _loadMetadata,
+                        onChanged: (next) {
+                          setState(() {
+                            _secondaryUnits = next;
+                            if (next.isNotEmpty) {
+                              _packSizeCtrl.text =
+                                  ProductSecondaryUnit.formatQty(
+                                next.first.resolveBaseMultiplier(next),
+                              );
+                            } else {
+                              _packSizeCtrl.text = '1';
+                            }
+                          });
+                        },
+                      ),
                       const SizedBox(height: 20),
 
                       // ROW 3: Sub Category | Business Locations | Warranty
@@ -2849,35 +2898,49 @@ class _AddProductScreenState extends State<AddProductScreen> {
                                     : null;
                                 final currentVal =
                                     groupKey ?? rateKey ?? 'none';
-                                return DropdownButtonFormField<String>(
-                                  initialValue: currentVal,
+                                final taxOptions = <String>[
+                                  'none',
+                                  ..._taxRates.map((r) => 'rate:${r.id}'),
+                                  ..._taxGroups.map((g) => 'group:${g.id}'),
+                                ];
+                                String taxLabel(String opt) {
+                                  if (opt == 'none') {
+                                    return 'None (Exempt / Use Order Tax)';
+                                  }
+                                  if (opt.startsWith('rate:')) {
+                                    final id = int.tryParse(opt.substring(5));
+                                    final match =
+                                        _taxRates.cast<TaxRate?>().firstWhere(
+                                              (r) => r!.id == id,
+                                              orElse: () => null,
+                                            );
+                                    if (match != null) {
+                                      return '${match.name} (${match.amount.toStringAsFixed(2)}%)';
+                                    }
+                                  }
+                                  if (opt.startsWith('group:')) {
+                                    final id = int.tryParse(opt.substring(6));
+                                    final match =
+                                        _taxGroups.cast<TaxGroup?>().firstWhere(
+                                              (g) => g!.id == id,
+                                              orElse: () => null,
+                                            );
+                                    if (match != null) {
+                                      return '[${match.isCompound ? "Compound" : "Additive"} Group] ${match.name} (${match.computeEffectiveRate(_taxRates).toStringAsFixed(2)}%)';
+                                    }
+                                  }
+                                  return opt;
+                                }
+
+                                return SmartMenuDropdown<String>(
+                                  value: currentVal,
+                                  items: taxOptions,
+                                  labelBuilder: taxLabel,
                                   decoration:
                                       _inputDecor('Tax Exempt / Order Default'),
-                                  items: [
-                                    const DropdownMenuItem(
-                                      value: 'none',
-                                      child:
-                                          Text('None (Exempt / Use Order Tax)'),
-                                    ),
-                                    ..._taxRates.map(
-                                      (r) => DropdownMenuItem(
-                                        value: 'rate:${r.id}',
-                                        child: Text(
-                                            '${r.name} (${r.amount.toStringAsFixed(2)}%)'),
-                                      ),
-                                    ),
-                                    ..._taxGroups.map(
-                                      (g) => DropdownMenuItem(
-                                        value: 'group:${g.id}',
-                                        child: Text(
-                                          '[${g.isCompound ? "Compound" : "Additive"} Group] ${g.name} (${g.computeEffectiveRate(_taxRates).toStringAsFixed(2)}%)',
-                                        ),
-                                      ),
-                                    ),
-                                  ],
                                   onChanged: (val) {
                                     setState(() {
-                                      if (val == null || val == 'none') {
+                                      if (val == 'none') {
                                         _selectedTaxRateId = null;
                                         _selectedTaxGroupId = null;
                                       } else if (val.startsWith('rate:')) {

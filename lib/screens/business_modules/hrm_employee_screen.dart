@@ -5,6 +5,7 @@ import '../../models/models.dart';
 import '../../services/database_service.dart';
 import '../../services/pdf_export_service.dart';
 import '../../widgets/searchable_select_dialog.dart';
+import '../../widgets/smart_menu_dropdown.dart';
 import '../../widgets/universal_print_preview_dialog.dart';
 import '../../services/localization_service.dart';
 
@@ -324,34 +325,28 @@ class _HrmEmployeeScreenState extends State<HrmEmployeeScreen>
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    DropdownButtonFormField<String>(
-                      initialValue: status,
+                    SmartMenuDropdown<String>(
+                      value: status,
+                      items: const [
+                        'Present',
+                        'Late',
+                        'Half Day',
+                        'Absent',
+                        'On Leave',
+                      ],
                       decoration: InputDecoration(
                         labelText: PosLocalization.tr('Attendance Status'),
                         border: const OutlineInputBorder(),
                         isDense: true,
                       ),
-                      items: [
-                        DropdownMenuItem(
-                            value: 'Present',
-                            child:
-                                Text(PosLocalization.tr('Present (Full Day)'))),
-                        DropdownMenuItem(
-                            value: 'Late',
-                            child: Text(PosLocalization.tr('Late Arrival'))),
-                        DropdownMenuItem(
-                            value: 'Half Day',
-                            child: Text(PosLocalization.tr('Half Day Shift'))),
-                        DropdownMenuItem(
-                            value: 'Absent',
-                            child: Text(PosLocalization.tr('Absent / Unpaid'))),
-                        DropdownMenuItem(
-                            value: 'On Leave',
-                            child: Text(PosLocalization.tr('Approved Leave'))),
-                      ],
-                      onChanged: (val) {
-                        if (val != null) setDlgState(() => status = val);
-                      },
+                      labelBuilder: (val) => PosLocalization.tr(switch (val) {
+                        'Late' => 'Late Arrival',
+                        'Half Day' => 'Half Day Shift',
+                        'Absent' => 'Absent / Unpaid',
+                        'On Leave' => 'Approved Leave',
+                        _ => 'Present (Full Day)',
+                      }),
+                      onChanged: (val) => setDlgState(() => status = val),
                     ),
                     const SizedBox(height: 14),
                     Row(
@@ -1172,43 +1167,35 @@ class _HrmEmployeeScreenState extends State<HrmEmployeeScreen>
                       Row(
                         children: [
                           Expanded(
-                            child: DropdownButtonFormField<String>(
-                              initialValue: selectedMonth,
+                            child: SmartMenuDropdown<String>(
+                              value: selectedMonth,
+                              items: payrollMonthOptions,
                               decoration: InputDecoration(
                                 labelText:
                                     PosLocalization.tr('Salary Month & Year'),
                                 border: const OutlineInputBorder(),
                                 isDense: true,
                               ),
-                              items: payrollMonthOptions
-                                  .map((m) => DropdownMenuItem(
-                                      value: m, child: Text(m)))
-                                  .toList(),
-                              onChanged: (val) {
-                                if (val != null) {
-                                  setDlgState(() => selectedMonth = val);
-                                }
-                              },
+                              labelBuilder: (m) => m,
+                              onChanged: (val) =>
+                                  setDlgState(() => selectedMonth = val),
                             ),
                           ),
                           const SizedBox(width: 14),
                           Expanded(
-                            child: DropdownButtonFormField<PaymentAccount>(
-                              initialValue: selectedAccount,
+                            child: SmartMenuDropdown<PaymentAccount>(
+                              value: selectedAccount,
+                              items: _paymentAccounts,
                               decoration: InputDecoration(
                                 labelText: PosLocalization.tr(
                                     'Disbursal Payment Account'),
                                 border: const OutlineInputBorder(),
                                 isDense: true,
                               ),
-                              items: _paymentAccounts.map((a) {
-                                return DropdownMenuItem(
-                                  value: a,
-                                  child: Text(
-                                      '${a.name} (Bal: $currency${a.currentBalance.toStringAsFixed(0)})',
-                                      overflow: TextOverflow.ellipsis),
-                                );
-                              }).toList(),
+                              hintText: PosLocalization.tr(
+                                  'Disbursal Payment Account'),
+                              labelBuilder: (a) =>
+                                  '${a.name} (Bal: $currency${a.currentBalance.toStringAsFixed(0)})',
                               onChanged: (val) =>
                                   setDlgState(() => selectedAccount = val),
                             ),
@@ -2479,22 +2466,19 @@ class _HrmEmployeeScreenState extends State<HrmEmployeeScreen>
                     ),
                   ),
                   const SizedBox(height: 16),
-                  DropdownButtonFormField<PaymentAccount>(
-                    initialValue: selectedAccount,
+                  SmartMenuDropdown<PaymentAccount>(
+                    value: selectedAccount,
+                    items: _paymentAccounts,
                     decoration: InputDecoration(
                       labelText: PosLocalization.tr('Pay From Account'),
                       border: const OutlineInputBorder(),
                       isDense: true,
                     ),
-                    items: _paymentAccounts
-                        .map((acc) => DropdownMenuItem(
-                            value: acc,
-                            child: Text(
-                                '${acc.name} ($currency${acc.currentBalance.toStringAsFixed(0)})')))
-                        .toList(),
-                    onChanged: (val) {
-                      if (val != null) setDlgState(() => selectedAccount = val);
-                    },
+                    hintText: PosLocalization.tr('Pay From Account'),
+                    labelBuilder: (acc) =>
+                        '${acc.name} ($currency${acc.currentBalance.toStringAsFixed(0)})',
+                    onChanged: (val) =>
+                        setDlgState(() => selectedAccount = val),
                   ),
                 ],
               ),
@@ -2594,21 +2578,23 @@ class _HrmEmployeeScreenState extends State<HrmEmployeeScreen>
                 ),
                 const SizedBox(width: 14),
                 Expanded(
-                  child: DropdownButtonFormField<String>(
-                    initialValue: _commissionRange,
+                  child: SmartMenuDropdown<String>(
+                    value: _commissionRange,
+                    items: const [
+                      'Today',
+                      'This Week',
+                      'This Month',
+                      'All Time',
+                    ],
                     decoration: InputDecoration(
                       labelText: PosLocalization.tr('Performance Period'),
                       border: const OutlineInputBorder(),
                       isDense: true,
                     ),
-                    items: ['Today', 'This Week', 'This Month', 'All Time']
-                        .map((r) => DropdownMenuItem(value: r, child: Text(r)))
-                        .toList(),
+                    labelBuilder: (r) => r,
                     onChanged: (val) {
-                      if (val != null) {
-                        setState(() => _commissionRange = val);
-                        _loadCommissionSales();
-                      }
+                      setState(() => _commissionRange = val);
+                      _loadCommissionSales();
                     },
                   ),
                 ),

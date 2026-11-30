@@ -499,8 +499,10 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
             settings: settings,
           );
         }
-        Uint8List? pdfBytes =
-            await htmlToPdfBytes(htmlContent, title: cleanTitle);
+        Uint8List? pdfBytes;
+        if (htmlContent.trim().isNotEmpty) {
+          pdfBytes = await htmlToPdfBytes(htmlContent, title: cleanTitle);
+        }
         if ((pdfBytes == null || pdfBytes.isEmpty) && pdfFallback != null) {
           pdfBytes = await pdfFallback();
         }

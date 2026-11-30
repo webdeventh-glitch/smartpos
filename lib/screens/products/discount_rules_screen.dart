@@ -4,6 +4,7 @@ import '../../models/models.dart';
 import '../../services/database_service.dart';
 import '../../services/localization_service.dart';
 import '../../widgets/searchable_select_dialog.dart';
+import '../../widgets/smart_menu_dropdown.dart';
 
 /// Step 6.5: Discount Schedules & Promotional Rules Engine UI.
 class DiscountRulesScreen extends StatefulWidget {
@@ -136,32 +137,26 @@ class _DiscountRulesScreenState extends State<DiscountRulesScreen> {
                   Row(
                     children: [
                       Expanded(
-                        child: DropdownButtonFormField<String>(
-                          initialValue: ruleType,
+                        child: SmartMenuDropdown<String>(
+                          value: ruleType,
+                          items: const [
+                            'standard',
+                            'buy_x_get_y',
+                            'quantity_break',
+                            'time_based',
+                          ],
                           decoration: InputDecoration(
                               labelText: PosLocalization.tr('Rule Mode'),
                               isDense: true,
                               border: const OutlineInputBorder()),
-                          items: [
-                            DropdownMenuItem(
-                                value: 'standard',
-                                child:
-                                    Text(PosLocalization.tr('Standard Promo'))),
-                            DropdownMenuItem(
-                                value: 'buy_x_get_y',
-                                child: Text(
-                                    PosLocalization.tr('Buy X Get Y Free'))),
-                            DropdownMenuItem(
-                                value: 'quantity_break',
-                                child:
-                                    Text(PosLocalization.tr('Quantity Break'))),
-                            DropdownMenuItem(
-                                value: 'time_based',
-                                child: Text(PosLocalization.tr(
-                                    'Time-Based Happy Hour'))),
-                          ],
-                          onChanged: (v) =>
-                              setDlg(() => ruleType = v ?? 'standard'),
+                          labelBuilder: (val) =>
+                              PosLocalization.tr(switch (val) {
+                            'buy_x_get_y' => 'Buy X Get Y Free',
+                            'quantity_break' => 'Quantity Break',
+                            'time_based' => 'Time-Based Happy Hour',
+                            _ => 'Standard Promo',
+                          }),
+                          onChanged: (v) => setDlg(() => ruleType = v),
                         ),
                       ),
                       const SizedBox(width: 10),
@@ -209,24 +204,18 @@ class _DiscountRulesScreenState extends State<DiscountRulesScreen> {
                     Row(
                       children: [
                         Expanded(
-                          child: DropdownButtonFormField<String>(
-                            initialValue: discountType,
+                          child: SmartMenuDropdown<String>(
+                            value: discountType,
+                            items: const ['percentage', 'fixed'],
                             decoration: InputDecoration(
                                 labelText: PosLocalization.tr('Discount Type'),
                                 isDense: true,
                                 border: const OutlineInputBorder()),
-                            items: [
-                              DropdownMenuItem(
-                                  value: 'percentage',
-                                  child: Text(
-                                      PosLocalization.tr('Percentage (%)'))),
-                              DropdownMenuItem(
-                                  value: 'fixed',
-                                  child:
-                                      Text(PosLocalization.tr('Fixed Amount'))),
-                            ],
-                            onChanged: (v) =>
-                                setDlg(() => discountType = v ?? 'percentage'),
+                            labelBuilder: (val) => PosLocalization.tr(
+                                val == 'fixed'
+                                    ? 'Fixed Amount'
+                                    : 'Percentage (%)'),
+                            onChanged: (v) => setDlg(() => discountType = v),
                           ),
                         ),
                         const SizedBox(width: 10),

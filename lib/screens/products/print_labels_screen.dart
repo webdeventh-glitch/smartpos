@@ -5,6 +5,7 @@ import 'package:pdf/widgets.dart' as pw;
 import '../../models/models.dart';
 import '../../services/database_service.dart';
 import '../../widgets/barcode_type_badge.dart';
+import '../../widgets/smart_menu_dropdown.dart';
 import '../../widgets/universal_print_preview_dialog.dart';
 import '../../services/localization_service.dart';
 
@@ -632,18 +633,9 @@ class _PrintLabelsScreenState extends State<PrintLabelsScreen> {
                                 fontWeight: FontWeight.w600,
                                 color: Color(0xFF475569))),
                         const SizedBox(height: 6),
-                        DropdownButtonFormField<String>(
-                          initialValue: _paperSize,
-                          decoration: InputDecoration(
-                            isDense: true,
-                            contentPadding: const EdgeInsets.symmetric(
-                                horizontal: 12, vertical: 10),
-                            border: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(8),
-                                borderSide:
-                                    const BorderSide(color: Color(0xFFE2E8F0))),
-                          ),
-                          items: [
+                        SmartMenuDropdown<String>(
+                          value: _paperSize,
+                          items: const [
                             'Continuous Roll (50mm x 25mm)',
                             '38mm x 25mm (Thermal Roll)',
                             '40mm x 30mm (Thermal Roll)',
@@ -653,15 +645,18 @@ class _PrintLabelsScreenState extends State<PrintLabelsScreen> {
                             '24 Labels per Sheet (A4)',
                             '30 Labels per Sheet (A4)',
                             '40 Labels per Sheet (A4)',
-                          ]
-                              .map((e) => DropdownMenuItem(
-                                  value: e,
-                                  child: Text(e,
-                                      style: const TextStyle(fontSize: 13))))
-                              .toList(),
-                          onChanged: (val) {
-                            if (val != null) setState(() => _paperSize = val);
-                          },
+                          ],
+                          decoration: InputDecoration(
+                            isDense: true,
+                            contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 12, vertical: 10),
+                            border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(8),
+                                borderSide:
+                                    const BorderSide(color: Color(0xFFE2E8F0))),
+                          ),
+                          labelBuilder: (e) => e,
+                          onChanged: (val) => setState(() => _paperSize = val),
                         ),
                         if (_paperSize == 'Custom Roll (mm)') ...[
                           const SizedBox(height: 10),

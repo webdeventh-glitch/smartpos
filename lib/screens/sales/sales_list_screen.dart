@@ -9,12 +9,14 @@ import '../../services/messaging_service.dart';
 import '../../services/pdf_export_service.dart';
 import '../../widgets/data_table_pagination_bar.dart';
 import '../../widgets/searchable_select_dialog.dart';
+import '../../widgets/smart_menu_dropdown.dart';
 import '../../widgets/status_pill.dart';
 import '../../widgets/pay_due_dialog.dart';
 import '../pos/receipt_dialog.dart';
 import 'sell_details_dialog.dart';
 import '../../services/print_service.dart';
 import '../../services/localization_service.dart';
+import '../../utils/currency_formatter.dart';
 import '../../widgets/universal_print_preview_dialog.dart';
 
 class SalesListScreen extends StatefulWidget {
@@ -220,22 +222,18 @@ class _SalesListScreenState extends State<SalesListScreen> {
                       fontSize: 13, fontWeight: FontWeight.w600),
                 ),
                 const SizedBox(height: 12),
-                DropdownButtonFormField<String>(
-                  initialValue: paymentMethod,
+                SmartMenuDropdown<String>(
+                  value: paymentMethod,
+                  items: const ['cash', 'card', 'bank_transfer', 'credit'],
                   decoration: const InputDecoration(
                       labelText: 'Payment Method', isDense: true),
-                  items: const [
-                    DropdownMenuItem(value: 'cash', child: Text('Cash')),
-                    DropdownMenuItem(
-                        value: 'card', child: Text('Card / POS Machine')),
-                    DropdownMenuItem(
-                        value: 'bank_transfer', child: Text('Bank Transfer')),
-                    DropdownMenuItem(
-                        value: 'credit',
-                        child: Text('Credit / Customer Khata (Due)')),
-                  ],
+                  labelBuilder: (val) => switch (val) {
+                    'card' => 'Card / POS Machine',
+                    'bank_transfer' => 'Bank Transfer',
+                    'credit' => 'Credit / Customer Khata (Due)',
+                    _ => 'Cash',
+                  },
                   onChanged: (val) {
-                    if (val == null) return;
                     setDlgState(() {
                       paymentMethod = val;
                       if (val == 'credit') {
@@ -1263,26 +1261,16 @@ class _SalesListScreenState extends State<SalesListScreen> {
                         ),
                         const SizedBox(width: 12),
                         Expanded(
-                          child: DropdownButtonFormField<String>(
-                            initialValue: _selectedPaymentStatus,
-                            dropdownColor:
-                                isDark ? const Color(0xFF1E293B) : Colors.white,
+                          child: SmartMenuDropdown<String>(
+                            value: _selectedPaymentStatus,
+                            items: const ['All', 'Paid', 'Due', 'Partial'],
                             decoration: const InputDecoration(
                                 labelText: 'Payment Status', isDense: true),
-                            items: const [
-                              DropdownMenuItem(
-                                  value: 'All',
-                                  child: Text('All Payment Statuses')),
-                              DropdownMenuItem(
-                                  value: 'Paid', child: Text('Paid')),
-                              DropdownMenuItem(
-                                  value: 'Due', child: Text('Due')),
-                              DropdownMenuItem(
-                                  value: 'Partial', child: Text('Partial')),
-                            ],
+                            labelBuilder: (val) =>
+                                val == 'All' ? 'All Payment Statuses' : val,
                             onChanged: (val) {
                               setState(() {
-                                _selectedPaymentStatus = val ?? 'All';
+                                _selectedPaymentStatus = val;
                                 _currentPage = 1;
                               });
                               _load(refreshTabCounts: false);
@@ -1465,34 +1453,21 @@ class _SalesListScreenState extends State<SalesListScreen> {
                                       : const Color(0xFFCBD5E1)),
                               borderRadius: BorderRadius.circular(6),
                             ),
-                            child: DropdownButtonHideUnderline(
-                              child: DropdownButton<int>(
-                                value: _entriesPerPage,
-                                dropdownColor: isDark
-                                    ? const Color(0xFF1E293B)
-                                    : Colors.white,
-                                items: const [
-                                  DropdownMenuItem(
-                                      value: 10,
-                                      child: Text('10',
-                                          style: TextStyle(fontSize: 12))),
-                                  DropdownMenuItem(
-                                      value: 25,
-                                      child: Text('25',
-                                          style: TextStyle(fontSize: 12))),
-                                  DropdownMenuItem(
-                                      value: 50,
-                                      child: Text('50',
-                                          style: TextStyle(fontSize: 12))),
-                                ],
-                                onChanged: (val) {
-                                  setState(() {
-                                    _entriesPerPage = val ?? 25;
-                                    _currentPage = 1;
-                                  });
-                                  _load(refreshTabCounts: false);
-                                },
-                              ),
+                            child: SmartMenuDropdown<int>(
+                              value: _entriesPerPage,
+                              items: const [10, 25, 50],
+                              compact: true,
+                              isExpanded: false,
+                              menuMinWidth: 90,
+                              textStyle: const TextStyle(fontSize: 12),
+                              labelBuilder: (v) => '$v',
+                              onChanged: (val) {
+                                setState(() {
+                                  _entriesPerPage = val;
+                                  _currentPage = 1;
+                                });
+                                _load(refreshTabCounts: false);
+                              },
                             ),
                           ),
                           Text(' entries',
@@ -1822,7 +1797,11 @@ class _SalesListScreenState extends State<SalesListScreen> {
                                                       ),
                                                     )),
                                                   _td(Text(
-                                                    '$currency ${s.totalAmount.toStringAsFixed(2)}',
+                                                    CurrencyFormatter.exact(
+                                                      s.totalAmount,
+                                                      currency: '$currency ',
+                                                      settings: widget.settings,
+                                                    ),
                                                     style: TextStyle(
                                                       fontWeight:
                                                           FontWeight.bold,
@@ -1835,7 +1814,12 @@ class _SalesListScreenState extends State<SalesListScreen> {
                                                   )),
                                                   if (_showPaidCol)
                                                     _td(Text(
-                                                      '$currency ${s.paidAmount.toStringAsFixed(2)}',
+                                                      CurrencyFormatter.exact(
+                                                        s.paidAmount,
+                                                        currency: '$currency ',
+                                                        settings:
+                                                            widget.settings,
+                                                      ),
                                                       style: const TextStyle(
                                                           fontSize: 12,
                                                           fontWeight:
@@ -1845,9 +1829,14 @@ class _SalesListScreenState extends State<SalesListScreen> {
                                                     )),
                                                   if (_showDueCol)
                                                     _td(Text(
-                                                      s.dueAmount > 0
-                                                          ? '$currency ${s.dueAmount.toStringAsFixed(2)}'
-                                                          : '$currency 0.00',
+                                                      CurrencyFormatter.exact(
+                                                        s.dueAmount > 0
+                                                            ? s.dueAmount
+                                                            : 0.0,
+                                                        currency: '$currency ',
+                                                        settings:
+                                                            widget.settings,
+                                                      ),
                                                       style: TextStyle(
                                                         fontSize: 12,
                                                         fontWeight: s
@@ -1980,238 +1969,213 @@ class _SalesListScreenState extends State<SalesListScreen> {
                       onPressed: () => _resumeInPos(s),
                     ),
                 ],
-                PopupMenuButton<String>(
-                  onSelected: (val) {
-                    if (val == 'convert') {
-                      _showConvertQuotationDialog(s);
-                    } else if (val == 'quotation') {
-                      _printQuotation(s);
-                    } else if (val == 'pdf') {
-                      _exportSalePdf(s);
-                    } else if (val == 'email') {
-                      _exportSalePdf(s, email: true);
-                    } else if (val == 'delete') {
-                      _deleteSaleRecord(s);
-                    } else if (val == 'transfer_ledger') {
-                      _showTransferSaleDialog(s);
-                    }
-                  },
-                  itemBuilder: (ctx) {
-                    final canDel =
-                        AuthService.currentUser?.hasPermission('sale.delete') ??
-                            false;
-                    final canConvert = AuthService.currentUser
-                            ?.hasPermission('quotation.convert') ??
-                        false;
-                    return [
+                Builder(builder: (context) {
+                  final canDel =
+                      AuthService.currentUser?.hasPermission('sale.delete') ??
+                          false;
+                  final canConvert = AuthService.currentUser
+                          ?.hasPermission('quotation.convert') ??
+                      false;
+                  return SmartPopupMenu<String>(
+                    tooltip: PosLocalization.tr('Actions'),
+                    minWidth: 210,
+                    onSelected: (val) {
+                      if (val == 'convert') {
+                        _showConvertQuotationDialog(s);
+                      } else if (val == 'quotation') {
+                        _printQuotation(s);
+                      } else if (val == 'pdf') {
+                        _exportSalePdf(s);
+                      } else if (val == 'email') {
+                        _exportSalePdf(s, email: true);
+                      } else if (val == 'delete') {
+                        _deleteSaleRecord(s);
+                      } else if (val == 'transfer_ledger') {
+                        _showTransferSaleDialog(s);
+                      }
+                    },
+                    items: [
                       if (canConvert &&
                           s.saleStatus == 'quotation' &&
                           !s.isConvertedQuotation)
-                        const PopupMenuItem(
+                        const SmartPopupMenuItem(
                             value: 'convert',
-                            child: Text('Convert to Invoice')),
-                      const PopupMenuItem(
+                            icon: Icons.receipt_long_outlined,
+                            label: 'Convert to Invoice'),
+                      const SmartPopupMenuItem(
                           value: 'quotation',
-                          child: Text('Print Quotation / Estimate')),
-                      const PopupMenuItem(
-                          value: 'pdf', child: Text('Export PDF')),
-                      const PopupMenuItem(
-                          value: 'email', child: Text('Email PDF')),
+                          icon: Icons.print_outlined,
+                          label: 'Print Quotation / Estimate'),
+                      const SmartPopupMenuItem(
+                          value: 'pdf',
+                          icon: Icons.picture_as_pdf_outlined,
+                          label: 'Export PDF'),
+                      const SmartPopupMenuItem(
+                          value: 'email',
+                          icon: Icons.email_outlined,
+                          label: 'Email PDF'),
                       if (canDel)
-                        const PopupMenuItem(
+                        const SmartPopupMenuItem(
                           value: 'transfer_ledger',
-                          child: Row(
-                            children: [
-                              Icon(Icons.swap_horiz_rounded,
-                                  size: 16, color: Color(0xFF0D9488)),
-                              SizedBox(width: 8),
-                              Text('Transfer to Khata Ledger',
-                                  style: TextStyle(
-                                      color: Color(0xFF0D9488),
-                                      fontWeight: FontWeight.bold)),
-                            ],
-                          ),
+                          icon: Icons.swap_horiz_rounded,
+                          label: 'Transfer to Khata Ledger',
+                          color: Color(0xFF0D9488),
+                          fontWeight: FontWeight.bold,
                         ),
                       if (canDel)
-                        const PopupMenuItem(
+                        const SmartPopupMenuItem(
                           value: 'delete',
-                          child: Row(
-                            children: [
-                              Icon(Icons.delete_outline,
-                                  size: 16, color: Color(0xFFEF4444)),
-                              SizedBox(width: 8),
-                              Text('Delete',
-                                  style: TextStyle(color: Color(0xFFEF4444))),
-                            ],
-                          ),
+                          icon: Icons.delete_outline,
+                          label: 'Delete',
+                          color: Color(0xFFEF4444),
                         ),
-                    ];
-                  },
-                  child: Container(
-                    padding: const EdgeInsets.all(5),
-                    decoration: BoxDecoration(
-                      color: isDark
-                          ? const Color(0xFF334155)
-                          : const Color(0xFFE2E8F0),
-                      borderRadius: BorderRadius.circular(4),
-                    ),
-                    child: const Icon(Icons.more_vert, size: 14),
-                  ),
-                ),
-              ],
-            )
-          : PopupMenuButton<String>(
-              tooltip: PosLocalization.tr('Actions'),
-              color: isDark ? const Color(0xFF1E293B) : Colors.white,
-              shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(10)),
-              onSelected: (val) {
-                if (val == 'receipt') {
-                  _printReceipt(s);
-                } else if (val == 'quotation') {
-                  _printQuotation(s);
-                } else if (val == 'pay_due') {
-                  showDialog(
-                    context: context,
-                    builder: (_) => PayDueDialog(
-                      settings: widget.settings,
-                      type: DuePaymentType.sale,
-                      entityId: s.id!,
-                      reference: s.invoiceNo,
-                      contactName: s.customerName,
-                      contactId: s.customerId,
-                      totalAmount: s.totalAmount,
-                      paidAmount: s.paidAmount,
-                      dueAmount: s.dueAmount,
-                      onPaymentSuccess: _load,
+                    ],
+                    child: Container(
+                      padding: const EdgeInsets.all(5),
+                      decoration: BoxDecoration(
+                        color: isDark
+                            ? const Color(0xFF334155)
+                            : const Color(0xFFE2E8F0),
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                      child: const Icon(Icons.more_vert, size: 14),
                     ),
                   );
-                } else if (val == 'whatsapp') {
-                  _sendWhatsAppBill(s);
-                } else if (val == 'pdf') {
-                  _exportSalePdf(s);
-                } else if (val == 'email') {
-                  _exportSalePdf(s, email: true);
-                } else if (val == 'view') {
-                  _showSaleDetailsDialog(s);
-                } else if (val == 'delete') {
-                  _deleteSaleRecord(s);
-                } else if (val == 'transfer_ledger') {
-                  _showTransferSaleDialog(s);
-                }
-              },
-              itemBuilder: (ctx) {
-                final canDel =
-                    AuthService.currentUser?.hasPermission('sale.delete') ??
-                        false;
-                return [
-                  const PopupMenuItem(
-                      value: 'receipt', child: Text('Print Receipt')),
-                  const PopupMenuItem(
-                      value: 'pdf', child: Text('Export PDF Invoice')),
-                  const PopupMenuItem(
-                      value: 'email', child: Text('Email PDF Invoice')),
-                  const PopupMenuItem(
+                }),
+              ],
+            )
+          : Builder(builder: (context) {
+              final canDel =
+                  AuthService.currentUser?.hasPermission('sale.delete') ??
+                      false;
+              return SmartPopupMenu<String>(
+                tooltip: PosLocalization.tr('Actions'),
+                minWidth: 220,
+                onSelected: (val) {
+                  if (val == 'receipt') {
+                    _printReceipt(s);
+                  } else if (val == 'quotation') {
+                    _printQuotation(s);
+                  } else if (val == 'pay_due') {
+                    showDialog(
+                      context: context,
+                      builder: (_) => PayDueDialog(
+                        settings: widget.settings,
+                        type: DuePaymentType.sale,
+                        entityId: s.id!,
+                        reference: s.invoiceNo,
+                        contactName: s.customerName,
+                        contactId: s.customerId,
+                        totalAmount: s.totalAmount,
+                        paidAmount: s.paidAmount,
+                        dueAmount: s.dueAmount,
+                        onPaymentSuccess: _load,
+                      ),
+                    );
+                  } else if (val == 'whatsapp') {
+                    _sendWhatsAppBill(s);
+                  } else if (val == 'pdf') {
+                    _exportSalePdf(s);
+                  } else if (val == 'email') {
+                    _exportSalePdf(s, email: true);
+                  } else if (val == 'view') {
+                    _showSaleDetailsDialog(s);
+                  } else if (val == 'delete') {
+                    _deleteSaleRecord(s);
+                  } else if (val == 'transfer_ledger') {
+                    _showTransferSaleDialog(s);
+                  }
+                },
+                items: [
+                  const SmartPopupMenuItem(
+                      value: 'receipt',
+                      icon: Icons.receipt_outlined,
+                      label: 'Print Receipt'),
+                  const SmartPopupMenuItem(
+                      value: 'pdf',
+                      icon: Icons.picture_as_pdf_outlined,
+                      label: 'Export PDF Invoice'),
+                  const SmartPopupMenuItem(
+                      value: 'email',
+                      icon: Icons.email_outlined,
+                      label: 'Email PDF Invoice'),
+                  const SmartPopupMenuItem(
                     value: 'whatsapp',
+                    icon: Icons.chat_rounded,
+                    label: 'Send WhatsApp Bill',
+                    color: Color(0xFF25D366),
+                    fontWeight: FontWeight.bold,
+                  ),
+                  const SmartPopupMenuItem(
+                      value: 'quotation',
+                      icon: Icons.description_outlined,
+                      label: 'Print Quotation / Estimate'),
+                  if (s.dueAmount > 0)
+                    const SmartPopupMenuItem(
+                      value: 'pay_due',
+                      icon: Icons.payments_outlined,
+                      label: 'Pay Due / Collect',
+                      color: Color(0xFF059669),
+                      fontWeight: FontWeight.bold,
+                    ),
+                  const SmartPopupMenuItem(
+                      value: 'view',
+                      icon: Icons.visibility_outlined,
+                      label: 'View Details'),
+                  if (canDel)
+                    const SmartPopupMenuItem(
+                      value: 'transfer_ledger',
+                      icon: Icons.swap_horiz_rounded,
+                      label: 'Transfer to Khata Ledger',
+                      color: Color(0xFF0D9488),
+                      fontWeight: FontWeight.bold,
+                    ),
+                  if (canDel)
+                    const SmartPopupMenuItem(
+                      value: 'delete',
+                      icon: Icons.delete_outline,
+                      label: 'Delete Sale',
+                      color: Color(0xFFEF4444),
+                    ),
+                ],
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                    decoration: BoxDecoration(
+                      color: isDark
+                          ? const Color(0xFF0F172A)
+                          : const Color(0xFFF0F9FF),
+                      borderRadius: BorderRadius.circular(18),
+                      border: Border.all(
+                        color: const Color(0xFF0284C7).withValues(alpha: 0.65),
+                      ),
+                    ),
                     child: Row(
+                      mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(Icons.chat_rounded,
-                            size: 16, color: Color(0xFF25D366)),
-                        SizedBox(width: 8),
-                        Text('Send WhatsApp Bill',
-                            style: TextStyle(
-                                color: Color(0xFF25D366),
-                                fontWeight: FontWeight.bold)),
+                        Text(
+                          PosLocalization.tr('Actions'),
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: Color(0xFF0284C7),
+                          ),
+                        ),
+                        const SizedBox(width: 2),
+                        const Icon(
+                          Icons.arrow_drop_down_rounded,
+                          size: 16,
+                          color: Color(0xFF0284C7),
+                        ),
                       ],
                     ),
                   ),
-                  const PopupMenuItem(
-                      value: 'quotation',
-                      child: Text('Print Quotation / Estimate')),
-                  if (s.dueAmount > 0)
-                    const PopupMenuItem(
-                      value: 'pay_due',
-                      child: Row(
-                        children: [
-                          Icon(Icons.payments_outlined,
-                              size: 16, color: Color(0xFF059669)),
-                          SizedBox(width: 8),
-                          Text('Pay Due / Collect',
-                              style: TextStyle(
-                                  color: Color(0xFF059669),
-                                  fontWeight: FontWeight.bold)),
-                        ],
-                      ),
-                    ),
-                  const PopupMenuItem(
-                      value: 'view', child: Text('View Details')),
-                  if (canDel)
-                    const PopupMenuItem(
-                      value: 'transfer_ledger',
-                      child: Row(
-                        children: [
-                          Icon(Icons.swap_horiz_rounded,
-                              size: 16, color: Color(0xFF0D9488)),
-                          SizedBox(width: 8),
-                          Text('Transfer to Khata Ledger',
-                              style: TextStyle(
-                                  color: Color(0xFF0D9488),
-                                  fontWeight: FontWeight.bold)),
-                        ],
-                      ),
-                    ),
-                  if (canDel)
-                    const PopupMenuItem(
-                      value: 'delete',
-                      child: Row(
-                        children: [
-                          Icon(Icons.delete_outline,
-                              size: 16, color: Color(0xFFEF4444)),
-                          SizedBox(width: 8),
-                          Text('Delete Sale',
-                              style: TextStyle(color: Color(0xFFEF4444))),
-                        ],
-                      ),
-                    ),
-                ];
-              },
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: Alignment.centerLeft,
-                child: Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                  decoration: BoxDecoration(
-                    color: isDark
-                        ? const Color(0xFF0F172A)
-                        : const Color(0xFFF0F9FF),
-                    borderRadius: BorderRadius.circular(18),
-                    border: Border.all(
-                      color: const Color(0xFF0284C7).withValues(alpha: 0.65),
-                    ),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        PosLocalization.tr('Actions'),
-                        style: const TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                          color: Color(0xFF0284C7),
-                        ),
-                      ),
-                      const SizedBox(width: 2),
-                      const Icon(
-                        Icons.arrow_drop_down_rounded,
-                        size: 16,
-                        color: Color(0xFF0284C7),
-                      ),
-                    ],
-                  ),
                 ),
-              ),
-            ),
+              );
+            }),
     );
   }
 

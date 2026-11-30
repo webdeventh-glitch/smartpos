@@ -1,0 +1,800 @@
+import 'package:flutter/material.dart';
+import '../../../models/models.dart';
+import '../../../services/database_service.dart';
+import '../../../widgets/smart_menu_dropdown.dart';
+
+/// Product-wise Secondary Units configuration widget for Add/Edit Product
+/// forms. Allows selecting or creating secondary units and configuring custom
+/// hierarchical counts relative to the product's Base Unit or another
+/// secondary unit (e.g., Biscuit: 1 Pack = 24 Pc; Solar Panel: 1 Pack = 36 Pc,
+/// 1 Container = 6 Pack = 216 Pc).
+class ProductSecondaryUnitsSection extends StatelessWidget {
+  final String baseUnitLabel;
+  final List<Unit> dbUnits;
+  final List<ProductSecondaryUnit> secondaryUnits;
+  final ValueChanged<List<ProductSecondaryUnit>> onChanged;
+  final VoidCallback? onCustomUnitCreated;
+
+  const ProductSecondaryUnitsSection({
+    super.key,
+    required this.baseUnitLabel,
+    required this.dbUnits,
+    required this.secondaryUnits,
+    required this.onChanged,
+    this.onCustomUnitCreated,
+  });
+
+  String get _baseShort {
+    final trimmed = baseUnitLabel.trim();
+    if (trimmed.contains('(') && trimmed.contains(')')) {
+      return trimmed.split('(').last.replaceAll(')', '').trim();
+    }
+    return trimmed.isNotEmpty ? trimmed : 'Pc';
+  }
+
+  List<UnitPreset> _availableSecondaryCatalog() {
+    final map = <String, UnitPreset>{};
+    for (final p in UnitCatalogPresets.secondaryUnits) {
+      map[p.actualName.toLowerCase()] = p;
+    }
+    for (final u in dbUnits) {
+      if (u.unitRole == UnitRole.secondary ||
+          UnitCatalogPresets.isSecondaryPresetName(u.actualName)) {
+        final key = u.actualName.trim().toLowerCase();
+        map.putIfAbsent(
+          key,
+          () => UnitPreset(
+            actualName: u.actualName.trim(),
+            shortName: u.shortName.trim().isNotEmpty
+                ? u.shortName.trim()
+                : u.actualName.trim(),
+            category: u.category,
+            allowDecimal: u.allowDecimal,
+            unitRole: UnitRole.secondary,
+          ),
+        );
+      }
+    }
+    return map.values.toList();
+  }
+
+  static bool wouldCreateCycle(
+    List<ProductSecondaryUnit> secondaryUnits,
+    String unitName,
+    String? candidateParent,
+    int? editIndex,
+  ) {
+    final parent = candidateParent?.trim() ?? '';
+    if (parent.isEmpty) return false;
+    final targetLower = unitName.trim().toLowerCase();
+    var cursor = parent.toLowerCase();
+    final visited = <String>{targetLower};
+    while (cursor.isNotEmpty) {
+      if (visited.contains(cursor)) return true;
+      visited.add(cursor);
+      String? nextParent;
+      for (int i = 0; i < secondaryUnits.length; i++) {
+        if (i == editIndex) continue;
+        final u = secondaryUnits[i];
+        if (u.unitName.trim().toLowerCase() == cursor ||
+            u.shortName.trim().toLowerCase() == cursor) {
+          nextParent = u.parentUnitName?.trim();
+          break;
+        }
+      }
+      cursor = nextParent?.toLowerCase() ?? '';
+    }
+    return false;
+  }
+
+  Future<void> _openAddOrEditDialog(
+    BuildContext context, {
+    int? editIndex,
+  }) async {
+    final catalog = _availableSecondaryCatalog();
+    await showDialog<void>(
+      context: context,
+      builder: (_) => _AddOrEditSecondaryUnitDialog(
+        baseUnitLabel: baseUnitLabel,
+        baseShort: _baseShort,
+        catalog: catalog,
+        dbUnits: dbUnits,
+        secondaryUnits: secondaryUnits,
+        editIndex: editIndex,
+        onChanged: onChanged,
+        onCustomUnitCreated: onCustomUnitCreated,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final cardColor =
+        isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC);
+    final borderColor =
+        isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0);
+    final textPrimary = isDark ? Colors.white : const Color(0xFF0F172A);
+    final textSecondary =
+        isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B);
+
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: cardColor,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: borderColor),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 12,
+            runSpacing: 8,
+            children: [
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(
+                    Icons.layers_rounded,
+                    size: 18,
+                    color: Color(0xFF4F46E5),
+                  ),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Secondary Units (Product-Wise Packaging & Hierarchy)',
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.bold,
+                            color: textPrimary,
+                          ),
+                        ),
+                        Text(
+                          'Base Unit: $baseUnitLabel (1x) • Set custom counts per product (e.g. Pack = 24 Pc, Container = 6 Pack)',
+                          style: TextStyle(fontSize: 11, color: textSecondary),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: const Color(0xFF4F46E5),
+                  side: const BorderSide(color: Color(0xFF4F46E5)),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 8,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                ),
+                icon: const Icon(Icons.add_rounded, size: 17),
+                label: const Text(
+                  'Add Secondary Unit',
+                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
+                ),
+                onPressed: () => _openAddOrEditDialog(context),
+              ),
+            ],
+          ),
+          if (secondaryUnits.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            ...List.generate(secondaryUnits.length, (i) {
+              final sec = secondaryUnits[i];
+              final eff = ProductSecondaryUnit.formatQty(
+                sec.resolveBaseMultiplier(secondaryUnits),
+              );
+              final hasParent =
+                  (sec.parentUnitName?.trim().isNotEmpty ?? false);
+              final conversionSummary = hasParent
+                  ? '${ProductSecondaryUnit.formatQty(sec.quantityPerParent)} ${sec.resolveParentShortName(secondaryUnits, _baseShort)} (= $eff $_baseShort total)'
+                  : '$eff $_baseShort';
+              return Container(
+                margin: const EdgeInsets.only(bottom: 8),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 8,
+                ),
+                decoration: BoxDecoration(
+                  color: isDark ? const Color(0xFF1E293B) : Colors.white,
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: borderColor),
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF4F46E5).withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Text(
+                        sec.shortName.isNotEmpty ? sec.shortName : sec.unitName,
+                        style: const TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.bold,
+                          color: Color(0xFF4F46E5),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        '1 ${sec.unitName} = $conversionSummary',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                          color: textPrimary,
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Edit secondary unit',
+                      icon: const Icon(
+                        Icons.edit_outlined,
+                        size: 18,
+                        color: Color(0xFF0284C7),
+                      ),
+                      onPressed: () =>
+                          _openAddOrEditDialog(context, editIndex: i),
+                      visualDensity: VisualDensity.compact,
+                    ),
+                    IconButton(
+                      tooltip: 'Remove secondary unit',
+                      icon: const Icon(
+                        Icons.delete_outline,
+                        size: 18,
+                        color: Color(0xFFEF4444),
+                      ),
+                      onPressed: () {
+                        final next =
+                            List<ProductSecondaryUnit>.from(secondaryUnits);
+                        final removedName = next[i].unitName.toLowerCase();
+                        next.removeAt(i);
+                        // If any child referenced the removed unit, re-point it to Base Unit
+                        for (int j = 0; j < next.length; j++) {
+                          if ((next[j].parentUnitName?.trim().toLowerCase() ??
+                                  '') ==
+                              removedName) {
+                            next[j] = next[j].copyWith(clearParentUnit: true);
+                          }
+                        }
+                        onChanged(next);
+                      },
+                      visualDensity: VisualDensity.compact,
+                    ),
+                  ],
+                ),
+              );
+            }),
+          ] else ...[
+            const SizedBox(height: 8),
+            Text(
+              'No product-specific secondary units added yet. Product will sell in $baseUnitLabel.',
+              style: TextStyle(fontSize: 11.5, color: textSecondary),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _AddOrEditSecondaryUnitDialog extends StatefulWidget {
+  final String baseUnitLabel;
+  final String baseShort;
+  final List<UnitPreset> catalog;
+  final List<Unit> dbUnits;
+  final List<ProductSecondaryUnit> secondaryUnits;
+  final int? editIndex;
+  final ValueChanged<List<ProductSecondaryUnit>> onChanged;
+  final VoidCallback? onCustomUnitCreated;
+
+  const _AddOrEditSecondaryUnitDialog({
+    required this.baseUnitLabel,
+    required this.baseShort,
+    required this.catalog,
+    required this.dbUnits,
+    required this.secondaryUnits,
+    required this.editIndex,
+    required this.onChanged,
+    this.onCustomUnitCreated,
+  });
+
+  @override
+  State<_AddOrEditSecondaryUnitDialog> createState() =>
+      _AddOrEditSecondaryUnitDialogState();
+}
+
+class _AddOrEditSecondaryUnitDialogState
+    extends State<_AddOrEditSecondaryUnitDialog> {
+  late bool _isCreatingCustom;
+  late String _selectedPresetKey;
+  late final TextEditingController _customNameCtrl;
+  late final TextEditingController _customShortCtrl;
+  late final TextEditingController _qtyCtrl;
+  String? _selectedParent;
+  late bool _allowDecimal;
+  bool _saveToGlobalCatalog = true;
+  String? _errorMsg;
+
+  @override
+  void initState() {
+    super.initState();
+    final existing = widget.editIndex != null
+        ? widget.secondaryUnits[widget.editIndex!]
+        : null;
+    final catalog = widget.catalog;
+
+    _isCreatingCustom = existing != null &&
+        !catalog.any(
+          (p) =>
+              p.actualName.toLowerCase() == existing.unitName.toLowerCase() ||
+              p.shortName.toLowerCase() == existing.shortName.toLowerCase(),
+        );
+
+    final existingLowerNames = widget.secondaryUnits
+        .map((u) => u.unitName.trim().toLowerCase())
+        .toSet();
+    final firstUnusedPreset = catalog.cast<UnitPreset?>().firstWhere(
+          (p) => !existingLowerNames.contains(p!.actualName.toLowerCase()),
+          orElse: () => catalog.isNotEmpty ? catalog.first : null,
+        );
+
+    _selectedPresetKey = existing != null
+        ? (catalog
+                .cast<UnitPreset?>()
+                .firstWhere(
+                  (p) =>
+                      p!.actualName.toLowerCase() ==
+                          existing.unitName.toLowerCase() ||
+                      p.shortName.toLowerCase() ==
+                          existing.shortName.toLowerCase(),
+                  orElse: () => null,
+                )
+                ?.actualName ??
+            (firstUnusedPreset?.actualName ?? ''))
+        : (firstUnusedPreset?.actualName ?? '');
+
+    _customNameCtrl = TextEditingController(text: existing?.unitName ?? '');
+    _customShortCtrl = TextEditingController(text: existing?.shortName ?? '');
+    _qtyCtrl = TextEditingController(
+      text: existing != null
+          ? ProductSecondaryUnit.formatQty(existing.quantityPerParent)
+          : '',
+    );
+    _selectedParent = (existing?.parentUnitName?.trim().isNotEmpty ?? false)
+        ? existing!.parentUnitName!.trim()
+        : null;
+    _allowDecimal = existing?.allowDecimal ?? false;
+  }
+
+  @override
+  void dispose() {
+    _customNameCtrl.dispose();
+    _customShortCtrl.dispose();
+    _qtyCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final existing = widget.editIndex != null
+        ? widget.secondaryUnits[widget.editIndex!]
+        : null;
+    final catalog = widget.catalog;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final baseDisplay = widget.baseUnitLabel.trim().isNotEmpty
+        ? widget.baseUnitLabel.trim()
+        : 'Piece (Pc)';
+
+    final selectedPreset = catalog.cast<UnitPreset?>().firstWhere(
+          (p) => p!.actualName == _selectedPresetKey,
+          orElse: () => catalog.isNotEmpty ? catalog.first : null,
+        );
+    final unitName = _isCreatingCustom
+        ? _customNameCtrl.text.trim()
+        : (selectedPreset?.actualName ?? '');
+    final shortName = _isCreatingCustom
+        ? (_customShortCtrl.text.trim().isNotEmpty
+            ? _customShortCtrl.text.trim()
+            : unitName)
+        : (selectedPreset?.shortName ?? '');
+    final parsedQty = double.tryParse(_qtyCtrl.text.trim()) ?? 0.0;
+
+    final parentOptions = <String?>[
+      null,
+      for (int i = 0; i < widget.secondaryUnits.length; i++)
+        if (i != widget.editIndex &&
+            !ProductSecondaryUnitsSection.wouldCreateCycle(
+              widget.secondaryUnits,
+              unitName,
+              widget.secondaryUnits[i].unitName,
+              widget.editIndex,
+            ))
+          widget.secondaryUnits[i].unitName,
+    ];
+    final effectiveParent =
+        (_selectedParent != null && parentOptions.contains(_selectedParent))
+            ? _selectedParent
+            : null;
+
+    final draftList = List<ProductSecondaryUnit>.from(widget.secondaryUnits);
+    final draftItem = ProductSecondaryUnit(
+      unitName: unitName.isNotEmpty ? unitName : 'Secondary Unit',
+      shortName: shortName.isNotEmpty ? shortName : 'Unit',
+      quantityPerParent: parsedQty > 0 ? parsedQty : 1.0,
+      parentUnitName: effectiveParent,
+      allowDecimal: _allowDecimal,
+    );
+    if (widget.editIndex != null && widget.editIndex! < draftList.length) {
+      draftList[widget.editIndex!] = draftItem;
+    } else {
+      draftList.add(draftItem);
+    }
+    final effBase = draftItem.resolveBaseMultiplier(draftList);
+    final parentShort =
+        draftItem.resolveParentShortName(draftList, widget.baseShort);
+
+    return AlertDialog(
+      backgroundColor: isDark ? const Color(0xFF1E293B) : Colors.white,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+      ),
+      title: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(8),
+            decoration: BoxDecoration(
+              color: const Color(0xFF4F46E5).withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: const Icon(
+              Icons.layers_rounded,
+              color: Color(0xFF4F46E5),
+              size: 20,
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              widget.editIndex == null
+                  ? 'Add Secondary Unit (Product-Wise)'
+                  : 'Edit Secondary Unit: ${existing!.unitName}',
+              style: const TextStyle(
+                fontWeight: FontWeight.bold,
+                fontSize: 16,
+              ),
+            ),
+          ),
+        ],
+      ),
+      content: SizedBox(
+        width: 470,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (_errorMsg != null)
+                Container(
+                  width: double.infinity,
+                  margin: const EdgeInsets.only(bottom: 12),
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFEE2E2),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(
+                      color: const Color(0xFFEF4444).withValues(alpha: 0.4),
+                    ),
+                  ),
+                  child: Text(
+                    _errorMsg!,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: Color(0xFFDC2626),
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 8,
+                ),
+                decoration: BoxDecoration(
+                  color: isDark
+                      ? const Color(0xFF0F172A)
+                      : const Color(0xFFF1F5F9),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(
+                      Icons.straighten_rounded,
+                      size: 16,
+                      color: Color(0xFF4F46E5),
+                    ),
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Text(
+                        'Product Base Unit: $baseDisplay',
+                        style: const TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 14),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  ChoiceChip(
+                    selected: !_isCreatingCustom,
+                    label: const Text('Select Secondary Unit'),
+                    onSelected: (_) =>
+                        setState(() => _isCreatingCustom = false),
+                  ),
+                  ChoiceChip(
+                    selected: _isCreatingCustom,
+                    label: const Text('+ Create New Unit'),
+                    onSelected: (_) => setState(() => _isCreatingCustom = true),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              if (!_isCreatingCustom) ...[
+                SmartMenuDropdown<String>(
+                  value: _selectedPresetKey,
+                  items: catalog.map((p) => p.actualName).toList(),
+                  labelBuilder: (name) {
+                    final match = catalog.cast<UnitPreset?>().firstWhere(
+                          (p) => p!.actualName == name,
+                          orElse: () => null,
+                        );
+                    return match != null
+                        ? '${match.actualName} (${match.shortName})'
+                        : name;
+                  },
+                  decoration: const InputDecoration(
+                    labelText: 'Secondary Unit *',
+                    border: OutlineInputBorder(),
+                    isDense: true,
+                  ),
+                  onChanged: (val) => setState(() {
+                    _selectedPresetKey = val;
+                    _errorMsg = null;
+                  }),
+                ),
+              ] else ...[
+                Row(
+                  children: [
+                    Expanded(
+                      flex: 2,
+                      child: TextField(
+                        controller: _customNameCtrl,
+                        onChanged: (_) => setState(() => _errorMsg = null),
+                        decoration: const InputDecoration(
+                          labelText: 'Unit Name (e.g. Container) *',
+                          border: OutlineInputBorder(),
+                          isDense: true,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: TextField(
+                        controller: _customShortCtrl,
+                        onChanged: (_) => setState(() => _errorMsg = null),
+                        decoration: const InputDecoration(
+                          labelText: 'Short Code *',
+                          hintText: 'Cnt',
+                          border: OutlineInputBorder(),
+                          isDense: true,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                CheckboxListTile(
+                  value: _saveToGlobalCatalog,
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  controlAffinity: ListTileControlAffinity.leading,
+                  title: const Text(
+                    'Also save to Secondary Units catalog for future products',
+                    style: TextStyle(fontSize: 12),
+                  ),
+                  onChanged: (v) =>
+                      setState(() => _saveToGlobalCatalog = v ?? true),
+                ),
+              ],
+              const SizedBox(height: 14),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _qtyCtrl,
+                      autofocus: true,
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                      ),
+                      onChanged: (_) => setState(() => _errorMsg = null),
+                      decoration: const InputDecoration(
+                        labelText: 'Count / Quantity *',
+                        hintText: 'e.g. 24, 36, 6',
+                        border: OutlineInputBorder(),
+                        isDense: true,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    flex: 2,
+                    child: SmartMenuDropdown<String?>(
+                      value: effectiveParent,
+                      items: parentOptions,
+                      labelBuilder: (opt) => opt == null
+                          ? '$baseDisplay (Base Unit)'
+                          : '$opt (Secondary)',
+                      decoration: const InputDecoration(
+                        labelText: 'Based On Unit *',
+                        border: OutlineInputBorder(),
+                        isDense: true,
+                      ),
+                      onChanged: (val) => setState(() => _selectedParent = val),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              CheckboxListTile(
+                value: _allowDecimal,
+                dense: true,
+                contentPadding: EdgeInsets.zero,
+                controlAffinity: ListTileControlAffinity.leading,
+                title: const Text(
+                  'Allow decimal quantities on POS for this secondary unit',
+                  style: TextStyle(fontSize: 12),
+                ),
+                onChanged: (v) => setState(() => _allowDecimal = v ?? false),
+              ),
+              const SizedBox(height: 10),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFECFDF5),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(
+                    color: const Color(0xFF10B981).withValues(alpha: 0.4),
+                  ),
+                ),
+                child: Text(
+                  parsedQty > 0 && unitName.isNotEmpty
+                      ? (effectiveParent == null
+                          ? 'Conversion: 1 $unitName ($shortName) = ${ProductSecondaryUnit.formatQty(effBase)} ${widget.baseShort}'
+                          : 'Conversion: 1 $unitName ($shortName) = ${ProductSecondaryUnit.formatQty(parsedQty)} $parentShort (= ${ProductSecondaryUnit.formatQty(effBase)} ${widget.baseShort} total)')
+                      : 'Enter count (e.g. 24 or 36) to preview base unit total.',
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: Color(0xFF047857),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        ElevatedButton(
+          style: ElevatedButton.styleFrom(
+            backgroundColor: const Color(0xFF4F46E5),
+            foregroundColor: Colors.white,
+          ),
+          onPressed: () async {
+            if (unitName.isEmpty) {
+              setState(() => _errorMsg = 'Secondary unit name is required.');
+              return;
+            }
+            if (unitName.toLowerCase() == widget.baseShort.toLowerCase() ||
+                unitName.toLowerCase() ==
+                    widget.baseUnitLabel
+                        .split('(')
+                        .first
+                        .trim()
+                        .toLowerCase()) {
+              setState(() => _errorMsg =
+                  'Secondary unit cannot be the same as Base Unit.');
+              return;
+            }
+            if (parsedQty <= 0) {
+              setState(() => _errorMsg = 'Please enter a valid count > 0.');
+              return;
+            }
+            final dupIdx = widget.secondaryUnits.indexWhere(
+              (u) => u.unitName.trim().toLowerCase() == unitName.toLowerCase(),
+            );
+            if (dupIdx != -1 && dupIdx != widget.editIndex) {
+              setState(
+                () => _errorMsg =
+                    '"$unitName" is already added for this product.',
+              );
+              return;
+            }
+            if (ProductSecondaryUnitsSection.wouldCreateCycle(
+              widget.secondaryUnits,
+              unitName,
+              effectiveParent,
+              widget.editIndex,
+            )) {
+              setState(
+                () => _errorMsg =
+                    'Circular parent chain detected. Choose a lower unit.',
+              );
+              return;
+            }
+
+            if (_isCreatingCustom && _saveToGlobalCatalog) {
+              final existsInDb = widget.dbUnits.any(
+                (u) =>
+                    u.actualName.trim().toLowerCase() == unitName.toLowerCase(),
+              );
+              if (!existsInDb) {
+                final db = await DatabaseService.initialize();
+                await db.addUnit(
+                  Unit(
+                    actualName: unitName,
+                    shortName: shortName,
+                    allowDecimal: _allowDecimal,
+                    unitRole: UnitRole.secondary,
+                    category: 'count',
+                  ),
+                );
+                widget.onCustomUnitCreated?.call();
+              }
+            }
+
+            final entry = ProductSecondaryUnit(
+              unitName: unitName,
+              shortName: shortName,
+              quantityPerParent: parsedQty,
+              parentUnitName: effectiveParent,
+              allowDecimal: _allowDecimal,
+            );
+            final next = List<ProductSecondaryUnit>.from(widget.secondaryUnits);
+            if (widget.editIndex != null) {
+              next[widget.editIndex!] = entry;
+            } else {
+              next.add(entry);
+            }
+            widget.onChanged(next);
+            if (context.mounted) Navigator.pop(context);
+          },
+          child: Text(widget.editIndex == null ? 'Add Unit' : 'Save Changes'),
+        ),
+      ],
+    );
+  }
+}

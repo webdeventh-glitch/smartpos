@@ -10,6 +10,7 @@ import '../../services/embedded_database_service.dart';
 import '../../services/regional_data_service.dart';
 import '../../services/currency_rate_service.dart';
 import '../../services/localization_service.dart';
+import '../../widgets/smart_menu_dropdown.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 
 class SetupWizardScreen extends StatefulWidget {
@@ -50,6 +51,7 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
   late TextEditingController _currencySymCtrl;
   late TextEditingController _currencyCodeCtrl;
   String? _logoPath;
+  Uint8List? _logoPreviewBytes;
   bool _isPickingLogo = false;
   String _timeZone = 'Asia/Karachi';
   CurrencyInfo? _selectedCurrency;
@@ -187,6 +189,13 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
             ? widget.settings.currencyCode
             : 'PKR');
     _logoPath = widget.settings.logoPath;
+    if (_logoPath != null && _logoPath!.isNotEmpty) {
+      File(_logoPath!).readAsBytes().then((bytes) {
+        if (mounted && bytes.isNotEmpty) {
+          setState(() => _logoPreviewBytes = bytes);
+        }
+      }).catchError((_) {});
+    }
     _timeZone = widget.settings.timeZone.isNotEmpty
         ? widget.settings.timeZone
         : 'Asia/Karachi';
@@ -959,6 +968,9 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
       }
 
       await db.updateBusinessSettings(finalized);
+      if (db.dbFilePath != null) {
+        await db.checkpointWal();
+      }
 
       // Explicitly ensure user is NOT auto-logged in, ensuring direct landing on Login Screen
       AuthService.currentUserNotifier.value = null;
@@ -1684,6 +1696,28 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
   }
 
   // ================= STEP 2: Business Profile & Industry Presets =================
+  Future<void> _pickAndCacheLogo() async {
+    if (_isPickingLogo) return;
+    setState(() => _isPickingLogo = true);
+    try {
+      final picked = await NativeFileHelper.pickBusinessLogo();
+      if (!mounted || picked == null) return;
+      Uint8List? bytes;
+      try {
+        bytes = await File(picked).readAsBytes();
+      } catch (_) {}
+      if (!mounted) return;
+      setState(() {
+        _logoPath = picked;
+        _logoPreviewBytes = bytes;
+      });
+    } finally {
+      if (mounted) {
+        setState(() => _isPickingLogo = false);
+      }
+    }
+  }
+
   Widget _buildStep2BusinessProfile(bool isDark) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1736,9 +1770,11 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
                           : const Color(0xFFE2E8F0),
                     ),
                   ),
-                  child: (_logoPath != null &&
-                          _logoPath!.isNotEmpty &&
-                          File(_logoPath!).existsSync())
+                  child: (_logoPreviewBytes != null &&
+                              _logoPreviewBytes!.isNotEmpty) ||
+                          (_logoPath != null &&
+                              _logoPath!.isNotEmpty &&
+                              File(_logoPath!).existsSync())
                       ? Stack(
                           alignment: Alignment.center,
                           children: [
@@ -1746,25 +1782,44 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
                               padding: const EdgeInsets.all(6),
                               child: ClipRRect(
                                 borderRadius: BorderRadius.circular(8),
-                                child: Image.file(
-                                  File(_logoPath!),
-                                  fit: BoxFit.contain,
-                                  width: 128,
-                                  height: 110,
-                                  cacheWidth: 280,
-                                  errorBuilder: (_, __, ___) => const Icon(
-                                    Icons.broken_image_outlined,
-                                    size: 36,
-                                    color: Colors.grey,
-                                  ),
-                                ),
+                                child: (_logoPreviewBytes != null &&
+                                        _logoPreviewBytes!.isNotEmpty)
+                                    ? Image.memory(
+                                        _logoPreviewBytes!,
+                                        fit: BoxFit.contain,
+                                        width: 128,
+                                        height: 110,
+                                        cacheWidth: 280,
+                                        errorBuilder: (_, __, ___) =>
+                                            const Icon(
+                                          Icons.broken_image_outlined,
+                                          size: 36,
+                                          color: Colors.grey,
+                                        ),
+                                      )
+                                    : Image.file(
+                                        File(_logoPath!),
+                                        fit: BoxFit.contain,
+                                        width: 128,
+                                        height: 110,
+                                        cacheWidth: 280,
+                                        errorBuilder: (_, __, ___) =>
+                                            const Icon(
+                                          Icons.broken_image_outlined,
+                                          size: 36,
+                                          color: Colors.grey,
+                                        ),
+                                      ),
                               ),
                             ),
                             Positioned(
                               top: 4,
                               right: 4,
                               child: InkWell(
-                                onTap: () => setState(() => _logoPath = null),
+                                onTap: () => setState(() {
+                                  _logoPath = null;
+                                  _logoPreviewBytes = null;
+                                }),
                                 child: Container(
                                   padding: const EdgeInsets.all(4),
                                   decoration: const BoxDecoration(
@@ -1779,23 +1834,7 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
                           ],
                         )
                       : InkWell(
-                          onTap: _isPickingLogo
-                              ? null
-                              : () async {
-                                  setState(() => _isPickingLogo = true);
-                                  try {
-                                    final picked = await NativeFileHelper
-                                        .pickBusinessLogo();
-                                    if (!mounted) return;
-                                    if (picked != null) {
-                                      setState(() => _logoPath = picked);
-                                    }
-                                  } finally {
-                                    if (mounted) {
-                                      setState(() => _isPickingLogo = false);
-                                    }
-                                  }
-                                },
+                          onTap: _isPickingLogo ? null : _pickAndCacheLogo,
                           borderRadius: BorderRadius.circular(12),
                           child: Column(
                             mainAxisAlignment: MainAxisAlignment.center,
@@ -1827,28 +1866,14 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
                           ),
                         ),
                 ),
-                if (_logoPath != null &&
-                    _logoPath!.isNotEmpty &&
-                    File(_logoPath!).existsSync()) ...[
+                if ((_logoPreviewBytes != null &&
+                        _logoPreviewBytes!.isNotEmpty) ||
+                    (_logoPath != null &&
+                        _logoPath!.isNotEmpty &&
+                        File(_logoPath!).existsSync())) ...[
                   const SizedBox(height: 4),
                   TextButton.icon(
-                    onPressed: _isPickingLogo
-                        ? null
-                        : () async {
-                            setState(() => _isPickingLogo = true);
-                            try {
-                              final picked =
-                                  await NativeFileHelper.pickBusinessLogo();
-                              if (!mounted) return;
-                              if (picked != null) {
-                                setState(() => _logoPath = picked);
-                              }
-                            } finally {
-                              if (mounted) {
-                                setState(() => _isPickingLogo = false);
-                              }
-                            }
-                          },
+                    onPressed: _isPickingLogo ? null : _pickAndCacheLogo,
                     icon: const Icon(Icons.edit, size: 12),
                     label: const Text('Change', style: TextStyle(fontSize: 11)),
                     style: TextButton.styleFrom(
@@ -2466,37 +2491,36 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
                     ),
                   ),
                   const SizedBox(width: 12),
-                  DropdownButton<String>(
+                  SmartMenuDropdown<String>(
                     value: _primaryLanguage,
-                    underline: const SizedBox(),
-                    borderRadius: BorderRadius.circular(8),
-                    dropdownColor:
-                        isDark ? const Color(0xFF1E293B) : Colors.white,
-                    items: PosLocalization.supportedLanguages.map((lang) {
-                      return DropdownMenuItem<String>(
-                        value: lang.code,
-                        child: Text(
-                          '${lang.name} (${lang.nativeName})',
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                            color:
-                                isDark ? Colors.white : const Color(0xFF0F172A),
-                          ),
-                        ),
+                    items: PosLocalization.supportedLanguages
+                        .map((l) => l.code)
+                        .toList(),
+                    compact: true,
+                    isExpanded: false,
+                    menuMinWidth: 210,
+                    textStyle: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: isDark ? Colors.white : const Color(0xFF0F172A),
+                    ),
+                    labelBuilder: (code) {
+                      final lang =
+                          PosLocalization.supportedLanguages.firstWhere(
+                        (l) => l.code == code,
+                        orElse: () => PosLocalization.supportedLanguages.first,
                       );
-                    }).toList(),
+                      return '${lang.name} (${lang.nativeName})';
+                    },
                     onChanged: (val) {
-                      if (val != null) {
-                        setState(() {
-                          _primaryLanguage = val;
-                          _totalInWordsLanguage = val;
-                          // If primary is NOT english, strictly disable secondary language!
-                          if (_primaryLanguage != 'en') {
-                            _enableSecondaryLanguage = false;
-                          }
-                        });
-                      }
+                      setState(() {
+                        _primaryLanguage = val;
+                        _totalInWordsLanguage = val;
+                        // If primary is NOT english, strictly disable secondary language!
+                        if (_primaryLanguage != 'en') {
+                          _enableSecondaryLanguage = false;
+                        }
+                      });
                     },
                   ),
                 ],
@@ -2587,36 +2611,33 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
                     ),
                     if (_enableSecondaryLanguage) ...[
                       const SizedBox(width: 10),
-                      DropdownButton<String>(
+                      SmartMenuDropdown<String>(
                         value: _secondaryLanguage != 'en'
                             ? _secondaryLanguage
                             : 'ur',
-                        underline: const SizedBox(),
-                        borderRadius: BorderRadius.circular(8),
-                        dropdownColor:
-                            isDark ? const Color(0xFF1E293B) : Colors.white,
-                        // English is strictly excluded from secondary language options!
                         items: PosLocalization.secondaryLanguageOptions
-                            .map((lang) {
-                          return DropdownMenuItem<String>(
-                            value: lang.code,
-                            child: Text(
-                              '${lang.name} (${lang.nativeName})',
-                              style: TextStyle(
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.w600,
-                                color: isDark
-                                    ? Colors.white
-                                    : const Color(0xFF0F172A),
-                              ),
-                            ),
+                            .map((l) => l.code)
+                            .toList(),
+                        compact: true,
+                        isExpanded: false,
+                        menuMinWidth: 210,
+                        textStyle: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                          color:
+                              isDark ? Colors.white : const Color(0xFF0F172A),
+                        ),
+                        labelBuilder: (code) {
+                          final lang = PosLocalization.secondaryLanguageOptions
+                              .firstWhere(
+                            (l) => l.code == code,
+                            orElse: () =>
+                                PosLocalization.secondaryLanguageOptions.first,
                           );
-                        }).toList(),
-                        onChanged: (val) {
-                          if (val != null) {
-                            setState(() => _secondaryLanguage = val);
-                          }
+                          return '${lang.name} (${lang.nativeName})';
                         },
+                        onChanged: (val) =>
+                            setState(() => _secondaryLanguage = val),
                       ),
                     ],
                   ],
@@ -2709,11 +2730,11 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
         const SizedBox(height: 10),
 
         // Dropdown Form Field for All 16 Business Models
-        DropdownButtonFormField<String>(
-          initialValue:
-              allSupportedIndustries.any((i) => i.key == _selectedPreset)
-                  ? _selectedPreset
-                  : 'universal',
+        SmartMenuDropdown<String>(
+          value: allSupportedIndustries.any((i) => i.key == _selectedPreset)
+              ? _selectedPreset
+              : 'universal',
+          items: allSupportedIndustries.map((i) => i.key).toList(),
           decoration: InputDecoration(
             labelText: 'Business Industry / Domain Preset *',
             isDense: true,
@@ -2724,58 +2745,108 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
             prefixIcon:
                 const Icon(Icons.category_rounded, color: Color(0xFF4F46E5)),
           ),
-          isExpanded: true,
-          items: allSupportedIndustries.map((ind) {
-            return DropdownMenuItem<String>(
-              value: ind.key,
-              child: Row(
-                children: [
-                  Container(
-                    width: 26,
-                    height: 26,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: ind.color.withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                    child: FaIcon(ind.icon, size: 13, color: ind.color),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      ind.title,
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                        color: isDark ? Colors.white : const Color(0xFF0F172A),
-                      ),
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                  Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-                    decoration: BoxDecoration(
-                      color: ind.color.withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(4),
-                    ),
-                    child: Text(
-                      ind.category,
-                      style: TextStyle(
-                          fontSize: 10,
-                          fontWeight: FontWeight.bold,
-                          color: ind.color),
-                    ),
-                  ),
-                ],
-              ),
+          labelBuilder: (key) {
+            final ind = allSupportedIndustries.firstWhere(
+              (i) => i.key == key,
+              orElse: () => allSupportedIndustries.first,
             );
-          }).toList(),
-          onChanged: (val) {
-            if (val != null) {
-              _selectPreset(val);
-            }
+            return ind.title;
           },
+          selectedBuilder: (ctx, key) {
+            final ind = allSupportedIndustries.firstWhere(
+              (i) => i.key == key,
+              orElse: () => allSupportedIndustries.first,
+            );
+            return Row(
+              children: [
+                Container(
+                  width: 26,
+                  height: 26,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: ind.color.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: FaIcon(ind.icon, size: 13, color: ind.color),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    ind.title,
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: isDark ? Colors.white : const Color(0xFF0F172A),
+                    ),
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                  decoration: BoxDecoration(
+                    color: ind.color.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                  child: Text(
+                    ind.category,
+                    style: TextStyle(
+                        fontSize: 10,
+                        fontWeight: FontWeight.bold,
+                        color: ind.color),
+                  ),
+                ),
+              ],
+            );
+          },
+          itemBuilder: (ctx, key, _) {
+            final ind = allSupportedIndustries.firstWhere(
+              (i) => i.key == key,
+              orElse: () => allSupportedIndustries.first,
+            );
+            return Row(
+              children: [
+                Container(
+                  width: 26,
+                  height: 26,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: ind.color.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: FaIcon(ind.icon, size: 13, color: ind.color),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    ind.title,
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: isDark ? Colors.white : const Color(0xFF0F172A),
+                    ),
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                  decoration: BoxDecoration(
+                    color: ind.color.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                  child: Text(
+                    ind.category,
+                    style: TextStyle(
+                        fontSize: 10,
+                        fontWeight: FontWeight.bold,
+                        color: ind.color),
+                  ),
+                ),
+              ],
+            );
+          },
+          onChanged: (val) => _selectPreset(val),
         ),
         const SizedBox(height: 12),
 

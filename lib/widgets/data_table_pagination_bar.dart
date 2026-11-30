@@ -1,6 +1,7 @@
 import 'dart:math';
 import 'package:flutter/material.dart';
 import '../services/localization_service.dart';
+import 'smart_menu_dropdown.dart';
 
 class DataTablePaginationBar extends StatelessWidget {
   final int currentPage;
@@ -77,30 +78,22 @@ class DataTablePaginationBar extends StatelessWidget {
                           ? const Color(0xFF334155)
                           : const Color(0xFFCBD5E1)),
                 ),
-                child: DropdownButtonHideUnderline(
-                  child: DropdownButton<int>(
-                    dropdownColor:
-                        isDark ? const Color(0xFF1E293B) : Colors.white,
-                    value: pageSizeOptions.contains(pageSize)
-                        ? pageSize
-                        : pageSizeOptions.first,
-                    isDense: true,
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: isDark ? Colors.white : const Color(0xFF334155),
-                    ),
-                    items: pageSizeOptions.map((sz) {
-                      return DropdownMenuItem<int>(
-                        value: sz,
-                        child: Text(PosLocalization.trParams(
-                            '{count} / page', {'count': '$sz'})),
-                      );
-                    }).toList(),
-                    onChanged: (val) {
-                      if (val != null) onPageSizeChanged(val);
-                    },
+                child: SmartMenuDropdown<int>(
+                  value: pageSizeOptions.contains(pageSize)
+                      ? pageSize
+                      : pageSizeOptions.first,
+                  items: pageSizeOptions,
+                  compact: true,
+                  isExpanded: false,
+                  menuMinWidth: 140,
+                  textStyle: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: isDark ? Colors.white : const Color(0xFF334155),
                   ),
+                  labelBuilder: (sz) => PosLocalization.trParams(
+                      '{count} / page', {'count': '$sz'}),
+                  onChanged: onPageSizeChanged,
                 ),
               ),
             ],

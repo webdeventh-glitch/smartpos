@@ -12,6 +12,7 @@ import '../utils/currency_formatter.dart';
 import 'calculator_dialog.dart';
 import 'ai_assistant_chat_dialog.dart';
 import 'about_developer_dialog.dart';
+import 'smart_menu_dropdown.dart';
 
 class SmartAppBar extends StatefulWidget implements PreferredSizeWidget {
   final VoidCallback onOpenPos;
@@ -521,21 +522,11 @@ class _SmartAppBarState extends State<SmartAppBar> {
                         if (_locations.isNotEmpty)
                           Padding(
                             padding: const EdgeInsets.only(right: 8),
-                            child: PopupMenuButton<String>(
+                            child: SmartPopupMenu<String>(
                               tooltip: PosLocalization.tr(
                                   'Switch Active Branch',
                                   settings: widget.settings),
-                              color: isDark
-                                  ? const Color(0xFF1E293B)
-                                  : Colors.white,
-                              elevation: 4,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(10),
-                                side: BorderSide(
-                                    color: isDark
-                                        ? const Color(0xFF334155)
-                                        : const Color(0xFFE2E8F0)),
-                              ),
+                              minWidth: 190,
                               onSelected: (locName) {
                                 setState(() => _currentLocation = locName);
                                 if (widget.onLocationChanged != null) {
@@ -554,43 +545,15 @@ class _SmartAppBarState extends State<SmartAppBar> {
                                   ),
                                 );
                               },
-                              itemBuilder: (ctx) => _locations
+                              items: _locations
                                   .map(
-                                    (loc) => PopupMenuItem<String>(
+                                    (loc) => SmartPopupMenuItem<String>(
                                       value: loc.name,
-                                      child: Row(
-                                        children: [
-                                          Icon(
-                                            loc.name == _currentLocation
-                                                ? Icons.check_circle_rounded
-                                                : Icons.store_outlined,
-                                            size: 16,
-                                            color: loc.name == _currentLocation
-                                                ? const Color(0xFF4F46E5)
-                                                : const Color(0xFF94A3B8),
-                                          ),
-                                          const SizedBox(width: 8),
-                                          Text(
-                                            loc.name,
-                                            style: TextStyle(
-                                              fontSize: 13,
-                                              fontWeight:
-                                                  loc.name == _currentLocation
-                                                      ? FontWeight.bold
-                                                      : FontWeight.w500,
-                                              color: loc.name ==
-                                                      _currentLocation
-                                                  ? (isDark
-                                                      ? const Color(0xFFA5B4FC)
-                                                      : const Color(0xFF4F46E5))
-                                                  : (isDark
-                                                      ? const Color(0xFFCBD5E1)
-                                                      : const Color(
-                                                          0xFF334155)),
-                                            ),
-                                          ),
-                                        ],
-                                      ),
+                                      icon: loc.name == _currentLocation
+                                          ? Icons.check_circle_rounded
+                                          : Icons.store_outlined,
+                                      label: loc.name,
+                                      isSelected: loc.name == _currentLocation,
                                     ),
                                   )
                                   .toList(),
@@ -1212,16 +1175,11 @@ class _SmartAppBarState extends State<SmartAppBar> {
                                 .take(2)
                                 .join();
 
-                            return PopupMenuButton<String>(
+                            return SmartPopupMenu<String>(
                               tooltip: PosLocalization.tr(
                                   'Account & Session Options',
                                   settings: widget.settings),
-                              offset: const Offset(0, 46),
-                              shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(10)),
-                              color: isDark
-                                  ? const Color(0xFF1E293B)
-                                  : Colors.white,
+                              minWidth: 230,
                               onSelected: (val) async {
                                 if (val == 'business_settings') {
                                   widget.onOpenSettings?.call();
@@ -1386,9 +1344,8 @@ class _SmartAppBarState extends State<SmartAppBar> {
                                   }
                                 }
                               },
-                              itemBuilder: (ctx) => [
-                                PopupMenuItem<String>(
-                                  enabled: false,
+                              items: [
+                                SmartPopupMenuHeader<String>(
                                   child: Column(
                                     crossAxisAlignment:
                                         CrossAxisAlignment.start,
@@ -1411,73 +1368,40 @@ class _SmartAppBarState extends State<SmartAppBar> {
                                     ],
                                   ),
                                 ),
-                                const PopupMenuDivider(),
-                                PopupMenuItem<String>(
+                                const SmartPopupMenuDivider<String>(),
+                                SmartPopupMenuItem<String>(
                                   value: 'business_settings',
-                                  child: Row(
-                                    children: [
-                                      Icon(Icons.storefront_outlined,
-                                          size: 18,
-                                          color: isDark
-                                              ? Colors.white70
-                                              : const Color(0xFF475569)),
-                                      const SizedBox(width: 10),
-                                      Text(
-                                          PosLocalization.trParams(
-                                            'Business: {name}',
-                                            {
-                                              'name': PosLocalization.tr(
-                                                widget.settings
-                                                    .businessTypeDisplayName
-                                                    .split('/')
-                                                    .first
-                                                    .trim(),
-                                                settings: widget.settings,
-                                              )
-                                            },
-                                            settings: widget.settings,
-                                          ),
-                                          style: const TextStyle(
-                                              fontSize: 13,
-                                              fontWeight: FontWeight.w600)),
-                                    ],
+                                  icon: Icons.storefront_outlined,
+                                  label: PosLocalization.trParams(
+                                    'Business: {name}',
+                                    {
+                                      'name': PosLocalization.tr(
+                                        widget.settings.businessTypeDisplayName
+                                            .split('/')
+                                            .first
+                                            .trim(),
+                                        settings: widget.settings,
+                                      )
+                                    },
+                                    settings: widget.settings,
                                   ),
+                                  fontWeight: FontWeight.w600,
                                 ),
-                                PopupMenuItem<String>(
+                                SmartPopupMenuItem<String>(
                                   value: 'profile',
-                                  child: Row(
-                                    children: [
-                                      Icon(Icons.person_outline,
-                                          size: 18,
-                                          color: isDark
-                                              ? Colors.white70
-                                              : const Color(0xFF475569)),
-                                      const SizedBox(width: 10),
-                                      Text(
-                                          PosLocalization.tr(
-                                              'My Profile & Roles',
-                                              settings: widget.settings),
-                                          style: const TextStyle(fontSize: 13)),
-                                    ],
-                                  ),
+                                  icon: Icons.person_outline,
+                                  label: PosLocalization.tr(
+                                      'My Profile & Roles',
+                                      settings: widget.settings),
                                 ),
-                                PopupMenuItem<String>(
+                                SmartPopupMenuItem<String>(
                                   value: 'logout',
-                                  child: Row(
-                                    children: [
-                                      const Icon(Icons.logout_rounded,
-                                          size: 18, color: Colors.red),
-                                      const SizedBox(width: 10),
-                                      Text(
-                                          PosLocalization.tr(
-                                              'Log Out / Exit Session',
-                                              settings: widget.settings),
-                                          style: const TextStyle(
-                                              fontSize: 13,
-                                              color: Colors.red,
-                                              fontWeight: FontWeight.bold)),
-                                    ],
-                                  ),
+                                  icon: Icons.logout_rounded,
+                                  label: PosLocalization.tr(
+                                      'Log Out / Exit Session',
+                                      settings: widget.settings),
+                                  color: Colors.red,
+                                  fontWeight: FontWeight.bold,
                                 ),
                               ],
                               child: Container(
