@@ -45,6 +45,7 @@ class _SettingsScreenState extends State<SettingsScreen>
   late TextEditingController _currencySymCtrl;
   late TextEditingController _currencyCodeCtrl;
   late TextEditingController _taxCtrl;
+  bool _enableTax = true;
   late TextEditingController _phoneCtrl;
   late TextEditingController _emailCtrl;
   late TextEditingController _addressCtrl;
@@ -111,6 +112,7 @@ class _SettingsScreenState extends State<SettingsScreen>
     _currencySymCtrl = TextEditingController(text: s.currencySymbol);
     _currencyCodeCtrl = TextEditingController(text: s.currencyCode);
     _taxCtrl = TextEditingController(text: s.defaultTaxRate.toString());
+    _enableTax = s.enableTax;
     _phoneCtrl = TextEditingController(text: s.phone);
     _emailCtrl = TextEditingController(text: s.email);
     _addressCtrl = TextEditingController(text: s.address);
@@ -176,6 +178,7 @@ class _SettingsScreenState extends State<SettingsScreen>
       _currencySymCtrl.text = s.currencySymbol;
       _currencyCodeCtrl.text = s.currencyCode;
       _taxCtrl.text = s.defaultTaxRate.toString();
+      _enableTax = s.enableTax;
       _phoneCtrl.text = s.phone;
       _emailCtrl.text = s.email;
       _addressCtrl.text = s.address;
@@ -379,7 +382,13 @@ class _SettingsScreenState extends State<SettingsScreen>
       branchName: _branchCtrl.text.trim(),
       currencySymbol: _currencySymCtrl.text.trim(),
       currencyCode: _currencyCodeCtrl.text.trim(),
-      defaultTaxRate: double.tryParse(_taxCtrl.text.trim()) ?? 5.0,
+      enableTax: _enableTax,
+      defaultTaxRate:
+          _enableTax ? (double.tryParse(_taxCtrl.text.trim()) ?? 5.0) : 0.0,
+      showTaxBreakdownOnReceipt:
+          _enableTax ? _receiptCtrl.showTaxBreakdownOnReceipt : false,
+      taxInclusivePricing:
+          _enableTax ? widget.settings.taxInclusivePricing : false,
       phone: _phoneCtrl.text.trim(),
       email: _emailCtrl.text.trim(),
       address: _addressCtrl.text.trim(),
@@ -1835,10 +1844,35 @@ class _SettingsScreenState extends State<SettingsScreen>
                               ],
                             ),
                             const SizedBox(height: 14),
+                            SwitchListTile(
+                              contentPadding: EdgeInsets.zero,
+                              title: const Text(
+                                'Enable Tax / GST',
+                                style: TextStyle(
+                                    fontSize: 13, fontWeight: FontWeight.w600),
+                              ),
+                              subtitle: const Text(
+                                'Turn off to disable tax controls across POS, Purchases, and Bills',
+                                style: TextStyle(fontSize: 11.5),
+                              ),
+                              value: _enableTax,
+                              onChanged: (val) {
+                                setState(() {
+                                  _enableTax = val;
+                                  if (!val) {
+                                    _taxCtrl.text = '0.0';
+                                    _receiptCtrl.showTaxBreakdownOnReceipt =
+                                        false;
+                                  }
+                                });
+                              },
+                            ),
+                            const SizedBox(height: 8),
                             ConstrainedBox(
                               constraints: const BoxConstraints(maxWidth: 320),
                               child: TextFormField(
                                 controller: _taxCtrl,
+                                enabled: _enableTax,
                                 keyboardType:
                                     const TextInputType.numberWithOptions(
                                         decimal: true),

@@ -121,6 +121,7 @@ class BusinessSettings {
   final bool enableBankTransfer;
   final bool enableCreditSale;
   final bool enableChequePayment;
+  final bool enableTax;
   final bool taxInclusivePricing;
   final bool blindRegisterClosing;
   final String fiscalLockDate;
@@ -241,12 +242,21 @@ class BusinessSettings {
     this.enableBankTransfer = true,
     this.enableCreditSale = true,
     this.enableChequePayment = true,
+    this.enableTax = true,
     this.taxInclusivePricing = false,
     this.blindRegisterClosing = false,
     this.fiscalLockDate = '',
   }) : startDate = (startDate != null && startDate.isNotEmpty)
             ? startDate
             : '01/01/${DateTime.now().year}';
+
+  /// Returns true when tax/GST is enabled in settings.
+  bool get isTaxEnabled =>
+      enableTax &&
+      (defaultTaxRate > 0 ||
+          showTaxBreakdownOnReceipt ||
+          taxInclusivePricing ||
+          fiscalComplianceMode != 'none');
 
   String get effectiveLoginBanner {
     if (loginBannerPath.trim().isNotEmpty) {
@@ -921,6 +931,7 @@ class BusinessSettings {
     bool? enableBankTransfer,
     bool? enableCreditSale,
     bool? enableChequePayment,
+    bool? enableTax,
     bool? taxInclusivePricing,
     bool? blindRegisterClosing,
     String? fiscalLockDate,
@@ -1060,6 +1071,7 @@ class BusinessSettings {
       enableBankTransfer: enableBankTransfer ?? this.enableBankTransfer,
       enableCreditSale: enableCreditSale ?? this.enableCreditSale,
       enableChequePayment: enableChequePayment ?? this.enableChequePayment,
+      enableTax: enableTax ?? this.enableTax,
       taxInclusivePricing: taxInclusivePricing ?? this.taxInclusivePricing,
       blindRegisterClosing: blindRegisterClosing ?? this.blindRegisterClosing,
       fiscalLockDate: fiscalLockDate ?? this.fiscalLockDate,
@@ -1182,6 +1194,7 @@ class BusinessSettings {
         'enable_bank_transfer': enableBankTransfer ? 1 : 0,
         'enable_credit_sale': enableCreditSale ? 1 : 0,
         'enable_cheque_payment': enableChequePayment ? 1 : 0,
+        'enable_tax': enableTax ? 1 : 0,
         'tax_inclusive_pricing': taxInclusivePricing ? 1 : 0,
         'blind_register_closing': blindRegisterClosing ? 1 : 0,
         'fiscal_lock_date': fiscalLockDate,
@@ -1331,6 +1344,7 @@ class BusinessSettings {
         enableBankTransfer: modelAsBool(map['enable_bank_transfer'], true),
         enableCreditSale: modelAsBool(map['enable_credit_sale'], true),
         enableChequePayment: modelAsBool(map['enable_cheque_payment'], true),
+        enableTax: modelAsBool(map['enable_tax'], true),
         taxInclusivePricing: modelAsBool(map['tax_inclusive_pricing'], false),
         blindRegisterClosing: modelAsBool(map['blind_register_closing'], false),
         fiscalLockDate: modelAsString(map['fiscal_lock_date']),
@@ -1373,6 +1387,22 @@ class BusinessSettings {
 
   /// Formats date and time of [dt] honoring both [dateFormat] and [timeFormat].
   String formatDateTime(DateTime dt) => '${formatDate(dt)} ${formatTime(dt)}';
+
+  /// Parses a stored SQLite/ISO timestamp string (e.g. `2026-11-30 10:48:12`)
+  /// and formats it using [dateFormat] and [timeFormat].
+  /// Returns `raw` unchanged if parsing fails.
+  String formatStoredDateTime(String raw, {bool multiline = false}) {
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) return raw;
+    final dt = DateTime.tryParse(trimmed.replaceFirst(' ', 'T'));
+    if (dt == null) return raw;
+    if (trimmed.contains(':')) {
+      return multiline
+          ? '${formatDate(dt)}\n${formatTime(dt)}'
+          : formatDateTime(dt);
+    }
+    return formatDate(dt);
+  }
 
   /// Resolves the start date of the active fiscal year from [financialYearStartMonth].
   DateTime fiscalYearStartDate({DateTime? referenceDate}) {

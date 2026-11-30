@@ -1721,7 +1721,11 @@ class _SalesListScreenState extends State<SalesListScreen> {
                                                           width: 0.8)),
                                                 ),
                                                 children: [
-                                                  _td(Text(s.createdAt,
+                                                  _td(Text(
+                                                      widget.settings
+                                                          .formatStoredDateTime(
+                                                              s.createdAt,
+                                                              multiline: true),
                                                       style: const TextStyle(
                                                           fontSize: 12))),
                                                   _td(Text(s.invoiceNo,

@@ -369,11 +369,50 @@ class _TaxRatesTabState extends State<TaxRatesTab> {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final taxEnabled = widget.settings.isTaxEnabled;
     return Padding(
       padding: const EdgeInsets.all(24),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          if (!taxEnabled) ...[
+            Container(
+              margin: const EdgeInsets.only(bottom: 16),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              decoration: BoxDecoration(
+                color: isDark
+                    ? const Color(0xFF451A03).withValues(alpha: 0.4)
+                    : const Color(0xFFFFFBEB),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(
+                  color: const Color(0xFFF59E0B).withValues(alpha: 0.5),
+                ),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.info_outline_rounded,
+                      color: Color(0xFFD97706), size: 20),
+                  const SizedBox(width: 10),
+                  const Expanded(
+                    child: Text(
+                      'Tax / GST is currently disabled in Business Settings. Tax controls are hidden across POS, Purchases, and Bills.',
+                      style: TextStyle(
+                          fontSize: 12.5, fontWeight: FontWeight.w500),
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: () async {
+                      final updated = widget.settings.copyWith(enableTax: true);
+                      await DatabaseService.instance
+                          .updateBusinessSettings(updated);
+                      widget.onSettingsUpdated(updated);
+                    },
+                    child: const Text('Enable Tax'),
+                  ),
+                ],
+              ),
+            ),
+          ],
           Wrap(
             alignment: WrapAlignment.spaceBetween,
             crossAxisAlignment: WrapCrossAlignment.center,
@@ -398,7 +437,7 @@ class _TaxRatesTabState extends State<TaxRatesTab> {
                     ),
                     icon: const Icon(Icons.layers_rounded, size: 18),
                     label: const Text('Add Tax Group (Compound)'),
-                    onPressed: () => _showTaxGroupDialog(),
+                    onPressed: taxEnabled ? () => _showTaxGroupDialog() : null,
                   ),
                   ElevatedButton.icon(
                     style: ElevatedButton.styleFrom(
@@ -410,7 +449,7 @@ class _TaxRatesTabState extends State<TaxRatesTab> {
                     ),
                     icon: const Icon(Icons.add, size: 18),
                     label: const Text('Add Tax Rate'),
-                    onPressed: _showAddTaxDialog,
+                    onPressed: taxEnabled ? _showAddTaxDialog : null,
                   ),
                 ],
               ),

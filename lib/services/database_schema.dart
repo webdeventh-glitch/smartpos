@@ -293,6 +293,8 @@ class DatabaseSchema {
     await _addColumnIfMissing(
         db, 'products', 'tax_inclusive', 'INTEGER DEFAULT 0');
     await _addColumnIfMissing(
+        db, 'business_settings', 'enable_tax', 'INTEGER DEFAULT 1');
+    await _addColumnIfMissing(
         db, 'business_settings', 'tax_inclusive_pricing', 'INTEGER DEFAULT 0');
     await _addColumnIfMissing(
         db, 'business_settings', 'blind_register_closing', 'INTEGER DEFAULT 0');
@@ -3150,6 +3152,7 @@ class DatabaseSchema {
         enable_bank_transfer INTEGER DEFAULT 1,
         enable_credit_sale INTEGER DEFAULT 1,
         enable_cheque_payment INTEGER DEFAULT 1,
+        enable_tax INTEGER DEFAULT 1,
         tax_inclusive_pricing INTEGER DEFAULT 0,
         blind_register_closing INTEGER DEFAULT 0,
         fiscal_lock_date TEXT DEFAULT ''

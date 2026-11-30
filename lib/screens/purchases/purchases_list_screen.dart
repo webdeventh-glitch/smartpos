@@ -820,7 +820,10 @@ class _PurchasesListScreenState extends State<PurchasesListScreen> {
                                                   ),
                                                 )),
                                                 _td(Text(
-                                                  p.createdAt,
+                                                  widget.settings
+                                                      .formatStoredDateTime(
+                                                          p.createdAt,
+                                                          multiline: true),
                                                   style: TextStyle(
                                                     fontSize: 12,
                                                     color: isDark

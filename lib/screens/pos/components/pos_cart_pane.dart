@@ -780,7 +780,10 @@ class PosCartPane extends ConsumerWidget {
                 Expanded(
                     flex: 3,
                     child: Text(
-                        PosLocalization.tr('PRICE INC. TAX',
+                        PosLocalization.tr(
+                            settings.isTaxEnabled
+                                ? 'PRICE INC. TAX'
+                                : 'UNIT PRICE',
                             settings: settings),
                         textAlign: TextAlign.center,
                         style: TextStyle(

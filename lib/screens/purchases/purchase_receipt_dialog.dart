@@ -280,7 +280,9 @@ class _PurchaseReceiptDialogState extends State<PurchaseReceiptDialog> {
                                             fontWeight: FontWeight.bold,
                                             color: Color(0xFF64748B))),
                                     const SizedBox(height: 2),
-                                    Text(p.createdAt,
+                                    Text(
+                                        widget.settings
+                                            .formatStoredDateTime(p.createdAt),
                                         style: const TextStyle(
                                             fontSize: 13,
                                             fontWeight: FontWeight.w700,

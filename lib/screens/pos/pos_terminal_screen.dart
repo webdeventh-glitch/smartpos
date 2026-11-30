@@ -375,11 +375,13 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen> {
       _commissionAgents = commissionAgents;
       _discountRules = discountRules;
     });
-    if (ref.read(cartProvider).isTaxInclusive !=
-        widget.settings.taxInclusivePricing) {
-      ref
-          .read(cartProvider.notifier)
-          .setTaxInclusive(widget.settings.taxInclusivePricing);
+    final effectiveTaxInclusive =
+        widget.settings.isTaxEnabled && widget.settings.taxInclusivePricing;
+    if (ref.read(cartProvider).isTaxInclusive != effectiveTaxInclusive) {
+      ref.read(cartProvider.notifier).setTaxInclusive(effectiveTaxInclusive);
+    }
+    if (!widget.settings.isTaxEnabled && ref.read(cartProvider).orderTax > 0) {
+      ref.read(cartProvider.notifier).setOrderTax(0.0);
     }
 
     if (widget.initialSaleToResume != null && _resumedSaleId == null) {
@@ -946,22 +948,25 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen> {
     );
   }
 
-  Future<void> _showOrderTaxDialog() => PosOrderAdjustmentDialogs.showOrderTax(
-        context,
-        ref: ref,
-        settings: widget.settings,
-        dbFuture: _dbFuture,
-        taxRates: _taxRates,
-        taxGroups: _taxGroups,
-        onTaxesLoaded: (rates, groups) {
-          if (mounted) {
-            setState(() {
-              _taxRates = rates;
-              _taxGroups = groups;
-            });
-          }
-        },
-      );
+  Future<void> _showOrderTaxDialog() async {
+    if (!widget.settings.isTaxEnabled) return;
+    return PosOrderAdjustmentDialogs.showOrderTax(
+      context,
+      ref: ref,
+      settings: widget.settings,
+      dbFuture: _dbFuture,
+      taxRates: _taxRates,
+      taxGroups: _taxGroups,
+      onTaxesLoaded: (rates, groups) {
+        if (mounted) {
+          setState(() {
+            _taxRates = rates;
+            _taxGroups = groups;
+          });
+        }
+      },
+    );
+  }
 
   void _showShippingDialog() {
     PosOrderAdjustmentDialogs.showShipping(
@@ -1671,6 +1676,7 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen> {
   }
 
   void _applyProductTaxIfConfigured(Product product) {
+    if (!widget.settings.isTaxEnabled) return;
     final snap = ref.read(cartProvider);
     if (snap.selectedTaxGroup != null ||
         snap.selectedTaxRate != null ||

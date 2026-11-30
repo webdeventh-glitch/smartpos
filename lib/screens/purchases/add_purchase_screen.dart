@@ -2873,47 +2873,49 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
                                         ],
                                       ),
                                     ),
-                                    const SizedBox(width: 14),
-                                    // Purchase Tax
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Text('Purchase Tax Rate',
-                                              style: TextStyle(
-                                                  fontSize: 12,
-                                                  fontWeight: FontWeight.w600,
-                                                  color: textPrimary)),
-                                          const SizedBox(height: 5),
-                                          Builder(builder: (context) {
-                                            final taxMap =
-                                                _purchaseTaxRateMap();
-                                            final keys = taxMap.keys.toList()
-                                              ..sort();
-                                            return SmartMenuDropdown<double>(
-                                              value: _taxRate,
-                                              items: keys,
-                                              decoration: inputDeco,
-                                              textStyle: TextStyle(
-                                                  fontSize: 13,
-                                                  color: textPrimary),
-                                              labelBuilder: (r) =>
-                                                  taxMap[r] ?? '$r%',
-                                              onChanged: (val) {
-                                                setState(() {
-                                                  _taxRate = val;
-                                                  _recalcPaidAmount(
-                                                      forceFull: widget
-                                                              .purchaseToEdit ==
-                                                          null);
-                                                });
-                                              },
-                                            );
-                                          }),
-                                        ],
+                                    if (widget.settings.isTaxEnabled) ...[
+                                      const SizedBox(width: 14),
+                                      // Purchase Tax
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Text('Purchase Tax Rate',
+                                                style: TextStyle(
+                                                    fontSize: 12,
+                                                    fontWeight: FontWeight.w600,
+                                                    color: textPrimary)),
+                                            const SizedBox(height: 5),
+                                            Builder(builder: (context) {
+                                              final taxMap =
+                                                  _purchaseTaxRateMap();
+                                              final keys = taxMap.keys.toList()
+                                                ..sort();
+                                              return SmartMenuDropdown<double>(
+                                                value: _taxRate,
+                                                items: keys,
+                                                decoration: inputDeco,
+                                                textStyle: TextStyle(
+                                                    fontSize: 13,
+                                                    color: textPrimary),
+                                                labelBuilder: (r) =>
+                                                    taxMap[r] ?? '$r%',
+                                                onChanged: (val) {
+                                                  setState(() {
+                                                    _taxRate = val;
+                                                    _recalcPaidAmount(
+                                                        forceFull: widget
+                                                                .purchaseToEdit ==
+                                                            null);
+                                                  });
+                                                },
+                                              );
+                                            }),
+                                          ],
+                                        ),
                                       ),
-                                    ),
+                                    ],
                                   ],
                                 )
                               else ...[
@@ -2959,25 +2961,27 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
                                     ),
                                   ],
                                 ),
-                                const SizedBox(height: 12),
-                                Builder(builder: (context) {
-                                  final taxMap = _purchaseTaxRateMap();
-                                  final keys = taxMap.keys.toList()..sort();
-                                  return SmartMenuDropdown<double>(
-                                    value: _taxRate,
-                                    items: keys,
-                                    decoration: inputDeco,
-                                    textStyle: TextStyle(
-                                        fontSize: 13, color: textPrimary),
-                                    labelBuilder: (r) => taxMap[r] ?? '$r%',
-                                    onChanged: (val) => setState(() {
-                                      _taxRate = val;
-                                      _recalcPaidAmount(
-                                          forceFull:
-                                              widget.purchaseToEdit == null);
-                                    }),
-                                  );
-                                }),
+                                if (widget.settings.isTaxEnabled) ...[
+                                  const SizedBox(height: 12),
+                                  Builder(builder: (context) {
+                                    final taxMap = _purchaseTaxRateMap();
+                                    final keys = taxMap.keys.toList()..sort();
+                                    return SmartMenuDropdown<double>(
+                                      value: _taxRate,
+                                      items: keys,
+                                      decoration: inputDeco,
+                                      textStyle: TextStyle(
+                                          fontSize: 13, color: textPrimary),
+                                      labelBuilder: (r) => taxMap[r] ?? '$r%',
+                                      onChanged: (val) => setState(() {
+                                        _taxRate = val;
+                                        _recalcPaidAmount(
+                                            forceFull:
+                                                widget.purchaseToEdit == null);
+                                      }),
+                                    );
+                                  }),
+                                ],
                               ],
                               const SizedBox(height: 14),
 

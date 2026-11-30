@@ -1693,9 +1693,9 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
     <!-- Header -->
     <div class="biz-header">
       <div class="biz-title">${_escape(settings.businessName.toUpperCase())}</div>
-      <div class="biz-sub">${_escape((!settings.showTaxBreakdownOnReceipt && settings.invoiceHeading.trim().toLowerCase() == 'tax invoice') ? 'INVOICE' : settings.invoiceHeading.toUpperCase())} &bull; ${_escape(settings.branchName.toUpperCase())}</div>
+      <div class="biz-sub">${_escape(((!settings.isTaxEnabled || !settings.showTaxBreakdownOnReceipt) && settings.invoiceHeading.trim().toLowerCase() == 'tax invoice') ? 'INVOICE' : settings.invoiceHeading.toUpperCase())} &bull; ${_escape(settings.branchName.toUpperCase())}</div>
       <div class="biz-meta">${_escape(settings.address)}</div>
-      ${settings.phone.isNotEmpty ? '<div class="biz-cell">CELL NO: ${_escape(settings.phone)}${settings.showTaxBreakdownOnReceipt && settings.taxNumber.isNotEmpty ? ' &bull; NTN/GST: ${_escape(settings.taxNumber)}' : ''}</div>' : ''}
+      ${settings.phone.isNotEmpty ? '<div class="biz-cell">CELL NO: ${_escape(settings.phone)}${settings.isTaxEnabled && settings.showTaxBreakdownOnReceipt && settings.taxNumber.isNotEmpty ? ' &bull; NTN/GST: ${_escape(settings.taxNumber)}' : ''}</div>' : ''}
     </div>
 
     <!-- Boxed Party and Invoice Info -->
@@ -1722,7 +1722,7 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
           ${showExpiry ? '<th style="width: 11%;">EXP-DATE</th>' : ''}
           <th style="width: 7%;">QTY</th>
           <th style="width: 7%;">BONUS</th>
-          <th style="width: 10%; text-align: right;">${settings.showTaxBreakdownOnReceipt ? 'RATE+GST' : 'RATE'}</th>
+          <th style="width: 10%; text-align: right;">${(settings.isTaxEnabled && settings.showTaxBreakdownOnReceipt) ? 'RATE+GST' : 'RATE'}</th>
           <th style="width: 10%; text-align: right;">PACK VALUE</th>
           <th style="width: 8%; text-align: right;">PACK DISC</th>
           <th style="width: 10%; text-align: right; padding-right: 6px;">NET TOTAL</th>
@@ -1736,7 +1736,7 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
     <!-- Subtotals Row -->
     <div class="subtotals-bar">
       <div>
-        ${(settings.showTaxBreakdownOnReceipt || sale.taxAmount > 0) ? (sale.taxAmount > 0 ? (sale.taxBreakdownMap.isNotEmpty ? 'Tax Breakdown: ${sale.taxBreakdownMap.entries.map((e) => '${_escape(e.key)} ($cur${e.value.toStringAsFixed(2)})').join(' + ')} = <b>$cur${sale.taxAmount.toStringAsFixed(2)}</b>' : (settings.isPharmacy ? 'Advance Tax Under Section(236H)= 0.50% &nbsp;&nbsp;&nbsp; $cur${sale.taxAmount.toStringAsFixed(2)}' : 'Tax Amount: $cur${sale.taxAmount.toStringAsFixed(2)}')) : 'Tax: Exempt (0.00%)') : ''}${sale.discount > 0 ? ' &nbsp;|&nbsp; Discount: -$cur${sale.discount.toStringAsFixed(2)}' : ''}${sale.shipping > 0 ? ' &nbsp;|&nbsp; Shipping: +$cur${sale.shipping.toStringAsFixed(2)}' : ''}
+        ${((settings.isTaxEnabled && settings.showTaxBreakdownOnReceipt) || sale.taxAmount > 0) ? (sale.taxAmount > 0 ? (sale.taxBreakdownMap.isNotEmpty ? 'Tax Breakdown: ${sale.taxBreakdownMap.entries.map((e) => '${_escape(e.key)} ($cur${e.value.toStringAsFixed(2)})').join(' + ')} = <b>$cur${sale.taxAmount.toStringAsFixed(2)}</b>' : (settings.isPharmacy ? 'Advance Tax Under Section(236H)= 0.50% &nbsp;&nbsp;&nbsp; $cur${sale.taxAmount.toStringAsFixed(2)}' : 'Tax Amount: $cur${sale.taxAmount.toStringAsFixed(2)}')) : 'Tax: Exempt (0.00%)') : ''}${sale.discount > 0 ? ' &nbsp;|&nbsp; Discount: -$cur${sale.discount.toStringAsFixed(2)}' : ''}${sale.shipping > 0 ? ' &nbsp;|&nbsp; Shipping: +$cur${sale.shipping.toStringAsFixed(2)}' : ''}
       </div>
       <div>
         TOTAL : <span style="font-size: 13px; font-weight: 900;">$cur${sale.totalAmount.toStringAsFixed(2)}</span>

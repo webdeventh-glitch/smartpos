@@ -334,7 +334,7 @@ void main() {
           balance: 0.0,
         ),
       );
-      final refDate = DateTime(2026, 11, 29, 12, 0, 0);
+      final refDate = DateTime.now();
       String fmtDaysAgo(int d) => DateFormat('yyyy-MM-dd HH:mm:ss')
           .format(refDate.subtract(Duration(days: d)));
 

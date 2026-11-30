@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+import 'package:desktop_starter/core/money.dart';
 import 'package:desktop_starter/models/models.dart';
 import 'package:desktop_starter/providers/cart_provider.dart';
 import 'package:desktop_starter/services/auth_service.dart';
@@ -804,5 +805,141 @@ void main() {
     final tamperedLftKey = trlKey.replaceFirst('QULOP-TRL-', 'QULOP-LFT-');
     final tamperedCheck = await QulopService.verifyQulopKey(tamperedLftKey);
     expect(tamperedCheck.isValid, isFalse);
+  });
+
+  test(
+      'QA-02, QA-07 & QA-14: Odd-cent 50/50 split, multi-location stock transfer & shift-isolated cash register',
+      () async {
+    // QA-02: 50/50 Split Odd-Cent Rounding (100.01 -> Cash 50.01, Card 50.00, Total 100.01)
+    final totalPaisa = Money.toPaisa(100.01);
+    final halfPaisa = totalPaisa ~/ 2;
+    final cashSplit = Money.fromPaisa(totalPaisa - halfPaisa);
+    final cardSplit = Money.fromPaisa(halfPaisa);
+    expect(cashSplit, closeTo(50.01, 0.001));
+    expect(cardSplit, closeTo(50.00, 0.001));
+    expect(Money.round2(cashSplit + cardSplit), closeTo(100.01, 0.001));
+
+    // QA-07: Stock Transfer Multi-Location Integrity (Branch 1 has NO product_locations row yet)
+    final db = await openFreshDb('qa07_qa14.db');
+    final prodQId = await db.addProduct(Product(
+      name: 'QA-07 Transfer Product',
+      sku: 'QA07-SKU',
+      barcode: 'QA07-SKU',
+      purchasePrice: 50.0,
+      sellingPrice: 100.0,
+      stockQuantity: 100.0,
+    ));
+    // Simulate legacy product without product_locations row yet (QA-07)
+    await db.db.delete(
+      'product_locations',
+      where: 'product_id = ?',
+      whereArgs: [prodQId],
+    );
+    expect(await db.getProductLocationStocks(prodQId), isEmpty);
+
+    final trfId = await db.createStockTransfer(StockTransfer(
+      refNo: 'ST-QA07',
+      fromLocationId: 1,
+      fromLocationName: 'Branch 1',
+      toLocationId: 2,
+      toLocationName: 'Branch 2',
+      status: 'pending',
+      finalTotal: 2000.0,
+      date: DateTime.now().toIso8601String(),
+      itemsJson: jsonEncode([
+        {
+          'product_id': prodQId,
+          'product_name': 'QA-07 Transfer Product',
+          'sku': 'QA07-SKU',
+          'quantity': 40.0,
+          'unit_price': 50.0,
+        }
+      ]),
+    ));
+    expect(await db.updateStockTransferStatus(trfId, 'in_transit'), isTrue);
+    expect(
+        (await db.getProductById(prodQId))!.stockQuantity, closeTo(60.0, 0.01));
+    var locStocks = await db.getProductLocationStocks(prodQId);
+    expect(locStocks[1], closeTo(60.0, 0.01));
+
+    expect(await db.updateStockTransferStatus(trfId, 'completed'), isTrue);
+    expect((await db.getProductById(prodQId))!.stockQuantity,
+        closeTo(100.0, 0.01));
+    locStocks = await db.getProductLocationStocks(prodQId);
+    expect(locStocks[1], closeTo(60.0, 0.01));
+    expect(locStocks[2], closeTo(40.0, 0.01));
+
+    // QA-14: Cash Register Shift Isolation (2 Shifts Same Day)
+    await db.openRegister('Cashier Shift 1', 1000.0);
+    final reg1 = (await db.getActiveRegister())!;
+    await db.createSale(
+      sale: Sale(
+        invoiceNo: 'INV-QA14-S1',
+        subtotal: 500.0,
+        totalAmount: 500.0,
+        paidAmount: 500.0,
+        paymentMethod: 'cash',
+        paymentStatus: 'paid',
+        createdAt: DateTime.now().toIso8601String(),
+      ),
+      items: const [],
+    );
+    final reg1BeforeClose = (await db.getActiveRegister())!;
+    expect(reg1BeforeClose.totalCashInRegister, closeTo(1500.0, 0.01));
+    await db.closeRegister(reg1.id!, 1500.0, 'Shift 1 closed');
+
+    await db.openRegister('Cashier Shift 2', 1000.0);
+    final s2Sale = await db.createSale(
+      sale: Sale(
+        invoiceNo: 'INV-QA14-S2',
+        subtotal: 300.0,
+        totalAmount: 300.0,
+        paidAmount: 300.0,
+        paymentMethod: 'cash',
+        paymentStatus: 'paid',
+        createdAt: DateTime.now().toIso8601String(),
+      ),
+      items: [
+        CartItem(
+          product: (await db.getProductById(prodQId))!,
+          quantity: 3,
+          unitPrice: 100.0,
+        ),
+      ],
+    );
+    await db.addSaleReturn(SaleReturn(
+      returnNo: 'RET-QA14',
+      saleId: s2Sale.id,
+      invoiceNo: 'INV-QA14-S2',
+      customerName: 'Walk-in Customer',
+      date: DateTime.now().toIso8601String(),
+      totalAmount: 100.0,
+      refundAmount: 100.0,
+      paymentMethod: 'cash',
+      items: [
+        SaleReturnItem(
+          returnId: 0,
+          productId: prodQId,
+          productName: 'QA-07 Transfer Product',
+          quantity: 1,
+          unitPrice: 100.0,
+          subtotal: 100.0,
+        ),
+      ],
+    ));
+    await db.addExpense(Expense(
+      refNo: 'EXP-QA14',
+      title: 'Shift 2 Petty Cash',
+      category: 'Operations',
+      amount: 50.0,
+      paidAmount: 50.0,
+      paymentStatus: 'paid',
+      paymentMethod: 'cash',
+      date: DateTime.now().toIso8601String(),
+    ));
+
+    final reg2Live = (await db.getActiveRegister())!;
+    // Shift 2 Expected Cash = 1000 + 300 - 100 - 50 = 1150.00 (Shift 1's 500 excluded)
+    expect(reg2Live.totalCashInRegister, closeTo(1150.0, 0.01));
   });
 }

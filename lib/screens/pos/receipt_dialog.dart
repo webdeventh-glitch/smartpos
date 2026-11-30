@@ -1147,7 +1147,7 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
             0: FlexColumnWidth(4.5), // DESCRIPTION
             1: FlexColumnWidth(2.0), // BATCH
             2: FlexColumnWidth(2.0), // EXP-DATE
-            3: FlexColumnWidth(1.2), // QTY
+            3: FlexColumnWidth(1.5), // QTY (with unit)
             4: FlexColumnWidth(1.4), // BONUS
             5: FlexColumnWidth(2.2), // RATE+GST
             6: FlexColumnWidth(2.4), // PACK VALUE
@@ -1164,7 +1164,8 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
                 _th('EXP-DATE'),
                 _th('QTY'),
                 _th('BONUS'),
-                _th(widget.settings.showTaxBreakdownOnReceipt
+                _th((widget.settings.isTaxEnabled &&
+                        widget.settings.showTaxBreakdownOnReceipt)
                     ? 'RATE+GST'
                     : 'RATE'),
                 _th('PACK VALUE'),
@@ -1188,7 +1189,7 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
                       color: (it.expiryDate?.isNotEmpty == true)
                           ? const Color(0xFFD97706)
                           : null),
-                  _td(_formatQty(it.quantity)),
+                  _td(_formatQtyWithUnit(it.quantity, it.unitName)),
                   _td(it.bonusQuantity > 0 ? _formatQty(it.bonusQuantity) : '0',
                       color: const Color(0xFF059669)),
                   _td(it.unitPrice.toStringAsFixed(2)),
@@ -1222,7 +1223,8 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Expanded(
-                child: (widget.settings.showTaxBreakdownOnReceipt ||
+                child: ((widget.settings.isTaxEnabled &&
+                            widget.settings.showTaxBreakdownOnReceipt) ||
                         widget.sale.taxAmount > 0)
                     ? Text(
                         widget.sale.taxAmount > 0
@@ -1622,7 +1624,7 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Text(
-                        '${_formatQty(item.quantity)} x $currency${item.unitPrice.toStringAsFixed(2)}${item.bonusQuantity > 0 ? " (+${_formatQty(item.bonusQuantity)} Free)" : ""}',
+                        '${_formatQtyWithUnit(item.quantity, item.unitName)} x $currency${item.unitPrice.toStringAsFixed(2)}${item.bonusQuantity > 0 ? " (+${_formatQty(item.bonusQuantity)} Free)" : ""}',
                         style: const TextStyle(
                             fontSize: 10, color: Color(0xFF64748B)),
                       ),
@@ -1745,6 +1747,12 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
       return qty.round().toString();
     }
     return qty.toStringAsFixed(2).replaceFirst(RegExp(r'\.?0+$'), '');
+  }
+
+  String _formatQtyWithUnit(double qty, String? unitName) {
+    final q = _formatQty(qty);
+    final u = unitName?.trim() ?? '';
+    return u.isNotEmpty ? '$q $u' : q;
   }
 
   Widget _calcRow(String label, String value, {bool isBold = false}) {
