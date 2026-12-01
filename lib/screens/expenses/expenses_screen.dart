@@ -347,9 +347,12 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final cur = '${widget.settings.currencySymbol} ';
-    final totalExpenses = _expenses.fold(0.0, (sum, e) => sum + e.amount);
-    final totalPaid = _expenses.fold(0.0, (sum, e) => sum + e.paidAmount);
-    final totalDue = _expenses.fold(0.0, (sum, e) => sum + e.dueAmount);
+    final totalExpenses = _expenses.fold(
+        0.0, (sum, e) => sum + (e.isRefund ? -e.amount : e.amount));
+    final totalPaid = _expenses.fold(
+        0.0, (sum, e) => sum + (e.isRefund ? -e.paidAmount : e.paidAmount));
+    final totalDue =
+        _expenses.fold(0.0, (sum, e) => sum + (e.isRefund ? 0.0 : e.dueAmount));
 
     final cardBg = isDark ? const Color(0xFF1E293B) : Colors.white;
     final borderColor =

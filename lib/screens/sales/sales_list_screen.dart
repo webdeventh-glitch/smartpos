@@ -14,6 +14,7 @@ import '../../widgets/smart_menu_dropdown.dart';
 import '../../widgets/status_pill.dart';
 import '../../widgets/pay_due_dialog.dart';
 import '../pos/receipt_dialog.dart';
+import '../returns/sales_return_dialog.dart';
 import 'sell_details_dialog.dart';
 import '../../services/print_service.dart';
 import '../../services/localization_service.dart';
@@ -38,10 +39,13 @@ class SalesListScreen extends StatefulWidget {
 
 class _SalesListScreenState extends State<SalesListScreen> {
   List<Sale> _sales = [];
+  Sale? _viewingSale;
+  Sale? _returningSale;
   List<BusinessLocation> _locations = [];
   List<Contact> _customers = [];
   Map<int, String> _locationNamesById = {};
   Map<int, String> _customerPhonesById = {};
+  Map<int, double> _returnedAmountBySaleId = {};
   int? _selectedLocationId;
   int? _selectedCustomerId;
   String _selectedPaymentStatus = 'All';
@@ -115,9 +119,31 @@ class _SalesListScreenState extends State<SalesListScreen> {
         ? await db.getContacts(type: 'customer')
         : _customers;
 
+    final retMap = <int, double>{};
+    final pageSaleIds =
+        paged.items.where((s) => s.id != null).map((s) => s.id!).toList();
+    if (pageSaleIds.isNotEmpty) {
+      try {
+        final ph = List.filled(pageSaleIds.length, '?').join(',');
+        final retRows = await db.db.rawQuery(
+          'SELECT sale_id, COALESCE(SUM(total_amount), 0.0) as ret_total '
+          'FROM sale_returns WHERE sale_id IN ($ph) GROUP BY sale_id',
+          pageSaleIds,
+        );
+        for (final r in retRows) {
+          final sid = (r['sale_id'] as num?)?.toInt();
+          final amt = (r['ret_total'] as num?)?.toDouble() ?? 0.0;
+          if (sid != null && amt > 0.001) {
+            retMap[sid] = amt;
+          }
+        }
+      } catch (_) {}
+    }
+
     if (mounted) {
       setState(() {
         _sales = paged.items;
+        _returnedAmountBySaleId = retMap;
         _totalFilteredCount = paged.totalCount;
         _locations = locs;
         _customers = custs;
@@ -402,15 +428,180 @@ class _SalesListScreenState extends State<SalesListScreen> {
 
   Future<void> _showSaleDetailsDialog(Sale s) async {
     if (!mounted) return;
-    showDialog(
+    setState(() => _viewingSale = s);
+  }
+
+  Future<void> _printPackingOrDeliverySlip(Sale s,
+      {required String title}) async {
+    final db = await DatabaseService.initialize();
+    final items = await db.getSaleItems(s.id!);
+    final rowsHtml = items.asMap().entries.map((entry) {
+      final idx = entry.key + 1;
+      final it = entry.value;
+      final qtyStr = it.quantity % 1 == 0
+          ? it.quantity.toInt().toString()
+          : it.quantity.toStringAsFixed(2);
+      final unitStr = (it.unitName != null && it.unitName!.isNotEmpty)
+          ? it.unitName!
+          : 'Pc';
+      return '<tr>'
+          '<td style="text-align:center;">$idx</td>'
+          '<td><strong>${it.productName}</strong>${it.sku.isNotEmpty ? '<br><small style="color:#64748B;">SKU: ${it.sku}</small>' : ''}</td>'
+          '<td style="text-align:center;font-weight:bold;">$qtyStr $unitStr</td>'
+          '<td style="text-align:center;">[ &nbsp;&nbsp; ]</td>'
+          '</tr>';
+    }).join();
+
+    final html = '''
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<style>
+  body { font-family: 'Segoe UI', Arial, sans-serif; color: #0F172A; margin: 24px; font-size: 13px; }
+  .hdr { display: flex; justify-content: space-between; border-bottom: 2px solid #0F172A; padding-bottom: 12px; margin-bottom: 16px; }
+  .title { font-size: 20px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.5px; }
+  .meta { display: flex; justify-content: space-between; margin-bottom: 16px; background: #F8FAFC; padding: 12px; border-radius: 6px; border: 1px solid #E2E8F0; }
+  table { width: 100%; border-collapse: collapse; margin-top: 8px; }
+  th { background: #0F766E; color: #fff; padding: 8px; text-align: left; font-size: 12px; }
+  td { padding: 8px; border-bottom: 1px solid #E2E8F0; }
+  .sig { display: flex; justify-content: space-between; margin-top: 48px; }
+  .sig-box { width: 200px; border-top: 1px solid #334155; padding-top: 6px; text-align: center; font-size: 12px; color: #475569; }
+</style>
+</head>
+<body>
+  <div class="hdr">
+    <div>
+      <div class="title">${widget.settings.businessName}</div>
+      <div style="color:#475569;margin-top:4px;">${widget.settings.address} • ${widget.settings.phone}</div>
+    </div>
+    <div style="text-align:right;">
+      <div class="title" style="color:#0F766E;">$title</div>
+      <div style="margin-top:4px;"><strong>Invoice #:</strong> ${s.invoiceNo}</div>
+      <div><strong>Date:</strong> ${s.createdAt}</div>
+    </div>
+  </div>
+  <div class="meta">
+    <div>
+      <div><strong>Customer:</strong> ${s.customerName}</div>
+      <div><strong>Location:</strong> ${_locationNamesById[s.locationId] ?? widget.settings.branchName}</div>
+    </div>
+    <div style="text-align:right;">
+      <div><strong>Total Items:</strong> ${items.length}</div>
+      ${s.note.isNotEmpty ? '<div><strong>Note:</strong> ${s.note}</div>' : ''}
+    </div>
+  </div>
+  <table>
+    <thead>
+      <tr>
+        <th style="width:45px;text-align:center;">#</th>
+        <th>Product Description</th>
+        <th style="width:130px;text-align:center;">Quantity</th>
+        <th style="width:90px;text-align:center;">Checked</th>
+      </tr>
+    </thead>
+    <tbody>$rowsHtml</tbody>
+  </table>
+  <div class="sig">
+    <div class="sig-box">Prepared / Dispatched By</div>
+    <div class="sig-box">Received By (Signature)</div>
+  </div>
+</body>
+</html>
+''';
+    if (!mounted) return;
+    await showDialog(
       context: context,
-      builder: (_) => SellDetailsDialog(
-        sale: s,
+      builder: (_) => UniversalPrintPreviewDialog(
+        title: '$title — ${s.invoiceNo}',
+        htmlContent: html,
+        defaultPaperSize: 'a4',
         settings: widget.settings,
-        onPrintReceipt: () => _printReceipt(s),
-        onTransferToKhata: () => _showTransferSaleDialog(s),
       ),
     );
+  }
+
+  Future<void> _showEditShippingDialog(Sale s) async {
+    final noteCtrl = TextEditingController(text: s.note);
+    final shipCtrl = TextEditingController(text: s.shipping.toStringAsFixed(2));
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        title: Text('Edit Shipping — ${s.invoiceNo}',
+            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+        content: SizedBox(
+          width: 380,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: shipCtrl,
+                keyboardType:
+                    const TextInputType.numberWithOptions(decimal: true),
+                decoration: InputDecoration(
+                  labelText:
+                      'Shipping Charges (${widget.settings.currencySymbol})',
+                  border: const OutlineInputBorder(),
+                  isDense: true,
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: noteCtrl,
+                maxLines: 3,
+                decoration: const InputDecoration(
+                  labelText: 'Shipping Address / Delivery Note',
+                  border: OutlineInputBorder(),
+                  isDense: true,
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Cancel')),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Save Shipping'),
+          ),
+        ],
+      ),
+    );
+    if (saved == true && s.id != null) {
+      final newShip = (double.tryParse(shipCtrl.text.trim()) ?? s.shipping)
+          .clamp(0.0, 1e12);
+      final delta = newShip - s.shipping;
+      final newTotal = double.parse(
+          (s.totalAmount + delta).clamp(0.0, 1e12).toStringAsFixed(2));
+      final newDue = double.parse(
+          (newTotal - s.paidAmount).clamp(0.0, 1e12).toStringAsFixed(2));
+      final db = await DatabaseService.initialize();
+      await db.db.update(
+        'sales',
+        {
+          'shipping': newShip,
+          'total_amount': newTotal,
+          'due_amount': newDue,
+          'note': noteCtrl.text.trim(),
+        },
+        where: 'id = ?',
+        whereArgs: [s.id],
+      );
+      _load();
+      if (mounted) {
+        AppToast.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Shipping details updated for ${s.invoiceNo}.'),
+            backgroundColor: const Color(0xFF10B981),
+          ),
+        );
+      }
+    }
+    noteCtrl.dispose();
+    shipCtrl.dispose();
   }
 
   void _printReceipt(Sale s) async {
@@ -1153,6 +1344,38 @@ class _SalesListScreenState extends State<SalesListScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (_returningSale != null) {
+      final retSale = _returningSale!;
+      return SalesReturnDialog(
+        settings: widget.settings,
+        initialSale: retSale,
+        locationId: retSale.locationId,
+        asPage: true,
+        onClose: () => setState(() => _returningSale = null),
+        onReturnSuccess: () {
+          setState(() => _returningSale = null);
+          _load();
+        },
+      );
+    }
+    if (_viewingSale != null) {
+      final sale = _viewingSale!;
+      return SellDetailsDialog(
+        sale: sale,
+        settings: widget.settings,
+        asPage: true,
+        onClose: () {
+          setState(() => _viewingSale = null);
+          _load();
+        },
+        onPrintReceipt: () => _printReceipt(sale),
+        onTransferToKhata: () {
+          setState(() => _viewingSale = null);
+          _showTransferSaleDialog(sale);
+        },
+      );
+    }
+
     final currency = widget.settings.currencySymbol;
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
@@ -1736,11 +1959,87 @@ class _SalesListScreenState extends State<SalesListScreen> {
                                                               multiline: true),
                                                       style: const TextStyle(
                                                           fontSize: 12))),
-                                                  _td(Text(s.invoiceNo,
-                                                      style: const TextStyle(
-                                                          fontWeight:
-                                                              FontWeight.bold,
-                                                          fontSize: 12))),
+                                                  _td(() {
+                                                    final retAmt = s.id != null
+                                                        ? (_returnedAmountBySaleId[
+                                                                s.id!] ??
+                                                            0.0)
+                                                        : 0.0;
+                                                    return Column(
+                                                      crossAxisAlignment:
+                                                          CrossAxisAlignment
+                                                              .start,
+                                                      mainAxisSize:
+                                                          MainAxisSize.min,
+                                                      children: [
+                                                        Wrap(
+                                                          spacing: 4,
+                                                          runSpacing: 2,
+                                                          crossAxisAlignment:
+                                                              WrapCrossAlignment
+                                                                  .center,
+                                                          children: [
+                                                            Text(
+                                                              s.invoiceNo,
+                                                              style:
+                                                                  const TextStyle(
+                                                                fontWeight:
+                                                                    FontWeight
+                                                                        .bold,
+                                                                fontSize: 12,
+                                                              ),
+                                                            ),
+                                                            if (retAmt > 0)
+                                                              Tooltip(
+                                                                message:
+                                                                    'Returned: ${CurrencyFormatter.exact(retAmt, currency: currency)}',
+                                                                child:
+                                                                    Container(
+                                                                  padding:
+                                                                      const EdgeInsets
+                                                                          .all(
+                                                                          2.5),
+                                                                  decoration:
+                                                                      const BoxDecoration(
+                                                                    color: Color(
+                                                                        0xFFEF4444),
+                                                                    shape: BoxShape
+                                                                        .circle,
+                                                                  ),
+                                                                  child:
+                                                                      const Icon(
+                                                                    Icons
+                                                                        .undo_rounded,
+                                                                    size: 10,
+                                                                    color: Colors
+                                                                        .white,
+                                                                  ),
+                                                                ),
+                                                              ),
+                                                          ],
+                                                        ),
+                                                        if (retAmt > 0)
+                                                          Padding(
+                                                            padding:
+                                                                const EdgeInsets
+                                                                    .only(
+                                                                    top: 2),
+                                                            child: Text(
+                                                              'Ret: ${CurrencyFormatter.exact(retAmt, currency: currency)}',
+                                                              style:
+                                                                  const TextStyle(
+                                                                fontSize: 10,
+                                                                fontWeight:
+                                                                    FontWeight
+                                                                        .w700,
+                                                                color: Color(
+                                                                    0xFFDC2626),
+                                                              ),
+                                                            ),
+                                                          ),
+                                                      ],
+                                                    );
+                                                  }()),
                                                   _td(Text(s.customerName,
                                                       style: const TextStyle(
                                                           fontSize: 12,
@@ -2057,15 +2356,33 @@ class _SalesListScreenState extends State<SalesListScreen> {
               ],
             )
           : Builder(builder: (context) {
+              final canEdit =
+                  AuthService.currentUser?.hasPermission('sale.edit') ?? true;
+              final canReturn =
+                  AuthService.currentUser?.hasPermission('sale.return') ?? true;
               final canDel =
                   AuthService.currentUser?.hasPermission('sale.delete') ??
                       false;
               return SmartPopupMenu<String>(
                 tooltip: PosLocalization.tr('Actions'),
-                minWidth: 220,
+                minWidth: 230,
                 onSelected: (val) {
-                  if (val == 'receipt') {
+                  if (val == 'view') {
+                    _showSaleDetailsDialog(s);
+                  } else if (val == 'edit') {
+                    if (widget.onResumeInPos != null) {
+                      widget.onResumeInPos!(s);
+                    }
+                  } else if (val == 'sell_return') {
+                    setState(() => _returningSale = s);
+                  } else if (val == 'edit_shipping') {
+                    _showEditShippingDialog(s);
+                  } else if (val == 'receipt') {
                     _printReceipt(s);
+                  } else if (val == 'packing_slip') {
+                    _printPackingOrDeliverySlip(s, title: 'Packing Slip');
+                  } else if (val == 'delivery_note') {
+                    _printPackingOrDeliverySlip(s, title: 'Delivery Note');
                   } else if (val == 'quotation') {
                     _printQuotation(s);
                   } else if (val == 'pay_due') {
@@ -2090,8 +2407,6 @@ class _SalesListScreenState extends State<SalesListScreen> {
                     _exportSalePdf(s);
                   } else if (val == 'email') {
                     _exportSalePdf(s, email: true);
-                  } else if (val == 'view') {
-                    _showSaleDetailsDialog(s);
                   } else if (val == 'delete') {
                     _deleteSaleRecord(s);
                   } else if (val == 'transfer_ledger') {
@@ -2100,9 +2415,54 @@ class _SalesListScreenState extends State<SalesListScreen> {
                 },
                 items: [
                   const SmartPopupMenuItem(
+                      value: 'view',
+                      icon: Icons.visibility_outlined,
+                      label: 'View'),
+                  if (canEdit && widget.onResumeInPos != null)
+                    const SmartPopupMenuItem(
+                        value: 'edit',
+                        icon: Icons.edit_outlined,
+                        label: 'Edit'),
+                  if (canDel)
+                    const SmartPopupMenuItem(
+                      value: 'delete',
+                      icon: Icons.delete_outline,
+                      label: 'Delete',
+                      color: Color(0xFFEF4444),
+                    ),
+                  if (canEdit)
+                    const SmartPopupMenuItem(
+                        value: 'edit_shipping',
+                        icon: Icons.local_shipping_outlined,
+                        label: 'Edit Shipping'),
+                  const SmartPopupMenuItem(
                       value: 'receipt',
-                      icon: Icons.receipt_outlined,
-                      label: 'Print Receipt'),
+                      icon: Icons.print_outlined,
+                      label: 'Print Invoice'),
+                  const SmartPopupMenuItem(
+                      value: 'packing_slip',
+                      icon: Icons.inventory_2_outlined,
+                      label: 'Packing Slip'),
+                  const SmartPopupMenuItem(
+                      value: 'delivery_note',
+                      icon: Icons.assignment_outlined,
+                      label: 'Delivery Note'),
+                  if (s.dueAmount > 0)
+                    const SmartPopupMenuItem(
+                      value: 'pay_due',
+                      icon: Icons.payments_outlined,
+                      label: 'Add / View Payments',
+                      color: Color(0xFF059669),
+                      fontWeight: FontWeight.bold,
+                    ),
+                  if (canReturn)
+                    const SmartPopupMenuItem(
+                      value: 'sell_return',
+                      icon: Icons.assignment_return_outlined,
+                      label: 'Sell Return',
+                      color: Color(0xFFDC2626),
+                      fontWeight: FontWeight.bold,
+                    ),
                   const SmartPopupMenuItem(
                       value: 'pdf',
                       icon: Icons.picture_as_pdf_outlined,
@@ -2122,18 +2482,6 @@ class _SalesListScreenState extends State<SalesListScreen> {
                       value: 'quotation',
                       icon: Icons.description_outlined,
                       label: 'Print Quotation / Estimate'),
-                  if (s.dueAmount > 0)
-                    const SmartPopupMenuItem(
-                      value: 'pay_due',
-                      icon: Icons.payments_outlined,
-                      label: 'Pay Due / Collect',
-                      color: Color(0xFF059669),
-                      fontWeight: FontWeight.bold,
-                    ),
-                  const SmartPopupMenuItem(
-                      value: 'view',
-                      icon: Icons.visibility_outlined,
-                      label: 'View Details'),
                   if (canDel)
                     const SmartPopupMenuItem(
                       value: 'transfer_ledger',
@@ -2141,13 +2489,6 @@ class _SalesListScreenState extends State<SalesListScreen> {
                       label: 'Transfer to Khata Ledger',
                       color: Color(0xFF0D9488),
                       fontWeight: FontWeight.bold,
-                    ),
-                  if (canDel)
-                    const SmartPopupMenuItem(
-                      value: 'delete',
-                      icon: Icons.delete_outline,
-                      label: 'Delete Sale',
-                      color: Color(0xFFEF4444),
                     ),
                 ],
                 child: FittedBox(

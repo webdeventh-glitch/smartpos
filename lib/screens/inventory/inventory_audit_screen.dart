@@ -37,8 +37,23 @@ class _InventoryAuditScreenState extends State<InventoryAuditScreen>
   List<Product> _deadStock = [];
   List<Product> _expiringProducts = [];
   List<Product> _outOfStock = [];
+  List<BusinessLocation> _locations = [];
+  int _selectedLocationId = 1;
+  Map<int, double> _branchStockMap = {};
   bool _loading = true;
   String _searchQuery = '';
+
+  double _systemQtyForProduct(Product p) {
+    final pid = p.id;
+    if (pid == null) return p.stockQuantity;
+    if (_branchStockMap.containsKey(pid)) {
+      return _branchStockMap[pid]!;
+    }
+    return _selectedLocationId <= 1 ? p.stockQuantity : 0.0;
+  }
+
+  String _fmtQty(double v) =>
+      v == v.roundToDouble() ? v.toInt().toString() : v.toStringAsFixed(2);
 
   @override
   void initState() {
@@ -72,8 +87,19 @@ class _InventoryAuditScreenState extends State<InventoryAuditScreen>
       final prods = await db.getProducts();
       final dead = await db.getDeadStockProducts();
       final expiring = await db.getExpiringProducts(monthsAhead: 6);
-      final oos =
-          prods.where((p) => p.isOutOfStock || p.stockQuantity <= 0).toList();
+      final locs = await db.getBusinessLocations();
+      if (locs.isNotEmpty &&
+          !locs.any((l) => (l.id ?? 1) == _selectedLocationId)) {
+        _selectedLocationId = locs.first.id ?? 1;
+      }
+      final branchStock = await db.getProductsStockAtLocationBatch(
+        prods.where((p) => p.id != null).map((p) => p.id!).toList(),
+        _selectedLocationId,
+      );
+      final oos = prods
+          .where(
+              (p) => p.manageStock && (p.isOutOfStock || p.stockQuantity <= 0))
+          .toList();
 
       if (mounted) {
         setState(() {
@@ -81,6 +107,8 @@ class _InventoryAuditScreenState extends State<InventoryAuditScreen>
           _deadStock = dead;
           _expiringProducts = expiring;
           _outOfStock = oos;
+          _locations = locs;
+          _branchStockMap = branchStock;
         });
       }
     } finally {
@@ -90,17 +118,39 @@ class _InventoryAuditScreenState extends State<InventoryAuditScreen>
     }
   }
 
+  Future<void> _onLocationChanged(int newLocId) async {
+    if (newLocId == _selectedLocationId) return;
+    final db = await DatabaseService.initialize();
+    final branchStock = await db.getProductsStockAtLocationBatch(
+      _allProducts.where((p) => p.id != null).map((p) => p.id!).toList(),
+      newLocId,
+    );
+    if (!mounted) return;
+    setState(() {
+      _selectedLocationId = newLocId;
+      _branchStockMap = branchStock;
+      _countedQuantities.clear();
+      for (final c in _qtyInputControllers.values) {
+        c.dispose();
+      }
+      _qtyInputControllers.clear();
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final currency = widget.settings.currencySymbol;
     final canViewCost =
         RoutePermissions.canViewCostPrice(AuthService.currentUser);
-    final totalUnits =
-        _allProducts.fold(0.0, (sum, p) => sum + p.stockQuantity);
-    final totalValuation = _allProducts.fold(
-        0.0, (sum, p) => sum + (p.stockQuantity * p.purchasePrice));
-    final deadValuation = _deadStock.fold(
-        0.0, (sum, p) => sum + (p.stockQuantity * p.purchasePrice));
+    final totalUnits = _allProducts
+        .where((p) => p.manageStock && p.stockQuantity > 0)
+        .fold(0.0, (sum, p) => sum + p.stockQuantity);
+    final totalValuation = _allProducts
+        .where((p) => p.manageStock && p.stockQuantity > 0)
+        .fold(0.0, (sum, p) => sum + (p.stockQuantity * p.purchasePrice));
+    final deadValuation = _deadStock
+        .where((p) => p.manageStock && p.stockQuantity > 0)
+        .fold(0.0, (sum, p) => sum + (p.stockQuantity * p.purchasePrice));
 
     return Scaffold(
       backgroundColor: const Color(0xFFF8FAFC),
@@ -361,9 +411,15 @@ class _InventoryAuditScreenState extends State<InventoryAuditScreen>
     setState(() => _isSubmittingCount = true);
     try {
       final db = await DatabaseService.initialize();
+      final locName = _locations
+              .where((l) => (l.id ?? 1) == _selectedLocationId)
+              .map((l) => l.name)
+              .firstOrNull ??
+          widget.settings.branchName;
       final res = await db.submitPhysicalStockCount(
         countedQuantities: Map<int, double>.from(_countedQuantities),
-        locationName: widget.settings.branchName,
+        locationId: _selectedLocationId,
+        locationName: locName,
         reason: _countReasonCtrl.text.trim().isEmpty
             ? 'Physical Barcode Cycle Count'
             : _countReasonCtrl.text.trim(),
@@ -418,7 +474,8 @@ class _InventoryAuditScreenState extends State<InventoryAuditScreen>
     int varianceLines = 0;
     for (final p in countedProducts) {
       final counted = _countedQuantities[p.id!] ?? 0.0;
-      final diff = counted - p.stockQuantity;
+      final sysQty = _systemQtyForProduct(p);
+      final diff = counted - sysQty;
       if (diff.abs() >= 0.0001) {
         varianceLines++;
         if (diff < 0) {
@@ -441,6 +498,32 @@ class _InventoryAuditScreenState extends State<InventoryAuditScreen>
         children: [
           Row(
             children: [
+              if (_locations.length > 1) ...[
+                SizedBox(
+                  width: 190,
+                  child: DropdownButtonFormField<int>(
+                    initialValue: _selectedLocationId,
+                    isExpanded: true,
+                    decoration: InputDecoration(
+                      labelText: 'Branch',
+                      isDense: true,
+                      border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(8)),
+                    ),
+                    items: _locations
+                        .map((l) => DropdownMenuItem<int>(
+                              value: l.id ?? 1,
+                              child:
+                                  Text(l.name, overflow: TextOverflow.ellipsis),
+                            ))
+                        .toList(),
+                    onChanged: (v) {
+                      if (v != null) _onLocationChanged(v);
+                    },
+                  ),
+                ),
+                const SizedBox(width: 10),
+              ],
               Expanded(
                 flex: 3,
                 child: TextField(
@@ -478,7 +561,7 @@ class _InventoryAuditScreenState extends State<InventoryAuditScreen>
                     for (final p in _filterProducts(_allProducts)) {
                       if (p.id == null || !p.manageStock) continue;
                       _countedQuantities.putIfAbsent(
-                          p.id!, () => p.stockQuantity);
+                          p.id!, () => _systemQtyForProduct(p));
                       final ctrl = _qtyInputControllers.putIfAbsent(
                           p.id!, () => TextEditingController());
                       final q = _countedQuantities[p.id!]!;
@@ -554,11 +637,11 @@ class _InventoryAuditScreenState extends State<InventoryAuditScreen>
                         final p = countedProducts[index];
                         final pid = p.id!;
                         final counted = _countedQuantities[pid] ?? 0.0;
-                        final diff = counted - p.stockQuantity;
+                        final sysQty = _systemQtyForProduct(p);
+                        final diff = counted - sysQty;
                         final ctrl = _qtyInputControllers.putIfAbsent(
                           pid,
-                          () => TextEditingController(
-                              text: counted.toStringAsFixed(0)),
+                          () => TextEditingController(text: _fmtQty(counted)),
                         );
                         return Padding(
                           padding: const EdgeInsets.symmetric(
@@ -584,7 +667,7 @@ class _InventoryAuditScreenState extends State<InventoryAuditScreen>
                               ),
                               Expanded(
                                 child: Text(
-                                  'System: ${p.stockQuantity.toStringAsFixed(0)} ${p.unit}',
+                                  'System: ${_fmtQty(sysQty)} ${p.unit}',
                                   style: const TextStyle(
                                       fontWeight: FontWeight.w600,
                                       fontSize: 12),
@@ -618,8 +701,8 @@ class _InventoryAuditScreenState extends State<InventoryAuditScreen>
                                   diff.abs() < 0.0001
                                       ? 'Match (0)'
                                       : (diff > 0
-                                          ? '+${diff.toStringAsFixed(0)} Surplus'
-                                          : '${diff.toStringAsFixed(0)} Short'),
+                                          ? '+${_fmtQty(diff)} Surplus'
+                                          : '${_fmtQty(diff)} Short'),
                                   style: TextStyle(
                                     fontWeight: FontWeight.bold,
                                     fontSize: 12,

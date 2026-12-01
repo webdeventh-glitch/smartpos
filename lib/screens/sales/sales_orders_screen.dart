@@ -450,13 +450,60 @@ class _SalesOrdersScreenState extends State<SalesOrdersScreen> {
     bool converting = false;
 
     double computePlannedTotal() {
-      double sum = 0.0;
+      double invoiceSubtotal = 0.0;
+      double invoiceTax = 0.0;
       for (final item in pendingItems) {
         final q = double.tryParse(qtyCtrls[item.id!]!.text.trim()) ?? 0.0;
         final clamped = q.clamp(0.0, item.remainingQuantity);
-        sum += clamped * item.unitPrice;
+        if (clamped <= 0) continue;
+        final ratio = item.quantity > 0 ? (clamped / item.quantity) : 0.0;
+        final lineSub =
+            double.parse((item.unitPrice * clamped).toStringAsFixed(2));
+        final lineDisc =
+            double.parse((item.discount * ratio).toStringAsFixed(2));
+        final netLineSub = double.parse((lineSub - lineDisc)
+            .clamp(0.0, double.infinity)
+            .toStringAsFixed(2));
+        final lineTax =
+            double.parse((item.taxAmount * ratio).toStringAsFixed(2));
+        invoiceSubtotal =
+            double.parse((invoiceSubtotal + netLineSub).toStringAsFixed(2));
+        invoiceTax = double.parse((invoiceTax + lineTax).toStringAsFixed(2));
       }
-      return sum;
+      if (invoiceSubtotal <= 0) return 0.0;
+      final orderNetItemsSum = items.fold<double>(0.0, (sum, it) {
+        final net = it.subtotal > 0
+            ? it.subtotal
+            : ((it.unitPrice * it.quantity) - it.discount)
+                .clamp(0.0, double.infinity);
+        return sum + net;
+      });
+      final orderSubtotal =
+          orderNetItemsSum > 0 ? orderNetItemsSum : order.subtotal;
+      final orderScale = orderSubtotal > 0
+          ? (invoiceSubtotal / orderSubtotal).clamp(0.0, 1.0)
+          : 1.0;
+      final invoiceOrderDiscount =
+          double.parse((order.discount * orderScale).toStringAsFixed(2));
+      final taxableBase =
+          (invoiceSubtotal - invoiceOrderDiscount).clamp(0.0, double.infinity);
+      if (invoiceTax <= 0.0001) {
+        if (order.taxRate > 0) {
+          invoiceTax = double.parse(
+              (taxableBase * (order.taxRate / 100.0)).toStringAsFixed(2));
+        } else if (order.taxAmount > 0) {
+          invoiceTax =
+              double.parse((order.taxAmount * orderScale).toStringAsFixed(2));
+        }
+      }
+      final isFirstConversion =
+          order.orderStatus.trim().isEmpty || order.orderStatus == 'ordered';
+      final invoiceShipping = isFirstConversion ? order.shipping : 0.0;
+      return double.parse(
+        (invoiceSubtotal - invoiceOrderDiscount + invoiceTax + invoiceShipping)
+            .clamp(0.0, double.infinity)
+            .toStringAsFixed(2),
+      );
     }
 
     paidCtrl.text = computePlannedTotal().toStringAsFixed(2);

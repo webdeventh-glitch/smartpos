@@ -33,6 +33,9 @@ class PurchasesListScreen extends StatefulWidget {
 
 class _PurchasesListScreenState extends State<PurchasesListScreen> {
   List<Purchase> _purchases = [];
+  Purchase? _viewingPurchase;
+  Purchase? _editingPurchase;
+  Purchase? _returningPurchase;
   bool _loading = true;
   String _searchQuery = '';
   String _statusFilter = 'all';
@@ -70,6 +73,7 @@ class _PurchasesListScreenState extends State<PurchasesListScreen> {
       status: _statusFilter,
       paymentStatus: _paymentFilter,
       search: _searchQuery,
+      purchaseOrdersOnly: false,
       page: _currentPage,
       pageSize: _pageSize,
     );
@@ -81,6 +85,7 @@ class _PurchasesListScreenState extends State<PurchasesListScreen> {
         status: _statusFilter,
         paymentStatus: _paymentFilter,
         search: _searchQuery,
+        purchaseOrdersOnly: false,
         page: _currentPage,
         pageSize: _pageSize,
       );
@@ -373,6 +378,48 @@ class _PurchasesListScreenState extends State<PurchasesListScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (_returningPurchase != null) {
+      return PurchaseReturnScreen(
+        settings: widget.settings,
+        initialPurchase: _returningPurchase,
+        onBack: () {
+          setState(() => _returningPurchase = null);
+          _load();
+        },
+      );
+    }
+    if (_editingPurchase != null) {
+      return AddPurchaseScreen(
+        settings: widget.settings,
+        purchaseToEdit: _editingPurchase,
+        onPurchaseSaved: () {
+          setState(() => _editingPurchase = null);
+          _load();
+        },
+      );
+    }
+    if (_viewingPurchase != null) {
+      final vp = _viewingPurchase!;
+      final canEdit =
+          AuthService.currentUser?.hasPermission('purchase.edit') ?? true;
+      return PurchaseDetailScreen(
+        purchase: vp,
+        settings: widget.settings,
+        onBack: () {
+          setState(() => _viewingPurchase = null);
+          _load();
+        },
+        onEdit: canEdit
+            ? () {
+                setState(() {
+                  _viewingPurchase = null;
+                  _editingPurchase = vp;
+                });
+              }
+            : null,
+      );
+    }
+
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final currency = widget.settings.currencySymbol;
     final filteredPurchases = _purchases;
@@ -1144,42 +1191,10 @@ class _PurchasesListScreenState extends State<PurchasesListScreen> {
         switch (action) {
           case 'view':
           case 'print':
-            Navigator.of(context).push(
-              MaterialPageRoute(
-                builder: (_) => PurchaseDetailScreen(
-                  purchase: p,
-                  settings: widget.settings,
-                  onEdit: canEdit
-                      ? () {
-                          Navigator.of(context).push(
-                            MaterialPageRoute(
-                              builder: (_) => Scaffold(
-                                body: AddPurchaseScreen(
-                                  settings: widget.settings,
-                                  purchaseToEdit: p,
-                                  onPurchaseSaved: _load,
-                                ),
-                              ),
-                            ),
-                          );
-                        }
-                      : null,
-                ),
-              ),
-            );
+            setState(() => _viewingPurchase = p);
             break;
           case 'edit':
-            Navigator.of(context).push(
-              MaterialPageRoute(
-                builder: (_) => Scaffold(
-                  body: AddPurchaseScreen(
-                    settings: widget.settings,
-                    purchaseToEdit: p,
-                    onPurchaseSaved: _load,
-                  ),
-                ),
-              ),
-            );
+            setState(() => _editingPurchase = p);
             break;
           case 'delete':
             _deletePurchase(p);
@@ -1200,16 +1215,7 @@ class _PurchasesListScreenState extends State<PurchasesListScreen> {
             _openPaymentsDialog(p, currency, isDark);
             break;
           case 'return':
-            Navigator.of(context).push(
-              MaterialPageRoute(
-                builder: (_) => Scaffold(
-                  appBar: AppBar(
-                    title: Text(PosLocalization.tr('Purchase Return')),
-                  ),
-                  body: PurchaseReturnScreen(settings: widget.settings),
-                ),
-              ),
-            );
+            setState(() => _returningPurchase = p);
             break;
           case 'status':
             _openUpdateStatusDialog(p);

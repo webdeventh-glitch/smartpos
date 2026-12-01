@@ -162,9 +162,12 @@ class AdvancedFeaturesRepository extends BaseRepository {
     final isReceivable = txnType == 'sale' ||
         txnType == 'customer_payment' ||
         txnType == 'contact_payment';
-    final isPayable = txnType == 'purchase' || txnType == 'supplier_payment';
+    final isPayable = txnType == 'purchase' ||
+        txnType == 'supplier_payment' ||
+        txnType == 'expense';
 
     await db.transaction((txn) async {
+      await enforceFiscalLock(txn, DateTime.now().toIso8601String());
       int? resolvedAccountId =
           (explicitAccountId != null && explicitAccountId > 0)
               ? explicitAccountId
@@ -318,6 +321,26 @@ class AdvancedFeaturesRepository extends BaseRepository {
                 whereArgs: [parentId],
               );
             }
+          } else if (txnType == 'expense' && parentId != null && parentId > 0) {
+            final eRows = await txn.query('expenses',
+                where: 'id = ?', whereArgs: [parentId], limit: 1);
+            if (eRows.isNotEmpty) {
+              final total = (eRows.first['amount'] as num?)?.toDouble() ?? 0.0;
+              final curPaid =
+                  (eRows.first['paid_amount'] as num?)?.toDouble() ?? 0.0;
+              final nextPaid = double.parse(
+                  (curPaid - amount).clamp(0.0, total).toStringAsFixed(2));
+              final nextStatus =
+                  (nextPaid * 100).round() >= (total * 100).round()
+                      ? 'paid'
+                      : (nextPaid > 0 ? 'partial' : 'due');
+              await txn.update(
+                'expenses',
+                {'paid_amount': nextPaid, 'payment_status': nextStatus},
+                where: 'id = ?',
+                whereArgs: [parentId],
+              );
+            }
           }
         } else if (wasVoided && !isNowVoided) {
           if (contactId != null &&
@@ -372,6 +395,26 @@ class AdvancedFeaturesRepository extends BaseRepository {
                       : (nextPaid > 0 ? 'partial' : 'due');
               await txn.update(
                 'purchases',
+                {'paid_amount': nextPaid, 'payment_status': nextStatus},
+                where: 'id = ?',
+                whereArgs: [parentId],
+              );
+            }
+          } else if (txnType == 'expense' && parentId != null && parentId > 0) {
+            final eRows = await txn.query('expenses',
+                where: 'id = ?', whereArgs: [parentId], limit: 1);
+            if (eRows.isNotEmpty) {
+              final total = (eRows.first['amount'] as num?)?.toDouble() ?? 0.0;
+              final curPaid =
+                  (eRows.first['paid_amount'] as num?)?.toDouble() ?? 0.0;
+              final nextPaid = double.parse(
+                  (curPaid + amount).clamp(0.0, total).toStringAsFixed(2));
+              final nextStatus =
+                  (nextPaid * 100).round() >= (total * 100).round()
+                      ? 'paid'
+                      : (nextPaid > 0 ? 'partial' : 'due');
+              await txn.update(
+                'expenses',
                 {'paid_amount': nextPaid, 'payment_status': nextStatus},
                 where: 'id = ?',
                 whereArgs: [parentId],

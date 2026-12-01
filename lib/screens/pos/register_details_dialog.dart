@@ -77,8 +77,8 @@ class _RegisterDetailsDialogState extends State<RegisterDetailsDialog> {
       try {
         final expRes = await db.db.rawQuery(
           "SELECT COALESCE(SUM(CASE WHEN COALESCE(is_refund, 0) = 1 THEN -COALESCE(paid_amount, amount) ELSE COALESCE(paid_amount, amount) END), 0) as total "
-          "FROM expenses WHERE LOWER(payment_method) = 'cash' "
-          "AND (cash_register_id = ? OR (cash_register_id IS NULL AND date >= ?))",
+          "FROM expenses WHERE deleted_at IS NULL AND LOWER(payment_method) = 'cash' "
+          "AND (cash_register_id = ? OR (cash_register_id IS NULL AND REPLACE(date, 'T', ' ') >= REPLACE(?, 'T', ' ')))",
           [reg.id ?? -1, reg.openedAt],
         );
         exp = (expRes.first['total'] as num?)?.toDouble() ?? 0.0;
@@ -91,7 +91,7 @@ class _RegisterDetailsDialogState extends State<RegisterDetailsDialog> {
         final retRes = await db.db.rawQuery(
           "SELECT COALESCE(SUM(refund_amount), 0) as total "
           "FROM sale_returns WHERE LOWER(refund_method) = 'cash' "
-          "AND (cash_register_id = ? OR (cash_register_id IS NULL AND date >= ?))",
+          "AND (cash_register_id = ? OR (cash_register_id IS NULL AND REPLACE(date, 'T', ' ') >= REPLACE(?, 'T', ' ')))",
           [reg.id ?? -1, reg.openedAt],
         );
         ret = (retRes.first['total'] as num?)?.toDouble() ?? 0.0;

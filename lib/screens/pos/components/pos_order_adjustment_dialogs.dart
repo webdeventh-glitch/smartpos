@@ -276,10 +276,11 @@ class PosOrderAdjustmentDialogs {
           } else {
             calcDiscAmt = inputVal.clamp(0.0, ref.read(cartProvider).subtotal);
           }
-          final newTotal = (ref.read(cartProvider).subtotal -
+          final cart = ref.read(cartProvider);
+          final newTotal = (cart.subtotal -
                   calcDiscAmt +
-                  ref.read(cartProvider).orderTax +
-                  ref.read(cartProvider).shippingCharge)
+                  (cart.isTaxInclusive ? 0.0 : cart.orderTax) +
+                  cart.shippingCharge)
               .clamp(0.0, double.infinity);
 
           return AlertDialog(

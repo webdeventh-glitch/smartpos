@@ -275,14 +275,16 @@ class _AddProductDialogState extends State<AddProductDialog> {
         }
       }
 
+      final existing = widget.productToEdit;
       final product = Product(
-        id: widget.productToEdit?.id,
+        id: existing?.id,
         name: _nameController.text.trim(),
         sku: _skuController.text.trim(),
         barcode: _barcodeController.text.trim().isEmpty
             ? _skuController.text.trim()
             : _barcodeController.text.trim(),
-        barcodeType: widget.productToEdit?.barcodeType ??
+        type: existing?.type ?? 'single',
+        barcodeType: existing?.barcodeType ??
             BarcodeTypeBadge.normalize(_settings?.defaultBarcodeType),
         categoryId: _selectedCategory?.id,
         categoryName: _selectedCategory?.name ?? 'General',
@@ -295,10 +297,11 @@ class _AddProductDialogState extends State<AddProductDialog> {
             double.tryParse(_sellingPriceController.text.trim()) ?? 0.0,
         stockQuantity: resolvedStock,
         alertQuantity: double.tryParse(_alertController.text.trim()) ?? 5.0,
-        imageColor: (widget.productToEdit?.imageColor?.startsWith('#') ?? false)
-            ? widget.productToEdit!.imageColor
+        imageColor: (existing?.imageColor?.startsWith('#') ?? false)
+            ? existing!.imageColor
             : '#004EEB',
         imagePath: _pickedImagePath,
+        warranty: existing?.warranty,
         batchNumber: _batchController.text.trim().isNotEmpty
             ? _batchController.text.trim()
             : null,
@@ -312,8 +315,15 @@ class _AddProductDialogState extends State<AddProductDialog> {
         secondaryUnit:
             _secondaryUnits.isNotEmpty ? _secondaryUnits.first.unitName : null,
         secondaryUnitsJson: ProductSecondaryUnit.encodeList(_secondaryUnits),
+        rackLocation: existing?.rackLocation,
+        taxRateId: existing?.taxRateId,
+        taxGroupId: existing?.taxGroupId,
+        taxInclusive: existing?.taxInclusive ?? false,
         isFeatured: _isFeatured,
         isExpirable: _isExpirable,
+        manageStock: existing?.manageStock ?? true,
+        description: existing?.description,
+        subCategory: existing?.subCategory,
       );
 
       if (widget.productToEdit == null) {
@@ -369,11 +379,6 @@ class _AddProductDialogState extends State<AddProductDialog> {
     } finally {
       if (mounted) {
         setState(() => _isPickingImage = false);
-        // Ensure Flutter regains input focus after native file dialog closes.
-        await Future<void>.delayed(const Duration(milliseconds: 50));
-        if (mounted) {
-          FocusScope.of(context).requestFocus();
-        }
       }
     }
   }

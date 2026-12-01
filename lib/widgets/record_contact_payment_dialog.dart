@@ -678,8 +678,12 @@ class _RecordContactPaymentDialogState
     required Color textPrimary,
     required Color textSecondary,
   }) {
-    final isDebitGreater = totalDebit > totalCredit;
-    final saleDue = isDebitGreater ? (totalDebit - totalCredit) : 0.0;
+    // Customer ledger: Debit = Sales (billed), Credit = Payments (settled)
+    // Supplier ledger: Credit = Purchases (billed), Debit = Payments (settled)
+    final totalBilled = _isCustomer ? totalDebit : totalCredit;
+    final totalSettled = _isCustomer ? totalCredit : totalDebit;
+    final saleDue =
+        totalBilled > totalSettled ? (totalBilled - totalSettled) : 0.0;
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
@@ -707,7 +711,7 @@ class _RecordContactPaymentDialogState
                   label: PosLocalization.tr(
                       _isCustomer ? 'Total Sale:' : 'Total Purchase:',
                       settings: widget.settings),
-                  value: '$cur ${NumberFormat('#,##0.00').format(totalDebit)}',
+                  value: '$cur ${NumberFormat('#,##0.00').format(totalBilled)}',
                   textPrimary: textPrimary,
                   textSecondary: textSecondary,
                 ),
@@ -715,7 +719,8 @@ class _RecordContactPaymentDialogState
                 _financeRow(
                   label: PosLocalization.tr('Total Paid:',
                       settings: widget.settings),
-                  value: '$cur ${NumberFormat('#,##0.00').format(totalCredit)}',
+                  value:
+                      '$cur ${NumberFormat('#,##0.00').format(totalSettled)}',
                   textPrimary: textPrimary,
                   textSecondary: textSecondary,
                   valueColor: const Color(0xFF059669),

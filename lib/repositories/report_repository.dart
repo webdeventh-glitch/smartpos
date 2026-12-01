@@ -454,6 +454,32 @@ class ReportRepository extends BaseRepository {
     return result;
   }
 
+  /// Estimates the tax portion embedded inside sale returns for the given period
+  /// so `netSalesExTax` does not double-deduct refunded tax.
+  Future<double> _getReturnedOutputTax({
+    String? startDay,
+    String? endDay,
+  }) async {
+    try {
+      final hasRange = startDay != null && endDay != null;
+      final res = await db.rawQuery(
+        'SELECT COALESCE(SUM('
+        'CASE WHEN COALESCE(s.total_amount, 0) > 0 '
+        'THEN sr.total_amount * (COALESCE(s.tax_amount, 0) / s.total_amount) '
+        'ELSE 0 END), 0.0) as ret_tax '
+        'FROM sale_returns sr '
+        'LEFT JOIN sales s ON sr.sale_id = s.id '
+        '${hasRange ? 'WHERE substr(sr.date, 1, 10) >= ? AND substr(sr.date, 1, 10) <= ?' : ''}',
+        hasRange ? [startDay, endDay] : const [],
+      );
+      return double.parse(
+        ((res.first['ret_tax'] as num?)?.toDouble() ?? 0.0).toStringAsFixed(2),
+      );
+    } catch (_) {
+      return 0.0;
+    }
+  }
+
   // Phase 7: Profit & Loss and Stock Valuation Reports
   Future<Map<String, dynamic>> getProfitAndLossReport({
     DateTime? startDate,
@@ -508,9 +534,17 @@ class ReportRepository extends BaseRepository {
 
     final grossSales =
         (salesRes.first['total_sales'] as num?)?.toDouble() ?? 0.0;
-    final outputTax = (salesRes.first['output_tax'] as num?)?.toDouble() ?? 0.0;
+    final rawOutputTax =
+        (salesRes.first['output_tax'] as num?)?.toDouble() ?? 0.0;
+    final returnedTax = await _getReturnedOutputTax(
+      startDay: startDay,
+      endDay: endDay,
+    );
+    final outputTax = double.parse(
+      (rawOutputTax - returnedTax).clamp(0.0, rawOutputTax).toStringAsFixed(2),
+    );
     final netSalesExTax = double.parse(
-      (grossSales - outputTax - saleReturnsTotal)
+      (grossSales - saleReturnsTotal - outputTax)
           .clamp(0.0, double.infinity)
           .toStringAsFixed(2),
     );
@@ -554,11 +588,11 @@ class ReportRepository extends BaseRepository {
     final res = await db.rawQuery('''
       SELECT 
         COUNT(*) as total_items,
-        SUM(stock_quantity) as total_quantity,
-        SUM(stock_quantity * purchase_price) as stock_value_cost,
-        SUM(stock_quantity * selling_price) as stock_value_retail
+        COALESCE(SUM(CASE WHEN stock_quantity > 0 THEN stock_quantity ELSE 0 END), 0.0) as total_quantity,
+        COALESCE(SUM(CASE WHEN stock_quantity > 0 THEN stock_quantity * purchase_price ELSE 0 END), 0.0) as stock_value_cost,
+        COALESCE(SUM(CASE WHEN stock_quantity > 0 THEN stock_quantity * selling_price ELSE 0 END), 0.0) as stock_value_retail
       FROM products
-      WHERE deleted_at IS NULL
+      WHERE deleted_at IS NULL AND COALESCE(manage_stock, 1) != 0
     ''');
 
     final totalItems = (res.first['total_items'] as int?) ?? 0;
@@ -646,14 +680,20 @@ class ReportRepository extends BaseRepository {
       endDate: expEndDay,
     );
     final cogs = (grossCogs - returnedCogs).clamp(0.0, double.infinity);
+    final returnedTax = await _getReturnedOutputTax(
+      startDay: expStartDay,
+      endDay: expEndDay,
+    );
+    final netOutputTax =
+        (outputTax - returnedTax).clamp(0.0, outputTax).toDouble();
     final netSales =
         (totalSales - saleReturnsTotal).clamp(0.0, double.infinity);
-    final netSalesExTax = (netSales - outputTax).clamp(0.0, double.infinity);
+    final netSalesExTax = (netSales - netOutputTax).clamp(0.0, double.infinity);
     final grossProfit = netSalesExTax - cogs;
 
-    // 3. Purchases Summary & Real Input Tax (exclude unconverted/converted PO headers)
+    // 3. Purchases Summary & Real Input Tax (exclude unconverted/converted PO headers, include received & partial)
     final purchasesRes = await db.rawQuery(
-      "SELECT COUNT(*) as po_count, SUM(total_amount) as total_purchases, SUM(paid_amount) as total_paid, SUM(MAX(total_amount - paid_amount, 0)) as total_due, SUM(tax_amount) as input_tax FROM purchases p WHERE p.deleted_at IS NULL AND COALESCE(p.is_purchase_order, 0) = 0 AND p.status = 'received'$purchasesDateClause",
+      "SELECT COUNT(*) as po_count, SUM(total_amount) as total_purchases, SUM(paid_amount) as total_paid, SUM(MAX(total_amount - paid_amount, 0)) as total_due, SUM(tax_amount) as input_tax FROM purchases p WHERE p.deleted_at IS NULL AND COALESCE(p.is_purchase_order, 0) = 0 AND p.status IN ('received', 'partial')$purchasesDateClause",
       purchasesArgs,
     );
     final poCount = (purchasesRes.first['po_count'] as int?) ?? 0;
@@ -694,7 +734,7 @@ class ReportRepository extends BaseRepository {
     final recoveredAmount = shrinkage.recovered;
 
     final netProfit = grossProfit - totalExpenses - shrinkage.netLoss;
-    final netTaxPayable = outputTax - inputTax;
+    final netTaxPayable = netOutputTax - inputTax;
 
     // 6. Top 50 Best-Selling / Trending Products
     final topProductsRes = await db.rawQuery(

@@ -612,13 +612,15 @@ class AccountingRepository extends BaseRepository {
     );
     for (final t in txns) {
       final amt = (t['amount'] as num?)?.toDouble() ?? 0.0;
-      final type = t['transaction_type'] as String? ?? '';
+      final type = (t['transaction_type'] as String? ?? '').toLowerCase();
       final isDeposit = type == 'sale' ||
           type == 'customer_payment' ||
           type == 'deposit' ||
-          type == 'journal_debit';
+          type == 'journal_debit' ||
+          type == 'expense_refund' ||
+          type == 'purchase_return';
       rawItems.add({
-        'date': t['transaction_date'] ?? t['created_at'] ?? '',
+        'date': (t['transaction_date'] ?? t['created_at'] ?? '').toString(),
         'type': type,
         'refNo': t['ref_no'] ?? '',
         'desc': '${t['note'] ?? ''} (${t['contact_name'] ?? ''})'.trim(),
@@ -667,41 +669,42 @@ class AccountingRepository extends BaseRepository {
       });
     }
 
-    // Sort chronologically
-    rawItems
-        .sort((a, b) => (a['date'] as String).compareTo(b['date'] as String));
+    // Sort chronologically (normalize space vs 'T' ISO separator)
+    rawItems.sort((a, b) => (a['date'] as String)
+        .replaceFirst(' ', 'T')
+        .compareTo((b['date'] as String).replaceFirst(' ', 'T')));
 
-    double openingBalance = initialOpening;
+    double openingBalance = Money.round2(initialOpening);
     final List<LedgerEntry> periodEntries = [];
-    double runningBalance = initialOpening;
+    double runningBalance = openingBalance;
 
     for (final item in rawItems) {
       final dateStr = item['date'] as String;
       DateTime? itemDate;
       try {
-        itemDate = DateTime.parse(dateStr);
+        itemDate = DateTime.parse(dateStr.replaceFirst(' ', 'T'));
       } catch (e, st) {
         AppLogger.warning('DatabaseService',
             'Invalid account statement date "$dateStr"', e, st);
       }
 
-      final dr = item['debit'] as double;
-      final cr = item['credit'] as double;
-      final delta = dr - cr;
+      final dr = Money.round2(item['debit'] as double);
+      final cr = Money.round2(item['credit'] as double);
+      final delta = Money.round2(dr - cr);
 
       if (startDate != null &&
           itemDate != null &&
           itemDate.isBefore(startDate)) {
-        openingBalance += delta;
+        openingBalance = Money.round2(openingBalance + delta);
       } else if (endDate != null &&
           itemDate != null &&
           itemDate.isAfter(endDate)) {
         // after period
       } else {
         if (periodEntries.isEmpty) {
-          runningBalance = openingBalance + delta;
+          runningBalance = Money.round2(openingBalance + delta);
         } else {
-          runningBalance += delta;
+          runningBalance = Money.round2(runningBalance + delta);
         }
         periodEntries.add(LedgerEntry(
           date: dateStr,
@@ -718,11 +721,13 @@ class AccountingRepository extends BaseRepository {
       }
     }
 
-    final totalInflow = periodEntries.fold(0.0, (sum, e) => sum + e.debit);
-    final totalOutflow = periodEntries.fold(0.0, (sum, e) => sum + e.credit);
-    final closingBalance = periodEntries.isNotEmpty
+    final totalInflow =
+        Money.round2(periodEntries.fold(0.0, (sum, e) => sum + e.debit));
+    final totalOutflow =
+        Money.round2(periodEntries.fold(0.0, (sum, e) => sum + e.credit));
+    final closingBalance = Money.round2(periodEntries.isNotEmpty
         ? periodEntries.last.runningBalance
-        : openingBalance;
+        : openingBalance);
 
     return {
       'accountName': accountName,
@@ -736,19 +741,23 @@ class AccountingRepository extends BaseRepository {
 
   /// Computes live financial summary for Modern Chart of Accounts & Trial Balance
   Future<Map<String, dynamic>> getFinancialTrialBalance() async {
-    // 1. Cash In Hand (Active Cash Registers + Cash-type Payment Accounts)
-    final regRows = await db.rawQuery(
-        "SELECT SUM(opening_amount + total_sales_cash) as cash FROM cash_registers WHERE status = 'open'");
-    final openRegCash = (regRows.first['cash'] as num?)?.toDouble() ?? 0.0;
+    // 1. Cash In Hand — use Cash-type Payment Accounts as canonical cash ledger when present
+    //    (avoid double-counting with open cash_registers which mirror the same cash sales/payments).
     final cashAcctRows = await db.rawQuery(
-        "SELECT SUM(current_balance) as cash_acct FROM payment_accounts WHERE account_type = 'cash'");
+        "SELECT COUNT(*) as cnt, COALESCE(SUM(current_balance), 0.0) as cash_acct FROM payment_accounts WHERE LOWER(account_type) = 'cash'");
+    final cashAcctCount = (cashAcctRows.first['cnt'] as num?)?.toInt() ?? 0;
     final cashAcctBal =
         (cashAcctRows.first['cash_acct'] as num?)?.toDouble() ?? 0.0;
-    final openCash = openRegCash + cashAcctBal;
+    double openCash = cashAcctBal;
+    if (cashAcctCount == 0) {
+      final regRows = await db.rawQuery(
+          "SELECT COALESCE(SUM(opening_amount + total_sales_cash + COALESCE(total_cash_in, 0) - COALESCE(total_cash_out, 0)), 0.0) as cash FROM cash_registers WHERE status = 'open'");
+      openCash = (regRows.first['cash'] as num?)?.toDouble() ?? 0.0;
+    }
 
     // 2. Bank Accounts
     final bankRows = await db.rawQuery(
-        "SELECT SUM(current_balance) as bank_total FROM payment_accounts WHERE account_type != 'cash'");
+        "SELECT SUM(current_balance) as bank_total FROM payment_accounts WHERE LOWER(account_type) != 'cash'");
     final bankTotal = (bankRows.first['bank_total'] as num?)?.toDouble() ?? 0.0;
 
     // 3. Accounts Receivable (Total customer dues)
@@ -761,9 +770,9 @@ class AccountingRepository extends BaseRepository {
         "SELECT SUM(balance) as ap FROM contacts WHERE deleted_at IS NULL AND type = 'supplier' AND balance > 0");
     final accountsPayable = (apRows.first['ap'] as num?)?.toDouble() ?? 0.0;
 
-    // 5. Inventory Valuation (Stock Quantity * Purchase Price)
+    // 5. Inventory Valuation (Stock Quantity * Purchase Price, managed stock only)
     final invRows = await db.rawQuery(
-        "SELECT SUM(stock_quantity * purchase_price) as stock_val FROM products WHERE deleted_at IS NULL AND stock_quantity > 0");
+        "SELECT SUM(stock_quantity * purchase_price) as stock_val FROM products WHERE deleted_at IS NULL AND COALESCE(manage_stock, 1) != 0 AND stock_quantity > 0");
     final inventoryValuation =
         (invRows.first['stock_val'] as num?)?.toDouble() ?? 0.0;
 
@@ -780,9 +789,10 @@ class AccountingRepository extends BaseRepository {
     } catch (_) {}
     final salesRevenue = (grossSalesRev - retRev).clamp(0.0, double.infinity);
 
-    // 7. True Cost of Goods Sold (using unit_multiplier & bonus qty, net of sale returns)
+    // 7. True Cost of Goods Sold (prefer historical unit_cost_at_sale snapshot, net of sale returns)
     final cogsRows = await db.rawQuery(
-      "SELECT SUM((si.quantity + COALESCE(si.bonus_quantity, 0)) * (CASE WHEN si.unit_multiplier > 0 THEN si.unit_multiplier ELSE 1.0 END) * COALESCE(p.purchase_price, 0)) as cogs "
+      "SELECT SUM((si.quantity + COALESCE(si.bonus_quantity, 0)) * (CASE WHEN si.unit_multiplier > 0 THEN si.unit_multiplier ELSE 1.0 END) * "
+      "(CASE WHEN COALESCE(si.unit_cost_at_sale, 0) > 0 THEN si.unit_cost_at_sale ELSE COALESCE(p.purchase_price, 0) END)) as cogs "
       "FROM sale_items si JOIN sales s ON si.sale_id = s.id LEFT JOIN products p ON si.product_id = p.id "
       "WHERE s.deleted_at IS NULL AND s.sale_status = 'final'",
     );
@@ -1104,16 +1114,66 @@ class AccountingRepository extends BaseRepository {
   Future<int> closeFinancialYear(FinancialYear fy) async {
     requirePermission('fiscal.close');
     return await db.transaction((txn) async {
-      final id = await txn.insert('financial_years', fy.toMap());
-
-      // Advance start_date in business settings using ISO-8601 date and lock closed period
-      final nextYear = DateTime.now().year + 1;
       final lockDate = fy.endDate.trim().length >= 10
           ? fy.endDate.trim().substring(0, 10)
-          : '';
+          : DateFormat('yyyy-MM-dd').format(DateTime.now());
+
+      // Guard against duplicate closing of the same title or overlapping end date
+      final dupRows = await txn.query(
+        'financial_years',
+        where: 'year_name = ? OR end_date >= ?',
+        whereArgs: [fy.yearTitle, lockDate],
+        limit: 1,
+      );
+      if (dupRows.isNotEmpty) {
+        throw StateError(
+          'Financial year "${fy.yearTitle}" (or a period ending on/after $lockDate) has already been closed.',
+        );
+      }
+
+      final id = await txn.insert('financial_years', fy.toMap());
+
+      // Compute next fiscal start date from configured financial_year_start_month
+      final bsRows = await txn.query(
+        'business_settings',
+        columns: ['financial_year_start_month'],
+        orderBy: 'id DESC',
+        limit: 1,
+      );
+      final rawMonth = bsRows.isNotEmpty
+          ? (bsRows.first['financial_year_start_month'] as String? ?? 'January')
+              .trim()
+              .toLowerCase()
+          : 'january';
+      const monthMap = {
+        'january': 1,
+        'february': 2,
+        'march': 3,
+        'april': 4,
+        'may': 5,
+        'june': 6,
+        'july': 7,
+        'august': 8,
+        'september': 9,
+        'october': 10,
+        'november': 11,
+        'december': 12,
+      };
+      final startMonth = monthMap[rawMonth] ?? 1;
+      final endDt = DateTime.tryParse(lockDate) ?? DateTime.now();
+      final nextDay = endDt.add(const Duration(days: 1));
+      final nextStartDt = nextDay.month == startMonth && nextDay.day == 1
+          ? nextDay
+          : DateTime(
+              endDt.month >= startMonth ? endDt.year + 1 : endDt.year,
+              startMonth,
+              1,
+            );
+      final nextStartIso = DateFormat('yyyy-MM-dd').format(nextStartDt);
+
       await txn.rawUpdate(
         'UPDATE business_settings SET start_date = ?, fiscal_lock_date = ?',
-        ['$nextYear-01-01', lockDate],
+        [nextStartIso, lockDate],
       );
       return id;
     });

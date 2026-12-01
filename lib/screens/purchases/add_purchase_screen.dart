@@ -52,12 +52,13 @@ class _PurchaseLineItem {
   List<String> serials = [];
   String startSerial = '';
   String endSerial = '';
-  int warrantyMonths = 144;
+  int warrantyMonths = 0;
   String? qtyError;
   String? bonusError;
 
   final TextEditingController qtyCtrl;
   final TextEditingController bonusCtrl;
+  final TextEditingController baseCostCtrl;
   final TextEditingController costBeforeDiscCtrl;
   final TextEditingController discPercentCtrl;
   final TextEditingController marginCtrl;
@@ -81,6 +82,8 @@ class _PurchaseLineItem {
                 : quantity.toStringAsFixed(1)),
         bonusCtrl = TextEditingController(
             text: bonusQty > 0 ? bonusQty.toInt().toString() : '0'),
+        baseCostCtrl = TextEditingController(
+            text: unitCostBeforeDiscount.toStringAsFixed(2)),
         costBeforeDiscCtrl = TextEditingController(
             text: unitCostBeforeDiscount.toStringAsFixed(2)),
         discPercentCtrl =
@@ -109,6 +112,7 @@ class _PurchaseLineItem {
   void dispose() {
     qtyCtrl.dispose();
     bonusCtrl.dispose();
+    baseCostCtrl.dispose();
     costBeforeDiscCtrl.dispose();
     discPercentCtrl.dispose();
     marginCtrl.dispose();
@@ -120,6 +124,7 @@ class _PurchaseLineItem {
 class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
   final _formKey = GlobalKey<FormState>();
   final ScrollController _hTableScroll = ScrollController();
+  bool _showBonusAndDiscount = false;
 
   Contact? _selectedSupplier;
   BusinessLocation? _selectedLocation;
@@ -286,12 +291,15 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
                     netCost;
             final discPct =
                 (raw['discount_percent'] as num?)?.toDouble() ?? 0.0;
+            final rawMult = (raw['unit_multiplier'] as num?)?.toDouble() ?? 1.0;
+            final safeEditMult = rawMult > 0 ? rawMult : 1.0;
+            final baseNetCost = netCost / safeEditMult;
             final sellPrice = (raw['selling_price'] as num?)?.toDouble() ??
                 matchedProd?.sellingPrice ??
-                (netCost * 1.25);
+                (baseNetCost * 1.25);
             final margin = (raw['profit_margin'] as num?)?.toDouble() ??
-                (netCost > 0
-                    ? (((sellPrice - netCost) / netCost) * 100)
+                (baseNetCost > 0
+                    ? (((sellPrice - baseNetCost) / baseNetCost) * 100)
                     : 25.0);
             final qty = (raw['quantity'] as num?)?.toDouble() ?? 1.0;
             final bonusQty = (raw['bonus_quantity'] as num?)?.toDouble() ?? 0.0;
@@ -323,6 +331,10 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
             line.variationId = (raw['variation_id'] as num?)?.toInt();
             line.unitMultiplier =
                 (raw['unit_multiplier'] as num?)?.toDouble() ?? 1.0;
+            line.baseCostCtrl.text = line.baseNetUnitCost.toStringAsFixed(2);
+            if (bonusQty > 0 || discPct > 0) {
+              _showBonusAndDiscount = true;
+            }
             line.unitName = raw['unit_name']?.toString() ?? '';
             line.receivedQuantity =
                 (raw['received_quantity'] as num?)?.toDouble();
@@ -332,7 +344,7 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
             line.startSerial = raw['start_serial']?.toString() ?? '';
             line.endSerial = raw['end_serial']?.toString() ?? '';
             line.warrantyMonths =
-                (raw['warranty_months'] as num?)?.toInt() ?? 144;
+                (raw['warranty_months'] as num?)?.toInt() ?? 0;
             goodsSum += line.lineTotal;
             _lineItems.add(line);
           }
@@ -398,8 +410,9 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
   }
 
   double get _amountPaid {
-    final paid = double.tryParse(_paidAmountCtrl.text.trim());
-    return paid ?? _grandTotal;
+    final text = _paidAmountCtrl.text.trim();
+    if (text.isEmpty) return 0.0;
+    return double.tryParse(text) ?? 0.0;
   }
 
   double get _balanceDue =>
@@ -579,6 +592,7 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
       }
       it.unitMultiplier = newMult;
       it.unitName = selected.actualName;
+      it.baseCostCtrl.text = it.baseNetUnitCost.toStringAsFixed(2);
 
       final allowDec = _allowsDecimalForLine(it);
       final qStr = it.qtyCtrl.text.trim();
@@ -587,6 +601,114 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
           q > 0 &&
           (allowDec || (!qStr.contains('.') && q == q.roundToDouble()))) {
         it.qtyError = null;
+      }
+      _recalcPaidAmount(forceFull: true, notify: false);
+    });
+  }
+
+  Future<void> _showEditBaseUnitCostDialog(_PurchaseLineItem it) async {
+    final mult = it.unitMultiplier > 0 ? it.unitMultiplier : 1.0;
+    final cur = widget.settings.currencySymbol;
+    final ctrl = TextEditingController(
+      text: it.baseNetUnitCost > 0 ? it.baseNetUnitCost.toStringAsFixed(2) : '',
+    );
+    final applied = await showDialog<double>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDlg) {
+          final parsed = double.tryParse(ctrl.text.trim()) ?? 0.0;
+          final packNet = _round2(parsed * mult);
+          final multLabel =
+              mult == mult.roundToDouble() ? mult.toInt().toString() : '$mult';
+          return AlertDialog(
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            title: Text(
+              'Set Single ${it.product.unit} Cost',
+              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+            ),
+            content: SizedBox(
+              width: 340,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '${it.product.name} (${it.unitName.isNotEmpty ? it.unitName : 'Pack'} = $multLabel ${it.product.unit})',
+                    style:
+                        const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: ctrl,
+                    autofocus: true,
+                    keyboardType:
+                        const TextInputType.numberWithOptions(decimal: true),
+                    decoration: InputDecoration(
+                      labelText: 'Cost per 1 ${it.product.unit} ($cur)',
+                      border: const OutlineInputBorder(),
+                      isDense: true,
+                    ),
+                    onChanged: (_) => setDlg(() {}),
+                    onSubmitted: (_) {
+                      final v = double.tryParse(ctrl.text.trim());
+                      if (v != null && v >= 0) Navigator.pop(ctx, v);
+                    },
+                  ),
+                  const SizedBox(height: 10),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF059669).withValues(alpha: 0.08),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Text(
+                      'Pack Cost ($multLabel × ${cur.trim()} ${parsed.toStringAsFixed(2)}): $cur ${packNet.toStringAsFixed(2)}',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: Color(0xFF059669),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('Cancel'),
+              ),
+              ElevatedButton(
+                onPressed: () {
+                  final v = double.tryParse(ctrl.text.trim());
+                  if (v != null && v >= 0) Navigator.pop(ctx, v);
+                },
+                child: const Text('Apply'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+    ctrl.dispose();
+    if (applied == null || !mounted) return;
+    setState(() {
+      final discFactor = (1.0 - (it.discountPercent / 100.0)).clamp(0.01, 1.0);
+      final grossPack = _round2((applied * mult) / discFactor);
+      it.unitCostBeforeDiscount = grossPack;
+      it.costBeforeDiscCtrl.text = grossPack.toStringAsFixed(2);
+      it.baseCostCtrl.text = applied.toStringAsFixed(2);
+      if (applied > 0) {
+        if (it.profitMarginPercent > 0) {
+          final sell = _round2(applied * (1 + (it.profitMarginPercent / 100)));
+          it.sellingPrice = sell;
+          it.sellingCtrl.text = sell.toStringAsFixed(2);
+        } else if (it.sellingPrice < applied) {
+          it.sellingPrice = applied;
+          it.sellingCtrl.text = applied.toStringAsFixed(2);
+        }
       }
       _recalcPaidAmount(forceFull: true, notify: false);
     });
@@ -1981,6 +2103,35 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
                                       fontWeight: FontWeight.bold)),
                               onPressed: _openProductCatalog,
                             ),
+                            const SizedBox(width: 10),
+                            FilterChip(
+                              selected: _showBonusAndDiscount,
+                              onSelected: (v) =>
+                                  setState(() => _showBonusAndDiscount = v),
+                              avatar: Icon(
+                                _showBonusAndDiscount
+                                    ? Icons.check_circle_rounded
+                                    : Icons.tune_rounded,
+                                size: 16,
+                                color: _showBonusAndDiscount
+                                    ? const Color(0xFF0F766E)
+                                    : textSecondary,
+                              ),
+                              label: Text(
+                                'Bonus & Disc %',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  color: _showBonusAndDiscount
+                                      ? const Color(0xFF0F766E)
+                                      : textPrimary,
+                                ),
+                              ),
+                              selectedColor: const Color(0xFF0F766E)
+                                  .withValues(alpha: 0.12),
+                              checkmarkColor: const Color(0xFF0F766E),
+                              showCheckmark: false,
+                            ),
                           ],
                         ),
                       ),
@@ -2027,25 +2178,55 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
                             scrollDirection: Axis.horizontal,
                             padding: const EdgeInsets.only(bottom: 14),
                             child: SizedBox(
-                              width: 1730,
+                              width: _showBonusAndDiscount ? 1860 : 1680,
                               child: Table(
-                                columnWidths: const {
-                                  0: FixedColumnWidth(40), // #
-                                  1: FlexColumnWidth(2.6), // Product Name
-                                  2: FixedColumnWidth(115), // Quantity
-                                  3: FixedColumnWidth(215), // Unit
-                                  4: FixedColumnWidth(85), // Bonus Qty
-                                  5: FixedColumnWidth(125), // Cost Before Disc
-                                  6: FixedColumnWidth(90), // Disc %
-                                  7: FixedColumnWidth(130), // Net Cost
-                                  8: FixedColumnWidth(140), // Line Total
-                                  9: FixedColumnWidth(95), // Profit Margin %
-                                  10: FixedColumnWidth(
-                                      115), // Unit Selling Price
-                                  11: FixedColumnWidth(130), // Lot / Batch No
-                                  12: FixedColumnWidth(140), // MFG / EXP Date
-                                  13: FixedColumnWidth(50), // Delete
-                                },
+                                columnWidths: _showBonusAndDiscount
+                                    ? const {
+                                        0: FixedColumnWidth(40), // #
+                                        1: FlexColumnWidth(2.6), // Product Name
+                                        2: FixedColumnWidth(115), // Quantity
+                                        3: FixedColumnWidth(210), // Unit
+                                        4: FixedColumnWidth(
+                                            145), // Base Unit Cost
+                                        5: FixedColumnWidth(85), // Bonus Qty
+                                        6: FixedColumnWidth(
+                                            135), // Unit Cost (Gross)
+                                        7: FixedColumnWidth(85), // Disc %
+                                        8: FixedColumnWidth(
+                                            135), // Net Unit Cost
+                                        9: FixedColumnWidth(145), // Line Total
+                                        10: FixedColumnWidth(
+                                            95), // Profit Margin %
+                                        11: FixedColumnWidth(
+                                            120), // Selling Price
+                                        12: FixedColumnWidth(
+                                            130), // Lot / Batch No
+                                        13: FixedColumnWidth(
+                                            140), // MFG / EXP Date
+                                        14: FixedColumnWidth(50), // Delete
+                                      }
+                                    : const {
+                                        0: FixedColumnWidth(40), // #
+                                        1: FlexColumnWidth(2.6), // Product Name
+                                        2: FixedColumnWidth(120), // Quantity
+                                        3: FixedColumnWidth(215), // Unit
+                                        4: FixedColumnWidth(
+                                            155), // Base Unit Cost
+                                        5: FixedColumnWidth(
+                                            145), // Pack/Unit Cost
+                                        6: FixedColumnWidth(
+                                            140), // Net Unit Cost
+                                        7: FixedColumnWidth(150), // Line Total
+                                        8: FixedColumnWidth(
+                                            95), // Profit Margin %
+                                        9: FixedColumnWidth(
+                                            125), // Selling Price
+                                        10: FixedColumnWidth(
+                                            130), // Lot / Batch No
+                                        11: FixedColumnWidth(
+                                            140), // MFG / EXP Date
+                                        12: FixedColumnWidth(50), // Delete
+                                      },
                                 defaultVerticalAlignment:
                                     TableCellVerticalAlignment.middle,
                                 children: [
@@ -2060,9 +2241,11 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
                                       _th('Product Name & SKU'),
                                       _th('Purchase Qty'),
                                       _th('Unit'),
-                                      _th('Bonus (Free)'),
+                                      _th('Base Unit Cost'),
+                                      if (_showBonusAndDiscount)
+                                        _th('Bonus (Free)'),
                                       _th('Unit Cost (Gross)'),
-                                      _th('Disc %'),
+                                      if (_showBonusAndDiscount) _th('Disc %'),
                                       _th('Net Unit Cost'),
                                       _th('Line Total'),
                                       _th('Margin %'),
@@ -2259,59 +2442,153 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
                                           ),
                                         ),
 
-                                        // 4: Bonus / Free Qty
+                                        // Base Unit Cost (Single Piece / Base Unit — full editable field!)
                                         Padding(
                                           padding: const EdgeInsets.symmetric(
                                               horizontal: 6, vertical: 6),
-                                          child: TextFormField(
-                                            controller: it.bonusCtrl,
-                                            keyboardType:
-                                                _allowsDecimalForLine(it)
-                                                    ? const TextInputType
+                                          child: Column(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              TextFormField(
+                                                controller: it.baseCostCtrl,
+                                                keyboardType:
+                                                    const TextInputType
                                                         .numberWithOptions(
-                                                        decimal: true)
-                                                    : TextInputType.number,
-                                            textAlign: TextAlign.center,
-                                            style: const TextStyle(
-                                                fontSize: 13,
-                                                fontWeight: FontWeight.bold,
-                                                color: Color(0xFF059669)),
-                                            decoration: inputDeco.copyWith(
-                                              hintText: '0',
-                                              errorText: it.bonusError,
-                                              errorMaxLines: 2,
-                                              contentPadding:
-                                                  const EdgeInsets.symmetric(
-                                                      horizontal: 6,
-                                                      vertical: 8),
-                                            ),
-                                            onChanged: (val) {
-                                              final allowDec =
-                                                  _allowsDecimalForLine(it);
-                                              final trimmed = val.trim();
-                                              final b = trimmed.isEmpty
-                                                  ? 0.0
-                                                  : double.tryParse(trimmed);
-                                              if (trimmed.isNotEmpty &&
-                                                  (b == null || b < 0)) {
-                                                it.bonusError = 'Invalid';
-                                              } else if (trimmed.isNotEmpty &&
-                                                  !allowDec &&
-                                                  (trimmed.contains('.') ||
-                                                      b! !=
-                                                          b.roundToDouble())) {
-                                                it.bonusError = 'No decimals';
-                                              } else {
-                                                it.bonusError = null;
-                                                it.bonusQty = b ?? 0.0;
-                                              }
-                                              setState(
-                                                  () => _generalError = null);
-                                            },
+                                                        decimal: true),
+                                                textAlign: TextAlign.center,
+                                                style: const TextStyle(
+                                                    fontSize: 13,
+                                                    fontWeight: FontWeight.bold,
+                                                    color: Color(0xFF059669)),
+                                                decoration: inputDeco.copyWith(
+                                                  prefixText: '$currency ',
+                                                  prefixStyle: const TextStyle(
+                                                      fontSize: 11,
+                                                      fontWeight:
+                                                          FontWeight.w600,
+                                                      color: Color(0xFF059669)),
+                                                  contentPadding:
+                                                      const EdgeInsets
+                                                          .symmetric(
+                                                          horizontal: 6,
+                                                          vertical: 8),
+                                                ),
+                                                onChanged: (val) {
+                                                  final baseCost =
+                                                      double.tryParse(
+                                                              val.trim()) ??
+                                                          0.0;
+                                                  final mult =
+                                                      it.unitMultiplier > 0
+                                                          ? it.unitMultiplier
+                                                          : 1.0;
+                                                  final discFactor = (1.0 -
+                                                          (it.discountPercent /
+                                                              100.0))
+                                                      .clamp(0.01, 1.0);
+                                                  final grossPack = _round2(
+                                                      (baseCost * mult) /
+                                                          discFactor);
+                                                  it.unitCostBeforeDiscount =
+                                                      grossPack;
+                                                  it.costBeforeDiscCtrl.text =
+                                                      grossPack
+                                                          .toStringAsFixed(2);
+                                                  if (baseCost > 0) {
+                                                    if (it.profitMarginPercent >
+                                                        0) {
+                                                      final sell = _round2(
+                                                          baseCost *
+                                                              (1 +
+                                                                  (it.profitMarginPercent /
+                                                                      100)));
+                                                      it.sellingPrice = sell;
+                                                      it.sellingCtrl.text = sell
+                                                          .toStringAsFixed(2);
+                                                    } else if (it.sellingPrice <
+                                                        baseCost) {
+                                                      it.sellingPrice =
+                                                          baseCost;
+                                                      it.sellingCtrl.text =
+                                                          baseCost
+                                                              .toStringAsFixed(
+                                                                  2);
+                                                    }
+                                                  }
+                                                  _recalcPaidAmount(
+                                                      forceFull: true);
+                                                },
+                                              ),
+                                              Padding(
+                                                padding: const EdgeInsets.only(
+                                                    top: 2),
+                                                child: Text(
+                                                  '/ ${_baseUnitShort(it.product)}',
+                                                  style: TextStyle(
+                                                      fontSize: 10,
+                                                      fontWeight:
+                                                          FontWeight.w600,
+                                                      color: textSecondary),
+                                                ),
+                                              ),
+                                            ],
                                           ),
                                         ),
 
-                                        // 4: Unit Cost (Before Discount)
+                                        // Optional Bonus / Free Qty
+                                        if (_showBonusAndDiscount)
+                                          Padding(
+                                            padding: const EdgeInsets.symmetric(
+                                                horizontal: 6, vertical: 6),
+                                            child: TextFormField(
+                                              controller: it.bonusCtrl,
+                                              keyboardType:
+                                                  _allowsDecimalForLine(it)
+                                                      ? const TextInputType
+                                                          .numberWithOptions(
+                                                          decimal: true)
+                                                      : TextInputType.number,
+                                              textAlign: TextAlign.center,
+                                              style: const TextStyle(
+                                                  fontSize: 13,
+                                                  fontWeight: FontWeight.bold,
+                                                  color: Color(0xFF059669)),
+                                              decoration: inputDeco.copyWith(
+                                                hintText: '0',
+                                                errorText: it.bonusError,
+                                                errorMaxLines: 2,
+                                                contentPadding:
+                                                    const EdgeInsets.symmetric(
+                                                        horizontal: 6,
+                                                        vertical: 8),
+                                              ),
+                                              onChanged: (val) {
+                                                final allowDec =
+                                                    _allowsDecimalForLine(it);
+                                                final trimmed = val.trim();
+                                                final b = trimmed.isEmpty
+                                                    ? 0.0
+                                                    : double.tryParse(trimmed);
+                                                if (trimmed.isNotEmpty &&
+                                                    (b == null || b < 0)) {
+                                                  it.bonusError = 'Invalid';
+                                                } else if (trimmed.isNotEmpty &&
+                                                    !allowDec &&
+                                                    (trimmed.contains('.') ||
+                                                        b! !=
+                                                            b.roundToDouble())) {
+                                                  it.bonusError = 'No decimals';
+                                                } else {
+                                                  it.bonusError = null;
+                                                  it.bonusQty = b ?? 0.0;
+                                                }
+                                                setState(
+                                                    () => _generalError = null);
+                                              },
+                                            ),
+                                          ),
+
+                                        // Unit Cost (Gross / Selected Unit)
                                         Padding(
                                           padding: const EdgeInsets.symmetric(
                                               horizontal: 6, vertical: 6),
@@ -2335,6 +2612,9 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
                                                   double.tryParse(val.trim()) ??
                                                       0.0;
                                               it.unitCostBeforeDiscount = cost;
+                                              it.baseCostCtrl.text = it
+                                                  .baseNetUnitCost
+                                                  .toStringAsFixed(2);
                                               if (cost > 0) {
                                                 if (it.profitMarginPercent >
                                                     0) {
@@ -2363,56 +2643,60 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
                                           ),
                                         ),
 
-                                        // 4: Disc %
-                                        Padding(
-                                          padding: const EdgeInsets.symmetric(
-                                              horizontal: 6, vertical: 6),
-                                          child: TextFormField(
-                                            controller: it.discPercentCtrl,
-                                            keyboardType: const TextInputType
-                                                .numberWithOptions(
-                                                decimal: true),
-                                            textAlign: TextAlign.center,
-                                            style: TextStyle(
-                                                fontSize: 13,
-                                                color: textPrimary),
-                                            decoration: inputDeco.copyWith(
-                                              contentPadding:
-                                                  const EdgeInsets.symmetric(
-                                                      horizontal: 6,
-                                                      vertical: 8),
-                                            ),
-                                            onChanged: (val) {
-                                              final disc =
-                                                  double.tryParse(val.trim()) ??
-                                                      0.0;
-                                              it.discountPercent =
-                                                  disc.clamp(0.0, 100.0);
-                                              if (it.baseNetUnitCost > 0) {
-                                                if (it.profitMarginPercent >
-                                                    0) {
-                                                  final sell = it
-                                                          .baseNetUnitCost *
-                                                      (1 +
-                                                          (it.profitMarginPercent /
-                                                              100));
-                                                  it.sellingPrice = sell;
-                                                  it.sellingCtrl.text =
-                                                      sell.toStringAsFixed(2);
-                                                } else if (it.sellingPrice <
-                                                    it.baseNetUnitCost) {
-                                                  it.sellingPrice =
-                                                      it.baseNetUnitCost;
-                                                  it.sellingCtrl.text = it
-                                                      .baseNetUnitCost
-                                                      .toStringAsFixed(2);
+                                        // Optional Disc %
+                                        if (_showBonusAndDiscount)
+                                          Padding(
+                                            padding: const EdgeInsets.symmetric(
+                                                horizontal: 6, vertical: 6),
+                                            child: TextFormField(
+                                              controller: it.discPercentCtrl,
+                                              keyboardType: const TextInputType
+                                                  .numberWithOptions(
+                                                  decimal: true),
+                                              textAlign: TextAlign.center,
+                                              style: TextStyle(
+                                                  fontSize: 13,
+                                                  color: textPrimary),
+                                              decoration: inputDeco.copyWith(
+                                                contentPadding:
+                                                    const EdgeInsets.symmetric(
+                                                        horizontal: 6,
+                                                        vertical: 8),
+                                              ),
+                                              onChanged: (val) {
+                                                final disc = double.tryParse(
+                                                        val.trim()) ??
+                                                    0.0;
+                                                it.discountPercent =
+                                                    disc.clamp(0.0, 100.0);
+                                                it.baseCostCtrl.text = it
+                                                    .baseNetUnitCost
+                                                    .toStringAsFixed(2);
+                                                if (it.baseNetUnitCost > 0) {
+                                                  if (it.profitMarginPercent >
+                                                      0) {
+                                                    final sell = it
+                                                            .baseNetUnitCost *
+                                                        (1 +
+                                                            (it.profitMarginPercent /
+                                                                100));
+                                                    it.sellingPrice = sell;
+                                                    it.sellingCtrl.text =
+                                                        sell.toStringAsFixed(2);
+                                                  } else if (it.sellingPrice <
+                                                      it.baseNetUnitCost) {
+                                                    it.sellingPrice =
+                                                        it.baseNetUnitCost;
+                                                    it.sellingCtrl.text = it
+                                                        .baseNetUnitCost
+                                                        .toStringAsFixed(2);
+                                                  }
                                                 }
-                                              }
-                                              _recalcPaidAmount(
-                                                  forceFull: true);
-                                            },
+                                                _recalcPaidAmount(
+                                                    forceFull: true);
+                                              },
+                                            ),
                                           ),
-                                        ),
 
                                         // 5: Net Unit Cost (+ per base unit breakdown)
                                         Padding(
@@ -2439,17 +2723,69 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
                                                 ),
                                               ),
                                               if (it.unitMultiplier > 1)
-                                                FittedBox(
-                                                  fit: BoxFit.scaleDown,
-                                                  child: Text(
-                                                    '${CurrencyFormatter.exact(it.baseNetUnitCost, currency: '$currency ', settings: widget.settings)} / ${it.product.unit}',
-                                                    maxLines: 1,
-                                                    style: const TextStyle(
-                                                        fontSize: 10,
-                                                        fontWeight:
-                                                            FontWeight.w700,
-                                                        color:
-                                                            Color(0xFF059669)),
+                                                Tooltip(
+                                                  message:
+                                                      'Click to set single ${it.product.unit} cost directly',
+                                                  child: InkWell(
+                                                    onTap: () =>
+                                                        _showEditBaseUnitCostDialog(
+                                                            it),
+                                                    borderRadius:
+                                                        BorderRadius.circular(
+                                                            6),
+                                                    child: Container(
+                                                      margin:
+                                                          const EdgeInsets.only(
+                                                              top: 3),
+                                                      padding: const EdgeInsets
+                                                          .symmetric(
+                                                          horizontal: 6,
+                                                          vertical: 2),
+                                                      decoration: BoxDecoration(
+                                                        color: const Color(
+                                                                0xFF059669)
+                                                            .withValues(
+                                                                alpha: 0.10),
+                                                        borderRadius:
+                                                            BorderRadius
+                                                                .circular(6),
+                                                        border: Border.all(
+                                                          color: const Color(
+                                                                  0xFF059669)
+                                                              .withValues(
+                                                                  alpha: 0.35),
+                                                        ),
+                                                      ),
+                                                      child: FittedBox(
+                                                        fit: BoxFit.scaleDown,
+                                                        child: Row(
+                                                          mainAxisSize:
+                                                              MainAxisSize.min,
+                                                          children: [
+                                                            Text(
+                                                              '${CurrencyFormatter.exact(it.baseNetUnitCost, currency: '$currency ', settings: widget.settings)} / ${it.product.unit}',
+                                                              maxLines: 1,
+                                                              style: const TextStyle(
+                                                                  fontSize: 10,
+                                                                  fontWeight:
+                                                                      FontWeight
+                                                                          .w700,
+                                                                  color: Color(
+                                                                      0xFF059669)),
+                                                            ),
+                                                            const SizedBox(
+                                                                width: 3),
+                                                            const Icon(
+                                                              Icons
+                                                                  .edit_rounded,
+                                                              size: 10,
+                                                              color: Color(
+                                                                  0xFF059669),
+                                                            ),
+                                                          ],
+                                                        ),
+                                                      ),
+                                                    ),
                                                   ),
                                                 ),
                                             ],

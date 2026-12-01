@@ -364,19 +364,28 @@ class ContactsRepository extends BaseRepository implements IContactsRepository {
           transactionType == 'contact_payment';
 
       int? resolvedAccountId;
+      String resolvedAccountName = accountName;
       if (methodKey == 'cash') {
         final delta = isReceive ? amount : -amount;
         await txn.rawUpdate(
           "UPDATE cash_registers SET total_sales_cash = total_sales_cash + ? WHERE status = 'open'",
           [delta],
         );
+        final acc = await adjustPaymentAccountBalance(
+          txn,
+          paymentMethod: 'cash',
+          delta: delta,
+          accountNameHint: accountName,
+        );
+        resolvedAccountId = acc.$1;
+        resolvedAccountName = acc.$2;
       } else {
         List<Map<String, Object?>> bankRows = const [];
         if (accountName.trim().isNotEmpty &&
             accountName.trim().toLowerCase() != 'cash register') {
           bankRows = await txn.query(
             'payment_accounts',
-            columns: ['id'],
+            columns: ['id', 'name'],
             where: 'LOWER(name) = ?',
             whereArgs: [accountName.trim().toLowerCase()],
             limit: 1,
@@ -385,7 +394,7 @@ class ContactsRepository extends BaseRepository implements IContactsRepository {
         if (bankRows.isEmpty) {
           bankRows = await txn.query(
             'payment_accounts',
-            columns: ['id'],
+            columns: ['id', 'name'],
             where: "LOWER(account_type) != 'cash'",
             orderBy: 'id ASC',
             limit: 1,
@@ -393,6 +402,8 @@ class ContactsRepository extends BaseRepository implements IContactsRepository {
         }
         if (bankRows.isNotEmpty) {
           resolvedAccountId = bankRows.first['id'] as int?;
+          final dbName = (bankRows.first['name'] as String?)?.trim() ?? '';
+          if (dbName.isNotEmpty) resolvedAccountName = dbName;
           if (!isCheque && resolvedAccountId != null) {
             final delta = isReceive ? amount : -amount;
             await txn.rawUpdate(
@@ -426,7 +437,7 @@ class ContactsRepository extends BaseRepository implements IContactsRepository {
         'payment_method': paymentMethod,
         'amount': amount,
         if (resolvedAccountId != null) 'account_id': resolvedAccountId,
-        'account_name': accountName,
+        'account_name': resolvedAccountName,
         'transaction_date': nowStr,
         'ref_no': actualRef,
         'note': actualNote,
@@ -463,6 +474,8 @@ class ContactsRepository extends BaseRepository implements IContactsRepository {
       final isCheque = methodKey == 'cheque';
       final isReceive = payment.paymentType == 'receive';
       int? resolvedAccountId;
+      String resolvedAccountName =
+          (methodKey == 'cash') ? 'Cash Register' : 'Main Bank Account';
 
       if (methodKey == 'cash') {
         final delta = isReceive ? payment.amount : -payment.amount;
@@ -470,16 +483,25 @@ class ContactsRepository extends BaseRepository implements IContactsRepository {
           "UPDATE cash_registers SET total_sales_cash = total_sales_cash + ? WHERE status = 'open'",
           [delta],
         );
+        final acc = await adjustPaymentAccountBalance(
+          txn,
+          paymentMethod: 'cash',
+          delta: delta,
+        );
+        resolvedAccountId = acc.$1;
+        resolvedAccountName = acc.$2;
       } else {
         final bankRows = await txn.query(
           'payment_accounts',
-          columns: ['id'],
+          columns: ['id', 'name'],
           where: "LOWER(account_type) != 'cash'",
           orderBy: 'id ASC',
           limit: 1,
         );
         if (bankRows.isNotEmpty) {
           resolvedAccountId = bankRows.first['id'] as int?;
+          final dbName = (bankRows.first['name'] as String?)?.trim() ?? '';
+          if (dbName.isNotEmpty) resolvedAccountName = dbName;
           if (!isCheque && resolvedAccountId != null) {
             final delta = isReceive ? payment.amount : -payment.amount;
             await txn.rawUpdate(
@@ -500,8 +522,7 @@ class ContactsRepository extends BaseRepository implements IContactsRepository {
         'payment_method': payment.paymentMethod,
         'amount': payment.amount,
         if (resolvedAccountId != null) 'account_id': resolvedAccountId,
-        'account_name':
-            (methodKey == 'cash') ? 'Cash Register' : 'Main Bank Account',
+        'account_name': resolvedAccountName,
         'transaction_date': payment.date.isNotEmpty ? payment.date : nowStr,
         'ref_no': payment.refNo,
         'note': payment.note,

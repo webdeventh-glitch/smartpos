@@ -715,37 +715,29 @@ class _AddProductScreenState extends State<AddProductScreen> {
       final picked = await NativeFileHelper.pickProductImage(
         existingImagePath: _pickedImagePath,
       );
-      if (picked != null) {
+      if (picked != null && mounted) {
         setState(() {
           _pickedImagePath = picked;
           _imageCtrl.text = p_path.basename(picked);
         });
-        if (mounted) {
-          AppToast.of(context).showSnackBar(
-            SnackBar(
-              backgroundColor: const Color(0xFF10B981),
-              content: Row(
-                children: [
-                  const Icon(Icons.check_circle, color: Colors.white, size: 18),
-                  const SizedBox(width: 8),
-                  Text('Product image selected: ${p_path.basename(picked)}'),
-                ],
-              ),
+        AppToast.of(context).showSnackBar(
+          SnackBar(
+            backgroundColor: const Color(0xFF10B981),
+            content: Row(
+              children: [
+                const Icon(Icons.check_circle, color: Colors.white, size: 18),
+                const SizedBox(width: 8),
+                Text('Product image selected: ${p_path.basename(picked)}'),
+              ],
             ),
-          );
-        }
+          ),
+        );
       }
     } catch (e) {
       debugPrint('Error picking product image: $e');
     } finally {
       if (mounted) {
         setState(() => _isPickingImage = false);
-        // Ensure Flutter regains input focus after native file dialog closes.
-        // Without this, text fields may appear frozen / non-editable on Windows.
-        await Future<void>.delayed(const Duration(milliseconds: 50));
-        if (mounted) {
-          FocusScope.of(context).requestFocus();
-        }
       }
     }
   }
@@ -1427,7 +1419,9 @@ class _AddProductScreenState extends State<AddProductScreen> {
         int? y = int.tryParse(parts[1]);
         if (m != null && y != null && m >= 1 && m <= 12) {
           if (y < 100) y += 2000;
-          expRaw = '${m.toString().padLeft(2, '0')}-$y';
+          final lastDay = DateTime(y, m + 1, 0).day;
+          expRaw =
+              '$y-${m.toString().padLeft(2, '0')}-${lastDay.toString().padLeft(2, '0')}';
           _expiryCtrl.text = expRaw;
         }
       }
@@ -1549,8 +1543,11 @@ class _AddProductScreenState extends State<AddProductScreen> {
           widget.productToEdit != null &&
           widget.productToEdit!.id != null) {
         final liveProduct = await db.getProductById(widget.productToEdit!.id!);
-        final currentStockQty =
-            liveProduct?.stockQuantity ?? widget.productToEdit!.stockQuantity;
+        final origStock = widget.productToEdit!.stockQuantity;
+        final userChangedStock = (stock - origStock).abs() > 0.0001;
+        final resolvedEditStock = userChangedStock
+            ? stock
+            : (liveProduct?.stockQuantity ?? origStock);
         final toUpdate = Product(
           id: widget.productToEdit!.id,
           name: name,
@@ -1571,7 +1568,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
               : selling,
           stockQuantity: _productType == 'variable'
               ? totalVarStock
-              : (_manageStock ? currentStockQty : 0.0),
+              : (_manageStock ? resolvedEditStock : 0.0),
           alertQuantity: alert,
           imageColor: _selectedColor,
           imagePath: _pickedImagePath,
@@ -1610,9 +1607,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
       }
 
       if (mounted) {
-        final savedName = (!widget.isDuplicate && widget.productToEdit != null)
-            ? widget.productToEdit!.name
-            : product.name;
+        final savedName = name;
         final savedStock = _productType == 'variable' ? totalVarStock : stock;
         AppToast.of(context).showSnackBar(
           SnackBar(

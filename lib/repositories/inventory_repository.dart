@@ -85,20 +85,22 @@ class InventoryRepository extends BaseRepository
   }
 
   /// Resolves the available quantity for a product at one branch. Legacy
-  /// products without location rows retain their existing global quantity.
+  /// products without location rows retain their existing global quantity at HQ (id <= 1),
+  /// while non-HQ branches default missing rows to 0.0.
   Future<double> getProductStockAtLocation(int productId, int locationId,
       {double? fallbackQuantity}) async {
+    final safeLocId = locationId > 0 ? locationId : 1;
     final rows = await db.query(
       'product_locations',
       columns: ['qty_available'],
       where: 'product_id = ? AND location_id = ?',
-      whereArgs: [productId, locationId > 0 ? locationId : 1],
+      whereArgs: [productId, safeLocId],
       limit: 1,
     );
     if (rows.isNotEmpty) {
       return (rows.first['qty_available'] as num?)?.toDouble() ?? 0.0;
     }
-    return fallbackQuantity ?? 0.0;
+    return safeLocId <= 1 ? (fallbackQuantity ?? 0.0) : 0.0;
   }
 
   /// Batch-loads per-branch stock quantities for many [productIds] in a single SQL query,
@@ -595,9 +597,8 @@ class InventoryRepository extends BaseRepository
           limit: 1,
         );
         final systemQty = locRows.isNotEmpty
-            ? ((locRows.first['qty_available'] as num?)?.toDouble() ??
-                globalQty)
-            : globalQty;
+            ? ((locRows.first['qty_available'] as num?)?.toDouble() ?? 0.0)
+            : (safeLocId <= 1 ? globalQty : 0.0);
         final costPrice = (p['purchase_price'] as num?)?.toDouble() ?? 0.0;
         final pName = p['name'] as String? ?? 'Item #$productId';
         final pSku = p['sku'] as String? ?? '';
@@ -612,9 +613,26 @@ class InventoryRepository extends BaseRepository
           locationId: safeLocId,
           delta: delta,
         );
+        // If product is variable and has variations, adjust the default variation so
+        // variation stock sum stays in sync with products.stock_quantity.
+        int? targetVarId;
+        if ((p['type'] as String? ?? 'single') == 'variable') {
+          final vRows = await txn.query(
+            'variations',
+            columns: ['id'],
+            where: 'product_id = ?',
+            whereArgs: [productId],
+            orderBy: 'id ASC',
+            limit: 1,
+          );
+          if (vRows.isNotEmpty) {
+            targetVarId = vRows.first['id'] as int?;
+          }
+        }
         await adjustProductAndVariationStock(
           txn,
           productId: productId,
+          variationId: targetVarId,
           delta: delta,
         );
 
@@ -751,7 +769,8 @@ class InventoryRepository extends BaseRepository
       'product_serials_batches',
       where: "product_id = ? AND status = 'in_stock' AND quantity > 0",
       whereArgs: [productId],
-      orderBy: 'expiry_date ASC, id ASC',
+      orderBy:
+          "CASE WHEN COALESCE(expiry_date, '') = '' THEN 1 ELSE 0 END, expiry_date ASC, id ASC",
     );
     return res.map((m) => ProductSerialBatch.fromMap(m)).toList();
   }

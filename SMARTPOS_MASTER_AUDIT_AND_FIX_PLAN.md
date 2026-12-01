@@ -18,12 +18,12 @@
 
 ---
 
-## Phase 1: Critical Calculation, Accounting & Stock Integrity Fixes (Highest Priority)
+## Phase 1: Critical Calculation, Accounting & Stock Integrity Fixes (Highest Priority) ✅ Completed
 
 > [!CAUTION]
 > These bugs directly cause financial mismatches, wrong profit/tax numbers, stock corruption, and balance drift. Fix these first before any UI or feature work.
 
-### 1.1 POS, Sales, Returns & Cash Register Calculations
+### 1.1 POS, Sales, Returns & Cash Register Calculations ✅ Implemented
 1. **Fix tax-inclusive double refund on Sales Returns** — [sale_return.dart](file:///d:/MEGASync/Coding/flutter/pos/lib/models/sale_return.dart#L37-L47): Only add `allocatedTax` when `!item.taxInclusive`.
 2. **Fix tax-inclusive order discount/tax previews & per-product tax flag** — [pos_order_adjustment_dialogs.dart](file:///d:/MEGASync/Coding/flutter/pos/lib/screens/pos/components/pos_order_adjustment_dialogs.dart#L279-L283), [cart_provider.dart](file:///d:/MEGASync/Coding/flutter/pos/lib/providers/cart_provider.dart#L281), [sales_repository.dart](file:///d:/MEGASync/Coding/flutter/pos/lib/repositories/sales_repository.dart#L371-L374). Preserve per-product `taxInclusive` and compute tax-inclusive net totals accurately.
 3. **Guard Quick Cash (`F2`) & Quick Card (`F8`) on negative exchanges** — [pos_terminal_screen.dart](file:///d:/MEGASync/Coding/flutter/pos/lib/screens/pos/pos_terminal_screen.dart#L2816-L2984): Route `_grandTotal < 0` to the refund modal instead of passing negative tenders.
@@ -37,7 +37,7 @@
 7. **Fix Cash Register rounding, coin denomination & shift attribution** — [register_repository.dart](file:///d:/MEGASync/Coding/flutter/pos/lib/repositories/register_repository.dart#L70-L184), [register_details_dialog.dart](file:///d:/MEGASync/Coding/flutter/pos/lib/screens/pos/register_details_dialog.dart#L76-L102), [cash_register.dart](file:///d:/MEGASync/Coding/flutter/pos/lib/models/cash_register.dart#L33-L34).
 8. **Fix Sales Order conversion total & `settleSalePayment` overpayment clamp** — [sales_orders_screen.dart](file:///d:/MEGASync/Coding/flutter/pos/lib/screens/sales/sales_orders_screen.dart#L452-L460), [sales_repository.dart](file:///d:/MEGASync/Coding/flutter/pos/lib/repositories/sales_repository.dart#L1985-L2048), [sales_repository.dart](file:///d:/MEGASync/Coding/flutter/pos/lib/repositories/sales_repository.dart#L2371-L2397).
 
-### 1.2 Purchases, Products & Inventory Stock Calculations
+### 1.2 Purchases, Products & Inventory Stock Calculations ✅ Implemented
 1. **Fix pending cheque debit & reversal on Purchase/GRN** — [purchase_repository.dart](file:///d:/MEGASync/Coding/flutter/pos/lib/repositories/purchase_repository.dart#L626-L665), [purchase_repository.dart](file:///d:/MEGASync/Coding/flutter/pos/lib/repositories/purchase_repository.dart#L1552-L1587): Do not debit bank/cash when `paymentMethod == 'cheque'` (pending); debit only on cheque clearance.
 2. **Fix AVCO (Weighted Average Cost) formula** — [purchase_repository.dart](file:///d:/MEGASync/Coding/flutter/pos/lib/repositories/purchase_repository.dart#L409-L470), [purchase_repository.dart](file:///d:/MEGASync/Coding/flutter/pos/lib/repositories/purchase_repository.dart#L712-L740), [purchase_repository.dart](file:///d:/MEGASync/Coding/flutter/pos/lib/repositories/purchase_repository.dart#L1425-L1436): Respect `stock_accounting_method`, exclude free `bonusQty` from purchase cost numerator (diluting unit cost properly), and apply AVCO consistently in PO/GRN receiving.
 3. **Fix GRN prorated fields & serial/batch creation** — [purchase_repository.dart](file:///d:/MEGASync/Coding/flutter/pos/lib/repositories/purchase_repository.dart#L1473-L1540), [purchase_orders_screen.dart](file:///d:/MEGASync/Coding/flutter/pos/lib/screens/purchases/purchase_orders_screen.dart#L421-L435): Persist `discount`, `tax`, `shipping`, `additionalExpenses` onto the GRN `Purchase` row and create `product_serials_batches`.
@@ -49,7 +49,7 @@
 9. **Fix Physical Cycle Count for variable products & multi-branch stock** — [inventory_repository.dart](file:///d:/MEGASync/Coding/flutter/pos/lib/repositories/inventory_repository.dart#L90-L103), [inventory_repository.dart](file:///d:/MEGASync/Coding/flutter/pos/lib/repositories/inventory_repository.dart#L482-L503), [inventory_audit_screen.dart](file:///d:/MEGASync/Coding/flutter/pos/lib/screens/inventory/inventory_audit_screen.dart#L364-L370): Add branch selector, default non-HQ missing `product_locations` rows to `0.0`, support variation IDs, and format fractional variances properly.
 10. **Exclude `manage_stock = 0` & negative stock from inventory stats/valuation** — [product_repository.dart](file:///d:/MEGASync/Coding/flutter/pos/lib/repositories/product_repository.dart#L815-L930), [report_repository.dart](file:///d:/MEGASync/Coding/flutter/pos/lib/repositories/report_repository.dart#L548-L555).
 
-### 1.3 Ledgers, Payment Accounts, Cheques, Expenses, Annual Closing & Reports
+### 1.3 Ledgers, Payment Accounts, Cheques, Expenses, Annual Closing & Reports ✅ Implemented
 1. **Eliminate Cash double-counting in Trial Balance & unify cash flow tracking** — [accounting_repository.dart](file:///d:/MEGASync/Coding/flutter/pos/lib/repositories/accounting_repository.dart#L739-L747), [contacts_repository.dart](file:///d:/MEGASync/Coding/flutter/pos/lib/repositories/contacts_repository.dart#L338-L475): Ensure cash `payment_accounts` and `cash_registers` do not double-count in Trial Balance; wire contact cash payments to the active cash account and use selected bank account name instead of hardcoded `'Main Bank Account'`.
 2. **Fix Account Statement classification & rounding** — [accounting_repository.dart](file:///d:/MEGASync/Coding/flutter/pos/lib/repositories/accounting_repository.dart#L616-L705), [expense_repository.dart](file:///d:/MEGASync/Coding/flutter/pos/lib/repositories/expense_repository.dart#L544): Write `transaction_type: 'expense_refund'` when `expense.isRefund == true` and classify it as inflow; normalize timestamps and round running balance to 2 decimals.
 3. **Fix Expense Cheque clearance sign inversion & bounce reversal** — [advanced_features_repository.dart](file:///d:/MEGASync/Coding/flutter/pos/lib/repositories/advanced_features_repository.dart#L162-L260): Include `'expense'` in `isPayable` so clearing deducts from bank, revert `expenses.paid_amount` on bounce/cancel, and enforce `enforceFiscalLock()`.

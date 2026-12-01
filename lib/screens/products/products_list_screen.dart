@@ -45,6 +45,7 @@ class _ProductsListScreenState extends State<ProductsListScreen> {
   List<Product> _products = [];
   List<Category> _categories = [];
   List<Brand> _brands = [];
+  Product? _viewingProduct;
 
   // Filter States
   int? _selectedCategory;
@@ -541,27 +542,7 @@ class _ProductsListScreenState extends State<ProductsListScreen> {
   }
 
   void _viewProductDetails(Product product) {
-    showDialog(
-      context: context,
-      builder: (_) => ProductDetailDialog(
-        product: product,
-        settings: widget.settings,
-        onEdit: () => _openAddProduct(product),
-        onPrintLabels: () {
-          if (widget.onNavigateToPrintLabels != null) {
-            widget.onNavigateToPrintLabels!(product);
-          } else {
-            Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (_) => PrintLabelsScreen(
-                    settings: widget.settings, initialProduct: product),
-              ),
-            );
-          }
-        },
-      ),
-    );
+    setState(() => _viewingProduct = product);
   }
 
   void _openQuickStockIn(Product product) async {
@@ -1006,13 +987,22 @@ class _ProductsListScreenState extends State<ProductsListScreen> {
     }
 
     if (!mounted) return;
+    final hasOnHandStock =
+        product.manageStock && product.stockQuantity > 0.0001;
+    final stockLabel = product.stockQuantity % 1 == 0
+        ? product.stockQuantity.toInt().toString()
+        : product.stockQuantity.toStringAsFixed(2);
     final confirm = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: const Text('Delete Product?'),
+        title: Text(
+            hasOnHandStock ? 'Delete Product with Stock?' : 'Delete Product?'),
         content: Text(
-            'Are you sure you want to permanently delete "${product.name}"?\n\n(This product has 0 transactions and can be safely removed.)'),
+          hasOnHandStock
+              ? 'Product "${product.name}" has 0 linked transactions, but still has $stockLabel ${product.unit} on-hand stock.\n\nDeleting it will clear its remaining stock and remove the product from active inventory.'
+              : 'Are you sure you want to delete "${product.name}"?\n\n(This product has 0 transactions and can be safely removed.)',
+        ),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(ctx, false),
@@ -1022,28 +1012,75 @@ class _ProductsListScreenState extends State<ProductsListScreen> {
                 backgroundColor: const Color(0xFFDC2626),
                 foregroundColor: Colors.white),
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Delete'),
+            child: Text(hasOnHandStock ? 'Clear Stock & Delete' : 'Delete'),
           ),
         ],
       ),
     );
 
     if (confirm == true && product.id != null) {
-      await db.deleteProduct(product.id!);
-      _load();
-      if (mounted) {
-        AppToast.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Product "${product.name}" deleted successfully.'),
-            backgroundColor: const Color(0xFF10B981),
-          ),
+      try {
+        await db.deleteProduct(
+          product.id!,
+          force: hasOnHandStock,
         );
+        _load();
+        if (mounted) {
+          AppToast.of(context).showSnackBar(
+            SnackBar(
+              content: Text('Product "${product.name}" deleted successfully.'),
+              backgroundColor: const Color(0xFF10B981),
+            ),
+          );
+        }
+      } catch (e) {
+        if (mounted) {
+          AppToast.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                e is StateError ? e.message : 'Could not delete product: $e',
+              ),
+              backgroundColor: const Color(0xFFDC2626),
+            ),
+          );
+        }
       }
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    if (_viewingProduct != null) {
+      final prod = _viewingProduct!;
+      return ProductDetailDialog(
+        product: prod,
+        settings: widget.settings,
+        asPage: true,
+        onClose: () {
+          setState(() => _viewingProduct = null);
+          _load();
+        },
+        onEdit: () {
+          setState(() => _viewingProduct = null);
+          _openAddProduct(prod);
+        },
+        onPrintLabels: () {
+          setState(() => _viewingProduct = null);
+          if (widget.onNavigateToPrintLabels != null) {
+            widget.onNavigateToPrintLabels!(prod);
+          } else {
+            Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => PrintLabelsScreen(
+                    settings: widget.settings, initialProduct: prod),
+              ),
+            );
+          }
+        },
+      );
+    }
+
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final currency = widget.settings.currencySymbol;
     final totalFiltered = _totalFiltered;

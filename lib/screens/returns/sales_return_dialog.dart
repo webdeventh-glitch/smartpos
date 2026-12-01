@@ -14,6 +14,8 @@ class SalesReturnDialog extends StatefulWidget {
   final int locationId;
   final VoidCallback onReturnSuccess;
   final bool isBlindReturn;
+  final bool asPage;
+  final VoidCallback? onClose;
 
   const SalesReturnDialog({
     super.key,
@@ -22,6 +24,8 @@ class SalesReturnDialog extends StatefulWidget {
     this.locationId = 1,
     required this.onReturnSuccess,
     this.isBlindReturn = false,
+    this.asPage = false,
+    this.onClose,
   });
 
   @override
@@ -185,8 +189,21 @@ class _SalesReturnDialogState extends State<SalesReturnDialog> {
       _recentSales = [sale, ..._recentSales];
     }
 
+    final isCreditSale = canonicalSale.dueAmount > 0.005 &&
+        canonicalSale.customerId != null &&
+        canonicalSale.customerId != 1;
+    final origMethod = canonicalSale.paymentMethod.toLowerCase();
+    final autoRefundMethod = isCreditSale
+        ? 'credit_note'
+        : ((origMethod == 'bank' ||
+                origMethod == 'bank_transfer' ||
+                origMethod == 'card')
+            ? 'bank'
+            : 'cash');
+
     setState(() {
       _selectedSale = canonicalSale;
+      _refundMethod = autoRefundMethod;
       _invoiceSearchCtrl.text = canonicalSale.invoiceNo;
       _itemSelections = items.where((i) => i.quantity > 0).map((i) {
         final prevRet =
@@ -513,7 +530,11 @@ class _SalesReturnDialogState extends State<SalesReturnDialog> {
 
       if (mounted) {
         final onSuccess = widget.onReturnSuccess;
-        Navigator.pop(context);
+        if (widget.onClose != null) {
+          widget.onClose!();
+        } else {
+          Navigator.pop(context);
+        }
         onSuccess();
         messenger.showSnackBar(
           SnackBar(
@@ -538,11 +559,344 @@ class _SalesReturnDialogState extends State<SalesReturnDialog> {
     }
   }
 
+  void _closeView() {
+    if (widget.onClose != null) {
+      widget.onClose!();
+    } else {
+      Navigator.pop(context);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final currency = widget.settings.currencySymbol;
     final totalRefund = _totalRefundAmount;
+
+    final bodyContent = _loading
+        ? const Padding(
+            padding: EdgeInsets.all(50),
+            child: Center(child: CircularProgressIndicator()),
+          )
+        : Column(
+            mainAxisSize: widget.asPage ? MainAxisSize.max : MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // Header
+              Container(
+                padding: const EdgeInsets.fromLTRB(22, 18, 18, 16),
+                decoration: BoxDecoration(
+                  border: Border(
+                      bottom: BorderSide(
+                          color: isDark
+                              ? const Color(0xFF334155)
+                              : const Color(0xFFE2E8F0))),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(8),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFFEF2F2),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: const Icon(Icons.assignment_return_rounded,
+                              color: Color(0xFFDC2626), size: 22),
+                        ),
+                        const SizedBox(width: 12),
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Record Sales Return & Refund',
+                              style: TextStyle(
+                                fontSize: 18,
+                                fontWeight: FontWeight.w900,
+                                color: isDark
+                                    ? Colors.white
+                                    : const Color(0xFF0F172A),
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              'Ref: $_nextRef • Return entire bill or selected products',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: isDark
+                                    ? const Color(0xFF94A3B8)
+                                    : const Color(0xFF64748B),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                    if (widget.asPage)
+                      OutlinedButton.icon(
+                        onPressed: _closeView,
+                        icon: const Icon(Icons.arrow_back_rounded, size: 17),
+                        label: const Text('Back to Sales',
+                            style: TextStyle(fontWeight: FontWeight.w600)),
+                      )
+                    else
+                      IconButton(
+                        icon: const Icon(Icons.close, size: 20),
+                        onPressed: _closeView,
+                      ),
+                  ],
+                ),
+              ),
+
+              // Mode Selector Segmented Tabs
+              Padding(
+                padding: const EdgeInsets.fromLTRB(22, 14, 22, 0),
+                child: Container(
+                  padding: const EdgeInsets.all(3),
+                  decoration: BoxDecoration(
+                    color: isDark
+                        ? const Color(0xFF0F172A)
+                        : const Color(0xFFF1F5F9),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: InkWell(
+                          onTap: () => setState(() => _mode = 0),
+                          borderRadius: BorderRadius.circular(6),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(vertical: 8),
+                            decoration: BoxDecoration(
+                              color: _mode == 0
+                                  ? (isDark
+                                      ? const Color(0xFF1E293B)
+                                      : Colors.white)
+                                  : Colors.transparent,
+                              borderRadius: BorderRadius.circular(6),
+                              boxShadow: _mode == 0
+                                  ? [
+                                      BoxShadow(
+                                          color: Colors.black
+                                              .withValues(alpha: 0.08),
+                                          blurRadius: 4)
+                                    ]
+                                  : null,
+                            ),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Icon(
+                                  Icons.receipt_long_rounded,
+                                  size: 16,
+                                  color: _mode == 0
+                                      ? const Color(0xFF004EEB)
+                                      : Colors.grey,
+                                ),
+                                const SizedBox(width: 6),
+                                Text(
+                                  'From Sale Bill / Invoice (Recommended)',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: _mode == 0
+                                        ? FontWeight.bold
+                                        : FontWeight.normal,
+                                    color: _mode == 0
+                                        ? (isDark
+                                            ? Colors.white
+                                            : const Color(0xFF0F172A))
+                                        : Colors.grey,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                      Expanded(
+                        child: InkWell(
+                          onTap: () => setState(() => _mode = 1),
+                          borderRadius: BorderRadius.circular(6),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(vertical: 8),
+                            decoration: BoxDecoration(
+                              color: _mode == 1
+                                  ? (isDark
+                                      ? const Color(0xFF1E293B)
+                                      : Colors.white)
+                                  : Colors.transparent,
+                              borderRadius: BorderRadius.circular(6),
+                              boxShadow: _mode == 1
+                                  ? [
+                                      BoxShadow(
+                                          color: Colors.black
+                                              .withValues(alpha: 0.08),
+                                          blurRadius: 4)
+                                    ]
+                                  : null,
+                            ),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Icon(
+                                  Icons.edit_note_rounded,
+                                  size: 16,
+                                  color: _mode == 1
+                                      ? const Color(0xFF004EEB)
+                                      : Colors.grey,
+                                ),
+                                const SizedBox(width: 6),
+                                Text(
+                                  'Manual Return (No Invoice)',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: _mode == 1
+                                        ? FontWeight.bold
+                                        : FontWeight.normal,
+                                    color: _mode == 1
+                                        ? (isDark
+                                            ? Colors.white
+                                            : const Color(0xFF0F172A))
+                                        : Colors.grey,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+
+              // Scrollable Body Content
+              Flexible(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.all(22),
+                  child: _mode == 0
+                      ? _buildInvoiceReturnContent(isDark, currency)
+                      : _buildManualReturnContent(isDark, currency),
+                ),
+              ),
+
+              // Bottom Action & Refund Summary Banner
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 22, vertical: 14),
+                decoration: BoxDecoration(
+                  color: isDark
+                      ? const Color(0xFF0F172A)
+                      : const Color(0xFFF8FAFC),
+                  border: Border(
+                      top: BorderSide(
+                          color: isDark
+                              ? const Color(0xFF334155)
+                              : const Color(0xFFE2E8F0))),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    // Refund Totals
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'TOTAL REFUND VALUE',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            color: isDark
+                                ? const Color(0xFF94A3B8)
+                                : const Color(0xFF64748B),
+                            letterSpacing: 0.5,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          '$currency ${totalRefund.toStringAsFixed(2)}',
+                          style: const TextStyle(
+                            fontSize: 20,
+                            fontWeight: FontWeight.w900,
+                            color: Color(0xFFDC2626),
+                          ),
+                        ),
+                        Text(
+                          '$_selectedItemsCount items selected for return & restock',
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: isDark
+                                ? const Color(0xFF94A3B8)
+                                : const Color(0xFF64748B),
+                          ),
+                        ),
+                      ],
+                    ),
+
+                    // Action Buttons
+                    Row(
+                      children: [
+                        OutlinedButton(
+                          style: OutlinedButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 16, vertical: 12),
+                            side: BorderSide(
+                                color: isDark
+                                    ? const Color(0xFF334155)
+                                    : const Color(0xFFCBD5E1)),
+                          ),
+                          onPressed: _closeView,
+                          child: const Text('Cancel'),
+                        ),
+                        const SizedBox(width: 12),
+                        ElevatedButton.icon(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: const Color(0xFFDC2626),
+                            foregroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 20, vertical: 12),
+                            shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(8)),
+                            elevation: 2,
+                          ),
+                          icon:
+                              const Icon(Icons.check_circle_outline, size: 18),
+                          label: const Text('Confirm Return & Restock',
+                              style: TextStyle(fontWeight: FontWeight.bold)),
+                          onPressed: (totalRefund > 0 && !_isSubmitting)
+                              ? _submitReturn
+                              : null,
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          );
+
+    if (widget.asPage) {
+      return Scaffold(
+        backgroundColor:
+            isDark ? const Color(0xFF0B0F19) : const Color(0xFFF8FAFC),
+        body: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Container(
+            decoration: BoxDecoration(
+              color: isDark ? const Color(0xFF1E293B) : Colors.white,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                color:
+                    isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0),
+              ),
+            ),
+            child: bodyContent,
+          ),
+        ),
+      );
+    }
 
     return Dialog(
       backgroundColor: isDark ? const Color(0xFF1E293B) : Colors.white,
@@ -551,304 +905,7 @@ class _SalesReturnDialogState extends State<SalesReturnDialog> {
       child: Container(
         width: 780,
         constraints: const BoxConstraints(maxHeight: 700),
-        child: _loading
-            ? const Padding(
-                padding: EdgeInsets.all(50),
-                child: Center(child: CircularProgressIndicator()),
-              )
-            : Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  // Dialog Header
-                  Container(
-                    padding: const EdgeInsets.fromLTRB(22, 18, 18, 16),
-                    decoration: BoxDecoration(
-                      border: Border(
-                          bottom: BorderSide(
-                              color: isDark
-                                  ? const Color(0xFF334155)
-                                  : const Color(0xFFE2E8F0))),
-                    ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Row(
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.all(8),
-                              decoration: BoxDecoration(
-                                color: const Color(0xFFFEF2F2),
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                              child: const Icon(Icons.assignment_return_rounded,
-                                  color: Color(0xFFDC2626), size: 22),
-                            ),
-                            const SizedBox(width: 12),
-                            Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  'Record Sales Return & Refund',
-                                  style: TextStyle(
-                                    fontSize: 18,
-                                    fontWeight: FontWeight.w900,
-                                    color: isDark
-                                        ? Colors.white
-                                        : const Color(0xFF0F172A),
-                                  ),
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  'Ref: $_nextRef • Return entire bill or selected products',
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    color: isDark
-                                        ? const Color(0xFF94A3B8)
-                                        : const Color(0xFF64748B),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ],
-                        ),
-                        IconButton(
-                          icon: const Icon(Icons.close, size: 20),
-                          onPressed: () => Navigator.pop(context),
-                        ),
-                      ],
-                    ),
-                  ),
-
-                  // Mode Selector Segmented Tabs
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(22, 14, 22, 0),
-                    child: Container(
-                      padding: const EdgeInsets.all(3),
-                      decoration: BoxDecoration(
-                        color: isDark
-                            ? const Color(0xFF0F172A)
-                            : const Color(0xFFF1F5F9),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: InkWell(
-                              onTap: () => setState(() => _mode = 0),
-                              borderRadius: BorderRadius.circular(6),
-                              child: Container(
-                                padding:
-                                    const EdgeInsets.symmetric(vertical: 8),
-                                decoration: BoxDecoration(
-                                  color: _mode == 0
-                                      ? (isDark
-                                          ? const Color(0xFF1E293B)
-                                          : Colors.white)
-                                      : Colors.transparent,
-                                  borderRadius: BorderRadius.circular(6),
-                                  boxShadow: _mode == 0
-                                      ? [
-                                          BoxShadow(
-                                              color: Colors.black
-                                                  .withValues(alpha: 0.08),
-                                              blurRadius: 4)
-                                        ]
-                                      : null,
-                                ),
-                                child: Row(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: [
-                                    Icon(
-                                      Icons.receipt_long_rounded,
-                                      size: 16,
-                                      color: _mode == 0
-                                          ? const Color(0xFF004EEB)
-                                          : Colors.grey,
-                                    ),
-                                    const SizedBox(width: 6),
-                                    Text(
-                                      'From Sale Bill / Invoice (Recommended)',
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        fontWeight: _mode == 0
-                                            ? FontWeight.bold
-                                            : FontWeight.normal,
-                                        color: _mode == 0
-                                            ? (isDark
-                                                ? Colors.white
-                                                : const Color(0xFF0F172A))
-                                            : Colors.grey,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ),
-                          Expanded(
-                            child: InkWell(
-                              onTap: () => setState(() => _mode = 1),
-                              borderRadius: BorderRadius.circular(6),
-                              child: Container(
-                                padding:
-                                    const EdgeInsets.symmetric(vertical: 8),
-                                decoration: BoxDecoration(
-                                  color: _mode == 1
-                                      ? (isDark
-                                          ? const Color(0xFF1E293B)
-                                          : Colors.white)
-                                      : Colors.transparent,
-                                  borderRadius: BorderRadius.circular(6),
-                                  boxShadow: _mode == 1
-                                      ? [
-                                          BoxShadow(
-                                              color: Colors.black
-                                                  .withValues(alpha: 0.08),
-                                              blurRadius: 4)
-                                        ]
-                                      : null,
-                                ),
-                                child: Row(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: [
-                                    Icon(
-                                      Icons.edit_note_rounded,
-                                      size: 16,
-                                      color: _mode == 1
-                                          ? const Color(0xFF004EEB)
-                                          : Colors.grey,
-                                    ),
-                                    const SizedBox(width: 6),
-                                    Text(
-                                      'Manual Return (No Invoice)',
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        fontWeight: _mode == 1
-                                            ? FontWeight.bold
-                                            : FontWeight.normal,
-                                        color: _mode == 1
-                                            ? (isDark
-                                                ? Colors.white
-                                                : const Color(0xFF0F172A))
-                                            : Colors.grey,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-
-                  // Scrollable Body Content
-                  Flexible(
-                    child: SingleChildScrollView(
-                      padding: const EdgeInsets.all(22),
-                      child: _mode == 0
-                          ? _buildInvoiceReturnContent(isDark, currency)
-                          : _buildManualReturnContent(isDark, currency),
-                    ),
-                  ),
-
-                  // Bottom Action & Refund Summary Banner
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 22, vertical: 14),
-                    decoration: BoxDecoration(
-                      color: isDark
-                          ? const Color(0xFF0F172A)
-                          : const Color(0xFFF8FAFC),
-                      border: Border(
-                          top: BorderSide(
-                              color: isDark
-                                  ? const Color(0xFF334155)
-                                  : const Color(0xFFE2E8F0))),
-                    ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        // Refund Totals
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'TOTAL REFUND VALUE',
-                              style: TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w700,
-                                color: isDark
-                                    ? const Color(0xFF94A3B8)
-                                    : const Color(0xFF64748B),
-                                letterSpacing: 0.5,
-                              ),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              '$currency ${totalRefund.toStringAsFixed(2)}',
-                              style: const TextStyle(
-                                fontSize: 20,
-                                fontWeight: FontWeight.w900,
-                                color: Color(0xFFDC2626),
-                              ),
-                            ),
-                            Text(
-                              '$_selectedItemsCount items selected for return & restock',
-                              style: TextStyle(
-                                fontSize: 11,
-                                color: isDark
-                                    ? const Color(0xFF94A3B8)
-                                    : const Color(0xFF64748B),
-                              ),
-                            ),
-                          ],
-                        ),
-
-                        // Action Buttons
-                        Row(
-                          children: [
-                            OutlinedButton(
-                              style: OutlinedButton.styleFrom(
-                                padding: const EdgeInsets.symmetric(
-                                    horizontal: 16, vertical: 12),
-                                side: BorderSide(
-                                    color: isDark
-                                        ? const Color(0xFF334155)
-                                        : const Color(0xFFCBD5E1)),
-                              ),
-                              onPressed: () => Navigator.pop(context),
-                              child: const Text('Cancel'),
-                            ),
-                            const SizedBox(width: 12),
-                            ElevatedButton.icon(
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: const Color(0xFFDC2626),
-                                foregroundColor: Colors.white,
-                                padding: const EdgeInsets.symmetric(
-                                    horizontal: 20, vertical: 12),
-                                shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(8)),
-                                elevation: 2,
-                              ),
-                              icon: const Icon(Icons.check_circle_outline,
-                                  size: 18),
-                              label: const Text('Confirm Return & Restock',
-                                  style:
-                                      TextStyle(fontWeight: FontWeight.bold)),
-                              onPressed: (totalRefund > 0 && !_isSubmitting)
-                                  ? _submitReturn
-                                  : null,
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
+        child: bodyContent,
       ),
     );
   }

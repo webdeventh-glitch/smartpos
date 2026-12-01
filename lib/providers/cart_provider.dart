@@ -278,7 +278,8 @@ class CartNotifier extends Notifier<CartState> {
     int allocatedTaxPaisa = 0;
     final positiveIndices = <int>[];
     for (int i = 0; i < clonedItems.length; i++) {
-      clonedItems[i].taxInclusive = prepared.isTaxInclusive;
+      clonedItems[i].taxInclusive =
+          prepared.isTaxInclusive || clonedItems[i].product.taxInclusive;
       if (clonedItems[i].quantity > 0 && posSubPaisa > 0 && orderTaxPaisa > 0) {
         positiveIndices.add(i);
       } else {
@@ -424,7 +425,16 @@ class CartNotifier extends Notifier<CartState> {
     if (index < 0 || index >= state.items.length) return;
     final updated = state.items.map((e) => e.clone()).toList();
     final cur = updated[index].quantity;
-    updated[index].quantity = (cur < 1 && cur >= 0.25) ? cur + 0.25 : cur + 1.0;
+    if (cur < 0) {
+      // For return lines (qty < 0), '+' increases return quantity magnitude (-1 -> -2)
+      final absCur = cur.abs();
+      final nextAbs =
+          (absCur < 1 && absCur >= 0.25) ? absCur + 0.25 : absCur + 1.0;
+      updated[index].quantity = -nextAbs;
+    } else {
+      updated[index].quantity =
+          (cur < 1 && cur >= 0.25) ? cur + 0.25 : cur + 1.0;
+    }
     _commit(state.copyWith(items: updated));
   }
 
@@ -432,7 +442,17 @@ class CartNotifier extends Notifier<CartState> {
     if (index < 0 || index >= state.items.length) return;
     final updated = state.items.map((e) => e.clone()).toList();
     final cur = updated[index].quantity;
-    if (cur > 1) {
+    if (cur < 0) {
+      // For return lines (qty < 0), '-' reduces return magnitude (-2 -> -1 -> remove at 0)
+      final absCur = cur.abs();
+      if (absCur > 1) {
+        updated[index].quantity = -(absCur - 1.0);
+      } else if (absCur > 0.25) {
+        updated[index].quantity = -(absCur - 0.25);
+      } else {
+        updated.removeAt(index);
+      }
+    } else if (cur > 1) {
       updated[index].quantity = cur - 1.0;
     } else if (cur > 0.25) {
       updated[index].quantity = cur - 0.25;

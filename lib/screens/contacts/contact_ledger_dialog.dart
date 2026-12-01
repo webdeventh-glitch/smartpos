@@ -606,7 +606,18 @@ class _ContactLedgerDialogState extends State<ContactLedgerDialog> {
                                       ),
                                     )),
                                     DataCell(Text(
-                                      '$cur${e.runningBalance.toStringAsFixed(2)} ${e.runningBalance > 0 ? "Dr" : "Cr"}',
+                                      () {
+                                        final isSupplier =
+                                            widget.contact.type.toLowerCase() ==
+                                                'supplier';
+                                        final bal = e.runningBalance;
+                                        final suffix = bal.abs() < 0.005
+                                            ? ''
+                                            : (isSupplier
+                                                ? (bal > 0 ? ' Cr' : ' Dr')
+                                                : (bal > 0 ? ' Dr' : ' Cr'));
+                                        return '$cur${bal.abs().toStringAsFixed(2)}$suffix';
+                                      }(),
                                       style: TextStyle(
                                         fontWeight: FontWeight.w900,
                                         fontSize: 11,

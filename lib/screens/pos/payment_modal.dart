@@ -159,10 +159,10 @@ class _PaymentModalState extends State<PaymentModal> {
       _selectedRate = rate;
       _validationError = null;
       if (rate == null) {
-        _tenderedController.text = widget.grandTotal.toStringAsFixed(2);
+        _tenderedController.text = payableTotal.toStringAsFixed(2);
       } else {
         final fDue = CurrencyRateService.calculateForeignAmount(
-          baseAmount: widget.grandTotal,
+          baseAmount: payableTotal,
           effectiveRate: rate.effectiveRate,
         );
         _foreignTenderedCtrl.text = fDue.toStringAsFixed(2);
@@ -1108,8 +1108,28 @@ class _PaymentModalState extends State<PaymentModal> {
                                 } else {
                                   _loyaltyDiscount = 0.0;
                                 }
-                                _tenderedController.text =
-                                    payableTotal.toStringAsFixed(2);
+                                if (_selectedRate != null) {
+                                  final fDue = CurrencyRateService
+                                      .calculateForeignAmount(
+                                    baseAmount: payableTotal,
+                                    effectiveRate: _selectedRate!.effectiveRate,
+                                  );
+                                  _foreignTenderedCtrl.text =
+                                      fDue.toStringAsFixed(2);
+                                  _tenderedController.text =
+                                      (fDue * _selectedRate!.effectiveRate)
+                                          .toStringAsFixed(2);
+                                } else {
+                                  _tenderedController.text =
+                                      payableTotal.toStringAsFixed(2);
+                                }
+                                if (_isSplitMode) {
+                                  final nonCash = _splitCard + _splitBank;
+                                  final remCash = (payableTotal - nonCash)
+                                      .clamp(0.0, payableTotal);
+                                  _splitCashController.text =
+                                      remCash.toStringAsFixed(2);
+                                }
                               });
                             },
                           ),

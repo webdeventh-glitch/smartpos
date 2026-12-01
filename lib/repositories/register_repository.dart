@@ -70,7 +70,7 @@ class RegisterRepository extends BaseRepository {
       await txn.update(
         'cash_registers',
         {
-          'closing_amount': closingAmount,
+          'closing_amount': Money.round2(closingAmount),
           'status': 'closed',
           'closed_at': now,
           'note': note,
@@ -104,8 +104,8 @@ class RegisterRepository extends BaseRepository {
               'd10': denominations[10] ?? 0,
               'd5': denominations[5] ?? 0,
               'd2': denominations[2] ?? 0,
-              'd1': (denominations[1] ?? 0) + coinsAmount.round(),
-              'total_amount': totalDenomAmount,
+              'd1': denominations[1] ?? 0,
+              'total_amount': Money.round2(totalDenomAmount),
               'created_at': now,
             });
           }
@@ -133,6 +133,7 @@ class RegisterRepository extends BaseRepository {
     }
     final cleanAmt = Money.round2(amount);
     final now = DateFormat('yyyy-MM-dd HH:mm:ss').format(DateTime.now());
+    int resolvedRegisterId = registerId ?? 0;
     final movementId = await db.transaction((txn) async {
       int targetId = registerId ?? 0;
       if (targetId <= 0) {
@@ -159,6 +160,7 @@ class RegisterRepository extends BaseRepository {
           throw StateError('Target cash register #$targetId is not open.');
         }
       }
+      resolvedRegisterId = targetId;
 
       final id = await txn.insert('cash_register_movements', {
         'cash_register_id': targetId,
@@ -181,7 +183,7 @@ class RegisterRepository extends BaseRepository {
     await recordActivity(
       action: normalizedType,
       entityType: 'cash_register',
-      entityId: registerId,
+      entityId: resolvedRegisterId > 0 ? resolvedRegisterId : registerId,
       newValues: {
         'movement_id': movementId,
         'type': normalizedType,

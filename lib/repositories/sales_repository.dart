@@ -314,61 +314,29 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
       }
 
       if (enforceStock && sale.saleStatus == 'final') {
-        final safeLocId = sale.locationId > 0 ? sale.locationId : 1;
-        for (final item in items) {
-          if (item.product.id == null || item.quantity <= 0) continue;
-          final baseReq = (item.quantity + item.bonusQuantity) *
-              (item.unitMultiplier > 0 ? item.unitMultiplier : 1.0);
-          final prodRows = await txn.query(
-            'products',
-            columns: ['name', 'stock_quantity', 'manage_stock'],
-            where: 'id = ?',
-            whereArgs: [item.product.id],
-            limit: 1,
-          );
-          if (prodRows.isNotEmpty) {
-            final manageStock =
-                (prodRows.first['manage_stock'] as int? ?? 1) != 0;
-            if (!manageStock) continue;
-            final globalAvail =
-                (prodRows.first['stock_quantity'] as num?)?.toDouble() ?? 0.0;
-            double avail = globalAvail;
-            if (item.variationId != null) {
-              final varRows = await txn.query(
-                'variations',
-                columns: ['stock_quantity'],
-                where: 'id = ?',
-                whereArgs: [item.variationId],
-                limit: 1,
-              );
-              if (varRows.isNotEmpty) {
-                avail = (varRows.first['stock_quantity'] as num?)?.toDouble() ??
-                    0.0;
-              }
-            } else {
-              final locRows = await txn.query(
-                'product_locations',
-                columns: ['qty_available'],
-                where: 'product_id = ? AND location_id = ?',
-                whereArgs: [item.product.id, safeLocId],
-                limit: 1,
-              );
-              if (locRows.isNotEmpty) {
-                avail =
-                    (locRows.first['qty_available'] as num?)?.toDouble() ?? 0.0;
-              }
-            }
-            if (baseReq > avail + 0.0001) {
-              throw StateError(
-                'Insufficient stock for "${prodRows.first['name']}": available ${avail.toStringAsFixed(2)}, requested ${baseReq.toStringAsFixed(2)}.',
-              );
-            }
-          }
-        }
+        await _enforceAggregatedStock(
+          txn,
+          lines: [
+            for (final item in items)
+              if (item.product.id != null && item.quantity > 0)
+                (
+                  productId: item.product.id!,
+                  variationId: item.variationId,
+                  baseQty: (item.quantity + item.bonusQuantity) *
+                      (item.unitMultiplier > 0 ? item.unitMultiplier : 1.0),
+                ),
+          ],
+          locationId: sale.locationId,
+        );
       }
 
+      final isTaxInclusiveSale = items.any((i) => i.quantity > 0) &&
+          items.where((i) => i.quantity > 0).every((i) => i.taxInclusive);
       final computedCartNet = double.parse(
-        (sale.subtotal - sale.discount + sale.taxAmount + sale.shipping)
+        (sale.subtotal -
+                sale.discount +
+                (isTaxInclusiveSale ? 0.0 : sale.taxAmount) +
+                sale.shipping)
             .toStringAsFixed(2),
       );
       final resolvedRefund = Money.gt(netExchangeRefund, 0.0)
@@ -979,12 +947,12 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
           'WHERE sale_id = ? AND (COALESCE(serial_number_1, \'\') != \'\' OR COALESCE(serial_number_2, \'\') != \'\')',
           [saleId],
         );
-        // Restore batch quantities per old sale item
+        // Restore batch quantities per old sale item (including bonusQuantity)
         final oldSafeLoc = oldSale.locationId > 0 ? oldSale.locationId : 1;
         for (final row in oldItems) {
           final oldItem = SaleItem.fromMap(row);
           if (oldItem.productId == null || oldItem.quantity <= 0) continue;
-          final restoreBatchQty = oldItem.quantity *
+          final restoreBatchQty = (oldItem.quantity + oldItem.bonusQuantity) *
               (oldItem.unitMultiplier > 0 ? oldItem.unitMultiplier : 1.0);
           if (oldItem.batchNumber != null && oldItem.batchNumber!.isNotEmpty) {
             await txn.rawUpdate(
@@ -1047,8 +1015,30 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
         }
       }
 
+      if (isNowFinal && !(await _isOversellingAllowed(txn))) {
+        await _enforceAggregatedStock(
+          txn,
+          lines: [
+            for (final item in items)
+              if (item.product.id != null && item.quantity > 0)
+                (
+                  productId: item.product.id!,
+                  variationId: item.variationId,
+                  baseQty: (item.quantity + item.bonusQuantity) *
+                      (item.unitMultiplier > 0 ? item.unitMultiplier : 1.0),
+                ),
+          ],
+          locationId: sale.locationId,
+        );
+      }
+
+      final isTaxInclusiveSale = items.any((i) => i.quantity > 0) &&
+          items.where((i) => i.quantity > 0).every((i) => i.taxInclusive);
       final computedCartNet = double.parse(
-        (sale.subtotal - sale.discount + sale.taxAmount + sale.shipping)
+        (sale.subtotal -
+                sale.discount +
+                (isTaxInclusiveSale ? 0.0 : sale.taxAmount) +
+                sale.shipping)
             .toStringAsFixed(2),
       );
       final resolvedRefund = Money.gt(netExchangeRefund, 0.0)
@@ -1417,12 +1407,12 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
           'WHERE sale_id = ? AND (COALESCE(serial_number_1, \'\') != \'\' OR COALESCE(serial_number_2, \'\') != \'\')',
           [saleId],
         );
-        // Restore batch quantities per deleted sale item
+        // Restore batch quantities per deleted sale item (including bonusQuantity)
         final delSafeLoc = sale.locationId > 0 ? sale.locationId : 1;
         for (final row in itemRows) {
           final delItem = SaleItem.fromMap(row);
           if (delItem.productId == null || delItem.quantity <= 0) continue;
-          final restoreBatchQty = delItem.quantity *
+          final restoreBatchQty = (delItem.quantity + delItem.bonusQuantity) *
               (delItem.unitMultiplier > 0 ? delItem.unitMultiplier : 1.0);
           if (delItem.batchNumber != null && delItem.batchNumber!.isNotEmpty) {
             await txn.rawUpdate(
@@ -1568,6 +1558,23 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
       final itemRows = await txn
           .query('sale_items', where: 'sale_id = ?', whereArgs: [quotationId]);
       final items = itemRows.map((r) => SaleItem.fromMap(r)).toList();
+
+      if (!(await _isOversellingAllowed(txn))) {
+        await _enforceAggregatedStock(
+          txn,
+          lines: [
+            for (final item in items)
+              if (item.productId != null && item.quantity > 0)
+                (
+                  productId: item.productId!,
+                  variationId: item.variationId,
+                  baseQty: (item.quantity + item.bonusQuantity) *
+                      (item.unitMultiplier > 0 ? item.unitMultiplier : 1.0),
+                ),
+          ],
+          locationId: quotation.locationId,
+        );
+      }
 
       int? activeRegisterId;
       final regRows = await txn.query(
@@ -2063,6 +2070,27 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
         throw Exception('No remaining item quantity selected to convert.');
       }
 
+      if (!(await _isOversellingAllowed(txn))) {
+        await _enforceAggregatedStock(
+          txn,
+          lines: [
+            for (final entry in itemsToInvoice)
+              if ((entry['sourceItem'] as SaleItem).productId != null &&
+                  (entry['fulfillQty'] as double) > 0)
+                (
+                  productId: (entry['sourceItem'] as SaleItem).productId!,
+                  variationId: (entry['sourceItem'] as SaleItem).variationId,
+                  baseQty: ((entry['fulfillQty'] as double) +
+                          (entry['proratedBonus'] as double)) *
+                      ((entry['sourceItem'] as SaleItem).unitMultiplier > 0
+                          ? (entry['sourceItem'] as SaleItem).unitMultiplier
+                          : 1.0),
+                ),
+          ],
+          locationId: order.locationId,
+        );
+      }
+
       final orderNetItemsSum = orderItems.fold<double>(0.0, (sum, it) {
         final net = it.subtotal > 0
             ? it.subtotal
@@ -2424,9 +2452,18 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
         throw StateError('Cannot settle payment on a non-final sale.');
       }
 
-      final newPaidPaisa =
-          Money.toPaisa(sale.paidAmount) + Money.toPaisa(amountPaid);
       final totalPaisa = Money.toPaisa(sale.totalAmount);
+      final currentPaidPaisa = Money.toPaisa(sale.paidAmount);
+      final remainingDuePaisa = totalPaisa - currentPaidPaisa;
+      if (remainingDuePaisa <= 0) {
+        throw StateError('Sale ${sale.invoiceNo} is already fully paid.');
+      }
+      final requestedPaisa = Money.toPaisa(amountPaid);
+      final appliedPaisa = requestedPaisa > remainingDuePaisa
+          ? remainingDuePaisa
+          : requestedPaisa;
+      final effectivePaidAmt = Money.fromPaisa(appliedPaisa);
+      final newPaidPaisa = currentPaidPaisa + appliedPaisa;
       final newPaidAmount = Money.fromPaisa(newPaidPaisa);
       final newDuePaisa = totalPaisa - newPaidPaisa;
       final newDueAmount =
@@ -2448,7 +2485,7 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
       if (sale.customerId != null) {
         await txn.rawUpdate(
           'UPDATE contacts SET balance = balance - ? WHERE id = ?',
-          [amountPaid, sale.customerId],
+          [effectivePaidAmt, sale.customerId],
         );
       }
 
@@ -2466,7 +2503,7 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
       final acc = await adjustPaymentAccountBalance(
         txn,
         paymentMethod: paymentMethod,
-        delta: amountPaid,
+        delta: effectivePaidAmt,
         accountNameHint: accountName,
       );
 
@@ -2477,7 +2514,7 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
         'contact_id': sale.customerId,
         'contact_name': sale.customerName,
         'payment_method': paymentMethod,
-        'amount': amountPaid,
+        'amount': effectivePaidAmt,
         'account_id': acc.$1,
         'account_name': acc.$2,
         'cash_register_id': activeRegisterId,
@@ -2501,7 +2538,7 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
         txn,
         cashRegisterId: activeRegisterId,
         column: col,
-        delta: amountPaid,
+        delta: effectivePaidAmt,
       );
     });
   }
@@ -2900,6 +2937,37 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
               variationId: item.variationId,
               delta: restockQty,
             );
+            // Restore product_serials_batches for returned stock
+            if (sr.saleId != null) {
+              final restoredSerials = await txn.rawUpdate(
+                "UPDATE product_serials_batches "
+                "SET status = 'in_stock', sale_id = NULL, quantity = 1.0 "
+                "WHERE id IN ("
+                "  SELECT id FROM product_serials_batches "
+                "  WHERE product_id = ? AND sale_id = ? "
+                "  AND (COALESCE(serial_number_1, '') != '' OR COALESCE(serial_number_2, '') != '') "
+                "  ORDER BY id DESC LIMIT ?"
+                ")",
+                [item.productId, sr.saleId, restockQty.ceil()],
+              );
+              if (restoredSerials == 0) {
+                final batchRow = await txn.rawQuery(
+                  "SELECT id FROM product_serials_batches "
+                  "WHERE product_id = ? AND location_id = ? "
+                  "AND COALESCE(serial_number_1, '') = '' AND COALESCE(serial_number_2, '') = '' "
+                  "ORDER BY CASE WHEN sale_id = ? THEN 0 ELSE 1 END, id DESC LIMIT 1",
+                  [item.productId, targetLocId, sr.saleId],
+                );
+                if (batchRow.isNotEmpty) {
+                  await txn.rawUpdate(
+                    "UPDATE product_serials_batches "
+                    "SET status = 'in_stock', sale_id = NULL, quantity = COALESCE(quantity, 0) + ? "
+                    "WHERE id = ?",
+                    [restockQty, batchRow.first['id']],
+                  );
+                }
+              }
+            }
           }
         } else {
           final adjRef =
@@ -2938,17 +3006,24 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
         );
       }
 
-      // Reverse proportional loyalty points if original sale awarded points
+      // Reverse proportional loyalty points actually earned on the original sale
       if (sr.customerId != null &&
           sr.refundAmount > 0 &&
           origSale != null &&
-          origSale.note.contains('Earned +')) {
-        final revokePts = (sr.refundAmount / 100.0).floor();
-        if (revokePts > 0) {
-          await txn.rawUpdate(
-            'UPDATE contacts SET loyalty_points = MAX(0, loyalty_points - ?) WHERE id = ?',
-            [revokePts.toDouble(), sr.customerId],
-          );
+          origSale.totalAmount > 0) {
+        final match = RegExp(r'Earned \+(\d+)').firstMatch(origSale.note);
+        final earnedPts =
+            match != null ? (int.tryParse(match.group(1)!) ?? 0) : 0;
+        if (earnedPts > 0) {
+          final ratio =
+              (sr.refundAmount / origSale.totalAmount).clamp(0.0, 1.0);
+          final revokePts = (earnedPts * ratio).floor().clamp(0, earnedPts);
+          if (revokePts > 0) {
+            await txn.rawUpdate(
+              'UPDATE contacts SET loyalty_points = MAX(0, loyalty_points - ?) WHERE id = ?',
+              [revokePts.toDouble(), sr.customerId],
+            );
+          }
         }
       }
 
@@ -3008,6 +3083,81 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
       },
     );
     return returnId;
+  }
+
+  Future<bool> _isOversellingAllowed(DatabaseExecutor txn) async {
+    final rows = await txn.query(
+      'business_settings',
+      columns: ['allow_overselling'],
+      orderBy: 'id DESC',
+      limit: 1,
+    );
+    if (rows.isEmpty) return false;
+    return (rows.first['allow_overselling'] as int? ?? 0) == 1;
+  }
+
+  Future<void> _enforceAggregatedStock(
+    DatabaseExecutor txn, {
+    required List<({int productId, int? variationId, double baseQty})> lines,
+    required int locationId,
+  }) async {
+    if (lines.isEmpty) return;
+    final safeLocId = locationId > 0 ? locationId : 1;
+    final aggregated =
+        <String, ({int productId, int? variationId, double qty})>{};
+    for (final line in lines) {
+      if (line.baseQty <= 0) continue;
+      final key = '${line.productId}:${line.variationId ?? 0}';
+      final prev = aggregated[key];
+      aggregated[key] = (
+        productId: line.productId,
+        variationId: line.variationId,
+        qty: (prev?.qty ?? 0.0) + line.baseQty,
+      );
+    }
+    for (final entry in aggregated.values) {
+      final prodRows = await txn.query(
+        'products',
+        columns: ['name', 'stock_quantity', 'manage_stock'],
+        where: 'id = ?',
+        whereArgs: [entry.productId],
+        limit: 1,
+      );
+      if (prodRows.isEmpty) continue;
+      final manageStock = (prodRows.first['manage_stock'] as int? ?? 1) != 0;
+      if (!manageStock) continue;
+      final globalAvail =
+          (prodRows.first['stock_quantity'] as num?)?.toDouble() ?? 0.0;
+      double avail = globalAvail;
+      if (entry.variationId != null) {
+        final varRows = await txn.query(
+          'variations',
+          columns: ['stock_quantity'],
+          where: 'id = ?',
+          whereArgs: [entry.variationId],
+          limit: 1,
+        );
+        if (varRows.isNotEmpty) {
+          avail = (varRows.first['stock_quantity'] as num?)?.toDouble() ?? 0.0;
+        }
+      } else {
+        final locRows = await txn.query(
+          'product_locations',
+          columns: ['qty_available'],
+          where: 'product_id = ? AND location_id = ?',
+          whereArgs: [entry.productId, safeLocId],
+          limit: 1,
+        );
+        if (locRows.isNotEmpty) {
+          avail = (locRows.first['qty_available'] as num?)?.toDouble() ?? 0.0;
+        }
+      }
+      if (entry.qty > avail + 0.0001) {
+        throw StateError(
+          'Insufficient stock for "${prodRows.first['name']}": available ${avail.toStringAsFixed(2)}, requested ${entry.qty.toStringAsFixed(2)}.',
+        );
+      }
+    }
   }
 
   Future<void> _deductStockBatchesInOrder(

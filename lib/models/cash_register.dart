@@ -30,8 +30,10 @@ class CashRegister {
     this.note = '',
   });
 
-  double get totalCashInRegister =>
-      openingAmount + totalSalesCash + totalCashIn - totalCashOut;
+  double get totalCashInRegister => double.parse(
+        (openingAmount + totalSalesCash + totalCashIn - totalCashOut)
+            .toStringAsFixed(2),
+      );
 
   Map<String, dynamic> toMap() => {
         if (id != null) 'id': id,

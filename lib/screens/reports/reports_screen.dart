@@ -1667,9 +1667,11 @@ class _ReportsScreenState extends State<ReportsScreen>
     }
 
     final totalSales = (_report['totalSales'] as double?) ?? 0.0;
+    final netSalesExTax = (_report['netSalesExTax'] as double?) ?? totalSales;
     final cogs = (_report['cogs'] as double?) ?? 0.0;
     final grossProfit = (_report['grossProfit'] as double?) ?? 0.0;
     final totalExpenses = (_report['totalExpenses'] as double?) ?? 0.0;
+    final shrinkageLoss = (_report['stockAdjustmentLoss'] as double?) ?? 0.0;
     final recovered = (_report['recoveredAmount'] as double?) ?? 0.0;
     final netProfit = (_report['netProfit'] as double?) ?? 0.0;
 
@@ -1711,8 +1713,8 @@ class _ReportsScreenState extends State<ReportsScreen>
             ],
           ),
           const SizedBox(height: 16),
-          _reportRow('Gross Sales Revenue (Final Invoices)',
-              CurrencyFormatter.withCompactHint(totalSales, currency: cur),
+          _reportRow('Net Sales Revenue (Ex-Tax, Net of Returns)',
+              CurrencyFormatter.withCompactHint(netSalesExTax, currency: cur),
               isHeader: true),
           const Divider(),
           _reportRow(
@@ -1723,7 +1725,7 @@ class _ReportsScreenState extends State<ReportsScreen>
             color: Colors.red,
           ),
           const Divider(),
-          _reportRow('Gross Profit (Revenue - COGS)',
+          _reportRow('Gross Profit (Net Sales Ex-Tax - COGS)',
               CurrencyFormatter.withCompactHint(grossProfit, currency: cur),
               isBold: true, color: const Color(0xFF10B981)),
           const Divider(),
@@ -1731,9 +1733,10 @@ class _ReportsScreenState extends State<ReportsScreen>
               '(${CurrencyFormatter.withCompactHint(totalExpenses, currency: cur)})',
               color: Colors.red),
           const Divider(),
-          _reportRow('Stock Adjustment Recoveries',
-              '+${CurrencyFormatter.withCompactHint(recovered, currency: cur)}',
-              color: const Color(0xFF0284C7)),
+          _reportRow(
+              'Net Stock Shrinkage Loss (After ${CurrencyFormatter.withCompactHint(recovered, currency: cur)} Recovered)',
+              '(${CurrencyFormatter.withCompactHint(shrinkageLoss, currency: cur)})',
+              color: shrinkageLoss > 0 ? Colors.red : const Color(0xFF0284C7)),
           const Divider(),
           const SizedBox(height: 10),
           Container(

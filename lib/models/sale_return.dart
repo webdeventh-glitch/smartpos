@@ -42,7 +42,9 @@ class SaleReturn {
             ? item.taxAmount
             : (sale.taxAmount * lineShare);
 
-    final lineRefundableTotal = lineAfterAllDisc + allocatedTax;
+    final lineRefundableTotal = item.taxInclusive
+        ? lineAfterAllDisc
+        : (lineAfterAllDisc + allocatedTax);
     return double.parse(
         (lineRefundableTotal / item.quantity).toStringAsFixed(4));
   }

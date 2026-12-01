@@ -1872,7 +1872,9 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
   void _tryIncrementCartItem(int index) {
     if (index < 0 || index >= _cart.length) return;
     final item = _cart[index];
-    if (!widget.settings.allowOverselling && !item.isReturnItem) {
+    if (!widget.settings.allowOverselling &&
+        item.product.manageStock &&
+        !item.isReturnItem) {
       final step = (item.quantity < 1 && item.quantity >= 0.25) ? 0.25 : 1.0;
       final addBase = step * item.unitMultiplier;
       final maxStock = _maxStockForCartItem(item);
@@ -2922,6 +2924,11 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
       return;
     }
 
+    if (_grandTotal < -0.005) {
+      _promptNegativeExchangeRefund();
+      return;
+    }
+
     _processCheckout(
       paymentMethod: 'cash',
       paidAmount: _grandTotal,
@@ -2940,6 +2947,11 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
                 settings: widget.settings)),
             backgroundColor: Colors.orange),
       );
+      return;
+    }
+
+    if (_grandTotal < -0.005) {
+      _promptNegativeExchangeRefund();
       return;
     }
 

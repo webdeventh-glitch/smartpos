@@ -108,42 +108,51 @@ class ExpenseRepository extends BaseRepository {
         whereArgs: [expense.id],
       );
       int? origRegisterId;
+      bool preserveInstallments = false;
       if (existingRows.isNotEmpty) {
         origRegisterId = existingRows.first['cash_register_id'] as int?;
         final prev = Expense.fromMap(existingRows.first);
         await enforceFiscalLock(txn, prev.date);
         final prevTxns = await txn.query(
           'payment_transactions',
-          where: 'transaction_type = ? AND (expense_id = ? OR parent_id = ?)',
-          whereArgs: ['expense', expense.id, expense.id],
+          where:
+              "transaction_type IN ('expense', 'expense_refund') AND (expense_id = ? OR parent_id = ?)",
+          whereArgs: [expense.id, expense.id],
         );
-        if (prevTxns.isNotEmpty) {
-          for (final pt in prevTxns) {
-            final ptAmt = (pt['amount'] as num?)?.toDouble() ?? 0.0;
-            final ptMethod = (pt['payment_method'] as String? ?? 'cash');
-            final ptRegId = (pt['cash_register_id'] as int?) ?? origRegisterId;
-            final ptAccId = pt['account_id'] as int?;
-            final ptAccName = pt['account_name'] as String?;
-            if (Money.gt(ptAmt, 0.0)) {
-              await _applyCashAndAccountDelta(
-                txn,
-                paymentMethod: ptMethod,
-                amount: ptAmt,
-                isRefund: !prev.isRefund,
-                cashRegisterId: ptRegId,
-                preferredAccountId: ptAccId,
-                accountNameHint: ptAccName,
-              );
+        // Preserve multi-installment payment history when paidAmount & refund flag did not change
+        preserveInstallments = prevTxns.length > 1 &&
+            (expense.paidAmount - prev.paidAmount).abs() < 0.005 &&
+            expense.isRefund == prev.isRefund;
+        if (!preserveInstallments) {
+          if (prevTxns.isNotEmpty) {
+            for (final pt in prevTxns) {
+              final ptAmt = (pt['amount'] as num?)?.toDouble() ?? 0.0;
+              final ptMethod = (pt['payment_method'] as String? ?? 'cash');
+              final ptRegId =
+                  (pt['cash_register_id'] as int?) ?? origRegisterId;
+              final ptAccId = pt['account_id'] as int?;
+              final ptAccName = pt['account_name'] as String?;
+              if (Money.gt(ptAmt, 0.0)) {
+                await _applyCashAndAccountDelta(
+                  txn,
+                  paymentMethod: ptMethod,
+                  amount: ptAmt,
+                  isRefund: !prev.isRefund,
+                  cashRegisterId: ptRegId,
+                  preferredAccountId: ptAccId,
+                  accountNameHint: ptAccName,
+                );
+              }
             }
+          } else if (Money.gt(prev.paidAmount, 0.0)) {
+            await _applyCashAndAccountDelta(
+              txn,
+              paymentMethod: prev.paymentMethod,
+              amount: prev.paidAmount,
+              isRefund: !prev.isRefund,
+              cashRegisterId: origRegisterId,
+            );
           }
-        } else if (Money.gt(prev.paidAmount, 0.0)) {
-          await _applyCashAndAccountDelta(
-            txn,
-            paymentMethod: prev.paymentMethod,
-            amount: prev.paidAmount,
-            isRefund: !prev.isRefund,
-            cashRegisterId: origRegisterId,
-          );
         }
       }
       final updateMap = expense.toMap();
@@ -156,34 +165,37 @@ class ExpenseRepository extends BaseRepository {
         where: 'id = ?',
         whereArgs: [expense.id],
       );
-      await txn.delete(
-        'payment_transactions',
-        where: 'transaction_type = ? AND (expense_id = ? OR parent_id = ?)',
-        whereArgs: ['expense', expense.id, expense.id],
-      );
-      final effectivePaidOn = (paidOn != null && paidOn.trim().isNotEmpty)
-          ? paidOn.trim()
-          : expense.date;
-      if (Money.gt(expense.paidAmount, 0.0)) {
-        final acc = await _applyCashAndAccountDelta(
-          txn,
-          paymentMethod: expense.paymentMethod,
-          amount: expense.paidAmount,
-          isRefund: expense.isRefund,
-          cashRegisterId: origRegisterId,
+      if (!preserveInstallments) {
+        await txn.delete(
+          'payment_transactions',
+          where:
+              "transaction_type IN ('expense', 'expense_refund') AND (expense_id = ? OR parent_id = ?)",
+          whereArgs: [expense.id, expense.id],
         );
-        await _insertExpensePaymentRow(
-          txn,
-          expenseId: expense.id!,
-          expense: expense,
-          amount: expense.paidAmount,
-          paymentMethod: expense.paymentMethod,
-          paidOn: effectivePaidOn,
-          note: expense.note,
-          accountId: acc.$1,
-          accountName: acc.$2,
-          cashRegisterId: origRegisterId,
-        );
+        final effectivePaidOn = (paidOn != null && paidOn.trim().isNotEmpty)
+            ? paidOn.trim()
+            : expense.date;
+        if (Money.gt(expense.paidAmount, 0.0)) {
+          final acc = await _applyCashAndAccountDelta(
+            txn,
+            paymentMethod: expense.paymentMethod,
+            amount: expense.paidAmount,
+            isRefund: expense.isRefund,
+            cashRegisterId: origRegisterId,
+          );
+          await _insertExpensePaymentRow(
+            txn,
+            expenseId: expense.id!,
+            expense: expense,
+            amount: expense.paidAmount,
+            paymentMethod: expense.paymentMethod,
+            paidOn: effectivePaidOn,
+            note: expense.note,
+            accountId: acc.$1,
+            accountName: acc.$2,
+            cashRegisterId: origRegisterId,
+          );
+        }
       }
     });
     await recordActivity(
@@ -222,8 +234,9 @@ class ExpenseRepository extends BaseRepository {
       );
       final txns = await txn.query(
         'payment_transactions',
-        where: 'transaction_type = ? AND (expense_id = ? OR parent_id = ?)',
-        whereArgs: ['expense', id, id],
+        where:
+            "transaction_type IN ('expense', 'expense_refund') AND (expense_id = ? OR parent_id = ?)",
+        whereArgs: [id, id],
       );
       if (txns.isNotEmpty) {
         for (final pt in txns) {
@@ -255,8 +268,9 @@ class ExpenseRepository extends BaseRepository {
       }
       await txn.delete(
         'payment_transactions',
-        where: 'transaction_type = ? AND (expense_id = ? OR parent_id = ?)',
-        whereArgs: ['expense', id, id],
+        where:
+            "transaction_type IN ('expense', 'expense_refund') AND (expense_id = ? OR parent_id = ?)",
+        whereArgs: [id, id],
       );
       await softDeleteRow(txn, 'expenses', id, reason: reason);
     });
@@ -307,11 +321,16 @@ class ExpenseRepository extends BaseRepository {
         }
       }
 
-      final newPaidPaisa =
-          (Money.toPaisa(exp.paidAmount) + Money.toPaisa(amount))
-              .clamp(0, Money.toPaisa(exp.amount));
-      final newPaid = Money.fromPaisa(newPaidPaisa);
       final totalPaisa = Money.toPaisa(exp.amount);
+      final currentPaidPaisa = Money.toPaisa(exp.paidAmount);
+      final remainingPaisa =
+          (totalPaisa - currentPaidPaisa).clamp(0, totalPaisa);
+      if (remainingPaisa <= 0) return;
+      final appliedPaisa = Money.toPaisa(amount).clamp(0, remainingPaisa);
+      if (appliedPaisa <= 0) return;
+      final effectiveAmt = Money.fromPaisa(appliedPaisa);
+      final newPaidPaisa = currentPaidPaisa + appliedPaisa;
+      final newPaid = Money.fromPaisa(newPaidPaisa);
       final newStatus = newPaidPaisa >= totalPaisa
           ? 'paid'
           : (newPaidPaisa > 0 ? 'partial' : 'due');
@@ -329,7 +348,7 @@ class ExpenseRepository extends BaseRepository {
       final acc = await _applyCashAndAccountDelta(
         txn,
         paymentMethod: paymentMethod,
-        amount: amount,
+        amount: effectiveAmt,
         isRefund: exp.isRefund,
         cashRegisterId: activeRegisterId,
         accountNameHint: accountName,
@@ -338,7 +357,7 @@ class ExpenseRepository extends BaseRepository {
         txn,
         expenseId: expenseId,
         expense: exp,
-        amount: amount,
+        amount: effectiveAmt,
         paymentMethod: paymentMethod,
         paidOn: paidOn,
         note: note,
@@ -379,7 +398,7 @@ class ExpenseRepository extends BaseRepository {
       if (RegExp(r'-REC-\d+$').hasMatch(template.refNo)) continue;
       final baseDate = DateTime.tryParse(template.date.replaceFirst(' ', 'T'));
       if (baseDate == null) continue;
-      final maxReps = template.recurringRepetitions ?? 12;
+      final maxReps = template.recurringRepetitions ?? 10000;
       final interval = template.recurringInterval;
       final unit = template.recurringUnit.toLowerCase();
 
@@ -444,8 +463,9 @@ class ExpenseRepository extends BaseRepository {
   Future<List<Map<String, dynamic>>> getExpensePayments(int expenseId) async {
     final rows = await db.query(
       'payment_transactions',
-      where: 'transaction_type = ? AND (expense_id = ? OR parent_id = ?)',
-      whereArgs: ['expense', expenseId, expenseId],
+      where:
+          "transaction_type IN ('expense', 'expense_refund') AND (expense_id = ? OR parent_id = ?)",
+      whereArgs: [expenseId, expenseId],
       orderBy: 'id ASC',
     );
     return rows.map((e) => Map<String, dynamic>.from(e)).toList();
@@ -553,7 +573,7 @@ class ExpenseRepository extends BaseRepository {
             ? expense.contactName
             : expense.category);
     await txn.insert('payment_transactions', {
-      'transaction_type': 'expense',
+      'transaction_type': expense.isRefund ? 'expense_refund' : 'expense',
       'parent_id': expenseId,
       'expense_id': expenseId,
       'cash_register_id': cashRegisterId,

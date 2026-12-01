@@ -835,12 +835,13 @@ class ProductRepository extends BaseRepository {
       args.add(productType);
     }
     if (stockFilter == 'in_stock') {
-      conditions.add('stock_quantity > 0');
+      conditions.add('COALESCE(manage_stock, 1) != 0 AND stock_quantity > 0');
     } else if (stockFilter == 'low' || stockFilter == 'low_stock') {
-      conditions
-          .add('(stock_quantity > 0 AND stock_quantity <= alert_quantity)');
+      conditions.add(
+          '(COALESCE(manage_stock, 1) != 0 AND stock_quantity > 0 AND stock_quantity <= alert_quantity)');
     } else if (stockFilter == 'out' || stockFilter == 'out_of_stock') {
-      conditions.add('stock_quantity <= 0');
+      conditions
+          .add('(COALESCE(manage_stock, 1) != 0 AND stock_quantity <= 0)');
     }
     final cleanSearch = search?.trim() ?? '';
     if (cleanSearch.isNotEmpty) {
@@ -933,11 +934,11 @@ class ProductRepository extends BaseRepository {
     final rows = await db.rawQuery('''
       SELECT
         COUNT(*) AS total_count,
-        COALESCE(SUM(CASE WHEN stock_quantity > 0 AND stock_quantity <= alert_quantity THEN 1 ELSE 0 END), 0) AS low_stock_count,
-        COALESCE(SUM(CASE WHEN stock_quantity <= 0 THEN 1 ELSE 0 END), 0) AS out_of_stock_count,
-        COALESCE(SUM(stock_quantity * purchase_price), 0.0) AS stock_value,
-        COALESCE(SUM(stock_quantity), 0.0) AS total_units,
-        COALESCE(SUM(stock_quantity * selling_price), 0.0) AS selling_value
+        COALESCE(SUM(CASE WHEN COALESCE(manage_stock, 1) != 0 AND stock_quantity > 0 AND stock_quantity <= alert_quantity THEN 1 ELSE 0 END), 0) AS low_stock_count,
+        COALESCE(SUM(CASE WHEN COALESCE(manage_stock, 1) != 0 AND stock_quantity <= 0 THEN 1 ELSE 0 END), 0) AS out_of_stock_count,
+        COALESCE(SUM(CASE WHEN COALESCE(manage_stock, 1) != 0 AND stock_quantity > 0 THEN stock_quantity * purchase_price ELSE 0.0 END), 0.0) AS stock_value,
+        COALESCE(SUM(CASE WHEN COALESCE(manage_stock, 1) != 0 AND stock_quantity > 0 THEN stock_quantity ELSE 0.0 END), 0.0) AS total_units,
+        COALESCE(SUM(CASE WHEN COALESCE(manage_stock, 1) != 0 AND stock_quantity > 0 THEN stock_quantity * selling_price ELSE 0.0 END), 0.0) AS selling_value
       FROM products
       WHERE deleted_at IS NULL
     ''');

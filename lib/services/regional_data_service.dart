@@ -1474,29 +1474,10 @@ class NativeFileHelper {
       // completely on Flutter's merged UI+Platform thread before opening picker.
       await Future<void>.delayed(const Duration(milliseconds: 32));
 
-      // 1. Primary (official Flutter Windows pattern): Native COM IFileOpenDialog
-      //    owned directly by FLUTTER_RUNNER_WIN32_WINDOW via MethodChannel so
-      //    Windows natively manages modal disable/re-enable and focus restoration.
-      if (Platform.isWindows) {
-        try {
-          final picked = await _nativeFilePickerChannel.invokeMethod<String>(
-            'pickFile',
-            {'title': title, 'filter': filter},
-          );
-          if (picked != null &&
-              picked.trim().isNotEmpty &&
-              File(picked).existsSync()) {
-            return picked;
-          }
-          return null;
-        } on MissingPluginException {
-          // Running in headless tests or non-Windows runner; fall through.
-        } catch (e) {
-          debugPrint('MethodChannel IFileOpenDialog failed, falling back: $e');
-        }
-      }
-
-      // 2. Fallback: Out-of-process SmartPicker.exe
+      // 1. Primary on Windows: Out-of-process SmartPicker.exe
+      //    Runs in a completely separate OS process & STA message loop so Win32
+      //    NEVER disables Flutter's HWND, never re-enters FlutterWindow::MessageHandler,
+      //    and never desyncs Flutter's TextInput / PointerState / GestureArena.
       final pickerExe = _findSmartPickerExe();
       if (pickerExe != null) {
         try {
@@ -1511,13 +1492,16 @@ class NativeFileHelper {
           if (picked.isNotEmpty && File(picked).existsSync()) {
             return picked;
           }
-          return null;
+          if (res.exitCode == 0) {
+            // User explicitly cancelled the dialog
+            return null;
+          }
         } catch (e) {
           debugPrint('SmartPicker.exe failed, falling back to PowerShell: $e');
         }
       }
 
-      // 3. Fallback: Out-of-process STA PowerShell
+      // 2. Fallback: Out-of-process STA PowerShell OpenFileDialog
       try {
         final script = '''
 Add-Type -AssemblyName System.Windows.Forms
@@ -1549,18 +1533,40 @@ if (\$dialog.ShowDialog(\$form) -eq [System.Windows.Forms.DialogResult]::OK) {
         if (picked.isNotEmpty && File(picked).existsSync()) {
           return picked;
         }
-        return null;
+        if (res.exitCode == 0) {
+          return null;
+        }
       } catch (e) {
         debugPrint('PowerShell fallback file picker error: $e');
       }
 
-      // 4. Last-resort fallback: Win32 GetOpenFileNameW in dedicated STA isolate
+      // 3. Fallback: Win32 GetOpenFileNameW in dedicated STA isolate (off UI thread)
       if (Platform.isWindows) {
         try {
           return await Isolate.run(
               () => _runWin32OpenFileDialogInIsolate(title, filter));
         } catch (e) {
           debugPrint('Win32 GetOpenFileNameW isolate failed: $e');
+        }
+      }
+
+      // 4. Last-resort fallback: Native MethodChannel COM IFileOpenDialog
+      if (Platform.isWindows) {
+        try {
+          final picked = await _nativeFilePickerChannel.invokeMethod<String>(
+            'pickFile',
+            {'title': title, 'filter': filter},
+          );
+          if (picked != null &&
+              picked.trim().isNotEmpty &&
+              File(picked).existsSync()) {
+            return picked;
+          }
+          return null;
+        } on MissingPluginException {
+          // Running in headless tests or non-Windows runner.
+        } catch (e) {
+          debugPrint('MethodChannel IFileOpenDialog failed: $e');
         }
       }
       return null;

@@ -24,6 +24,7 @@ class _AnnualClosingScreenState extends State<AnnualClosingScreen> {
   double _currSales = 0.0;
   double _currPurchases = 0.0;
   double _currExpenses = 0.0;
+  double _currNetProfit = 0.0;
   double _currStockVal = 0.0;
   double _currReceivables = 0.0;
   double _currPayables = 0.0;
@@ -66,24 +67,25 @@ class _AnnualClosingScreenState extends State<AnnualClosingScreen> {
     setState(() => _loading = true);
     final db = await DatabaseService.initialize();
     final years = await db.getFinancialYears();
-    final fyStartDay = DateFormat('yyyy-MM-dd')
-        .format(_resolveFiscalStartDate(widget.settings.startDate));
+    final fyStartDate = _resolveFiscalStartDate(widget.settings.startDate);
+    final fyStartDay = DateFormat('yyyy-MM-dd').format(fyStartDate);
 
-    // Calculate date-scoped fiscal year metrics from active database
+    // Calculate date-scoped fiscal year metrics using COGS-based P&L engine
+    final pnl = await db.getProfitAndLossReport(
+      startDate: fyStartDate,
+      endDate: DateTime.now(),
+    );
     final sales = await db.getSales();
     final purchases = await db.getPurchases();
-    final expenses = await db.getExpenses();
     final products = await db.getProducts();
     final customers = await db.getContacts(type: 'customer');
     final suppliers = await db.getContacts(type: 'supplier');
 
-    double sTotal = 0.0;
     int finalOrderCount = 0;
     for (final s in sales) {
       final day = s.createdAt.length >= 10 ? s.createdAt.substring(0, 10) : '';
       if (s.saleStatus == 'final' &&
           (day.isEmpty || day.compareTo(fyStartDay) >= 0)) {
-        sTotal += s.totalAmount;
         finalOrderCount++;
       }
     }
@@ -91,24 +93,19 @@ class _AnnualClosingScreenState extends State<AnnualClosingScreen> {
     double pTotal = 0.0;
     for (final p in purchases) {
       final day = p.createdAt.length >= 10 ? p.createdAt.substring(0, 10) : '';
+      final st = p.status.toLowerCase();
       if (!p.isPurchaseOrder &&
-          p.status.toLowerCase() == 'received' &&
+          (st == 'received' || st == 'partial') &&
           (day.isEmpty || day.compareTo(fyStartDay) >= 0)) {
         pTotal += p.finalTotal;
       }
     }
 
-    double eTotal = 0.0;
-    for (final e in expenses) {
-      final day = e.date.length >= 10 ? e.date.substring(0, 10) : '';
-      if (day.isEmpty || day.compareTo(fyStartDay) >= 0) {
-        eTotal += e.isRefund ? -e.amount : e.amount;
-      }
-    }
-
     double stockVal = 0.0;
     for (final prd in products) {
-      stockVal += (prd.stockQuantity * prd.purchasePrice);
+      if (prd.manageStock && prd.stockQuantity > 0) {
+        stockVal += (prd.stockQuantity * prd.purchasePrice);
+      }
     }
 
     double recv = 0.0;
@@ -124,9 +121,10 @@ class _AnnualClosingScreenState extends State<AnnualClosingScreen> {
     if (mounted) {
       setState(() {
         _closedYears = years;
-        _currSales = sTotal;
+        _currSales = (pnl['netSalesExTax'] as num?)?.toDouble() ?? 0.0;
         _currPurchases = pTotal;
-        _currExpenses = eTotal;
+        _currExpenses = (pnl['totalExpenses'] as num?)?.toDouble() ?? 0.0;
+        _currNetProfit = (pnl['netProfit'] as num?)?.toDouble() ?? 0.0;
         _currStockVal = stockVal;
         _currReceivables = recv;
         _currPayables = pay;
@@ -140,7 +138,7 @@ class _AnnualClosingScreenState extends State<AnnualClosingScreen> {
 
   Future<void> _performAnnualClosing() async {
     if (_isClosingYear) return;
-    final netProfit = _currSales - _currPurchases - _currExpenses;
+    final netProfit = _currNetProfit;
     final currency = widget.settings.currencySymbol;
     final currentYear = DateTime.now().year;
     final yearTitle = 'Fiscal Year $currentYear';
@@ -256,6 +254,15 @@ class _AnnualClosingScreenState extends State<AnnualClosingScreen> {
           ),
         );
       }
+    } catch (e) {
+      if (mounted) {
+        AppToast.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Annual closing failed: $e'),
+            backgroundColor: const Color(0xFFDC2626),
+          ),
+        );
+      }
     } finally {
       if (mounted) setState(() => _isClosingYear = false);
     }
@@ -283,7 +290,7 @@ class _AnnualClosingScreenState extends State<AnnualClosingScreen> {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final currency = widget.settings.currencySymbol;
-    final netProfit = _currSales - _currPurchases - _currExpenses;
+    final netProfit = _currNetProfit;
 
     return Scaffold(
       backgroundColor:

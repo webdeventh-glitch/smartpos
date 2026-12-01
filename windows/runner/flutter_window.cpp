@@ -222,7 +222,8 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
       flutter_controller_->engine()->ReloadSystemFonts();
       break;
     case WM_APP + 101:
-      // Asynchronous non-reentrant focus restoration for fallback pickers.
+      // Asynchronous non-reentrant focus & capture restoration after external pickers.
+      ::EnableWindow(hwnd, TRUE);
       if (::IsIconic(hwnd)) {
         ::ShowWindow(hwnd, SW_RESTORE);
       }
@@ -231,6 +232,7 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
       if (flutter_controller_ && flutter_controller_->view()) {
         HWND view_hwnd = flutter_controller_->view()->GetNativeWindow();
         if (view_hwnd != nullptr) {
+          ::SendMessage(view_hwnd, WM_CANCELMODE, 0, 0);
           ::SetFocus(view_hwnd);
         }
       }
@@ -246,19 +248,23 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
       bool cancelled = false;
       const bool ok = ShowNativeOpenFileDialog(hwnd, title, filter,
                                                &picked_path, &cancelled);
-      // Restore Win32 enabled state, foreground activation, and FLUTTERVIEW
-      // keyboard focus so TextFields immediately accept typing after the modal
-      // COM dialog closes.
+      // Wait briefly if user double-clicked a file so VK_LBUTTON is released
+      // before FLUTTERVIEW resumes pointer tracking.
+      for (int i = 0; i < 35; ++i) {
+        if ((::GetAsyncKeyState(VK_LBUTTON) & 0x8000) == 0) break;
+        ::Sleep(10);
+      }
+      // Restore Win32 enabled state, clear any stuck capture, and restore focus.
       ::EnableWindow(hwnd, TRUE);
       ::SetForegroundWindow(hwnd);
       ::BringWindowToTop(hwnd);
       if (flutter_controller_ && flutter_controller_->view()) {
         HWND view_hwnd = flutter_controller_->view()->GetNativeWindow();
         if (view_hwnd != nullptr) {
+          ::SendMessage(view_hwnd, WM_CANCELMODE, 0, 0);
           ::SetFocus(view_hwnd);
         }
       }
-      ::PostMessage(hwnd, WM_APP + 101, 0, 0);
 
       if (ok) {
         if (cancelled || picked_path.empty()) {
