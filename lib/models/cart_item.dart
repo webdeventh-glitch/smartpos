@@ -54,7 +54,8 @@ class CartItem {
             discountType ?? (packDiscount > 0 ? 'percentage' : 'fixed'),
         discountValue =
             discountValue ?? (packDiscount > 0 ? packDiscount : discount) {
-    batchNumber ??= product.batchNumber;
+    // Do not force product.batchNumber (which holds the latest purchase batch)
+    // onto CartItem when no explicit batch was selected; let FIFO/FEFO/LIFO resolve it.
     expiryDate ??= product.expiryDate;
     selectedUnitName ??= product.unit;
     if (this.discountType == 'percentage' &&

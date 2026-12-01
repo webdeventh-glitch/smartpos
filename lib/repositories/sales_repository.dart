@@ -404,7 +404,7 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
                 .toStringAsFixed(2),
           );
         }
-        await txn.insert('sale_items', item.toMap(saleId));
+        final saleItemId = await txn.insert('sale_items', item.toMap(saleId));
 
         if (sale.saleStatus == 'final' && item.product.id != null) {
           final baseDeduction = (item.quantity + item.bonusQuantity) *
@@ -456,9 +456,9 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
             );
           }
 
-          // Automate FIFO/FEFO or LIFO batch / serial deduction when batches are tracked
+          // Automate FIFO/FEFO or LIFO batch / serial deduction and lock true batch COGS
           if (baseDeduction > 0) {
-            await _deductStockBatchesInOrder(
+            final batchUnitCost = await _deductStockBatchesInOrder(
               txn,
               productId: item.product.id!,
               baseUnits: baseDeduction,
@@ -466,6 +466,15 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
               batchNumber: item.batchNumber,
               locationId: sale.locationId,
             );
+            if (batchUnitCost != null && batchUnitCost > 0) {
+              item.unitCostAtSale = batchUnitCost;
+              await txn.update(
+                'sale_items',
+                {'unit_cost_at_sale': batchUnitCost},
+                where: 'id = ?',
+                whereArgs: [saleItemId],
+              );
+            }
           }
         }
       }
@@ -1206,7 +1215,7 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
           }
 
           if (baseDeduction > 0) {
-            await _deductStockBatchesInOrder(
+            final batchUnitCost = await _deductStockBatchesInOrder(
               txn,
               productId: item.product.id!,
               baseUnits: baseDeduction,
@@ -1214,6 +1223,15 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
               batchNumber: item.batchNumber,
               locationId: sale.locationId,
             );
+            if (batchUnitCost != null && batchUnitCost > 0) {
+              item.unitCostAtSale = batchUnitCost;
+              await txn.update(
+                'sale_items',
+                {'unit_cost_at_sale': batchUnitCost},
+                where: 'id = ?',
+                whereArgs: [insertedItemId],
+              );
+            }
           }
         }
       }
@@ -3160,7 +3178,10 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
     }
   }
 
-  Future<void> _deductStockBatchesInOrder(
+  /// Deducts [baseUnits] from in-stock batches/serials in FIFO/FEFO or LIFO order.
+  /// Returns the exact weighted unit purchase cost of the deducted batch(es) for
+  /// true FIFO/FEFO/LIFO COGS locking, or `null` under AVCO / when no priced batch exists.
+  Future<double?> _deductStockBatchesInOrder(
     DatabaseExecutor txn, {
     required int productId,
     required double baseUnits,
@@ -3168,7 +3189,7 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
     String? batchNumber,
     int? locationId,
   }) async {
-    if (baseUnits <= 0) return;
+    if (baseUnits <= 0) return null;
     final bsMethodRows = await txn.query(
       'business_settings',
       columns: ['stock_accounting_method'],
@@ -3180,6 +3201,7 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
             .trim()
             .toUpperCase()
         : 'FIFO';
+    final isAvco = acctMethod == 'AVCO' || acctMethod.contains('AVERAGE');
     final batchOrderBy = acctMethod == 'LIFO'
         ? 'id DESC'
         : "CASE WHEN COALESCE(expiry_date, '') = '' THEN '9999-12-31' ELSE expiry_date END ASC, id ASC";
@@ -3197,20 +3219,54 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
       clauses.add('location_id = ?');
       args.add(locationId);
     }
-    final batchRows = await txn.query(
+    var batchRows = await txn.query(
       'product_serials_batches',
       where: clauses.join(' AND '),
       whereArgs: args,
       orderBy: batchOrderBy,
     );
-    if (batchRows.isEmpty) return;
+    // If an explicit batchNumber ran out mid-sale, spill over to remaining in-stock batches in FIFO/FEFO/LIFO order
+    if (batchNumber != null && batchNumber.trim().isNotEmpty) {
+      final explicitAvail = batchRows.fold<double>(
+        0.0,
+        (s, b) => s + ((b['quantity'] as num?)?.toDouble() ?? 0.0),
+      );
+      if (explicitAvail + 0.0001 < baseUnits) {
+        final spillClauses = <String>[
+          "product_id = ?",
+          "status = 'in_stock'",
+          'quantity > 0',
+          'COALESCE(batch_number, \'\') != ?',
+        ];
+        final spillArgs = <Object?>[productId, batchNumber.trim()];
+        if (locationId != null && locationId > 0) {
+          spillClauses.add('location_id = ?');
+          spillArgs.add(locationId);
+        }
+        final spillRows = await txn.query(
+          'product_serials_batches',
+          where: spillClauses.join(' AND '),
+          whereArgs: spillArgs,
+          orderBy: batchOrderBy,
+        );
+        batchRows = [...batchRows, ...spillRows];
+      }
+    }
+    if (batchRows.isEmpty) return null;
     double remainingUnits = baseUnits;
+    double totalCostAccumulator = 0.0;
+    double totalPricedUnits = 0.0;
     for (final b in batchRows) {
-      if (remainingUnits <= 0) break;
+      if (remainingUnits <= 0.00001) break;
       final available = (b['quantity'] as num?)?.toDouble() ?? 0.0;
       if (available <= 0) continue;
       final taken = available < remainingUnits ? available : remainingUnits;
       final leftover = available - taken;
+      final bCost = (b['purchase_price'] as num?)?.toDouble() ?? 0.0;
+      if (bCost > 0) {
+        totalCostAccumulator += taken * bCost;
+        totalPricedUnits += taken;
+      }
       await txn.update(
         'product_serials_batches',
         {
@@ -3223,5 +3279,9 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
       );
       remainingUnits -= taken;
     }
+    if (isAvco || totalPricedUnits <= 0.00001) return null;
+    return double.parse(
+      (totalCostAccumulator / totalPricedUnits).toStringAsFixed(2),
+    );
   }
 }

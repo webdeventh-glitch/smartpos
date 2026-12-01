@@ -474,5 +474,123 @@ void main() {
       await db.closeFinancialYear(fy);
       await expectLater(() => db.closeFinancialYear(fy), throwsStateError);
     });
+
+    test(
+        'Modern POS FIFO locks exact batch COGS (19500 first, then blended 21833.33 across Batch 1 + Batch 2)',
+        () async {
+      await db.db.rawUpdate(
+        "UPDATE business_settings SET stock_accounting_method = 'FIFO'",
+      );
+      final prodId = await db.addProduct(
+        Product(
+          name: 'Longi 750W Panel',
+          sku: 'LNG-750',
+          barcode: 'LNG-750',
+          purchasePrice: 19500,
+          sellingPrice: 25000,
+          stockQuantity: 0,
+        ),
+      );
+
+      // Batch 1: 2 units @ 19,500
+      final batch1Items = [
+        {
+          'product_id': prodId,
+          'product_name': 'Longi 750W Panel',
+          'sku': 'LNG-750',
+          'quantity': 2.0,
+          'unit_multiplier': 1.0,
+          'purchase_price': 19500.0,
+          'selling_price': 25000.0,
+          'batch_number': 'BATCH-OLD',
+          'line_total': 39000.0,
+        }
+      ];
+      await db.createPurchase(
+        purchase: Purchase(
+          refNo: 'PO-FIFO-1',
+          supplierName: 'Longi PK',
+          totalAmount: 39000,
+          paidAmount: 39000,
+          status: 'received',
+          paymentStatus: 'paid',
+          paymentMethod: 'cash',
+          createdAt: DateTime.now().toIso8601String(),
+          purchaseDate: DateTime.now().toIso8601String(),
+          itemsJson: jsonEncode(batch1Items),
+        ),
+        items: batch1Items,
+      );
+
+      // Batch 2: 5 units @ 23,000, new market selling price 31,250
+      final batch2Items = [
+        {
+          'product_id': prodId,
+          'product_name': 'Longi 750W Panel',
+          'sku': 'LNG-750',
+          'quantity': 5.0,
+          'unit_multiplier': 1.0,
+          'purchase_price': 23000.0,
+          'selling_price': 31250.0,
+          'batch_number': 'BATCH-NEW',
+          'line_total': 115000.0,
+        }
+      ];
+      await db.createPurchase(
+        purchase: Purchase(
+          refNo: 'PO-FIFO-2',
+          supplierName: 'Longi PK',
+          totalAmount: 115000,
+          paidAmount: 115000,
+          status: 'received',
+          paymentStatus: 'paid',
+          paymentMethod: 'cash',
+          createdAt: DateTime.now().toIso8601String(),
+          purchaseDate: DateTime.now().toIso8601String(),
+          itemsJson: jsonEncode(batch2Items),
+        ),
+        items: batch2Items,
+      );
+
+      final prod = (await db.getProductById(prodId))!;
+      expect(prod.sellingPrice, closeTo(31250.0, 0.01));
+
+      // Sale 1: qty 1 @ 31,250 -> must deduct from BATCH-OLD and lock COGS = 19,500
+      final sale1 = await db.createSale(
+        sale: Sale(
+          invoiceNo: 'INV-FIFO-1',
+          subtotal: 31250,
+          totalAmount: 31250,
+          paidAmount: 31250,
+          paymentMethod: 'cash',
+          paymentStatus: 'paid',
+          saleStatus: 'final',
+          createdAt: DateTime.now().toIso8601String(),
+        ),
+        items: [CartItem(product: prod, quantity: 1, unitPrice: 31250)],
+        enforceStock: true,
+      );
+      final s1Items = await db.getSaleItems(sale1.id!);
+      expect(s1Items.first.unitCostAtSale, closeTo(19500.0, 0.01));
+
+      // Sale 2: qty 3 @ 31,250 -> 1 remaining from BATCH-OLD (19,500) + 2 from BATCH-NEW (46,000)
+      // Blended FIFO unit cost = (19500 + 46000) / 3 = 21833.33
+      final sale2 = await db.createSale(
+        sale: Sale(
+          invoiceNo: 'INV-FIFO-2',
+          subtotal: 93750,
+          totalAmount: 93750,
+          paidAmount: 93750,
+          paymentMethod: 'cash',
+          paymentStatus: 'paid',
+          saleStatus: 'final',
+          createdAt: DateTime.now().toIso8601String(),
+        ),
+        items: [CartItem(product: prod, quantity: 3, unitPrice: 31250)],
+        enforceStock: true,
+      );
+      final s2Items = await db.getSaleItems(sale2.id!);
+      expect(s2Items.first.unitCostAtSale, closeTo(21833.33, 0.01));
+    });
   });
 }

@@ -45,8 +45,10 @@ class _ReportsScreenState extends State<ReportsScreen>
   String _activityActionFilter = 'All';
   final TextEditingController _activitySearchCtrl = TextEditingController();
 
-  // Register Shifts State
+  // Register Shifts & Cashier Collection State
   List<Map<String, dynamic>> _registerReports = [];
+  Map<String, dynamic> _cashierCollectionReport = {};
+  String _selectedCashierFilter = 'All';
   String _registerStatusFilter = 'all'; // 'all', 'open', 'closed'
   final TextEditingController _registerSearchCtrl = TextEditingController();
 
@@ -151,6 +153,12 @@ class _ReportsScreenState extends State<ReportsScreen>
         status: _registerStatusFilter,
         cashierName: _registerSearchCtrl.text.trim(),
       );
+      final cashierCol = await db.getCashierDailyCollectionReport(
+        startDate: _startDate,
+        endDate: _endDate,
+        cashierName:
+            _selectedCashierFilter == 'All' ? null : _selectedCashierFilter,
+      );
       final expRep = await db.getStockExpiryReport(
         filter: _stockExpiryFilter,
         searchQuery: _stockExpirySearchCtrl.text.trim(),
@@ -184,6 +192,7 @@ class _ReportsScreenState extends State<ReportsScreen>
           _quotationStats = qStats;
           _lowStock = ls;
           _registerReports = regRep;
+          _cashierCollectionReport = cashierCol;
           _stockExpiryReports = expRep;
           _activityLogs = actLogs;
           _chequeReportRows = cheques;
@@ -229,6 +238,17 @@ class _ReportsScreenState extends State<ReportsScreen>
       cashierName: _registerSearchCtrl.text.trim(),
     );
     if (mounted) setState(() => _registerReports = regRep);
+  }
+
+  Future<void> _reloadCashierCollection() async {
+    final db = await DatabaseService.initialize();
+    final cashierCol = await db.getCashierDailyCollectionReport(
+      startDate: _startDate,
+      endDate: _endDate,
+      cashierName:
+          _selectedCashierFilter == 'All' ? null : _selectedCashierFilter,
+    );
+    if (mounted) setState(() => _cashierCollectionReport = cashierCol);
   }
 
   Future<void> _reloadStockExpiry() async {
@@ -1461,7 +1481,7 @@ class _ReportsScreenState extends State<ReportsScreen>
                     text: 'Purchase & Sale Report'),
                 Tab(
                     icon: Icon(Icons.point_of_sale_rounded),
-                    text: 'Cash Register Shifts'),
+                    text: 'Cashier & Shifts'),
                 Tab(
                     icon: Icon(Icons.event_busy_rounded),
                     text: 'Stock Expiry & Batches'),
@@ -1970,6 +1990,317 @@ class _ReportsScreenState extends State<ReportsScreen>
     );
   }
 
+  Widget _buildCashierCollectionSection(String cur, bool isDark) {
+    final summary = (_cashierCollectionReport['summary'] as Map?)
+            ?.cast<String, dynamic>() ??
+        const <String, dynamic>{};
+    final rows = ((_cashierCollectionReport['cashiers'] as List?) ?? const [])
+        .cast<Map<String, dynamic>>();
+    final allNames =
+        ((_cashierCollectionReport['cashierNames'] as List?) ?? const [])
+            .map((e) => e.toString())
+            .toList();
+    final dropdownOptions = <String>['All', ...allNames];
+    final safeValue = dropdownOptions.contains(_selectedCashierFilter)
+        ? _selectedCashierFilter
+        : 'All';
+
+    final grossSales = (summary['grossSales'] as num?)?.toDouble() ?? 0.0;
+    final totalCollection =
+        (summary['totalCollection'] as num?)?.toDouble() ?? 0.0;
+    final creditDue = (summary['creditDue'] as num?)?.toDouble() ?? 0.0;
+    final cashRefunds = (summary['cashRefunds'] as num?)?.toDouble() ?? 0.0;
+    final cashExpenses = (summary['cashExpenses'] as num?)?.toDouble() ?? 0.0;
+    final netCashHandover =
+        (summary['netCashHandover'] as num?)?.toDouble() ?? 0.0;
+    final invoiceCount = (summary['invoiceCount'] as num?)?.toInt() ?? 0;
+
+    final cardBg = isDark ? const Color(0xFF1E293B) : Colors.white;
+    final borderCol =
+        isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0);
+    final textPrimary = isDark ? Colors.white : const Color(0xFF0F172A);
+    final textSecondary =
+        isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B);
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 18),
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: cardBg,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: borderCol),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Cashier Sales & Daily Collection Handover',
+                      style: TextStyle(
+                          fontSize: 17,
+                          fontWeight: FontWeight.bold,
+                          color: textPrimary),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      'Per-user sales, Cash/Card/Bank collections, Khata recoveries & Net Cash Handover (${_formatPeriod()})',
+                      style: TextStyle(fontSize: 12, color: textSecondary),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 12),
+              SizedBox(
+                width: 210,
+                child: DropdownButtonFormField<String>(
+                  initialValue: safeValue,
+                  isExpanded: true,
+                  decoration: InputDecoration(
+                    labelText: 'Filter by Cashier / User',
+                    isDense: true,
+                    contentPadding:
+                        const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                    border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(8)),
+                  ),
+                  items: dropdownOptions
+                      .map((name) => DropdownMenuItem<String>(
+                            value: name,
+                            child: Text(
+                              name == 'All' ? 'All Cashiers / Users' : name,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontSize: 12.5),
+                            ),
+                          ))
+                      .toList(),
+                  onChanged: (v) {
+                    if (v == null) return;
+                    setState(() => _selectedCashierFilter = v);
+                    _reloadCashierCollection();
+                  },
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Wrap(
+            spacing: 12,
+            runSpacing: 12,
+            children: [
+              _miniCollectionCard(
+                'Gross Sales ($invoiceCount bills)',
+                CurrencyFormatter.exact(grossSales, currency: cur),
+                const Color(0xFF4F46E5),
+                isDark,
+              ),
+              _miniCollectionCard(
+                'Total Collected (Cash + Bank)',
+                CurrencyFormatter.exact(totalCollection, currency: cur),
+                const Color(0xFF0284C7),
+                isDark,
+              ),
+              _miniCollectionCard(
+                'Credit / Udhaar Sales',
+                CurrencyFormatter.exact(creditDue, currency: cur),
+                const Color(0xFFD97706),
+                isDark,
+              ),
+              _miniCollectionCard(
+                'Cash Refunds + Cash Exp',
+                CurrencyFormatter.exact(cashRefunds + cashExpenses,
+                    currency: cur),
+                const Color(0xFFDC2626),
+                isDark,
+              ),
+              _miniCollectionCard(
+                'NET CASH HANDOVER',
+                CurrencyFormatter.exact(netCashHandover, currency: cur),
+                const Color(0xFF059669),
+                isDark,
+                highlight: true,
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          if (rows.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 16),
+              child: Text(
+                'No cashier sales or collections recorded in this period.',
+                style: TextStyle(color: textSecondary, fontSize: 12.5),
+              ),
+            )
+          else
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: DataTable(
+                headingRowHeight: 38,
+                dataRowMinHeight: 40,
+                dataRowMaxHeight: 48,
+                headingRowColor: WidgetStateProperty.all(
+                  isDark ? const Color(0xFF0F172A) : const Color(0xFFF1F5F9),
+                ),
+                columns: const [
+                  DataColumn(
+                      label: Text('Cashier / User',
+                          style: TextStyle(
+                              fontWeight: FontWeight.bold, fontSize: 12))),
+                  DataColumn(
+                      numeric: true,
+                      label: Text('Bills',
+                          style: TextStyle(
+                              fontWeight: FontWeight.bold, fontSize: 12))),
+                  DataColumn(
+                      numeric: true,
+                      label: Text('Gross Sales',
+                          style: TextStyle(
+                              fontWeight: FontWeight.bold, fontSize: 12))),
+                  DataColumn(
+                      numeric: true,
+                      label: Text('Cash Sales',
+                          style: TextStyle(
+                              fontWeight: FontWeight.bold, fontSize: 12))),
+                  DataColumn(
+                      numeric: true,
+                      label: Text('Card / Bank',
+                          style: TextStyle(
+                              fontWeight: FontWeight.bold, fontSize: 12))),
+                  DataColumn(
+                      numeric: true,
+                      label: Text('Khata Rec.',
+                          style: TextStyle(
+                              fontWeight: FontWeight.bold, fontSize: 12))),
+                  DataColumn(
+                      numeric: true,
+                      label: Text('Credit Due',
+                          style: TextStyle(
+                              fontWeight: FontWeight.bold, fontSize: 12))),
+                  DataColumn(
+                      numeric: true,
+                      label: Text('Cash Ref/Exp',
+                          style: TextStyle(
+                              fontWeight: FontWeight.bold, fontSize: 12))),
+                  DataColumn(
+                      numeric: true,
+                      label: Text('Net Cash Handover',
+                          style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 12,
+                              color: Color(0xFF059669)))),
+                ],
+                rows: rows.map((r) {
+                  final cardBank =
+                      ((r['cardSales'] as num?)?.toDouble() ?? 0.0) +
+                          ((r['bankOtherSales'] as num?)?.toDouble() ?? 0.0);
+                  final khataRec =
+                      ((r['khataCashCollected'] as num?)?.toDouble() ?? 0.0) +
+                          ((r['khataBankCollected'] as num?)?.toDouble() ??
+                              0.0);
+                  final refExp =
+                      ((r['cashRefunds'] as num?)?.toDouble() ?? 0.0) +
+                          ((r['cashExpenses'] as num?)?.toDouble() ?? 0.0);
+                  final handover =
+                      (r['netCashHandover'] as num?)?.toDouble() ?? 0.0;
+                  return DataRow(cells: [
+                    DataCell(Text('${r['cashierName']}',
+                        style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 12.5,
+                            color: textPrimary))),
+                    DataCell(Text('${r['invoiceCount']}')),
+                    DataCell(Text(CurrencyFormatter.exact(
+                        (r['grossSales'] as num?)?.toDouble() ?? 0.0,
+                        currency: cur))),
+                    DataCell(Text(CurrencyFormatter.exact(
+                        (r['cashSales'] as num?)?.toDouble() ?? 0.0,
+                        currency: cur))),
+                    DataCell(
+                        Text(CurrencyFormatter.exact(cardBank, currency: cur))),
+                    DataCell(
+                        Text(CurrencyFormatter.exact(khataRec, currency: cur))),
+                    DataCell(Text(
+                      CurrencyFormatter.exact(
+                          (r['creditDue'] as num?)?.toDouble() ?? 0.0,
+                          currency: cur),
+                      style: const TextStyle(color: Color(0xFFD97706)),
+                    )),
+                    DataCell(Text(
+                      CurrencyFormatter.exact(refExp, currency: cur),
+                      style: const TextStyle(color: Color(0xFFDC2626)),
+                    )),
+                    DataCell(Text(
+                      CurrencyFormatter.exact(handover, currency: cur),
+                      style: const TextStyle(
+                          fontWeight: FontWeight.w900,
+                          color: Color(0xFF059669)),
+                    )),
+                  ]);
+                }).toList(),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _miniCollectionCard(
+    String label,
+    String value,
+    Color accent,
+    bool isDark, {
+    bool highlight = false,
+  }) {
+    return Container(
+      constraints: const BoxConstraints(minWidth: 175),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+      decoration: BoxDecoration(
+        color: highlight
+            ? accent.withValues(alpha: isDark ? 0.22 : 0.10)
+            : (isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC)),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(
+          color: highlight
+              ? accent.withValues(alpha: 0.55)
+              : (isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0)),
+          width: highlight ? 1.5 : 1,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w700,
+              color: highlight
+                  ? accent
+                  : (isDark
+                      ? const Color(0xFF94A3B8)
+                      : const Color(0xFF64748B)),
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            value,
+            style: TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w900,
+              color: accent,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   // ===================== TAB 3: CASH REGISTER & SHIFT AUDIT (PHASE 5.1) =====================
   Widget _buildRegisterShiftTab(String cur, bool isDark) {
     double totalCash = 0.0;
@@ -1993,332 +2324,353 @@ class _ReportsScreenState extends State<ReportsScreen>
       }
     }
 
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF1E293B) : Colors.white,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-            color: isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Row 1: Header & Print
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _buildCashierCollectionSection(cur, isDark),
+        Container(
+          padding: const EdgeInsets.all(20),
+          decoration: BoxDecoration(
+            color: isDark ? const Color(0xFF1E293B) : Colors.white,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+                color:
+                    isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0)),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+              // Row 1: Header & Print
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Text(
-                      'Cash Register Sessions & Shift Reconciliation Audit',
-                      style:
-                          TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
-                  const SizedBox(height: 3),
-                  Text(
-                      'Auditing cashier shifts, drawer cash floats, and discrepancy reconciliation in ${_formatPeriod()}',
-                      style: TextStyle(
-                          fontSize: 12,
-                          color: isDark
-                              ? const Color(0xFF94A3B8)
-                              : const Color(0xFF64748B))),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                          'Cash Register Sessions & Shift Reconciliation Audit',
+                          style: TextStyle(
+                              fontSize: 17, fontWeight: FontWeight.bold)),
+                      const SizedBox(height: 3),
+                      Text(
+                          'Auditing cashier shifts, drawer cash floats, and discrepancy reconciliation in ${_formatPeriod()}',
+                          style: TextStyle(
+                              fontSize: 12,
+                              color: isDark
+                                  ? const Color(0xFF94A3B8)
+                                  : const Color(0xFF64748B))),
+                    ],
+                  ),
+                  ElevatedButton.icon(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFF4F46E5),
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 14, vertical: 10),
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(8)),
+                    ),
+                    icon: const Icon(Icons.print_rounded, size: 16),
+                    label: const Text('Print Shift Audit',
+                        style: TextStyle(
+                            fontWeight: FontWeight.bold, fontSize: 12)),
+                    onPressed: _printRegisterReport,
+                  ),
                 ],
               ),
-              ElevatedButton.icon(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF4F46E5),
-                  foregroundColor: Colors.white,
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(8)),
-                ),
-                icon: const Icon(Icons.print_rounded, size: 16),
-                label: const Text('Print Shift Audit',
-                    style:
-                        TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
-                onPressed: _printRegisterReport,
+              const SizedBox(height: 14),
+
+              // Row 2: KPI Mini Cards
+              Row(
+                children: [
+                  _kpiBox(
+                      'Total Shifts Audited',
+                      '${_registerReports.length} Shifts',
+                      const Color(0xFF4F46E5)),
+                  const SizedBox(width: 12),
+                  _kpiBox(
+                      'Active Open Shifts',
+                      '$openCount Active',
+                      openCount > 0
+                          ? const Color(0xFF10B981)
+                          : const Color(0xFF64748B)),
+                  const SizedBox(width: 12),
+                  _kpiBox(
+                      'Total Cash Sales',
+                      '$cur${totalCash.toStringAsFixed(2)}',
+                      const Color(0xFF047857)),
+                  const SizedBox(width: 12),
+                  _kpiBox(
+                      'Total Digital / Card',
+                      '$cur${totalCard.toStringAsFixed(2)}',
+                      const Color(0xFF0284C7)),
+                  const SizedBox(width: 12),
+                  _kpiBox(
+                      'Net Cash Variance',
+                      '${totalVariance >= 0 ? '+' : ''}$cur${totalVariance.toStringAsFixed(2)}',
+                      totalVariance >= 0
+                          ? const Color(0xFF10B981)
+                          : const Color(0xFFEF4444)),
+                ],
               ),
-            ],
-          ),
-          const SizedBox(height: 14),
+              const SizedBox(height: 14),
 
-          // Row 2: KPI Mini Cards
-          Row(
-            children: [
-              _kpiBox('Total Shifts Audited',
-                  '${_registerReports.length} Shifts', const Color(0xFF4F46E5)),
-              const SizedBox(width: 12),
-              _kpiBox(
-                  'Active Open Shifts',
-                  '$openCount Active',
-                  openCount > 0
-                      ? const Color(0xFF10B981)
-                      : const Color(0xFF64748B)),
-              const SizedBox(width: 12),
-              _kpiBox('Total Cash Sales', '$cur${totalCash.toStringAsFixed(2)}',
-                  const Color(0xFF047857)),
-              const SizedBox(width: 12),
-              _kpiBox(
-                  'Total Digital / Card',
-                  '$cur${totalCard.toStringAsFixed(2)}',
-                  const Color(0xFF0284C7)),
-              const SizedBox(width: 12),
-              _kpiBox(
-                  'Net Cash Variance',
-                  '${totalVariance >= 0 ? '+' : ''}$cur${totalVariance.toStringAsFixed(2)}',
-                  totalVariance >= 0
-                      ? const Color(0xFF10B981)
-                      : const Color(0xFFEF4444)),
-            ],
-          ),
-          const SizedBox(height: 14),
-
-          // Row 3: Filter & Search Bar
-          Row(
-            children: [
-              _statusChip('all', 'All Shifts (${_registerReports.length})',
-                  _registerStatusFilter == 'all', (val) {
-                setState(() => _registerStatusFilter = val);
-                _reloadRegisters();
-              }),
-              const SizedBox(width: 8),
-              _statusChip('open', 'Open Shifts ($openCount)',
-                  _registerStatusFilter == 'open', (val) {
-                setState(() => _registerStatusFilter = val);
-                _reloadRegisters();
-              }),
-              const SizedBox(width: 8),
-              _statusChip(
-                  'closed',
-                  'Closed Shifts (${_registerReports.length - openCount})',
-                  _registerStatusFilter == 'closed', (val) {
-                setState(() => _registerStatusFilter = val);
-                _reloadRegisters();
-              }),
-              const Spacer(),
-              SizedBox(
-                width: 240,
-                height: 36,
-                child: TextField(
-                  controller: _registerSearchCtrl,
-                  decoration: InputDecoration(
-                    hintText: 'Search Cashier Name...',
-                    hintStyle: const TextStyle(fontSize: 12),
-                    prefixIcon: const Icon(Icons.search, size: 16),
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 10),
-                    border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(8)),
-                  ),
-                  onChanged: (_) => _reloadRegisters(),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-
-          // Row 4: Data Table
-          Expanded(
-            child: _registerReports.isEmpty
-                ? const Center(
-                    child:
-                        Text('No cash register shifts logged for this period.'))
-                : SingleChildScrollView(
-                    child: AppResponsiveTable(
-                      child: DataTable(
-                        headingRowColor: WidgetStateProperty.all(isDark
-                            ? const Color(0xFF0F172A)
-                            : const Color(0xFFF8FAFC)),
-                        columnSpacing: 18,
-                        columns: const [
-                          DataColumn(
-                              label: Text('# SHIFT',
-                                  style: TextStyle(
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 11))),
-                          DataColumn(
-                              label: Text('CASHIER',
-                                  style: TextStyle(
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 11))),
-                          DataColumn(
-                              label: Text('STATUS',
-                                  style: TextStyle(
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 11))),
-                          DataColumn(
-                              label: Text('SHIFT STARTED',
-                                  style: TextStyle(
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 11))),
-                          DataColumn(
-                              label: Text('SHIFT CLOSED',
-                                  style: TextStyle(
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 11))),
-                          DataColumn(
-                              numeric: true,
-                              label: Text('OPENING',
-                                  style: TextStyle(
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 11))),
-                          DataColumn(
-                              numeric: true,
-                              label: Text('CASH SALES',
-                                  style: TextStyle(
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 11))),
-                          DataColumn(
-                              numeric: true,
-                              label: Text('CARD / OTHER',
-                                  style: TextStyle(
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 11))),
-                          DataColumn(
-                              numeric: true,
-                              label: Text('TOTAL SALES',
-                                  style: TextStyle(
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 11))),
-                          DataColumn(
-                              numeric: true,
-                              label: Text('COUNTED CASH',
-                                  style: TextStyle(
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 11))),
-                          DataColumn(
-                              numeric: true,
-                              label: Text('VARIANCE',
-                                  style: TextStyle(
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 11))),
-                          DataColumn(
-                              label: Text('ACTION',
-                                  style: TextStyle(
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 11))),
-                        ],
-                        rows: _registerReports.map((r) {
-                          final id = r['id'] ?? 0;
-                          final cashier =
-                              (r['cashier_name'] as String?) ?? 'Unknown';
-                          final status = (r['status'] as String?) ?? 'closed';
-                          final openedAt = (r['opened_at'] as String?) ?? '-';
-                          final closedAt = (r['closed_at'] as String?) ??
-                              (status == 'open' ? 'Active' : '-');
-                          final opening =
-                              (r['opening_amount'] as num?)?.toDouble() ?? 0.0;
-                          final cash =
-                              (r['total_sales_cash'] as num?)?.toDouble() ??
-                                  0.0;
-                          final card =
-                              (r['total_sales_card'] as num?)?.toDouble() ??
-                                  0.0;
-                          final other =
-                              (r['total_sales_other'] as num?)?.toDouble() ??
-                                  0.0;
-                          final totalSales =
-                              (r['total_sales'] as num?)?.toDouble() ??
-                                  (cash + card + other);
-                          final closing =
-                              (r['closing_amount'] as num?)?.toDouble() ?? 0.0;
-                          final diff =
-                              (r['difference'] as num?)?.toDouble() ?? 0.0;
-
-                          return DataRow(
-                            cells: [
-                              DataCell(Text('#$id',
-                                  style: const TextStyle(
-                                      fontWeight: FontWeight.bold,
-                                      fontFamily: 'monospace'))),
-                              DataCell(Text(cashier,
-                                  style: const TextStyle(
-                                      fontWeight: FontWeight.bold))),
-                              DataCell(
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                      horizontal: 8, vertical: 2),
-                                  decoration: BoxDecoration(
-                                    color: status == 'open'
-                                        ? const Color(0xFF10B981)
-                                            .withValues(alpha: 0.15)
-                                        : Colors.grey.withValues(alpha: 0.2),
-                                    borderRadius: BorderRadius.circular(4),
-                                  ),
-                                  child: Text(
-                                    status.toUpperCase(),
-                                    style: TextStyle(
-                                      fontSize: 10,
-                                      fontWeight: FontWeight.bold,
-                                      color: status == 'open'
-                                          ? const Color(0xFF047857)
-                                          : const Color(0xFF475569),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              DataCell(Text(openedAt,
-                                  style: const TextStyle(fontSize: 11))),
-                              DataCell(Text(closedAt,
-                                  style: const TextStyle(fontSize: 11))),
-                              DataCell(
-                                  Text('$cur${opening.toStringAsFixed(2)}')),
-                              DataCell(Text('$cur${cash.toStringAsFixed(2)}',
-                                  style: const TextStyle(
-                                      color: Color(0xFF047857),
-                                      fontWeight: FontWeight.bold))),
-                              DataCell(Text(
-                                  '$cur${(card + other).toStringAsFixed(2)}',
-                                  style: const TextStyle(
-                                      color: Color(0xFF1E40AF)))),
-                              DataCell(Text(
-                                  '$cur${totalSales.toStringAsFixed(2)}',
-                                  style: const TextStyle(
-                                      fontWeight: FontWeight.w900))),
-                              DataCell(Text(
-                                  status == 'closed'
-                                      ? '$cur${closing.toStringAsFixed(2)}'
-                                      : '--',
-                                  style: const TextStyle(
-                                      fontWeight: FontWeight.bold))),
-                              DataCell(
-                                status == 'open'
-                                    ? const Text('--')
-                                    : Text(
-                                        diff == 0.0
-                                            ? 'Match'
-                                            : (diff > 0
-                                                ? '+$cur${diff.toStringAsFixed(2)}'
-                                                : '-$cur${(-diff).toStringAsFixed(2)}'),
-                                        style: TextStyle(
-                                          fontWeight: FontWeight.bold,
-                                          color: diff == 0.0
-                                              ? const Color(0xFF10B981)
-                                              : (diff > 0
-                                                  ? const Color(0xFF047857)
-                                                  : const Color(0xFFEF4444)),
-                                        ),
-                                      ),
-                              ),
-                              DataCell(
-                                IconButton(
-                                  tooltip:
-                                      'View Shift Z-Report / Reconciliation',
-                                  icon: const Icon(Icons.receipt_long_rounded,
-                                      size: 18, color: Color(0xFF4F46E5)),
-                                  onPressed: () => _showShiftZReport(r),
-                                ),
-                              ),
-                            ],
-                          );
-                        }).toList(),
+              // Row 3: Filter & Search Bar
+              Row(
+                children: [
+                  _statusChip('all', 'All Shifts (${_registerReports.length})',
+                      _registerStatusFilter == 'all', (val) {
+                    setState(() => _registerStatusFilter = val);
+                    _reloadRegisters();
+                  }),
+                  const SizedBox(width: 8),
+                  _statusChip('open', 'Open Shifts ($openCount)',
+                      _registerStatusFilter == 'open', (val) {
+                    setState(() => _registerStatusFilter = val);
+                    _reloadRegisters();
+                  }),
+                  const SizedBox(width: 8),
+                  _statusChip(
+                      'closed',
+                      'Closed Shifts (${_registerReports.length - openCount})',
+                      _registerStatusFilter == 'closed', (val) {
+                    setState(() => _registerStatusFilter = val);
+                    _reloadRegisters();
+                  }),
+                  const Spacer(),
+                  SizedBox(
+                    width: 240,
+                    height: 36,
+                    child: TextField(
+                      controller: _registerSearchCtrl,
+                      decoration: InputDecoration(
+                        hintText: 'Search Cashier Name...',
+                        hintStyle: const TextStyle(fontSize: 12),
+                        prefixIcon: const Icon(Icons.search, size: 16),
+                        contentPadding:
+                            const EdgeInsets.symmetric(horizontal: 10),
+                        border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(8)),
                       ),
+                      onChanged: (_) => _reloadRegisters(),
                     ),
                   ),
+                ],
+              ),
+              const SizedBox(height: 12),
+
+              // Row 4: Data Table
+              Expanded(
+                child: _registerReports.isEmpty
+                    ? const Center(
+                        child: Text(
+                            'No cash register shifts logged for this period.'))
+                    : SingleChildScrollView(
+                        child: AppResponsiveTable(
+                          child: DataTable(
+                            headingRowColor: WidgetStateProperty.all(isDark
+                                ? const Color(0xFF0F172A)
+                                : const Color(0xFFF8FAFC)),
+                            columnSpacing: 18,
+                            columns: const [
+                              DataColumn(
+                                  label: Text('# SHIFT',
+                                      style: TextStyle(
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 11))),
+                              DataColumn(
+                                  label: Text('CASHIER',
+                                      style: TextStyle(
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 11))),
+                              DataColumn(
+                                  label: Text('STATUS',
+                                      style: TextStyle(
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 11))),
+                              DataColumn(
+                                  label: Text('SHIFT STARTED',
+                                      style: TextStyle(
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 11))),
+                              DataColumn(
+                                  label: Text('SHIFT CLOSED',
+                                      style: TextStyle(
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 11))),
+                              DataColumn(
+                                  numeric: true,
+                                  label: Text('OPENING',
+                                      style: TextStyle(
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 11))),
+                              DataColumn(
+                                  numeric: true,
+                                  label: Text('CASH SALES',
+                                      style: TextStyle(
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 11))),
+                              DataColumn(
+                                  numeric: true,
+                                  label: Text('CARD / OTHER',
+                                      style: TextStyle(
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 11))),
+                              DataColumn(
+                                  numeric: true,
+                                  label: Text('TOTAL SALES',
+                                      style: TextStyle(
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 11))),
+                              DataColumn(
+                                  numeric: true,
+                                  label: Text('COUNTED CASH',
+                                      style: TextStyle(
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 11))),
+                              DataColumn(
+                                  numeric: true,
+                                  label: Text('VARIANCE',
+                                      style: TextStyle(
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 11))),
+                              DataColumn(
+                                  label: Text('ACTION',
+                                      style: TextStyle(
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 11))),
+                            ],
+                            rows: _registerReports.map((r) {
+                              final id = r['id'] ?? 0;
+                              final cashier =
+                                  (r['cashier_name'] as String?) ?? 'Unknown';
+                              final status =
+                                  (r['status'] as String?) ?? 'closed';
+                              final openedAt =
+                                  (r['opened_at'] as String?) ?? '-';
+                              final closedAt = (r['closed_at'] as String?) ??
+                                  (status == 'open' ? 'Active' : '-');
+                              final opening =
+                                  (r['opening_amount'] as num?)?.toDouble() ??
+                                      0.0;
+                              final cash =
+                                  (r['total_sales_cash'] as num?)?.toDouble() ??
+                                      0.0;
+                              final card =
+                                  (r['total_sales_card'] as num?)?.toDouble() ??
+                                      0.0;
+                              final other = (r['total_sales_other'] as num?)
+                                      ?.toDouble() ??
+                                  0.0;
+                              final totalSales =
+                                  (r['total_sales'] as num?)?.toDouble() ??
+                                      (cash + card + other);
+                              final closing =
+                                  (r['closing_amount'] as num?)?.toDouble() ??
+                                      0.0;
+                              final diff =
+                                  (r['difference'] as num?)?.toDouble() ?? 0.0;
+
+                              return DataRow(
+                                cells: [
+                                  DataCell(Text('#$id',
+                                      style: const TextStyle(
+                                          fontWeight: FontWeight.bold,
+                                          fontFamily: 'monospace'))),
+                                  DataCell(Text(cashier,
+                                      style: const TextStyle(
+                                          fontWeight: FontWeight.bold))),
+                                  DataCell(
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 8, vertical: 2),
+                                      decoration: BoxDecoration(
+                                        color: status == 'open'
+                                            ? const Color(0xFF10B981)
+                                                .withValues(alpha: 0.15)
+                                            : Colors.grey
+                                                .withValues(alpha: 0.2),
+                                        borderRadius: BorderRadius.circular(4),
+                                      ),
+                                      child: Text(
+                                        status.toUpperCase(),
+                                        style: TextStyle(
+                                          fontSize: 10,
+                                          fontWeight: FontWeight.bold,
+                                          color: status == 'open'
+                                              ? const Color(0xFF047857)
+                                              : const Color(0xFF475569),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                  DataCell(Text(openedAt,
+                                      style: const TextStyle(fontSize: 11))),
+                                  DataCell(Text(closedAt,
+                                      style: const TextStyle(fontSize: 11))),
+                                  DataCell(Text(
+                                      '$cur${opening.toStringAsFixed(2)}')),
+                                  DataCell(Text(
+                                      '$cur${cash.toStringAsFixed(2)}',
+                                      style: const TextStyle(
+                                          color: Color(0xFF047857),
+                                          fontWeight: FontWeight.bold))),
+                                  DataCell(Text(
+                                      '$cur${(card + other).toStringAsFixed(2)}',
+                                      style: const TextStyle(
+                                          color: Color(0xFF1E40AF)))),
+                                  DataCell(Text(
+                                      '$cur${totalSales.toStringAsFixed(2)}',
+                                      style: const TextStyle(
+                                          fontWeight: FontWeight.w900))),
+                                  DataCell(Text(
+                                      status == 'closed'
+                                          ? '$cur${closing.toStringAsFixed(2)}'
+                                          : '--',
+                                      style: const TextStyle(
+                                          fontWeight: FontWeight.bold))),
+                                  DataCell(
+                                    status == 'open'
+                                        ? const Text('--')
+                                        : Text(
+                                            diff == 0.0
+                                                ? 'Match'
+                                                : (diff > 0
+                                                    ? '+$cur${diff.toStringAsFixed(2)}'
+                                                    : '-$cur${(-diff).toStringAsFixed(2)}'),
+                                            style: TextStyle(
+                                              fontWeight: FontWeight.bold,
+                                              color: diff == 0.0
+                                                  ? const Color(0xFF10B981)
+                                                  : (diff > 0
+                                                      ? const Color(0xFF047857)
+                                                      : const Color(
+                                                          0xFFEF4444)),
+                                            ),
+                                          ),
+                                  ),
+                                  DataCell(
+                                    IconButton(
+                                      tooltip:
+                                          'View Shift Z-Report / Reconciliation',
+                                      icon: const Icon(
+                                          Icons.receipt_long_rounded,
+                                          size: 18,
+                                          color: Color(0xFF4F46E5)),
+                                      onPressed: () => _showShiftZReport(r),
+                                    ),
+                                  ),
+                                ],
+                              );
+                            }).toList(),
+                          ),
+                        ),
+                      ),
+              ),
+            ],
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 

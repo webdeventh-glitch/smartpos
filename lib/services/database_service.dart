@@ -843,6 +843,13 @@ class DatabaseService {
           endDate: endDate,
           status: status,
           cashierName: cashierName);
+  Future<Map<String, dynamic>> getCashierDailyCollectionReport({
+    DateTime? startDate,
+    DateTime? endDate,
+    String? cashierName,
+  }) =>
+      reportRepo.getCashierDailyCollectionReport(
+          startDate: startDate, endDate: endDate, cashierName: cashierName);
   Future<List<Map<String, dynamic>>> getStockExpiryReport({
     String? filter,
     String? searchQuery,

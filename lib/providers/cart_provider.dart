@@ -363,8 +363,7 @@ class CartNotifier extends Notifier<CartState> {
           explicitPriceGroupId: state.activeSellingPriceGroupId,
           groupPrices: state.sellingPriceGroupPrices,
         );
-    final targetBatch =
-        selectedBatchNumber ?? batchNumber ?? product.batchNumber;
+    final targetBatch = selectedBatchNumber ?? batchNumber;
     final targetExpiry = expiryDate ?? product.expiryDate;
     final isIncomingReturn = quantity < 0;
     final updated = state.items.map((e) => e.clone()).toList();

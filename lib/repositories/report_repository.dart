@@ -1050,4 +1050,200 @@ class ReportRepository extends BaseRepository {
       'convertedTotal': convertedTotal,
     };
   }
+
+  /// Modern POS Cashier & Daily Collection Handover Report.
+  /// Aggregates per-cashier sales, payment-method collections, Khata recoveries,
+  /// cash refunds, cash expenses, and exact Net Cash Handover to Owner.
+  Future<Map<String, dynamic>> getCashierDailyCollectionReport({
+    DateTime? startDate,
+    DateTime? endDate,
+    String? cashierName,
+  }) async {
+    final dfDay = DateFormat('yyyy-MM-dd');
+    final startDay = startDate != null ? dfDay.format(startDate) : null;
+    final endDay = endDate != null ? dfDay.format(endDate) : null;
+    final hasRange = startDay != null && endDay != null;
+    final rangeArgs = hasRange ? [startDay, endDay] : const <dynamic>[];
+
+    final byCashier = <String, Map<String, dynamic>>{};
+    Map<String, dynamic> bucketFor(String rawName) {
+      final clean = rawName.trim().isEmpty ? 'Cashier' : rawName.trim();
+      return byCashier.putIfAbsent(
+          clean,
+          () => {
+                'cashierName': clean,
+                'invoiceCount': 0,
+                'grossSales': 0.0,
+                'creditDue': 0.0,
+                'cashSales': 0.0,
+                'cardSales': 0.0,
+                'bankOtherSales': 0.0,
+                'khataCashCollected': 0.0,
+                'khataBankCollected': 0.0,
+                'cashRefunds': 0.0,
+                'otherRefunds': 0.0,
+                'cashExpenses': 0.0,
+              });
+    }
+
+    // 1. Final Sales per cashier
+    final salesRows = await db.rawQuery(
+      "SELECT COALESCE(NULLIF(TRIM(user_name), ''), 'Cashier') AS cashier, "
+      "COUNT(*) AS cnt, "
+      "COALESCE(SUM(total_amount), 0.0) AS gross_sales, "
+      "COALESCE(SUM(MAX(total_amount - paid_amount, 0)), 0.0) AS credit_due, "
+      "COALESCE(SUM(CASE WHEN LOWER(payment_method) = 'cash' THEN paid_amount ELSE 0 END), 0.0) AS cash_paid, "
+      "COALESCE(SUM(CASE WHEN LOWER(payment_method) = 'card' THEN paid_amount ELSE 0 END), 0.0) AS card_paid, "
+      "COALESCE(SUM(CASE WHEN LOWER(payment_method) NOT IN ('cash', 'card') THEN paid_amount ELSE 0 END), 0.0) AS other_paid "
+      "FROM sales "
+      "WHERE deleted_at IS NULL AND sale_status = 'final' "
+      "${hasRange ? 'AND substr(created_at, 1, 10) >= ? AND substr(created_at, 1, 10) <= ? ' : ''}"
+      "GROUP BY cashier",
+      rangeArgs,
+    );
+    for (final r in salesRows) {
+      final b = bucketFor((r['cashier'] as String?) ?? 'Cashier');
+      b['invoiceCount'] =
+          (b['invoiceCount'] as int) + ((r['cnt'] as num?)?.toInt() ?? 0);
+      b['grossSales'] = (b['grossSales'] as double) +
+          ((r['gross_sales'] as num?)?.toDouble() ?? 0.0);
+      b['creditDue'] = (b['creditDue'] as double) +
+          ((r['credit_due'] as num?)?.toDouble() ?? 0.0);
+      b['cashSales'] = (b['cashSales'] as double) +
+          ((r['cash_paid'] as num?)?.toDouble() ?? 0.0);
+      b['cardSales'] = (b['cardSales'] as double) +
+          ((r['card_paid'] as num?)?.toDouble() ?? 0.0);
+      b['bankOtherSales'] = (b['bankOtherSales'] as double) +
+          ((r['other_paid'] as num?)?.toDouble() ?? 0.0);
+    }
+
+    // 2. Customer Khata / Due Collections per cashier
+    try {
+      final khataRows = await db.rawQuery(
+        "SELECT COALESCE(NULLIF(TRIM(created_by), ''), 'Cashier') AS cashier, "
+        "COALESCE(SUM(CASE WHEN LOWER(payment_method) = 'cash' THEN amount ELSE 0 END), 0.0) AS khata_cash, "
+        "COALESCE(SUM(CASE WHEN LOWER(payment_method) != 'cash' THEN amount ELSE 0 END), 0.0) AS khata_bank "
+        "FROM payment_transactions "
+        "WHERE transaction_type IN ('customer_payment', 'contact_payment') "
+        "AND COALESCE(cheque_status, '') NOT IN ('bounced', 'cancelled') "
+        "${hasRange ? 'AND substr(transaction_date, 1, 10) >= ? AND substr(transaction_date, 1, 10) <= ? ' : ''}"
+        "GROUP BY cashier",
+        rangeArgs,
+      );
+      for (final r in khataRows) {
+        final b = bucketFor((r['cashier'] as String?) ?? 'Cashier');
+        b['khataCashCollected'] = (b['khataCashCollected'] as double) +
+            ((r['khata_cash'] as num?)?.toDouble() ?? 0.0);
+        b['khataBankCollected'] = (b['khataBankCollected'] as double) +
+            ((r['khata_bank'] as num?)?.toDouble() ?? 0.0);
+      }
+    } catch (_) {}
+
+    // 3. Sale Returns / Refunds per cashier
+    try {
+      final retRows = await db.rawQuery(
+        "SELECT COALESCE(NULLIF(TRIM(created_by), ''), 'Cashier') AS cashier, "
+        "COALESCE(SUM(CASE WHEN LOWER(refund_method) = 'cash' THEN refund_amount ELSE 0 END), 0.0) AS cash_ref, "
+        "COALESCE(SUM(CASE WHEN LOWER(refund_method) != 'cash' THEN refund_amount ELSE 0 END), 0.0) AS other_ref "
+        "FROM sale_returns "
+        "${hasRange ? 'WHERE substr(date, 1, 10) >= ? AND substr(date, 1, 10) <= ? ' : ''}"
+        "GROUP BY cashier",
+        rangeArgs,
+      );
+      for (final r in retRows) {
+        final b = bucketFor((r['cashier'] as String?) ?? 'Cashier');
+        b['cashRefunds'] = (b['cashRefunds'] as double) +
+            ((r['cash_ref'] as num?)?.toDouble() ?? 0.0);
+        b['otherRefunds'] = (b['otherRefunds'] as double) +
+            ((r['other_ref'] as num?)?.toDouble() ?? 0.0);
+      }
+    } catch (_) {}
+
+    // 4. Cash Expenses per cashier (net of expense refunds)
+    try {
+      final expRows = await db.rawQuery(
+        "SELECT COALESCE(NULLIF(TRIM(expense_for_user), ''), 'Cashier') AS cashier, "
+        "COALESCE(SUM(CASE WHEN COALESCE(is_refund, 0) = 1 THEN -COALESCE(paid_amount, amount) ELSE COALESCE(paid_amount, amount) END), 0.0) AS cash_exp "
+        "FROM expenses "
+        "WHERE deleted_at IS NULL AND LOWER(payment_method) = 'cash' "
+        "${hasRange ? 'AND substr(date, 1, 10) >= ? AND substr(date, 1, 10) <= ? ' : ''}"
+        "GROUP BY cashier",
+        rangeArgs,
+      );
+      for (final r in expRows) {
+        final b = bucketFor((r['cashier'] as String?) ?? 'Cashier');
+        b['cashExpenses'] = (b['cashExpenses'] as double) +
+            ((r['cash_exp'] as num?)?.toDouble() ?? 0.0);
+      }
+    } catch (_) {}
+
+    final allNames = byCashier.keys.toList()..sort();
+    final filterClean = cashierName?.trim().toLowerCase() ?? '';
+
+    final rows = <Map<String, dynamic>>[];
+    int sumInvoices = 0;
+    double sumGross = 0.0, sumDue = 0.0, sumCashSales = 0.0, sumCardBank = 0.0;
+    double sumKhataCash = 0.0,
+        sumKhataBank = 0.0,
+        sumCashRef = 0.0,
+        sumCashExp = 0.0;
+    double sumTotalCollection = 0.0, sumNetCashHandover = 0.0;
+
+    for (final name in allNames) {
+      if (filterClean.isNotEmpty &&
+          filterClean != 'all' &&
+          name.toLowerCase() != filterClean) {
+        continue;
+      }
+      final b = byCashier[name]!;
+      final cashSales = b['cashSales'] as double;
+      final cardSales = b['cardSales'] as double;
+      final bankOther = b['bankOtherSales'] as double;
+      final khataCash = b['khataCashCollected'] as double;
+      final khataBank = b['khataBankCollected'] as double;
+      final cashRef = b['cashRefunds'] as double;
+      final cashExp = b['cashExpenses'] as double;
+
+      final totalCol = double.parse(
+        (cashSales + cardSales + bankOther + khataCash + khataBank)
+            .toStringAsFixed(2),
+      );
+      final netCash = double.parse(
+        (cashSales + khataCash - cashRef - cashExp).toStringAsFixed(2),
+      );
+      b['totalCollection'] = totalCol;
+      b['netCashHandover'] = netCash;
+      rows.add(b);
+
+      sumInvoices += b['invoiceCount'] as int;
+      sumGross += b['grossSales'] as double;
+      sumDue += b['creditDue'] as double;
+      sumCashSales += cashSales;
+      sumCardBank += cardSales + bankOther;
+      sumKhataCash += khataCash;
+      sumKhataBank += khataBank;
+      sumCashRef += cashRef;
+      sumCashExp += cashExp;
+      sumTotalCollection += totalCol;
+      sumNetCashHandover += netCash;
+    }
+
+    return {
+      'cashiers': rows,
+      'cashierNames': allNames,
+      'summary': {
+        'invoiceCount': sumInvoices,
+        'grossSales': double.parse(sumGross.toStringAsFixed(2)),
+        'creditDue': double.parse(sumDue.toStringAsFixed(2)),
+        'cashSales': double.parse(sumCashSales.toStringAsFixed(2)),
+        'cardBankSales': double.parse(sumCardBank.toStringAsFixed(2)),
+        'khataCashCollected': double.parse(sumKhataCash.toStringAsFixed(2)),
+        'khataBankCollected': double.parse(sumKhataBank.toStringAsFixed(2)),
+        'cashRefunds': double.parse(sumCashRef.toStringAsFixed(2)),
+        'cashExpenses': double.parse(sumCashExp.toStringAsFixed(2)),
+        'totalCollection': double.parse(sumTotalCollection.toStringAsFixed(2)),
+        'netCashHandover': double.parse(sumNetCashHandover.toStringAsFixed(2)),
+      },
+    };
+  }
 }

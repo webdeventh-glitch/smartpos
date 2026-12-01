@@ -1349,10 +1349,11 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
           variation: chosen,
           batchNumber: selectedBatchNumber,
           expiryDate: selectedExpiryDate,
-          customUnitPrice:
-              selectedBatch != null && selectedBatch.sellingPrice > 0
-                  ? selectedBatch.sellingPrice
-                  : null,
+          customUnitPrice: widget.settings.isPharmacy &&
+                  selectedBatch != null &&
+                  selectedBatch.sellingPrice > 0
+              ? selectedBatch.sellingPrice
+              : null,
           selectedBatchNumber: selectedBatchNumber,
         );
     _applyProductTaxIfConfigured(product);
@@ -2046,10 +2047,11 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
           mergeByUnitPrice: true,
           batchNumber: selectedBatchNumber,
           expiryDate: selectedExpiryDate,
-          customUnitPrice:
-              selectedBatch != null && selectedBatch.sellingPrice > 0
-                  ? selectedBatch.sellingPrice
-                  : null,
+          customUnitPrice: widget.settings.isPharmacy &&
+                  selectedBatch != null &&
+                  selectedBatch.sellingPrice > 0
+              ? selectedBatch.sellingPrice
+              : null,
           selectedBatchNumber: selectedBatchNumber,
         );
     _applyProductTaxIfConfigured(product);
