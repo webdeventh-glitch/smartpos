@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../services/localization_service.dart';
+import '../theme/app_theme_tokens.dart';
 
 class StatusPill extends StatelessWidget {
   final String status;
@@ -9,6 +10,8 @@ class StatusPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = AppColorTokens.of(context);
+    final scheme = Theme.of(context).colorScheme;
     Color bg;
     Color fg;
     final String label =
@@ -18,46 +21,48 @@ class StatusPill extends StatelessWidget {
       case 'paid':
       case 'final':
       case 'received':
-        bg = const Color(0xFFDEF7EC);
-        fg = const Color(0xFF03543F);
+        bg = tokens.successContainer;
+        fg = tokens.onSuccessContainer;
         break;
       case 'partial':
       case 'pending':
-        bg = const Color(0xFFFEF08A);
-        fg = const Color(0xFF713F12);
+        bg = tokens.warningContainer;
+        fg = tokens.onWarningContainer;
         break;
       case 'due':
       case 'out_of_stock':
-        bg = const Color(0xFFFDE8E8);
-        fg = const Color(0xFF9B1C1C);
+        bg = tokens.dangerContainer;
+        fg = tokens.onDangerContainer;
         break;
       case 'low_stock':
-        bg = const Color(0xFFFED7AA);
-        fg = const Color(0xFF9A3412);
+        bg = tokens.warningContainer;
+        fg = tokens.onWarningContainer;
         break;
       case 'in_stock':
-        bg = const Color(0xFFE1EFFE);
-        fg = const Color(0xFF1E429F);
+        bg = tokens.infoContainer;
+        fg = tokens.onInfoContainer;
         break;
       case 'draft':
       case 'quotation':
       case 'suspended':
-        bg = const Color(0xFFF3F4F6);
-        fg = const Color(0xFF374151);
+        bg = scheme.surfaceContainer;
+        fg = tokens.textSecondary;
         break;
       default:
-        bg = const Color(0xFFE5E7EB);
-        fg = const Color(0xFF1F2937);
+        bg = scheme.surfaceContainer;
+        fg = tokens.textPrimary;
     }
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
         color: bg,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(AppRadius.pill),
       ),
       child: Text(
         label,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
         style: TextStyle(
           color: fg,
           fontSize: 11,

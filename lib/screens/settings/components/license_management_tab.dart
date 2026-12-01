@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../widgets/app_toast.dart';
 import 'package:flutter/services.dart';
 import '../../../models/models.dart';
 import '../../../services/database_service.dart';
@@ -67,7 +68,7 @@ class _LicenseManagementTabState extends State<LicenseManagementTab> {
     final key = QulopService.sanitizeKeyInput(_purchaseKeyCtrl.text);
     _purchaseKeyCtrl.text = key;
     if (key.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppToast.of(context).showSnackBar(
         const SnackBar(
             content: Text('Please enter a purchase key to activate'),
             backgroundColor: Colors.orange),
@@ -135,7 +136,7 @@ class _LicenseManagementTabState extends State<LicenseManagementTab> {
 
     if (mounted) {
       setState(() => _currentLicenseStatus = verification);
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppToast.of(context).showSnackBar(
         SnackBar(
           content:
               Text('License Activated Successfully! ${verification.message}'),
@@ -215,7 +216,7 @@ class _LicenseManagementTabState extends State<LicenseManagementTab> {
                           label: const Text('Copy HWID'),
                           onPressed: () {
                             Clipboard.setData(ClipboardData(text: _hostHwId));
-                            ScaffoldMessenger.of(context).showSnackBar(
+                            AppToast.of(context).showSnackBar(
                               const SnackBar(
                                   content:
                                       Text('Hardware ID copied to clipboard!'),
@@ -234,7 +235,7 @@ class _LicenseManagementTabState extends State<LicenseManagementTab> {
                           label: const Text('Copy MAC'),
                           onPressed: () {
                             Clipboard.setData(ClipboardData(text: _hostMac));
-                            ScaffoldMessenger.of(context).showSnackBar(
+                            AppToast.of(context).showSnackBar(
                               const SnackBar(
                                   content:
                                       Text('MAC Address copied to clipboard!'),

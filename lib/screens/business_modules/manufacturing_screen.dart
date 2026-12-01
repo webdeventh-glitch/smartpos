@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../widgets/app_toast.dart';
 import '../../models/models.dart';
 import '../../services/database_service.dart';
 import '../../services/localization_service.dart';
@@ -849,7 +850,7 @@ class _ManufacturingScreenState extends State<ManufacturingScreen>
                           if (isSubmittingRun) return;
                           if (matchedProduct == null ||
                               matchedProduct.id == null) {
-                            ScaffoldMessenger.of(context).showSnackBar(
+                            AppToast.of(context).showSnackBar(
                               const SnackBar(
                                 content: Text(
                                     'Cannot complete production run: BOM recipe is not linked to any existing finished product in catalog.'),
@@ -990,7 +991,7 @@ class _ManufacturingScreenState extends State<ManufacturingScreen>
                               final rawMsg = rawMaterialsDeducted > 0
                                   ? ' & $rawMaterialsDeducted raw materials deducted'
                                   : '';
-                              ScaffoldMessenger.of(context).showSnackBar(
+                              AppToast.of(context).showSnackBar(
                                 SnackBar(
                                   content: Text(
                                       'Work Order $woNo completed: +${producedQty.toInt()} units added to finished stock$rawMsg!'),
@@ -1062,7 +1063,7 @@ class _ManufacturingScreenState extends State<ManufacturingScreen>
 
     if (mounted) {
       setState(() {});
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppToast.of(context).showSnackBar(
         SnackBar(
           content: Text('${wo['orderNo']} advanced to $nextStage!'),
           backgroundColor: const Color(0xFF14B8A6),
@@ -1339,7 +1340,7 @@ class _ManufacturingScreenState extends State<ManufacturingScreen>
                                   setState(() {
                                     _workOrders.insert(0, order);
                                   });
-                                  ScaffoldMessenger.of(context).showSnackBar(
+                                  AppToast.of(context).showSnackBar(
                                     SnackBar(
                                         content: Text(
                                             'Production Work Order created for ${b['product']}')),

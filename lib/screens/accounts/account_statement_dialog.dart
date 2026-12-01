@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
+import '../../widgets/app_toast.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import '../../models/models.dart';
 import '../../services/database_service.dart';
 import '../../services/localization_service.dart';
+import '../../widgets/responsive_layout_primitives.dart';
 
 class AccountStatementDialog extends StatefulWidget {
   final PaymentAccount account;
@@ -155,7 +157,7 @@ class _AccountStatementDialogState extends State<AccountStatementDialog> {
     buffer.writeln('========================================');
 
     Clipboard.setData(ClipboardData(text: buffer.toString()));
-    ScaffoldMessenger.of(context).showSnackBar(
+    AppToast.of(context).showSnackBar(
       SnackBar(
         content:
             Text(PosLocalization.tr('Account statement copied to clipboard!')),
@@ -188,7 +190,11 @@ class _AccountStatementDialogState extends State<AccountStatementDialog> {
       backgroundColor: Colors.transparent,
       insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
       child: Container(
-        width: 1050,
+        constraints: BoxConstraints(
+          maxWidth: 1050,
+          maxHeight: MediaQuery.sizeOf(context).height * 0.88,
+        ),
+        width: MediaQuery.sizeOf(context).width - 40,
         height: 720,
         decoration: BoxDecoration(
           color: isDark ? const Color(0xFF0F172A) : Colors.white,
@@ -553,8 +559,7 @@ class _AccountStatementDialogState extends State<AccountStatementDialog> {
   Widget _buildEntriesTable(String cur, bool isDark) {
     return SingleChildScrollView(
       scrollDirection: Axis.vertical,
-      child: SizedBox(
-        width: double.infinity,
+      child: AppResponsiveTable(
         child: DataTable(
           headingRowHeight: 40,
           dataRowMinHeight: 44,

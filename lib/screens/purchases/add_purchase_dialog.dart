@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
+import '../../widgets/app_toast.dart';
 import 'package:intl/intl.dart';
 import '../../models/models.dart';
 import '../../services/database_service.dart';
@@ -179,7 +180,7 @@ class _AddPurchaseDialogState extends State<AddPurchaseDialog> {
       _addProductToBill(match);
       _barcodeSearchCtrl.clear();
     } else {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppToast.of(context).showSnackBar(
         SnackBar(
           content: Text('No product matched: "$query"'),
           backgroundColor: Colors.orange,
@@ -231,7 +232,7 @@ class _AddPurchaseDialogState extends State<AddPurchaseDialog> {
 
   Future<void> _savePurchase() async {
     if (_selectedSupplier == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppToast.of(context).showSnackBar(
         SnackBar(
             content: Text(PosLocalization.tr('Please select a supplier.')),
             backgroundColor: Colors.orange),
@@ -240,7 +241,7 @@ class _AddPurchaseDialogState extends State<AddPurchaseDialog> {
     }
 
     if (_lineItems.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppToast.of(context).showSnackBar(
         SnackBar(
             content: Text(PosLocalization.tr(
                 'Please add at least one product item to the purchase bill.')),
@@ -293,7 +294,7 @@ class _AddPurchaseDialogState extends State<AddPurchaseDialog> {
       widget.onPurchaseSaved();
       if (mounted) {
         Navigator.pop(context);
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppToast.of(context).showSnackBar(
           SnackBar(
             content: Text(
                 'Purchase Bill $refNo recorded successfully (${_lineItems.length} items restocked).'),
@@ -303,7 +304,7 @@ class _AddPurchaseDialogState extends State<AddPurchaseDialog> {
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppToast.of(context).showSnackBar(
           SnackBar(
               content: Text('Failed to save purchase: $e'),
               backgroundColor: Colors.red),

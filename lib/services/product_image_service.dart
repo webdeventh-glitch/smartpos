@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:typed_data';
 import 'dart:ui' show Color;
 import 'package:image/image.dart' as img;
@@ -47,6 +48,9 @@ class ProductImageService {
 
   /// Copies, resizes (max [maxDimension]px), and compresses [sourcePath] into
   /// `SmartPOS/product_images/`. Returns the managed file path, or `null` if invalid.
+  ///
+  /// Heavy image decoding/resizing/encoding runs in a background [Isolate] so
+  /// the UI thread never freezes while processing large product photos.
   static Future<String?> saveCompressedProductImage(
     String sourcePath, {
     String? existingImagePath,
@@ -68,39 +72,35 @@ class ProductImageService {
 
       _sequence++;
       final stamp = '${DateTime.now().millisecondsSinceEpoch}_$_sequence';
-      final decoded = _tryDecode(bytes);
+      final dirPath = dir.path;
+      final sourceExt = p.extension(sourcePath).toLowerCase();
 
-      String destination;
-      Uint8List outputBytes;
+      // Run all CPU-heavy image work in a background isolate to avoid UI jank.
+      final result = await Isolate.run(() {
+        return _processImageInIsolate(
+          bytes,
+          dirPath,
+          stamp,
+          sourceExt,
+          maxDimension,
+          jpegQuality,
+        );
+      });
 
-      if (decoded != null) {
-        final resized = _resizeIfNeeded(decoded, maxDimension);
-        final needsAlpha = _hasTransparentPixels(resized);
-        if (needsAlpha) {
-          destination = p.join(dir.path, 'prod_$stamp.png');
-          outputBytes = Uint8List.fromList(img.encodePng(resized, level: 6));
-        } else {
-          destination = p.join(dir.path, 'prod_$stamp.jpg');
-          outputBytes =
-              Uint8List.fromList(img.encodeJpg(resized, quality: jpegQuality));
-        }
-      } else {
-        final rawExt = p.extension(sourcePath).toLowerCase();
-        final ext = rawExt.isEmpty ? '.jpg' : rawExt;
-        destination = p.join(dir.path, 'prod_$stamp$ext');
-        outputBytes = bytes;
-      }
+      if (result == null) return null;
 
-      await File(destination).writeAsBytes(outputBytes, flush: true);
+      await File(result.destination)
+          .writeAsBytes(result.outputBytes, flush: true);
 
-      if (existingImagePath != null && existingImagePath != destination) {
+      if (existingImagePath != null &&
+          existingImagePath != result.destination) {
         await deleteManagedImage(
           existingImagePath,
           directoryOverride: directoryOverride,
         );
       }
 
-      return destination;
+      return result.destination;
     } catch (e, st) {
       AppLogger.warning(
         'ProductImageService',
@@ -109,6 +109,37 @@ class ProductImageService {
         st,
       );
       return null;
+    }
+  }
+
+  /// Pure-data result from the isolate so no dart:ui types cross the boundary.
+  static _ImageProcessResult? _processImageInIsolate(
+    Uint8List bytes,
+    String dirPath,
+    String stamp,
+    String sourceExt,
+    int maxDimension,
+    int jpegQuality,
+  ) {
+    final decoded = _tryDecode(bytes);
+
+    if (decoded != null) {
+      final resized = _resizeIfNeeded(decoded, maxDimension);
+      final needsAlpha = _hasTransparentPixels(resized);
+      if (needsAlpha) {
+        final dest = p.join(dirPath, 'prod_$stamp.png');
+        final out = Uint8List.fromList(img.encodePng(resized, level: 6));
+        return _ImageProcessResult(dest, out);
+      } else {
+        final dest = p.join(dirPath, 'prod_$stamp.jpg');
+        final out =
+            Uint8List.fromList(img.encodeJpg(resized, quality: jpegQuality));
+        return _ImageProcessResult(dest, out);
+      }
+    } else {
+      final ext = sourceExt.isEmpty ? '.jpg' : sourceExt;
+      final dest = p.join(dirPath, 'prod_$stamp$ext');
+      return _ImageProcessResult(dest, bytes);
     }
   }
 
@@ -177,4 +208,12 @@ class ProductImageService {
     }
     return false;
   }
+}
+
+/// Lightweight data class to pass image processing results out of an isolate
+/// (no dart:ui types — only primitives and byte buffers).
+class _ImageProcessResult {
+  final String destination;
+  final Uint8List outputBytes;
+  _ImageProcessResult(this.destination, this.outputBytes);
 }

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../widgets/app_toast.dart';
 import '../../models/models.dart';
 import '../../services/app_logger.dart';
 import '../../services/database_service.dart';
@@ -126,7 +127,7 @@ class _QuickCustomerDialogState extends State<QuickCustomerDialog> {
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppToast.of(context).showSnackBar(
           SnackBar(
               content: Text('Error saving customer: $e'),
               backgroundColor: Colors.red),

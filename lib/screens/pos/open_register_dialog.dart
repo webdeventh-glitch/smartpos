@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../widgets/app_toast.dart';
 import '../../models/models.dart';
 import '../../services/database_service.dart';
 import '../../services/auth_service.dart';
@@ -75,7 +76,7 @@ class _OpenRegisterDialogState extends State<OpenRegisterDialog> {
         final currency = widget.settings.currencySymbol.isNotEmpty
             ? widget.settings.currencySymbol
             : 'Rs';
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppToast.of(context).showSnackBar(
           SnackBar(
             content: Row(
               children: [

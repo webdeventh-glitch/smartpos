@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
+import '../../../widgets/app_toast.dart';
 import '../../../models/models.dart';
 import '../../../services/app_logger.dart';
 import '../../../services/backup_update_service.dart';
@@ -104,7 +105,7 @@ class _SoftwareUpdateBackupTabState extends State<SoftwareUpdateBackupTab> {
       final file = await BackupUpdateService.instance.createBackup();
       await _loadBackups();
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppToast.of(context).showSnackBar(
           SnackBar(
             backgroundColor: const Color(0xFF10B981),
             content: Text('Instant database backup saved:\n${file.path}'),
@@ -113,7 +114,7 @@ class _SoftwareUpdateBackupTabState extends State<SoftwareUpdateBackupTab> {
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppToast.of(context).showSnackBar(
           SnackBar(
               backgroundColor: Colors.red,
               content: Text('Backup creation failed: $e')),
@@ -209,7 +210,7 @@ class _SoftwareUpdateBackupTabState extends State<SoftwareUpdateBackupTab> {
         }
       } catch (e) {
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
+          AppToast.of(context).showSnackBar(
             SnackBar(
                 backgroundColor: Colors.red,
                 content: Text('Restore error: $e')),
@@ -250,7 +251,7 @@ class _SoftwareUpdateBackupTabState extends State<SoftwareUpdateBackupTab> {
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppToast.of(context).showSnackBar(
           SnackBar(
               backgroundColor: Colors.red,
               content: Text('Update check failed: $e')),
@@ -276,7 +277,7 @@ class _SoftwareUpdateBackupTabState extends State<SoftwareUpdateBackupTab> {
             _updateStatusMessage =
                 prep['error']?.toString() ?? 'Failed preparing update.';
           });
-          ScaffoldMessenger.of(context).showSnackBar(
+          AppToast.of(context).showSnackBar(
             SnackBar(
                 backgroundColor: Colors.red,
                 content: Text(prep['error']?.toString() ?? 'Update failed')),
@@ -296,7 +297,7 @@ class _SoftwareUpdateBackupTabState extends State<SoftwareUpdateBackupTab> {
       );
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppToast.of(context).showSnackBar(
           SnackBar(
               backgroundColor: Colors.red,
               content: Text('Update application error: $e')),
@@ -310,7 +311,7 @@ class _SoftwareUpdateBackupTabState extends State<SoftwareUpdateBackupTab> {
   Future<void> _applyOfflineUpdate() async {
     final pathVal = _offlinePkgCtrl.text.trim();
     if (pathVal.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppToast.of(context).showSnackBar(
         const SnackBar(
             backgroundColor: Colors.orange,
             content: Text('Please enter installer or package file path.')),
@@ -329,14 +330,14 @@ class _SoftwareUpdateBackupTabState extends State<SoftwareUpdateBackupTab> {
           setState(() {
             _updateStatusMessage = '${res['message']}';
           });
-          ScaffoldMessenger.of(context).showSnackBar(
+          AppToast.of(context).showSnackBar(
             const SnackBar(
               backgroundColor: Color(0xFF10B981),
               content: Text('Pre-update backup created & update verified!'),
             ),
           );
         } else {
-          ScaffoldMessenger.of(context).showSnackBar(
+          AppToast.of(context).showSnackBar(
             SnackBar(
                 backgroundColor: Colors.red,
                 content: Text('Error: ${res['error']}')),
@@ -345,7 +346,7 @@ class _SoftwareUpdateBackupTabState extends State<SoftwareUpdateBackupTab> {
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppToast.of(context).showSnackBar(
           SnackBar(
               backgroundColor: Colors.red,
               content: Text('Offline update error: $e')),
@@ -362,7 +363,7 @@ class _SoftwareUpdateBackupTabState extends State<SoftwareUpdateBackupTab> {
       if (LocalApiService.instance.isRunning) {
         await LocalApiService.instance.stopServer();
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
+          AppToast.of(context).showSnackBar(
             const SnackBar(
                 content: Text('Embedded Local REST API server stopped.')),
           );
@@ -371,7 +372,7 @@ class _SoftwareUpdateBackupTabState extends State<SoftwareUpdateBackupTab> {
         final ok = await LocalApiService.instance
             .startServer(port: widget.settings.serverPort);
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
+          AppToast.of(context).showSnackBar(
             SnackBar(
               backgroundColor: ok ? const Color(0xFF10B981) : Colors.red,
               content: Text(
@@ -481,7 +482,7 @@ class _SoftwareUpdateBackupTabState extends State<SoftwareUpdateBackupTab> {
                       onPressed: _isUpdatingEncryptionKey
                           ? null
                           : () async {
-                              final messenger = ScaffoldMessenger.of(context);
+                              final messenger = AppToast.of(context);
                               final phrase = _encPassphraseCtrl.text.trim();
                               if (phrase.length < 8) {
                                 messenger.showSnackBar(
@@ -1151,7 +1152,7 @@ class _SoftwareUpdateBackupTabState extends State<SoftwareUpdateBackupTab> {
                                       ? null
                                       : () async {
                                           final messenger =
-                                              ScaffoldMessenger.of(context);
+                                              AppToast.of(context);
                                           setState(() =>
                                               _isSavingBackupSchedule = true);
                                           try {

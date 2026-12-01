@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../widgets/app_toast.dart';
 import '../../../models/models.dart';
 import '../../../services/database_service.dart';
 
@@ -462,7 +463,7 @@ class LocationsTab extends StatelessWidget {
               onPressed: () async {
                 final name = nameCtrl.text.trim();
                 if (name.isEmpty) {
-                  ScaffoldMessenger.of(context).showSnackBar(
+                  AppToast.of(context).showSnackBar(
                     const SnackBar(
                       content: Text('Please enter location/branch name'),
                       backgroundColor: Colors.red,
@@ -513,7 +514,7 @@ class LocationsTab extends StatelessWidget {
                 if (ctx.mounted) Navigator.pop(ctx);
                 onLocationsChanged();
                 if (context.mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
+                  AppToast.of(context).showSnackBar(
                     SnackBar(
                       content: Text(
                         isEdit
@@ -540,7 +541,7 @@ class LocationsTab extends StatelessWidget {
     if (loc.isActive) {
       final activeCount = locations.where((l) => l.isActive).length;
       if (activeCount <= 1) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppToast.of(context).showSnackBar(
           const SnackBar(
             content:
                 Text('Cannot deactivate the only active business location.'),
@@ -555,7 +556,7 @@ class LocationsTab extends StatelessWidget {
     await db.updateBusinessLocation(updated);
     onLocationsChanged();
     if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppToast.of(context).showSnackBar(
         SnackBar(
           content: Text(
             'Location "${loc.name}" is now ${updated.isActive ? "Active" : "Inactive"}.',
@@ -572,7 +573,7 @@ class LocationsTab extends StatelessWidget {
     BusinessLocation loc,
   ) async {
     if (locations.length <= 1) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppToast.of(context).showSnackBar(
         const SnackBar(
           content: Text('Cannot delete the primary/only business location.'),
           backgroundColor: Color(0xFFEF4444),
@@ -611,7 +612,7 @@ class LocationsTab extends StatelessWidget {
       await db.deleteBusinessLocation(loc.id!);
       onLocationsChanged();
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppToast.of(context).showSnackBar(
           SnackBar(
             content: Text('Location "${loc.name}" deleted.'),
             backgroundColor: const Color(0xFF10B981),

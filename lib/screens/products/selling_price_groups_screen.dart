@@ -1,5 +1,6 @@
 import 'dart:math';
 import 'package:flutter/material.dart';
+import '../../widgets/app_toast.dart';
 import '../../models/models.dart';
 import '../../services/database_service.dart';
 import '../../services/localization_service.dart';
@@ -409,7 +410,7 @@ class _SellingPriceGroupsScreenState extends State<SellingPriceGroupsScreen> {
                   await db.saveProductGroupPricesBatch(group.id!, nextMap);
                   if (ctx.mounted) Navigator.pop(ctx);
                   if (mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
+                    AppToast.of(context).showSnackBar(
                       SnackBar(
                         content: Text(
                             'Saved ${nextMap.length} product prices for "${group.name}".'),

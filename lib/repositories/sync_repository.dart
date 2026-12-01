@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 import '../services/app_logger.dart';
 import '../services/database_service.dart';
 import '../services/mysql_service.dart';
@@ -11,6 +12,7 @@ class SyncRepository extends BaseRepository {
   /// Triggers background synchronization of queued records into MySQL.
   void triggerAsyncMySqlSync() {
     if (DatabaseService.suppressSync || !db.isOpen) return;
+    if (Platform.environment.containsKey('FLUTTER_TEST')) return;
     dbService.settingsRepo.getBusinessSettings().then((s) {
       if (!db.isOpen) return;
       if (s.isMySql) {
@@ -30,7 +32,8 @@ class SyncRepository extends BaseRepository {
     required String action,
     required Map<String, dynamic> payload,
   }) async {
-    return await db.insert('sync_queue', {
+    if (DatabaseService.suppressSync) return 0;
+    final id = await db.insert('sync_queue', {
       'entity_type': entityType,
       'entity_id': entityId,
       'action': action,
@@ -39,6 +42,8 @@ class SyncRepository extends BaseRepository {
       'retry_count': 0,
       'created_at': DateTime.now().toIso8601String(),
     });
+    DatabaseService.onSyncQueueUpdated?.call();
+    return id;
   }
 
   Future<List<Map<String, dynamic>>> getPendingSyncItems(
@@ -64,6 +69,7 @@ class SyncRepository extends BaseRepository {
       );
     }
     await batch.commit(noResult: true);
+    DatabaseService.onSyncQueueUpdated?.call();
   }
 
   Future<void> markSyncItemFailed(int id, String error) async {
@@ -74,6 +80,7 @@ class SyncRepository extends BaseRepository {
           last_error = ? 
       WHERE id = ?
     ''', [error, id]);
+    DatabaseService.onSyncQueueUpdated?.call();
   }
 
   /// Increments retry_count for transient failures and marks item `'failed'`
@@ -95,6 +102,7 @@ class SyncRepository extends BaseRepository {
       ''', [maxRetries, error, id]);
     }
     await batch.commit(noResult: true);
+    DatabaseService.onSyncQueueUpdated?.call();
   }
 
   Future<int> getPendingSyncCount() async {
@@ -113,6 +121,7 @@ class SyncRepository extends BaseRepository {
 
   Future<void> clearCompletedSyncLogs() async {
     await db.delete('sync_queue', where: "status = 'synced'");
+    DatabaseService.onSyncQueueUpdated?.call();
   }
 
   /// Step 7.6: Resolves offline-first sync conflicts via Last-Write-Wins (LWW)

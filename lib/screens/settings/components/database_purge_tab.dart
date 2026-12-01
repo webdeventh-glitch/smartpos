@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../widgets/app_toast.dart';
 import '../../../models/models.dart';
 import '../../../services/app_logger.dart';
 import '../../../services/database_service.dart';
@@ -195,7 +196,7 @@ class _DatabasePurgeTabState extends State<DatabasePurgeTab> {
       await db.purgeAllBusinessData();
       await _loadDbStats();
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppToast.of(context).showSnackBar(
           const SnackBar(
             content: Text(
               'Database successfully purged! All products and sales have been cleared.',
@@ -206,7 +207,7 @@ class _DatabasePurgeTabState extends State<DatabasePurgeTab> {
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppToast.of(context).showSnackBar(
           SnackBar(
             content: Text('Purge failed: $e'),
             backgroundColor: Colors.red,
@@ -343,7 +344,7 @@ class _DatabasePurgeTabState extends State<DatabasePurgeTab> {
     widget.onSettingsUpdated(updated);
 
     if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppToast.of(context).showSnackBar(
         SnackBar(
           content: Text(statusMessage),
           backgroundColor: const Color(0xFF10B981),
@@ -370,7 +371,7 @@ class _DatabasePurgeTabState extends State<DatabasePurgeTab> {
           _dbUserCtrl.text = 'root';
           _dbPassCtrl.text = '';
         });
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppToast.of(context).showSnackBar(
           SnackBar(
             content: Text(
               PosLocalization.tr(
@@ -436,7 +437,7 @@ class _DatabasePurgeTabState extends State<DatabasePurgeTab> {
       final resetSettings = await db.factoryResetForNewBusiness();
       await _loadDbStats();
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppToast.of(context).showSnackBar(
           const SnackBar(
             content: Text(
               'Factory Reset complete! System returning to Installation Wizard...',
@@ -449,7 +450,7 @@ class _DatabasePurgeTabState extends State<DatabasePurgeTab> {
       widget.onSettingsUpdated(resetSettings);
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppToast.of(context).showSnackBar(
           SnackBar(
             content: Text('Factory Reset error: $e'),
             backgroundColor: Colors.red,
@@ -518,7 +519,7 @@ class _DatabasePurgeTabState extends State<DatabasePurgeTab> {
           _seedingStatus =
               'Completed in ${(sw.elapsedMilliseconds / 1000).toStringAsFixed(2)}s!';
         });
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppToast.of(context).showSnackBar(
           SnackBar(
             content: Text(
               'Successfully seeded 2,500 Medicines, 1,500 Customers, 100 Suppliers & 15 Salesmen in ${(sw.elapsedMilliseconds / 1000).toStringAsFixed(2)}s!',
@@ -530,7 +531,7 @@ class _DatabasePurgeTabState extends State<DatabasePurgeTab> {
     } catch (e) {
       if (mounted) {
         setState(() => _seedingStatus = 'Error: $e');
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppToast.of(context).showSnackBar(
           SnackBar(
             content: Text('Seeding failed: $e'),
             backgroundColor: Colors.red,
@@ -593,7 +594,7 @@ class _DatabasePurgeTabState extends State<DatabasePurgeTab> {
           _benchmarkStatus =
               'Recorded $count transactions in ${ms}ms (${tps.toStringAsFixed(0)} tx/sec)! Database is extremely fast.';
         });
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppToast.of(context).showSnackBar(
           SnackBar(
             content: Text(
               'Benchmark complete: $count tx in ${ms}ms (~${tps.toStringAsFixed(0)} tx/sec)!',

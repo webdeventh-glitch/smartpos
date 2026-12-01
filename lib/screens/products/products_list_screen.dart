@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math';
 import 'package:flutter/material.dart';
+import '../../widgets/app_toast.dart';
 import '../../models/models.dart';
 import '../../navigation/app_routes.dart';
 import '../../services/database_service.dart';
@@ -148,7 +149,7 @@ class _ProductsListScreenState extends State<ProductsListScreen> {
 
   void _denyAction(String message) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
+    AppToast.of(context).showSnackBar(
       SnackBar(
         content: Text(message),
         backgroundColor: const Color(0xFFEF4444),
@@ -508,7 +509,7 @@ class _ProductsListScreenState extends State<ProductsListScreen> {
                           if (ctx.mounted) Navigator.pop(ctx);
                           await _load();
                           if (mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
+                            AppToast.of(context).showSnackBar(
                               SnackBar(
                                 content: Text(
                                     'Updated prices on $count product(s) successfully.'),
@@ -519,7 +520,7 @@ class _ProductsListScreenState extends State<ProductsListScreen> {
                         } catch (e) {
                           if (ctx.mounted) setDlg(() => saving = false);
                           if (mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
+                            AppToast.of(context).showSnackBar(
                               SnackBar(
                                 content: Text('Price update failed: $e'),
                                 backgroundColor: Colors.red,
@@ -755,7 +756,7 @@ class _ProductsListScreenState extends State<ProductsListScreen> {
                 final cost = double.tryParse(costCtrl.text.trim()) ??
                     product.purchasePrice;
                 if (qty <= 0) {
-                  ScaffoldMessenger.of(context).showSnackBar(
+                  AppToast.of(context).showSnackBar(
                     const SnackBar(
                         backgroundColor: Colors.red,
                         content:
@@ -793,7 +794,7 @@ class _ProductsListScreenState extends State<ProductsListScreen> {
                   await _load();
 
                   if (mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
+                    AppToast.of(context).showSnackBar(
                       SnackBar(
                         backgroundColor: const Color(0xFF059669),
                         behavior: SnackBarBehavior.floating,
@@ -826,7 +827,7 @@ class _ProductsListScreenState extends State<ProductsListScreen> {
                   }
                 } catch (e) {
                   if (mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
+                    AppToast.of(context).showSnackBar(
                       SnackBar(
                           backgroundColor: Colors.red,
                           content: Text('Error adding stock: $e')),
@@ -881,7 +882,7 @@ class _ProductsListScreenState extends State<ProductsListScreen> {
     final lowStockList = await db.getLowStockProducts();
     if (!mounted) return;
     if (lowStockList.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppToast.of(context).showSnackBar(
         const SnackBar(
           content: Text(
               'All inventory is optimal! Zero products are currently low or out of stock.'),
@@ -1031,7 +1032,7 @@ class _ProductsListScreenState extends State<ProductsListScreen> {
       await db.deleteProduct(product.id!);
       _load();
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppToast.of(context).showSnackBar(
           SnackBar(
             content: Text('Product "${product.name}" deleted successfully.'),
             backgroundColor: const Color(0xFF10B981),
@@ -1237,68 +1238,85 @@ class _ProductsListScreenState extends State<ProductsListScreen> {
             ),
             const SizedBox(height: 18),
 
-            // Metrics Summary Bar
-            Row(
-              children: [
-                Expanded(
-                  child: _metricCard(
-                      'Total Products',
-                      '$_totalCatalogCount SKUs',
-                      Icons.inventory_2_outlined,
-                      const Color(0xFF4F46E5),
-                      isDark
-                          ? const Color(0xFF312E81).withValues(alpha: 0.4)
-                          : const Color(0xFFEEF2FF),
-                      isDark: isDark),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: _metricCard(
-                    'Low / Out of Stock',
-                    '$lowStockCount items',
-                    Icons.warning_amber_rounded,
-                    lowStockCount > 0
-                        ? const Color(0xFFEA580C)
-                        : const Color(0xFF059669),
-                    lowStockCount > 0
-                        ? (isDark
-                            ? const Color(0xFF451A03).withValues(alpha: 0.4)
-                            : const Color(0xFFFFEDD5))
-                        : (isDark
-                            ? const Color(0xFF064E3B).withValues(alpha: 0.4)
-                            : const Color(0xFFECFDF5)),
-                    isDark: isDark,
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: _metricCard(
-                      'Total Units in Stock',
-                      '${CurrencyFormatter.count(totalUnitsCount)} Units',
-                      Icons.stacked_bar_chart_rounded,
-                      const Color(0xFF0284C7),
-                      isDark
-                          ? const Color(0xFF0C4A6E).withValues(alpha: 0.4)
-                          : const Color(0xFFE0F2FE),
-                      isDark: isDark),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: _metricCard(
-                      'Inventory Retail Value',
-                      CurrencyFormatter.compact(totalInventoryValue,
-                          currency: '$currency '),
-                      Icons.account_balance_wallet_outlined,
-                      const Color(0xFF059669),
-                      isDark
+            // Metrics Summary Bar (responsive 4-col / 2x2)
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final c1 = _metricCard(
+                    'Total Products',
+                    '$_totalCatalogCount SKUs',
+                    Icons.inventory_2_outlined,
+                    const Color(0xFF4F46E5),
+                    isDark
+                        ? const Color(0xFF312E81).withValues(alpha: 0.4)
+                        : const Color(0xFFEEF2FF),
+                    isDark: isDark);
+                final c2 = _metricCard(
+                  'Low / Out of Stock',
+                  '$lowStockCount items',
+                  Icons.warning_amber_rounded,
+                  lowStockCount > 0
+                      ? const Color(0xFFEA580C)
+                      : const Color(0xFF059669),
+                  lowStockCount > 0
+                      ? (isDark
+                          ? const Color(0xFF451A03).withValues(alpha: 0.4)
+                          : const Color(0xFFFFEDD5))
+                      : (isDark
                           ? const Color(0xFF064E3B).withValues(alpha: 0.4)
-                          : const Color(0xFFECFDF5),
-                      isDark: isDark,
-                      subtitle: totalInventoryValue.abs() >= 1e5
-                          ? 'Exact: ${CurrencyFormatter.exact(totalInventoryValue, currency: "$currency ")}'
-                          : null),
-                ),
-              ],
+                          : const Color(0xFFECFDF5)),
+                  isDark: isDark,
+                );
+                final c3 = _metricCard(
+                    'Total Units in Stock',
+                    '${CurrencyFormatter.count(totalUnitsCount)} Units',
+                    Icons.stacked_bar_chart_rounded,
+                    const Color(0xFF0284C7),
+                    isDark
+                        ? const Color(0xFF0C4A6E).withValues(alpha: 0.4)
+                        : const Color(0xFFE0F2FE),
+                    isDark: isDark);
+                final c4 = _metricCard(
+                    'Inventory Retail Value',
+                    CurrencyFormatter.compact(totalInventoryValue,
+                        currency: '$currency '),
+                    Icons.account_balance_wallet_outlined,
+                    const Color(0xFF059669),
+                    isDark
+                        ? const Color(0xFF064E3B).withValues(alpha: 0.4)
+                        : const Color(0xFFECFDF5),
+                    isDark: isDark,
+                    subtitle: totalInventoryValue.abs() >= 1e5
+                        ? 'Exact: ${CurrencyFormatter.exact(totalInventoryValue, currency: "$currency ")}'
+                        : null);
+                if (constraints.maxWidth < 920) {
+                  return Column(
+                    children: [
+                      Row(children: [
+                        Expanded(child: c1),
+                        const SizedBox(width: 12),
+                        Expanded(child: c2),
+                      ]),
+                      const SizedBox(height: 12),
+                      Row(children: [
+                        Expanded(child: c3),
+                        const SizedBox(width: 12),
+                        Expanded(child: c4),
+                      ]),
+                    ],
+                  );
+                }
+                return Row(
+                  children: [
+                    Expanded(child: c1),
+                    const SizedBox(width: 12),
+                    Expanded(child: c2),
+                    const SizedBox(width: 12),
+                    Expanded(child: c3),
+                    const SizedBox(width: 12),
+                    Expanded(child: c4),
+                  ],
+                );
+              },
             ),
             const SizedBox(height: 18),
 

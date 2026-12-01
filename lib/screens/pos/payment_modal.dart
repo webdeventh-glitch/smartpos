@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
+import '../../widgets/app_toast.dart';
 import '../../core/money.dart';
 import '../../models/business_settings.dart';
 import '../../services/auth_service.dart';
 import '../../services/currency_rate_service.dart';
 import '../../services/localization_service.dart';
+import '../../utils/input_validators.dart';
 
 class PaymentModal extends StatefulWidget {
   final double grandTotal;
@@ -323,7 +325,7 @@ class _PaymentModalState extends State<PaymentModal> {
                             }
                             if (ctx.mounted) Navigator.pop(ctx);
                             if (mounted) {
-                              ScaffoldMessenger.of(context).showSnackBar(
+                              AppToast.of(context).showSnackBar(
                                 SnackBar(
                                   content: Text(
                                       'Supervisor override authorized by ${res.supervisorName}: Credit limit bypassed for this sale.'),
@@ -1501,6 +1503,7 @@ class _PaymentModalState extends State<PaymentModal> {
                             controller: _foreignTenderedCtrl,
                             keyboardType: const TextInputType.numberWithOptions(
                                 decimal: true),
+                            inputFormatters: InputValidators.decimalFormatters,
                             onChanged: (val) {
                               final f = double.tryParse(val.trim()) ?? 0.0;
                               setState(() {
@@ -1832,6 +1835,7 @@ class _PaymentModalState extends State<PaymentModal> {
                         controller: _splitCashController,
                         keyboardType: const TextInputType.numberWithOptions(
                             decimal: true),
+                        inputFormatters: InputValidators.decimalFormatters,
                         onChanged: (_) =>
                             setState(() => _validationError = null),
                         decoration: InputDecoration(
@@ -1870,6 +1874,7 @@ class _PaymentModalState extends State<PaymentModal> {
                         controller: _splitCardController,
                         keyboardType: const TextInputType.numberWithOptions(
                             decimal: true),
+                        inputFormatters: InputValidators.decimalFormatters,
                         onChanged: (_) =>
                             setState(() => _validationError = null),
                         decoration: InputDecoration(
@@ -1908,6 +1913,7 @@ class _PaymentModalState extends State<PaymentModal> {
                         controller: _splitBankController,
                         keyboardType: const TextInputType.numberWithOptions(
                             decimal: true),
+                        inputFormatters: InputValidators.decimalFormatters,
                         onChanged: (_) =>
                             setState(() => _validationError = null),
                         decoration: InputDecoration(

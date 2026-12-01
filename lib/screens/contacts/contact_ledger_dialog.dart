@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../widgets/app_toast.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
@@ -6,6 +7,7 @@ import '../../models/models.dart';
 import '../../services/database_service.dart';
 import '../../services/localization_service.dart';
 import '../../widgets/record_contact_payment_dialog.dart';
+import '../../widgets/responsive_layout_primitives.dart';
 import 'contact_ledger_screen.dart';
 import 'payment_reminder_dialog.dart';
 
@@ -157,7 +159,7 @@ class _ContactLedgerDialogState extends State<ContactLedgerDialog> {
     buffer.writeln('Thank you for your business!');
 
     Clipboard.setData(ClipboardData(text: buffer.toString()));
-    ScaffoldMessenger.of(context).showSnackBar(
+    AppToast.of(context).showSnackBar(
       const SnackBar(
         content: Text(
             'Account statement copied to clipboard! Ready to share via WhatsApp or print.'),
@@ -197,7 +199,11 @@ class _ContactLedgerDialogState extends State<ContactLedgerDialog> {
       backgroundColor: isDark ? const Color(0xFF0F172A) : Colors.white,
       insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
       child: Container(
-        width: 1040,
+        constraints: BoxConstraints(
+          maxWidth: 1040,
+          maxHeight: MediaQuery.sizeOf(context).height * 0.88,
+        ),
+        width: MediaQuery.sizeOf(context).width - 48,
         height: 720,
         padding: const EdgeInsets.all(24),
         child: Column(
@@ -508,8 +514,7 @@ class _ContactLedgerDialogState extends State<ContactLedgerDialog> {
                             ),
                           )
                         : SingleChildScrollView(
-                            child: SizedBox(
-                              width: double.infinity,
+                            child: AppResponsiveTable(
                               child: DataTable(
                                 headingRowColor: WidgetStateProperty.all(isDark
                                     ? const Color(0xFF0F172A)

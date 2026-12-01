@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../widgets/app_toast.dart';
 import '../../models/models.dart';
 import '../../services/app_logger.dart';
 import '../../services/database_service.dart';
@@ -308,7 +309,7 @@ class _NotificationTemplatesScreenState
                 final name = nameCtrl.text.trim();
                 final url = urlCtrl.text.trim();
                 if (name.isEmpty || url.isEmpty) {
-                  ScaffoldMessenger.of(context).showSnackBar(
+                  AppToast.of(context).showSnackBar(
                     SnackBar(
                         content: Text(PosLocalization.tr(
                             'Please enter gateway name and API URL!')),
@@ -436,7 +437,7 @@ class _NotificationTemplatesScreenState
   Future<void> _startBulkCampaign() async {
     final recipients = _filteredBulkRecipients;
     if (recipients.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppToast.of(context).showSnackBar(
         SnackBar(
             content: Text(PosLocalization.tr(
                 'No customers found in selected target audience!')),
@@ -1071,7 +1072,7 @@ class _NotificationTemplatesScreenState
                         final phone = _waPhoneCtrl.text.trim();
                         final text = _waMsgCtrl.text.trim();
                         if (phone.isEmpty || text.isEmpty) {
-                          ScaffoldMessenger.of(context).showSnackBar(
+                          AppToast.of(context).showSnackBar(
                             SnackBar(
                                 content: Text(PosLocalization.tr(
                                     'Please enter phone number and message body!')),
@@ -1089,7 +1090,7 @@ class _NotificationTemplatesScreenState
                         );
 
                         if (ok && mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
+                          AppToast.of(context).showSnackBar(
                             SnackBar(
                                 content: Text(
                                     PosLocalization.tr('WhatsApp launched!')),

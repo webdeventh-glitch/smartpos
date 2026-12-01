@@ -10,6 +10,8 @@ import 'pos_ui_widgets.dart';
 class PosCatalogPane extends StatelessWidget {
   final BusinessSettings settings;
   final List<Product> products;
+  final Map<int, double> locationStocks;
+  final Map<int, double> locationSellingPrices;
   final List<Category> categories;
   final List<Brand> brands;
   final int? selectedCategoryId;
@@ -41,6 +43,8 @@ class PosCatalogPane extends StatelessWidget {
     super.key,
     required this.settings,
     required this.products,
+    required this.locationStocks,
+    required this.locationSellingPrices,
     required this.categories,
     required this.brands,
     required this.selectedCategoryId,
@@ -361,8 +365,11 @@ class PosCatalogPane extends StatelessWidget {
                                       : (width >= 660
                                           ? 4
                                           : (width >= 440 ? 3 : 2)));
-                              // Fixed compact height so cards never stretch into giant blocks
-                              const double cardHeight = 122.0;
+                              // Text-scale-aware compact height so cards never clip/overflow
+                              final textScale = MediaQuery.textScalerOf(context)
+                                  .scale(1.0)
+                                  .clamp(1.0, 1.35);
+                              final double cardHeight = 134.0 * textScale;
 
                               return GridView.builder(
                                 controller: catalogScrollController,
@@ -388,9 +395,15 @@ class PosCatalogPane extends StatelessWidget {
                                   }
                                   final p = products[index];
                                   final currency = settings.currencySymbol;
-                                  final isOutOfStock = p.isOutOfStock;
+                                  final stock =
+                                      locationStocks[p.id] ?? p.stockQuantity;
+                                  final sellingPrice =
+                                      locationSellingPrices[p.id] ??
+                                          p.sellingPrice;
+                                  final isOutOfStock =
+                                      p.manageStock && stock <= 0;
                                   final isLowStock =
-                                      !isOutOfStock && p.stockQuantity <= 5;
+                                      !isOutOfStock && stock <= 5;
 
                                   return Material(
                                     color: cardBg,
@@ -454,7 +467,7 @@ class PosCatalogPane extends StatelessWidget {
                                                     child: Text(
                                                       isOutOfStock
                                                           ? 'Out of stock'
-                                                          : '${p.stockQuantity % 1 == 0 ? p.stockQuantity.toInt() : p.stockQuantity.toStringAsFixed(1)} ${PosLocalization.tr('in stock', settings: settings)}',
+                                                          : '${stock % 1 == 0 ? stock.toInt() : stock.toStringAsFixed(1)} ${PosLocalization.tr('in stock', settings: settings)}',
                                                       maxLines: 1,
                                                       overflow:
                                                           TextOverflow.ellipsis,
@@ -702,7 +715,7 @@ class PosCatalogPane extends StatelessWidget {
                                               children: [
                                                 Expanded(
                                                   child: Text(
-                                                    '$currency ${p.sellingPrice.toStringAsFixed(2)}',
+                                                    '$currency ${sellingPrice.toStringAsFixed(2)}',
                                                     style: TextStyle(
                                                       fontSize: 11.5,
                                                       fontWeight:
@@ -766,9 +779,12 @@ class PosCatalogPane extends StatelessWidget {
                               }
                               final p = products[index];
                               final currency = settings.currencySymbol;
-                              final isOutOfStock = p.isOutOfStock;
-                              final isLowStock =
-                                  !isOutOfStock && p.stockQuantity <= 5;
+                              final stock =
+                                  locationStocks[p.id] ?? p.stockQuantity;
+                              final sellingPrice =
+                                  locationSellingPrices[p.id] ?? p.sellingPrice;
+                              final isOutOfStock = p.manageStock && stock <= 0;
+                              final isLowStock = !isOutOfStock && stock <= 5;
                               final isDenseCatalog = isSmallScreen ||
                                   settings.compactPosProductList;
 
@@ -956,7 +972,7 @@ class PosCatalogPane extends StatelessWidget {
                                           child: Text(
                                             isOutOfStock
                                                 ? 'Out'
-                                                : '${p.stockQuantity.toInt()} ${PosLocalization.tr('stk', settings: settings)}',
+                                                : '${stock % 1 == 0 ? stock.toInt() : stock.toStringAsFixed(1)} ${PosLocalization.tr('stk', settings: settings)}',
                                             style: TextStyle(
                                               fontSize: isDenseCatalog ? 9 : 10,
                                               fontWeight: FontWeight.bold,
@@ -982,7 +998,7 @@ class PosCatalogPane extends StatelessWidget {
                                             width: isDenseCatalog ? 6 : 14),
                                         // Price
                                         Text(
-                                          '$currency ${p.sellingPrice.toStringAsFixed(0)}',
+                                          '$currency ${sellingPrice.toStringAsFixed(0)}',
                                           style: TextStyle(
                                             fontSize:
                                                 isDenseCatalog ? 11.5 : 13,

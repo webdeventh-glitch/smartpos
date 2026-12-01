@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../widgets/app_toast.dart';
 import '../../models/models.dart';
 import '../../navigation/app_routes.dart';
 import '../../services/auth_service.dart';
@@ -332,7 +333,7 @@ class _InventoryAuditScreenState extends State<InventoryAuditScreen>
         .cast<Product?>()
         .firstOrNull;
     if (match == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppToast.of(context).showSnackBar(
         SnackBar(
           content: Text('No managed-stock product found for "$rawCode"'),
           backgroundColor: const Color(0xFFDC2626),
@@ -378,7 +379,7 @@ class _InventoryAuditScreenState extends State<InventoryAuditScreen>
       });
       await _loadInventoryData();
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppToast.of(context).showSnackBar(
           SnackBar(
             content: Text(
               adj > 0
@@ -391,7 +392,7 @@ class _InventoryAuditScreenState extends State<InventoryAuditScreen>
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppToast.of(context).showSnackBar(
           SnackBar(
             content: Text('Failed posting stock count: $e'),
             backgroundColor: const Color(0xFFDC2626),

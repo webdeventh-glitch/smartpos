@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../widgets/app_toast.dart';
 import '../../models/models.dart';
 import '../../services/database_service.dart';
 import '../../services/localization_service.dart';
@@ -71,7 +72,7 @@ class _QuickAddSupplierDialogState extends State<QuickAddSupplierDialog> {
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppToast.of(context).showSnackBar(
           SnackBar(
               content: Text('Failed to add supplier: $e'),
               backgroundColor: Colors.red),

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../widgets/app_toast.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:path/path.dart' as p_path;
@@ -46,7 +47,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
   Future<void> _openAddExpense([Expense? expenseToEdit]) async {
     final perm = expenseToEdit == null ? 'expense.add' : 'expense.edit';
     if (!(AuthService.currentUser?.hasPermission(perm) ?? false)) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppToast.of(context).showSnackBar(
         SnackBar(
           content: Text(PosLocalization.tr(
               'Access Denied: You do not have permission for this action.')),
@@ -92,9 +93,20 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
       ),
     );
     if (ok == true) {
-      final db = await DatabaseService.initialize();
-      await db.deleteExpense(e.id!);
-      await _load();
+      try {
+        final db = await DatabaseService.initialize();
+        await db.deleteExpense(e.id!);
+        await _load();
+      } catch (err) {
+        if (mounted) {
+          AppToast.of(context).showSnackBar(
+            SnackBar(
+              content: Text('Failed to delete expense: $err'),
+              backgroundColor: const Color(0xFFDC2626),
+            ),
+          );
+        }
+      }
     }
   }
 
@@ -108,111 +120,132 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
     DateTime paidOn = DateTime.now();
     bool saving = false;
 
-    await showDialog<void>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDlgState) => AlertDialog(
-          title: Text('Add Payment • ${e.refNo}'),
-          content: SizedBox(
-            width: 420,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Remaining Due: ${CurrencyFormatter.exact(e.dueAmount, currency: cur)}',
-                  style: const TextStyle(
-                      fontWeight: FontWeight.bold, color: Color(0xFFDC2626)),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: amountCtrl,
-                  keyboardType:
-                      const TextInputType.numberWithOptions(decimal: true),
-                  inputFormatters: [
-                    FilteringTextInputFormatter.allow(
-                        RegExp(r'^\d*\.?\d{0,2}')),
+    try {
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => StatefulBuilder(
+          builder: (ctx, setDlgState) => AlertDialog(
+            title: Text('Add Payment • ${e.refNo}'),
+            content: SizedBox(
+              width: 420,
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Remaining Due: ${CurrencyFormatter.exact(e.dueAmount, currency: cur)}',
+                      style: const TextStyle(
+                          fontWeight: FontWeight.bold,
+                          color: Color(0xFFDC2626)),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: amountCtrl,
+                      keyboardType:
+                          const TextInputType.numberWithOptions(decimal: true),
+                      inputFormatters: [
+                        FilteringTextInputFormatter.allow(
+                            RegExp(r'^\d*\.?\d{0,2}')),
+                      ],
+                      decoration: InputDecoration(
+                        labelText: 'Amount *',
+                        prefixText: cur,
+                        border: const OutlineInputBorder(),
+                        isDense: true,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    SmartMenuDropdown<String>(
+                      value: method,
+                      items: const [
+                        'Cash',
+                        'Bank Transfer',
+                        'Card / POS',
+                        'Cheque'
+                      ],
+                      decoration: const InputDecoration(
+                        labelText: 'Payment Method *',
+                        border: OutlineInputBorder(),
+                        isDense: true,
+                      ),
+                      labelBuilder: (m) => m,
+                      onChanged: (v) => setDlgState(() => method = v),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: noteCtrl,
+                      maxLines: 2,
+                      decoration: const InputDecoration(
+                        labelText: 'Payment Note',
+                        border: OutlineInputBorder(),
+                        isDense: true,
+                      ),
+                    ),
                   ],
-                  decoration: InputDecoration(
-                    labelText: 'Amount *',
-                    prefixText: cur,
-                    border: const OutlineInputBorder(),
-                    isDense: true,
-                  ),
                 ),
-                const SizedBox(height: 12),
-                SmartMenuDropdown<String>(
-                  value: method,
-                  items: const [
-                    'Cash',
-                    'Bank Transfer',
-                    'Card / POS',
-                    'Cheque'
-                  ],
-                  decoration: const InputDecoration(
-                    labelText: 'Payment Method *',
-                    border: OutlineInputBorder(),
-                    isDense: true,
-                  ),
-                  labelBuilder: (m) => m,
-                  onChanged: (v) => setDlgState(() => method = v),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: noteCtrl,
-                  maxLines: 2,
-                  decoration: const InputDecoration(
-                    labelText: 'Payment Note',
-                    border: OutlineInputBorder(),
-                    isDense: true,
-                  ),
-                ),
-              ],
+              ),
             ),
+            actions: [
+              TextButton(
+                onPressed: saving ? null : () => Navigator.pop(ctx),
+                child: Text(PosLocalization.tr('Cancel')),
+              ),
+              ElevatedButton(
+                onPressed: saving
+                    ? null
+                    : () async {
+                        final amt =
+                            double.tryParse(amountCtrl.text.trim()) ?? 0;
+                        if (amt <= 0 || amt > e.dueAmount + 0.01) {
+                          AppToast.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text('Enter a valid payment amount.'),
+                              backgroundColor: Colors.orange,
+                            ),
+                          );
+                          return;
+                        }
+                        setDlgState(() => saving = true);
+                        try {
+                          final db = await DatabaseService.initialize();
+                          await db.recordExpensePayment(
+                            expenseId: e.id!,
+                            amount: amt,
+                            paymentMethod: method.toLowerCase(),
+                            paidOn: DateFormat('yyyy-MM-dd HH:mm:ss')
+                                .format(paidOn),
+                            note: noteCtrl.text.trim(),
+                            accountName:
+                                method == 'Cash' ? 'Cash Register' : method,
+                          );
+                          if (ctx.mounted) Navigator.pop(ctx);
+                          await _load();
+                        } catch (err) {
+                          if (ctx.mounted) setDlgState(() => saving = false);
+                          if (mounted) {
+                            AppToast.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text('Payment failed: $err'),
+                                backgroundColor: const Color(0xFFDC2626),
+                              ),
+                            );
+                          }
+                        }
+                      },
+                style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF4F46E5),
+                    foregroundColor: Colors.white),
+                child: Text(PosLocalization.tr('Save Payment')),
+              ),
+            ],
           ),
-          actions: [
-            TextButton(
-              onPressed: saving ? null : () => Navigator.pop(ctx),
-              child: Text(PosLocalization.tr('Cancel')),
-            ),
-            ElevatedButton(
-              onPressed: saving
-                  ? null
-                  : () async {
-                      final amt = double.tryParse(amountCtrl.text.trim()) ?? 0;
-                      if (amt <= 0 || amt > e.dueAmount + 0.01) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text('Enter a valid payment amount.'),
-                            backgroundColor: Colors.orange,
-                          ),
-                        );
-                        return;
-                      }
-                      setDlgState(() => saving = true);
-                      final db = await DatabaseService.initialize();
-                      await db.recordExpensePayment(
-                        expenseId: e.id!,
-                        amount: amt,
-                        paymentMethod: method.toLowerCase(),
-                        paidOn:
-                            DateFormat('yyyy-MM-dd HH:mm:ss').format(paidOn),
-                        note: noteCtrl.text.trim(),
-                        accountName:
-                            method == 'Cash' ? 'Cash Register' : method,
-                      );
-                      if (ctx.mounted) Navigator.pop(ctx);
-                      await _load();
-                    },
-              style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF4F46E5),
-                  foregroundColor: Colors.white),
-              child: Text(PosLocalization.tr('Save Payment')),
-            ),
-          ],
         ),
-      ),
-    );
+      );
+    } finally {
+      amountCtrl.dispose();
+      noteCtrl.dispose();
+    }
   }
 
   Future<void> _showExpenseDetails(Expense e) async {

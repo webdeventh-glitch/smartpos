@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../widgets/app_toast.dart';
 import 'package:intl/intl.dart';
 import '../../../models/models.dart';
 import '../../../services/auth_service.dart';
@@ -156,7 +157,7 @@ class ReceiptSettingsController extends ChangeNotifier {
       onSettingsUpdated(updated);
 
       if (context.mounted && showSnackbar) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppToast.of(context).showSnackBar(
           const SnackBar(
             content: Text('Settings saved successfully!'),
             backgroundColor: Color(0xFF10B981),
@@ -166,7 +167,7 @@ class ReceiptSettingsController extends ChangeNotifier {
       }
     } catch (e) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppToast.of(context).showSnackBar(
           SnackBar(
             content: Text('Failed to save receipt settings: $e'),
             backgroundColor: Colors.red,

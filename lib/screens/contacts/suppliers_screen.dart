@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import '../../widgets/app_toast.dart';
 import '../../models/models.dart';
 import '../../services/database_service.dart';
 import '../../widgets/record_contact_payment_dialog.dart';
@@ -322,7 +323,7 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
                     onPressed: () async {
                       final name = nameCtrl.text.trim();
                       if (name.isEmpty) {
-                        ScaffoldMessenger.of(context).showSnackBar(
+                        AppToast.of(context).showSnackBar(
                           SnackBar(
                             content: Text(PosLocalization.tr(
                                 'Supplier name is required.')),
@@ -344,7 +345,7 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
                         Navigator.pop(ctx);
                       }
                       if (mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(
+                        AppToast.of(context).showSnackBar(
                           SnackBar(
                             content:
                                 Text('Supplier "$name" added successfully!'),

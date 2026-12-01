@@ -84,6 +84,102 @@ class InventoryRepository extends BaseRepository
     };
   }
 
+  /// Resolves the available quantity for a product at one branch. Legacy
+  /// products without location rows retain their existing global quantity.
+  Future<double> getProductStockAtLocation(int productId, int locationId,
+      {double? fallbackQuantity}) async {
+    final rows = await db.query(
+      'product_locations',
+      columns: ['qty_available'],
+      where: 'product_id = ? AND location_id = ?',
+      whereArgs: [productId, locationId > 0 ? locationId : 1],
+      limit: 1,
+    );
+    if (rows.isNotEmpty) {
+      return (rows.first['qty_available'] as num?)?.toDouble() ?? 0.0;
+    }
+    return fallbackQuantity ?? 0.0;
+  }
+
+  /// Batch-loads per-branch stock quantities for many [productIds] in a single SQL query,
+  /// eliminating N+1 queries on POS catalog load & pagination.
+  Future<Map<int, double>> getProductsStockAtLocationBatch(
+    List<int> productIds,
+    int locationId,
+  ) async {
+    final uniqueIds = productIds.where((id) => id > 0).toSet().toList();
+    if (uniqueIds.isEmpty) return {};
+    final safeLocId = locationId > 0 ? locationId : 1;
+    final placeholders = List.filled(uniqueIds.length, '?').join(',');
+    final rows = await db.query(
+      'product_locations',
+      columns: ['product_id', 'qty_available'],
+      where: 'location_id = ? AND product_id IN ($placeholders)',
+      whereArgs: [safeLocId, ...uniqueIds],
+    );
+    return {
+      for (final r in rows)
+        if (r['product_id'] != null)
+          (r['product_id'] as num).toInt():
+              (r['qty_available'] as num?)?.toDouble() ?? 0.0,
+    };
+  }
+
+  /// Batch-loads the first active FEFO batch selling price per product at [locationId]
+  /// in a single SQL query.
+  Future<Map<int, double>> getActiveBatchSellingPricesAtLocationBatch(
+    List<int> productIds,
+    int locationId,
+  ) async {
+    final uniqueIds = productIds.where((id) => id > 0).toSet().toList();
+    if (uniqueIds.isEmpty) return {};
+    final safeLocId = locationId > 0 ? locationId : 1;
+    final placeholders = List.filled(uniqueIds.length, '?').join(',');
+    final rows = await db.query(
+      'product_serials_batches',
+      columns: ['product_id', 'selling_price'],
+      where:
+          "status = 'in_stock' AND quantity > 0 AND location_id = ? AND selling_price > 0 AND product_id IN ($placeholders)",
+      whereArgs: [safeLocId, ...uniqueIds],
+      orderBy: 'expiry_date ASC, id ASC',
+    );
+    final prices = <int, double>{};
+    for (final r in rows) {
+      final pid = (r['product_id'] as num?)?.toInt();
+      if (pid == null || prices.containsKey(pid)) continue;
+      final sp = (r['selling_price'] as num?)?.toDouble() ?? 0.0;
+      if (sp > 0) prices[pid] = sp;
+    }
+    return prices;
+  }
+
+  /// Batch-loads all active FEFO batches per product at [locationId] in a single SQL query,
+  /// enabling zero-query cart additions and batch price display in POS.
+  Future<Map<int, List<ProductSerialBatch>>> getActiveBatchesAtLocationBatch(
+    List<int> productIds,
+    int locationId,
+  ) async {
+    final uniqueIds = productIds.where((id) => id > 0).toSet().toList();
+    if (uniqueIds.isEmpty) return {};
+    final safeLocId = locationId > 0 ? locationId : 1;
+    final placeholders = List.filled(uniqueIds.length, '?').join(',');
+    final rows = await db.query(
+      'product_serials_batches',
+      where:
+          "status = 'in_stock' AND quantity > 0 AND location_id = ? AND product_id IN ($placeholders)",
+      whereArgs: [safeLocId, ...uniqueIds],
+      orderBy: 'expiry_date ASC, id ASC',
+    );
+    final grouped = <int, List<ProductSerialBatch>>{};
+    for (final r in rows) {
+      final batch = ProductSerialBatch.fromMap(r);
+      grouped
+          .putIfAbsent(batch.productId, () => <ProductSerialBatch>[])
+          .add(batch);
+    }
+    return grouped;
+  }
+
   Future<int> createStockTransfer(StockTransfer transfer) async {
     requirePermission('inventory.transfer');
     if (transfer.fromLocationId == transfer.toLocationId) {
@@ -93,6 +189,7 @@ class InventoryRepository extends BaseRepository
     final transferId = await db.transaction((txn) async {
       await enforceFiscalLock(txn, transfer.date);
       final id = await txn.insert('stock_transfers', transfer.toMap());
+      final affectedProductIds = <int>{};
       // Deduct stock from source location BEFORE mutating global stock (prevents Branch 1 2x deduction).
       // Global `products.stock_quantity` represents available company stock across all branches:
       // - While 'in_transit': source branch decreases by qty, global available decreases by qty.
@@ -100,6 +197,7 @@ class InventoryRepository extends BaseRepository
       //   so net company-wide stock remains unchanged (SUM(product_locations) == products.stock_quantity).
       if (transfer.status == 'completed' || transfer.status == 'in_transit') {
         for (final item in transfer.getItems()) {
+          affectedProductIds.add(item.productId);
           await adjustLocationStock(
             txn,
             productId: item.productId,
@@ -123,9 +221,16 @@ class InventoryRepository extends BaseRepository
             );
           }
         }
+        await queueProductSnapshotsInTxn(txn, affectedProductIds);
       }
       return id;
     });
+    notifySyncAndRealtime(
+      stockChanged:
+          transfer.status == 'completed' || transfer.status == 'in_transit',
+      source: 'stock_transfer_create',
+      extra: {'transferId': transferId},
+    );
     await recordActivity(
       action: 'created',
       entityType: 'stock_transfer',
@@ -249,10 +354,17 @@ class InventoryRepository extends BaseRepository
         where: 'id = ?',
         whereArgs: [transferId],
       );
+      await queueProductSnapshotsInTxn(
+          txn, items.map((item) => item.productId));
 
       return true;
     });
     if (ok) {
+      notifySyncAndRealtime(
+        stockChanged: true,
+        source: 'stock_transfer_status',
+        extra: {'transferId': transferId},
+      );
       await recordActivity(
         action: 'updated',
         entityType: 'stock_transfer',
@@ -267,10 +379,12 @@ class InventoryRepository extends BaseRepository
     final deleted = await db.transaction((txn) async {
       final rows = await txn.query('stock_transfers',
           where: 'id = ?', whereArgs: [id], limit: 1);
+      final affectedProductIds = <int>{};
       if (rows.isNotEmpty) {
         final transfer = StockTransfer.fromMap(rows.first);
         if (transfer.status == 'completed' || transfer.status == 'in_transit') {
           for (final item in transfer.getItems()) {
+            affectedProductIds.add(item.productId);
             await adjustLocationStock(
               txn,
               productId: item.productId,
@@ -288,16 +402,23 @@ class InventoryRepository extends BaseRepository
               await adjustProductAndVariationStock(
                 txn,
                 productId: item.productId,
+                variationId: item.variationId,
                 delta: item.quantity,
               );
             }
           }
+          await queueProductSnapshotsInTxn(txn, affectedProductIds);
         }
       }
       return await txn
           .delete('stock_transfers', where: 'id = ?', whereArgs: [id]);
     });
     if (deleted > 0) {
+      notifySyncAndRealtime(
+        stockChanged: true,
+        source: 'stock_transfer_delete',
+        extra: {'transferId': id},
+      );
       await recordActivity(
         action: 'deleted',
         entityType: 'stock_transfer',
@@ -327,8 +448,10 @@ class InventoryRepository extends BaseRepository
     final adjId = await db.transaction((txn) async {
       await enforceFiscalLock(txn, adjustment.date);
       final id = await txn.insert('stock_adjustments', adjustment.toMap());
+      final affectedProductIds = <int>{};
       for (final item in adjustment.getItems()) {
         final delta = isAddition ? item.quantity.abs() : -item.quantity.abs();
+        affectedProductIds.add(item.productId);
         // Adjust location stock FIRST before mutating products.stock_quantity
         await adjustLocationStock(
           txn,
@@ -343,8 +466,14 @@ class InventoryRepository extends BaseRepository
           delta: delta,
         );
       }
+      await queueProductSnapshotsInTxn(txn, affectedProductIds);
       return id;
     });
+    notifySyncAndRealtime(
+      stockChanged: true,
+      source: 'stock_adjustment_create',
+      extra: {'adjustmentId': adjId},
+    );
     await recordActivity(
       action: 'created',
       entityType: 'stock_adjustment',
@@ -364,6 +493,7 @@ class InventoryRepository extends BaseRepository
     final deleted = await db.transaction((txn) async {
       final rows = await txn.query('stock_adjustments',
           where: 'id = ?', whereArgs: [id], limit: 1);
+      final affectedProductIds = <int>{};
       if (rows.isNotEmpty) {
         final adj = StockAdjustment.fromMap(rows.first);
         await enforceFiscalLock(txn, adj.date);
@@ -372,6 +502,7 @@ class InventoryRepository extends BaseRepository
         for (final item in adj.getItems()) {
           final reverseDelta =
               wasAddition ? -item.quantity.abs() : item.quantity.abs();
+          affectedProductIds.add(item.productId);
           await adjustLocationStock(
             txn,
             productId: item.productId,
@@ -385,11 +516,17 @@ class InventoryRepository extends BaseRepository
             delta: reverseDelta,
           );
         }
+        await queueProductSnapshotsInTxn(txn, affectedProductIds);
       }
       return await txn
           .delete('stock_adjustments', where: 'id = ?', whereArgs: [id]);
     });
     if (deleted > 0) {
+      notifySyncAndRealtime(
+        stockChanged: true,
+        source: 'stock_adjustment_delete',
+        extra: {'adjustmentId': id},
+      );
       await recordActivity(
         action: 'deleted',
         entityType: 'stock_adjustment',
@@ -432,6 +569,7 @@ class InventoryRepository extends BaseRepository
     final summary = await db.transaction((txn) async {
       final shrinkageItems = <StockAdjustmentItem>[];
       final surplusItems = <StockAdjustmentItem>[];
+      final affectedProductIds = <int>{};
       double shrinkageCost = 0.0;
       double surplusCost = 0.0;
 
@@ -448,7 +586,18 @@ class InventoryRepository extends BaseRepository
         final p = pRows.first;
         final manageStock = (p['manage_stock'] as int? ?? 1) != 0;
         if (!manageStock) continue;
-        final systemQty = (p['stock_quantity'] as num?)?.toDouble() ?? 0.0;
+        final globalQty = (p['stock_quantity'] as num?)?.toDouble() ?? 0.0;
+        final locRows = await txn.query(
+          'product_locations',
+          columns: ['qty_available'],
+          where: 'product_id = ? AND location_id = ?',
+          whereArgs: [productId, safeLocId],
+          limit: 1,
+        );
+        final systemQty = locRows.isNotEmpty
+            ? ((locRows.first['qty_available'] as num?)?.toDouble() ??
+                globalQty)
+            : globalQty;
         final costPrice = (p['purchase_price'] as num?)?.toDouble() ?? 0.0;
         final pName = p['name'] as String? ?? 'Item #$productId';
         final pSku = p['sku'] as String? ?? '';
@@ -456,6 +605,7 @@ class InventoryRepository extends BaseRepository
         final delta = double.parse((countedQty - systemQty).toStringAsFixed(4));
         if (delta.abs() < 0.0001) continue;
 
+        affectedProductIds.add(productId);
         await adjustLocationStock(
           txn,
           productId: productId,
@@ -528,6 +678,8 @@ class InventoryRepository extends BaseRepository
         adjustmentIds.add(await txn.insert('stock_adjustments', adj.toMap()));
       }
 
+      await queueProductSnapshotsInTxn(txn, affectedProductIds);
+
       return {
         'adjustedCount': shrinkageItems.length + surplusItems.length,
         'shrinkageCount': shrinkageItems.length,
@@ -539,6 +691,10 @@ class InventoryRepository extends BaseRepository
     });
 
     if ((summary['adjustedCount'] as int) > 0) {
+      notifySyncAndRealtime(
+        stockChanged: true,
+        source: 'physical_stock_count',
+      );
       await recordActivity(
         action: 'physical_stock_count',
         entityType: 'stock_adjustment',
@@ -593,7 +749,7 @@ class InventoryRepository extends BaseRepository
       int productId) async {
     final res = await db.query(
       'product_serials_batches',
-      where: "product_id = ? AND status = 'in_stock'",
+      where: "product_id = ? AND status = 'in_stock' AND quantity > 0",
       whereArgs: [productId],
       orderBy: 'expiry_date ASC, id ASC',
     );

@@ -244,8 +244,23 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
       }
       std::string picked_path;
       bool cancelled = false;
-      if (ShowNativeOpenFileDialog(hwnd, title, filter, &picked_path,
-                                   &cancelled)) {
+      const bool ok = ShowNativeOpenFileDialog(hwnd, title, filter,
+                                               &picked_path, &cancelled);
+      // Restore Win32 enabled state, foreground activation, and FLUTTERVIEW
+      // keyboard focus so TextFields immediately accept typing after the modal
+      // COM dialog closes.
+      ::EnableWindow(hwnd, TRUE);
+      ::SetForegroundWindow(hwnd);
+      ::BringWindowToTop(hwnd);
+      if (flutter_controller_ && flutter_controller_->view()) {
+        HWND view_hwnd = flutter_controller_->view()->GetNativeWindow();
+        if (view_hwnd != nullptr) {
+          ::SetFocus(view_hwnd);
+        }
+      }
+      ::PostMessage(hwnd, WM_APP + 101, 0, 0);
+
+      if (ok) {
         if (cancelled || picked_path.empty()) {
           result->Success(flutter::EncodableValue());
         } else {

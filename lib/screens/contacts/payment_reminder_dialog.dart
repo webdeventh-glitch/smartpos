@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../widgets/app_toast.dart';
 import 'package:flutter/services.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import '../../models/models.dart';
@@ -98,7 +99,7 @@ Thank you!''';
   void _sendViaWhatsApp() {
     final phone = _formatInternationalPhone(_phoneCtrl.text);
     if (phone.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppToast.of(context).showSnackBar(
         SnackBar(
             content:
                 Text(PosLocalization.tr('Please enter a valid mobile number!')),
@@ -115,7 +116,7 @@ Thank you!''';
 
     Clipboard.setData(ClipboardData(text: _messageCtrl.text.trim()));
     if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppToast.of(context).showSnackBar(
         SnackBar(
           content: Text(PosLocalization.tr(
               'Opening WhatsApp... Message also copied to clipboard!')),
@@ -129,7 +130,7 @@ Thank you!''';
   void _sendViaSms() async {
     final phone = _formatInternationalPhone(_phoneCtrl.text);
     if (phone.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppToast.of(context).showSnackBar(
         SnackBar(
             content:
                 Text(PosLocalization.tr('Please enter a valid mobile number!')),
@@ -145,7 +146,7 @@ Thank you!''';
     );
 
     if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppToast.of(context).showSnackBar(
         SnackBar(
           content: Text(sent
               ? 'SMS dispatched successfully via active SMS Gateway!'
@@ -159,7 +160,7 @@ Thank you!''';
 
   void _copyToClipboard() {
     Clipboard.setData(ClipboardData(text: _messageCtrl.text.trim()));
-    ScaffoldMessenger.of(context).showSnackBar(
+    AppToast.of(context).showSnackBar(
       SnackBar(
         content: Text(PosLocalization.tr(
             'Payment reminder message copied to clipboard!')),

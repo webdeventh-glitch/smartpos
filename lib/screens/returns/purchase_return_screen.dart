@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../widgets/app_toast.dart';
 import 'package:intl/intl.dart';
 import '../../models/models.dart';
 import '../../services/database_service.dart';
@@ -54,6 +55,7 @@ class _PurchaseReturnScreenState extends State<PurchaseReturnScreen> {
   Future<void> _openAddReturnDialog() async {
     final db = await DatabaseService.initialize();
     final nextRef = await db.generateNextPurchaseReturnRef();
+    if (!mounted) return;
 
     final purchaseRefCtrl = TextEditingController();
     final qtyCtrl = TextEditingController(text: '5');
@@ -70,336 +72,354 @@ class _PurchaseReturnScreenState extends State<PurchaseReturnScreen> {
       priceCtrl.text = selectedProduct.purchasePrice.toStringAsFixed(2);
     }
 
-    if (!mounted) return;
+    try {
+      await showDialog(
+        context: context,
+        builder: (ctx) => StatefulBuilder(
+          builder: (ctx, setDlgState) {
+            final isDark = Theme.of(ctx).brightness == Brightness.dark;
+            final qty = double.tryParse(qtyCtrl.text.trim()) ?? 1.0;
+            final price = double.tryParse(priceCtrl.text.trim()) ?? 0.0;
+            final total = qty * price;
+            final currency = widget.settings.currencySymbol;
 
-    showDialog(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDlgState) {
-          final isDark = Theme.of(ctx).brightness == Brightness.dark;
-          final qty = double.tryParse(qtyCtrl.text.trim()) ?? 1.0;
-          final price = double.tryParse(priceCtrl.text.trim()) ?? 0.0;
-          final total = qty * price;
-          final currency = widget.settings.currencySymbol;
-
-          return Dialog(
-            backgroundColor: isDark ? const Color(0xFF1E293B) : Colors.white,
-            shape:
-                RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-            child: Container(
-              width: 580,
-              padding: const EdgeInsets.all(24),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Row(
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.all(8),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFFEFF6FF),
-                              borderRadius: BorderRadius.circular(10),
+            return Dialog(
+              backgroundColor: isDark ? const Color(0xFF1E293B) : Colors.white,
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16)),
+              child: Container(
+                width: 580,
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Row(
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.all(8),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFEFF6FF),
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: const Icon(Icons.outbox_rounded,
+                                  color: Color(0xFF2563EB), size: 22),
                             ),
-                            child: const Icon(Icons.outbox_rounded,
-                                color: Color(0xFF2563EB), size: 22),
-                          ),
-                          const SizedBox(width: 12),
-                          Column(
+                            const SizedBox(width: 12),
+                            Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  PosLocalization.tr(
+                                      'Debit Note / Purchase Return'),
+                                  style: TextStyle(
+                                    fontSize: 18,
+                                    fontWeight: FontWeight.w900,
+                                    color: isDark
+                                        ? Colors.white
+                                        : const Color(0xFF0F172A),
+                                  ),
+                                ),
+                                Text(
+                                  'Ref: $nextRef (Returns stock to vendor & reduces payables)',
+                                  style: TextStyle(
+                                      fontSize: 11,
+                                      color: isDark
+                                          ? const Color(0xFF94A3B8)
+                                          : const Color(0xFF64748B)),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                        IconButton(
+                            icon: const Icon(Icons.close, size: 20),
+                            onPressed: () => Navigator.pop(ctx)),
+                      ],
+                    ),
+                    const Divider(height: 24),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(
-                                PosLocalization.tr(
-                                    'Debit Note / Purchase Return'),
-                                style: TextStyle(
-                                  fontSize: 18,
-                                  fontWeight: FontWeight.w900,
-                                  color: isDark
-                                      ? Colors.white
-                                      : const Color(0xFF0F172A),
-                                ),
-                              ),
-                              Text(
-                                'Ref: $nextRef (Returns stock to vendor & reduces payables)',
-                                style: TextStyle(
-                                    fontSize: 11,
-                                    color: isDark
-                                        ? const Color(0xFF94A3B8)
-                                        : const Color(0xFF64748B)),
+                              _label('Supplier / Distributor *', isDark),
+                              SearchableDropdownField<Contact>(
+                                selectedItem: selectedSupplier,
+                                items: _suppliers,
+                                labelBuilder: (s) => s.name,
+                                subtitleBuilder: (s) =>
+                                    s.phone.isNotEmpty ? s.phone : null,
+                                filter: (s, q) =>
+                                    s.name.toLowerCase().contains(q) ||
+                                    s.phone.toLowerCase().contains(q),
+                                placeholder: 'Select Supplier...',
+                                searchHint: 'Search supplier...',
+                                prefixIcon: Icons.storefront_outlined,
+                                height: 40,
+                                onChanged: (v) =>
+                                    setDlgState(() => selectedSupplier = v),
                               ),
                             ],
                           ),
-                        ],
-                      ),
-                      IconButton(
-                          icon: const Icon(Icons.close, size: 20),
-                          onPressed: () => Navigator.pop(ctx)),
-                    ],
-                  ),
-                  const Divider(height: 24),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            _label('Supplier / Distributor *', isDark),
-                            SearchableDropdownField<Contact>(
-                              selectedItem: selectedSupplier,
-                              items: _suppliers,
-                              labelBuilder: (s) => s.name,
-                              subtitleBuilder: (s) =>
-                                  s.phone.isNotEmpty ? s.phone : null,
-                              filter: (s, q) =>
-                                  s.name.toLowerCase().contains(q) ||
-                                  s.phone.toLowerCase().contains(q),
-                              placeholder: 'Select Supplier...',
-                              searchHint: 'Search supplier...',
-                              prefixIcon: Icons.storefront_outlined,
-                              height: 40,
-                              onChanged: (v) =>
-                                  setDlgState(() => selectedSupplier = v),
-                            ),
-                          ],
                         ),
-                      ),
-                      const SizedBox(width: 14),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            _label('Purchase Bill / PO Reference *', isDark),
-                            TextFormField(
-                                controller: purchaseRefCtrl,
-                                decoration:
-                                    const InputDecoration(isDense: true)),
-                          ],
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              _label('Purchase Bill / PO Reference *', isDark),
+                              TextFormField(
+                                  controller: purchaseRefCtrl,
+                                  decoration:
+                                      const InputDecoration(isDense: true)),
+                            ],
+                          ),
                         ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 14),
-                  _label('Select Medicine / Item to Return *', isDark),
-                  SearchableDropdownField<Product>(
-                    selectedItem: selectedProduct,
-                    items: _products,
-                    labelBuilder: (p) =>
-                        '${p.name} (${p.batchNumber ?? "No Batch"} - Exp: ${p.expiryDate ?? "N/A"}) - Stock: ${p.stockQuantity}',
-                    filter: (p, q) =>
-                        p.name.toLowerCase().contains(q) ||
-                        p.sku.toLowerCase().contains(q) ||
-                        p.barcode.toLowerCase().contains(q) ||
-                        (p.batchNumber ?? '').toLowerCase().contains(q),
-                    placeholder: 'Search & select item...',
-                    searchHint: 'Search by name, SKU, barcode, batch...',
-                    prefixIcon: Icons.inventory_2_outlined,
-                    height: 40,
-                    onChanged: (v) {
-                      setDlgState(() {
-                        selectedProduct = v;
-                        if (v != null) {
-                          priceCtrl.text = v.purchasePrice.toStringAsFixed(2);
-                        }
-                      });
-                    },
-                  ),
-                  const SizedBox(height: 14),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            _label('Return Quantity *', isDark),
-                            TextFormField(
-                              controller: qtyCtrl,
-                              keyboardType: TextInputType.number,
-                              decoration: const InputDecoration(isDense: true),
-                              onChanged: (_) => setDlgState(() {}),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(width: 14),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            _label('Purchase Unit Cost *', isDark),
-                            TextFormField(
-                              controller: priceCtrl,
-                              keyboardType: TextInputType.number,
-                              decoration: InputDecoration(
-                                  prefixText: '$currency ', isDense: true),
-                              onChanged: (_) => setDlgState(() {}),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 14),
-                  _label('Settlement / Refund Method *', isDark),
-                  SmartMenuDropdown<String>(
-                    value: refundMethod,
-                    items: const ['credit_note', 'cash', 'bank'],
-                    decoration: const InputDecoration(isDense: true),
-                    labelBuilder: (val) => switch (val) {
-                      'cash' => 'Cash Refund (Add to Open Cash Register)',
-                      'bank' => 'Bank Refund (Credit Bank Account)',
-                      _ => 'Debit Note (Reduce Vendor Payable Balance)',
-                    },
-                    onChanged: (v) => setDlgState(() => refundMethod = v),
-                  ),
-                  const SizedBox(height: 14),
-                  _label('Return Reason / Damage Report', isDark),
-                  TextFormField(
-                      controller: reasonCtrl,
-                      decoration: InputDecoration(
-                          hintText: PosLocalization.tr(
-                              'e.g. Near expiry medicine returned to manufacturer'),
-                          isDense: true)),
-                  const SizedBox(height: 18),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 16, vertical: 12),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFEFF6FF),
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: const Color(0xFFBFDBFE)),
-                    ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(PosLocalization.tr('Total Debit Note Value:'),
-                            style: const TextStyle(
-                                fontWeight: FontWeight.bold,
-                                color: Color(0xFF1E40AF))),
-                        Text('$currency${total.toStringAsFixed(2)}',
-                            style: const TextStyle(
-                                fontWeight: FontWeight.w900,
-                                fontSize: 18,
-                                color: Color(0xFF2563EB))),
                       ],
                     ),
-                  ),
-                  const SizedBox(height: 20),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.end,
-                    children: [
-                      OutlinedButton(
-                          onPressed: () => Navigator.pop(ctx),
-                          child: Text(PosLocalization.tr('Cancel'))),
-                      const SizedBox(width: 12),
-                      ElevatedButton.icon(
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFF2563EB),
-                          foregroundColor: Colors.white,
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 20, vertical: 12),
+                    const SizedBox(height: 14),
+                    _label('Select Medicine / Item to Return *', isDark),
+                    SearchableDropdownField<Product>(
+                      selectedItem: selectedProduct,
+                      items: _products,
+                      labelBuilder: (p) =>
+                          '${p.name} (${p.batchNumber ?? "No Batch"} - Exp: ${p.expiryDate ?? "N/A"}) - Stock: ${p.stockQuantity}',
+                      filter: (p, q) =>
+                          p.name.toLowerCase().contains(q) ||
+                          p.sku.toLowerCase().contains(q) ||
+                          p.barcode.toLowerCase().contains(q) ||
+                          (p.batchNumber ?? '').toLowerCase().contains(q),
+                      placeholder: 'Search & select item...',
+                      searchHint: 'Search by name, SKU, barcode, batch...',
+                      prefixIcon: Icons.inventory_2_outlined,
+                      height: 40,
+                      onChanged: (v) {
+                        setDlgState(() {
+                          selectedProduct = v;
+                          if (v != null) {
+                            priceCtrl.text = v.purchasePrice.toStringAsFixed(2);
+                          }
+                        });
+                      },
+                    ),
+                    const SizedBox(height: 14),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              _label('Return Quantity *', isDark),
+                              TextFormField(
+                                controller: qtyCtrl,
+                                keyboardType: TextInputType.number,
+                                decoration:
+                                    const InputDecoration(isDense: true),
+                                onChanged: (_) => setDlgState(() {}),
+                              ),
+                            ],
+                          ),
                         ),
-                        icon: const Icon(Icons.check_circle_outline, size: 18),
-                        label: Text(
-                            PosLocalization.tr('Confirm Purchase Return'),
-                            style:
-                                const TextStyle(fontWeight: FontWeight.bold)),
-                        onPressed: isSubmitting
-                            ? null
-                            : () async {
-                                if (selectedProduct == null || qty <= 0) {
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    SnackBar(
-                                        content: Text(PosLocalization.tr(
-                                            'Please select product and quantity')),
-                                        backgroundColor: Colors.orange),
-                                  );
-                                  return;
-                                }
-                                if (price <= 0) {
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    const SnackBar(
-                                        content: Text(
-                                            'Purchase unit cost must be greater than zero.'),
-                                        backgroundColor: Colors.orange),
-                                  );
-                                  return;
-                                }
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              _label('Purchase Unit Cost *', isDark),
+                              TextFormField(
+                                controller: priceCtrl,
+                                keyboardType: TextInputType.number,
+                                decoration: InputDecoration(
+                                    prefixText: '$currency ', isDense: true),
+                                onChanged: (_) => setDlgState(() {}),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 14),
+                    _label('Settlement / Refund Method *', isDark),
+                    SmartMenuDropdown<String>(
+                      value: refundMethod,
+                      items: const ['credit_note', 'cash', 'bank'],
+                      decoration: const InputDecoration(isDense: true),
+                      labelBuilder: (val) => switch (val) {
+                        'cash' => 'Cash Refund (Add to Open Cash Register)',
+                        'bank' => 'Bank Refund (Credit Bank Account)',
+                        _ => 'Debit Note (Reduce Vendor Payable Balance)',
+                      },
+                      onChanged: (v) => setDlgState(() => refundMethod = v),
+                    ),
+                    const SizedBox(height: 14),
+                    _label('Return Reason / Damage Report', isDark),
+                    TextFormField(
+                        controller: reasonCtrl,
+                        decoration: InputDecoration(
+                            hintText: PosLocalization.tr(
+                                'e.g. Near expiry medicine returned to manufacturer'),
+                            isDense: true)),
+                    const SizedBox(height: 18),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 16, vertical: 12),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFEFF6FF),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: const Color(0xFFBFDBFE)),
+                      ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(PosLocalization.tr('Total Debit Note Value:'),
+                              style: const TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  color: Color(0xFF1E40AF))),
+                          Text('$currency${total.toStringAsFixed(2)}',
+                              style: const TextStyle(
+                                  fontWeight: FontWeight.w900,
+                                  fontSize: 18,
+                                  color: Color(0xFF2563EB))),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 20),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      children: [
+                        OutlinedButton(
+                            onPressed: () => Navigator.pop(ctx),
+                            child: Text(PosLocalization.tr('Cancel'))),
+                        const SizedBox(width: 12),
+                        ElevatedButton.icon(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: const Color(0xFF2563EB),
+                            foregroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 20, vertical: 12),
+                          ),
+                          icon:
+                              const Icon(Icons.check_circle_outline, size: 18),
+                          label: Text(
+                              PosLocalization.tr('Confirm Purchase Return'),
+                              style:
+                                  const TextStyle(fontWeight: FontWeight.bold)),
+                          onPressed: isSubmitting
+                              ? null
+                              : () async {
+                                  if (selectedProduct == null || qty <= 0) {
+                                    AppToast.of(context).showSnackBar(
+                                      SnackBar(
+                                          content: Text(PosLocalization.tr(
+                                              'Please select product and quantity')),
+                                          backgroundColor: Colors.orange),
+                                    );
+                                    return;
+                                  }
+                                  if (price <= 0) {
+                                    AppToast.of(context).showSnackBar(
+                                      const SnackBar(
+                                          content: Text(
+                                              'Purchase unit cost must be greater than zero.'),
+                                          backgroundColor: Colors.orange),
+                                    );
+                                    return;
+                                  }
 
-                                if (qty > selectedProduct!.stockQuantity) {
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    SnackBar(
-                                        content: Text(
-                                            'Cannot return more than current stock (${selectedProduct!.stockQuantity})'),
-                                        backgroundColor: Colors.red),
-                                  );
-                                  return;
-                                }
+                                  if (selectedProduct?.id == null) {
+                                    AppToast.of(context).showSnackBar(
+                                      const SnackBar(
+                                          content: Text(
+                                              'Please select a valid product.'),
+                                          backgroundColor: Colors.orange),
+                                    );
+                                    return;
+                                  }
 
-                                setDlgState(() => isSubmitting = true);
-                                final messenger = ScaffoldMessenger.of(context);
-                                try {
-                                  final pr = PurchaseReturn(
-                                    returnNo: nextRef,
-                                    purchaseRef:
-                                        purchaseRefCtrl.text.trim().isNotEmpty
-                                            ? purchaseRefCtrl.text.trim()
-                                            : 'DIRECT-PR',
-                                    supplierId: selectedSupplier?.id,
-                                    supplierName: selectedSupplier?.name ??
-                                        'Standard Distributor',
-                                    date: DateFormat('yyyy-MM-dd HH:mm:ss')
-                                        .format(DateTime.now()),
-                                    totalAmount: total,
-                                    refundAmount: total,
-                                    refundMethod: refundMethod,
-                                    reason: reasonCtrl.text.trim(),
-                                    items: [
-                                      PurchaseReturnItem(
-                                        returnId: 0,
-                                        productId: selectedProduct!.id ?? 1,
-                                        productName: selectedProduct!.name,
-                                        sku: selectedProduct!.sku,
-                                        batchNumber:
-                                            selectedProduct!.batchNumber ?? '',
-                                        quantity: qty,
-                                        unitPrice: price,
-                                        subtotal: total,
-                                      ),
-                                    ],
-                                  );
-
-                                  await db.addPurchaseReturn(pr);
-                                  if (ctx.mounted) Navigator.pop(ctx);
-                                  _load();
-
-                                  if (mounted) {
-                                    messenger.showSnackBar(
+                                  if (qty > selectedProduct!.stockQuantity) {
+                                    AppToast.of(context).showSnackBar(
                                       SnackBar(
                                           content: Text(
-                                              'Debit note $nextRef issued successfully!'),
-                                          backgroundColor:
-                                              const Color(0xFF10B981)),
+                                              'Cannot return more than current stock (${selectedProduct!.stockQuantity})'),
+                                          backgroundColor: Colors.red),
                                     );
+                                    return;
                                   }
-                                } finally {
-                                  if (ctx.mounted) {
-                                    setDlgState(() => isSubmitting = false);
+
+                                  setDlgState(() => isSubmitting = true);
+                                  final messenger = AppToast.of(context);
+                                  try {
+                                    final pr = PurchaseReturn(
+                                      returnNo: nextRef,
+                                      purchaseRef:
+                                          purchaseRefCtrl.text.trim().isNotEmpty
+                                              ? purchaseRefCtrl.text.trim()
+                                              : 'DIRECT-PR',
+                                      supplierId: selectedSupplier?.id,
+                                      supplierName: selectedSupplier?.name ??
+                                          'Standard Distributor',
+                                      date: DateFormat('yyyy-MM-dd HH:mm:ss')
+                                          .format(DateTime.now()),
+                                      totalAmount: total,
+                                      refundAmount: total,
+                                      refundMethod: refundMethod,
+                                      reason: reasonCtrl.text.trim(),
+                                      items: [
+                                        PurchaseReturnItem(
+                                          returnId: 0,
+                                          productId: selectedProduct!.id!,
+                                          productName: selectedProduct!.name,
+                                          sku: selectedProduct!.sku,
+                                          batchNumber:
+                                              selectedProduct!.batchNumber ??
+                                                  '',
+                                          quantity: qty,
+                                          unitPrice: price,
+                                          subtotal: total,
+                                        ),
+                                      ],
+                                    );
+
+                                    await db.addPurchaseReturn(pr);
+                                    if (ctx.mounted) Navigator.pop(ctx);
+                                    _load();
+
+                                    if (mounted) {
+                                      messenger.showSnackBar(
+                                        SnackBar(
+                                            content: Text(
+                                                'Debit note $nextRef issued successfully!'),
+                                            backgroundColor:
+                                                const Color(0xFF10B981)),
+                                      );
+                                    }
+                                  } finally {
+                                    if (ctx.mounted) {
+                                      setDlgState(() => isSubmitting = false);
+                                    }
                                   }
-                                }
-                              },
-                      ),
-                    ],
-                  ),
-                ],
+                                },
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
               ),
-            ),
-          );
-        },
-      ),
-    );
+            );
+          },
+        ),
+      );
+    } finally {
+      purchaseRefCtrl.dispose();
+      qtyCtrl.dispose();
+      priceCtrl.dispose();
+      reasonCtrl.dispose();
+    }
   }
 
   Widget _label(String text, bool isDark) {

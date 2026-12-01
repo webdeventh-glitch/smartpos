@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:math';
 import 'package:flutter/material.dart';
+import '../../widgets/app_toast.dart';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p_path;
 import '../../models/models.dart';
@@ -10,6 +11,7 @@ import '../../services/auth_service.dart';
 import '../../services/database_service.dart';
 import '../../services/localization_service.dart';
 import '../../services/regional_data_service.dart';
+import '../../utils/input_validators.dart';
 import '../../widgets/barcode_type_badge.dart';
 import '../../widgets/product_thumbnail.dart';
 import '../../widgets/searchable_select_dialog.dart';
@@ -86,13 +88,6 @@ class _AddProductScreenState extends State<AddProductScreen> {
   int? _selectedTaxGroupId;
 
   String? _selectedSubCategory;
-  final List<String> _subCategories = [
-    'Antibiotics',
-    'Analgesics',
-    'Cardiovascular',
-    'Gastrointestinal',
-    'Vitamins'
-  ];
 
   bool _manageStock = true;
   bool _isFeatured = false;
@@ -147,7 +142,11 @@ class _AddProductScreenState extends State<AddProductScreen> {
     final varTemplates = await db.getVariationTemplates();
     final bizSettings = await db.getBusinessSettings();
     List<ProductVariation> loadedVars = [];
+    Product? freshProductToEdit = widget.productToEdit;
     if (widget.productToEdit != null && widget.productToEdit!.id != null) {
+      freshProductToEdit =
+          (await db.getProductById(widget.productToEdit!.id!)) ??
+              widget.productToEdit;
       loadedVars = await db.getProductVariations(widget.productToEdit!.id!);
     }
 
@@ -178,8 +177,8 @@ class _AddProductScreenState extends State<AddProductScreen> {
             _units.add(label);
           }
         }
-        if (widget.productToEdit != null) {
-          final p = widget.productToEdit!;
+        if (freshProductToEdit != null) {
+          final p = freshProductToEdit;
           final isDup = widget.isDuplicate;
           _nameCtrl.text = isDup ? '${p.name} (Copy)' : p.name;
           if (!isDup) {
@@ -457,7 +456,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
                         children: [
                           Checkbox(
                             value: isMultipleOfOther,
-                            activeColor: const Color(0xFF004EEB),
+                            activeColor: const Color(0xFF4F46E5),
                             onChanged: (v) => setDlgState(() {
                               isMultipleOfOther = v ?? false;
                               if (!isMultipleOfOther) {
@@ -562,7 +561,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
                         const SizedBox(width: 8),
                         ElevatedButton(
                           style: ElevatedButton.styleFrom(
-                              backgroundColor: const Color(0xFF004EEB),
+                              backgroundColor: const Color(0xFF4F46E5),
                               foregroundColor: Colors.white),
                           onPressed: () async {
                             final name = nameCtrl.text.trim();
@@ -684,7 +683,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
   void _useAiDescription() {
     final name = _nameCtrl.text.trim();
     if (name.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppToast.of(context).showSnackBar(
         const SnackBar(
             content: Text(
                 'Please enter a product name first to generate description with AI.')),
@@ -695,7 +694,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
       _descCtrl.text =
           'Premium quality $name designed for durability and high performance. Features advanced craftsmanship, ergonomic handling, and backed by a comprehensive 1-year manufacturer warranty.';
     });
-    ScaffoldMessenger.of(context).showSnackBar(
+    AppToast.of(context).showSnackBar(
       const SnackBar(
         backgroundColor: Color(0xFF6366F1),
         content: Row(
@@ -722,7 +721,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
           _imageCtrl.text = p_path.basename(picked);
         });
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
+          AppToast.of(context).showSnackBar(
             SnackBar(
               backgroundColor: const Color(0xFF10B981),
               content: Row(
@@ -739,7 +738,15 @@ class _AddProductScreenState extends State<AddProductScreen> {
     } catch (e) {
       debugPrint('Error picking product image: $e');
     } finally {
-      if (mounted) setState(() => _isPickingImage = false);
+      if (mounted) {
+        setState(() => _isPickingImage = false);
+        // Ensure Flutter regains input focus after native file dialog closes.
+        // Without this, text fields may appear frozen / non-editable on Windows.
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+        if (mounted) {
+          FocusScope.of(context).requestFocus();
+        }
+      }
     }
   }
 
@@ -812,7 +819,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
       _selectedColor = pickedColor;
       _imageCtrl.text = 'Generated Badge ($pickedColor)';
     });
-    ScaffoldMessenger.of(context).showSnackBar(
+    AppToast.of(context).showSnackBar(
       const SnackBar(
         backgroundColor: Color(0xFF6366F1),
         content: Row(
@@ -854,7 +861,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
               child: const Text('Cancel')),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF004EEB),
+                backgroundColor: const Color(0xFF4F46E5),
                 foregroundColor: Colors.white),
             onPressed: () {
               if (nameCtrl.text.trim().isNotEmpty) Navigator.pop(ctx, true);
@@ -933,7 +940,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF004EEB),
+              backgroundColor: const Color(0xFF4F46E5),
               foregroundColor: Colors.white,
               padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
               shape: RoundedRectangleBorder(
@@ -968,7 +975,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
           }
         });
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
+          AppToast.of(context).showSnackBar(
             SnackBar(
               content: Text("Brand '$name' already exists. Selected!"),
               backgroundColor: const Color(0xFF4F46E5),
@@ -991,7 +998,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
           _nameCtrl.text = _selectedBrand!.name;
         }
       });
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppToast.of(context).showSnackBar(
         SnackBar(
           content: Text("Brand '$name' added & selected!"),
           backgroundColor: const Color(0xFF10B981),
@@ -1106,7 +1113,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
 
   Future<void> _showApplyTemplateDialog() async {
     if (_variationTemplates.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppToast.of(context).showSnackBar(
         const SnackBar(
           content: Text(
             'No variation templates configured yet. Go to Products -> Variations to create reusable templates (e.g. Size, Color).',
@@ -1336,7 +1343,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
             actions: [
               ElevatedButton(
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF004EEB),
+                  backgroundColor: const Color(0xFF4F46E5),
                   foregroundColor: Colors.white,
                   padding:
                       const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
@@ -1371,7 +1378,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
           );
         }
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
+          AppToast.of(context).showSnackBar(
             SnackBar(
                 backgroundColor: Colors.red,
                 content: Text(PosLocalization.tr(
@@ -1383,7 +1390,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
       }
       if (purchase < 0) {
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
+          AppToast.of(context).showSnackBar(
             const SnackBar(
                 backgroundColor: Colors.red,
                 content: Text('Purchase Price cannot be negative.')),
@@ -1393,7 +1400,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
       }
       if (purchase > 0 && selling < purchase) {
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
+          AppToast.of(context).showSnackBar(
             SnackBar(
               backgroundColor: Colors.red,
               content: Text(PosLocalization.trParams(
@@ -1428,7 +1435,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
           RegExp(r'^(0[1-9]|1[0-2])-\d{4}$|^\d{4}-(0[1-9]|1[0-2])(-\d{2})?$');
       if (!expRegex.hasMatch(expRaw)) {
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
+          AppToast.of(context).showSnackBar(
             const SnackBar(
                 backgroundColor: Colors.orange,
                 content: Text(
@@ -1441,7 +1448,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
 
     if (_productType == 'variable' && _variations.isEmpty) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppToast.of(context).showSnackBar(
           const SnackBar(
             backgroundColor: Colors.orange,
             content: Text(
@@ -1459,7 +1466,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
           );
       if (lossVariation != null) {
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
+          AppToast.of(context).showSnackBar(
             SnackBar(
               backgroundColor: Colors.red,
               content: Text(
@@ -1541,6 +1548,9 @@ class _AddProductScreenState extends State<AddProductScreen> {
       if (!widget.isDuplicate &&
           widget.productToEdit != null &&
           widget.productToEdit!.id != null) {
+        final liveProduct = await db.getProductById(widget.productToEdit!.id!);
+        final currentStockQty =
+            liveProduct?.stockQuantity ?? widget.productToEdit!.stockQuantity;
         final toUpdate = Product(
           id: widget.productToEdit!.id,
           name: name,
@@ -1559,7 +1569,9 @@ class _AddProductScreenState extends State<AddProductScreen> {
           sellingPrice: _productType == 'variable' && _variations.isNotEmpty
               ? _variations.first.sellingPrice
               : selling,
-          stockQuantity: _productType == 'variable' ? totalVarStock : stock,
+          stockQuantity: _productType == 'variable'
+              ? totalVarStock
+              : (_manageStock ? currentStockQty : 0.0),
           alertQuantity: alert,
           imageColor: _selectedColor,
           imagePath: _pickedImagePath,
@@ -1602,7 +1614,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
             ? widget.productToEdit!.name
             : product.name;
         final savedStock = _productType == 'variable' ? totalVarStock : stock;
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppToast.of(context).showSnackBar(
           SnackBar(
             backgroundColor: const Color(0xFF10B981),
             behavior: SnackBarBehavior.floating,
@@ -1726,7 +1738,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(6),
-        borderSide: const BorderSide(color: Color(0xFF004EEB), width: 1.5),
+        borderSide: const BorderSide(color: Color(0xFF4F46E5), width: 1.5),
       ),
       isDense: true,
     );
@@ -1750,7 +1762,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
         },
       },
       child: Scaffold(
-        backgroundColor: const Color(0xFFF8FAFC),
+        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
         body: SingleChildScrollView(
           controller: _scrollController,
           padding: const EdgeInsets.all(24),
@@ -1763,23 +1775,28 @@ class _AddProductScreenState extends State<AddProductScreen> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text(
-                      widget.isDuplicate
-                          ? 'Duplicate product'
-                          : (widget.productToEdit != null
-                              ? 'Edit product'
-                              : 'Add new product'),
-                      style: const TextStyle(
-                          fontSize: 22,
-                          fontWeight: FontWeight.w900,
-                          color: Color(0xFF0F172A)),
+                    Expanded(
+                      child: Text(
+                        widget.isDuplicate
+                            ? 'Duplicate product'
+                            : (widget.productToEdit != null
+                                ? 'Edit product'
+                                : 'Add new product'),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                            fontSize: 22,
+                            fontWeight: FontWeight.w900,
+                            color: Theme.of(context).colorScheme.onSurface),
+                      ),
                     ),
-                    Row(
+                    const SizedBox(width: 12),
+                    Wrap(
+                      spacing: 10,
+                      runSpacing: 8,
                       children: [
                         OutlinedButton.icon(
                           style: OutlinedButton.styleFrom(
-                            foregroundColor: const Color(0xFF64748B),
-                            side: const BorderSide(color: Color(0xFFCBD5E1)),
                             padding: const EdgeInsets.symmetric(
                                 horizontal: 16, vertical: 12),
                             shape: RoundedRectangleBorder(
@@ -1789,16 +1806,12 @@ class _AddProductScreenState extends State<AddProductScreen> {
                           icon: const Icon(Icons.close, size: 16),
                           label: const Text('Cancel'),
                         ),
-                        const SizedBox(width: 10),
-                        ElevatedButton.icon(
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: const Color(0xFF4F46E5),
-                            foregroundColor: Colors.white,
+                        FilledButton.icon(
+                          style: FilledButton.styleFrom(
                             padding: const EdgeInsets.symmetric(
                                 horizontal: 20, vertical: 12),
                             shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(8)),
-                            elevation: 0,
                           ),
                           onPressed: _isSaving
                               ? null
@@ -1829,12 +1842,13 @@ class _AddProductScreenState extends State<AddProductScreen> {
                 ),
                 const SizedBox(height: 18),
 
-                // Main Form Container Card (White Card with Border)
+                // Main Form Container Card (Theme-aware Card with Border)
                 Container(
                   decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: const Color(0xFFE2E8F0)),
+                    color: Theme.of(context).colorScheme.surface,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                        color: Theme.of(context).colorScheme.outlineVariant),
                     boxShadow: [
                       BoxShadow(
                         color: Colors.black.withValues(alpha: 0.02),
@@ -1894,7 +1908,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
                                         suffixIcon: IconButton(
                                           icon: const Icon(Icons.auto_awesome,
                                               size: 16,
-                                              color: Color(0xFF004EEB)),
+                                              color: Color(0xFF4F46E5)),
                                           tooltip: 'Auto-generate SKU',
                                           onPressed: _autoGenerateSku,
                                         ),
@@ -1959,7 +1973,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
                                     decoration: _inputDecor('SKU').copyWith(
                                       suffixIcon: IconButton(
                                         icon: const Icon(Icons.auto_awesome,
-                                            size: 16, color: Color(0xFF004EEB)),
+                                            size: 16, color: Color(0xFF4F46E5)),
                                         tooltip: 'Auto-generate SKU',
                                         onPressed: _autoGenerateSku,
                                       ),
@@ -2174,7 +2188,9 @@ class _AddProductScreenState extends State<AddProductScreen> {
                             .map((c) => c.name);
                         final subOptions = <String>{
                           ...dbSubs,
-                          ..._subCategories,
+                          if (_selectedSubCategory != null &&
+                              _selectedSubCategory!.trim().isNotEmpty)
+                            _selectedSubCategory!.trim(),
                         }.toList();
                         if (isWide) {
                           return Row(
@@ -2442,8 +2458,15 @@ class _AddProductScreenState extends State<AddProductScreen> {
                                   width: 160,
                                   child: TextFormField(
                                     controller: _alertQtyCtrl,
-                                    keyboardType: TextInputType.number,
+                                    keyboardType:
+                                        const TextInputType.numberWithOptions(
+                                            decimal: true),
+                                    inputFormatters:
+                                        InputValidators.decimalFormatters,
                                     decoration: _inputDecor('Alert quantity'),
+                                    validator: (val) =>
+                                        InputValidators.nonNegativeDecimal(val,
+                                            label: 'Alert quantity'),
                                   ),
                                 ),
                               ],
@@ -2566,7 +2589,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
                                                         Icons.calendar_month,
                                                         size: 20,
                                                         color:
-                                                            Color(0xFF004EEB)),
+                                                            Color(0xFF4F46E5)),
                                                     tooltip:
                                                         'Select Expiry Date',
                                                     onPressed: () =>
@@ -2595,9 +2618,16 @@ class _AddProductScreenState extends State<AddProductScreen> {
                                                     'Free units given per deal'),
                                             TextFormField(
                                               controller: _bonusQtyCtrl,
-                                              keyboardType:
-                                                  TextInputType.number,
+                                              keyboardType: const TextInputType
+                                                  .numberWithOptions(
+                                                  decimal: true),
+                                              inputFormatters: InputValidators
+                                                  .decimalFormatters,
                                               decoration: _inputDecor('0'),
+                                              validator: (val) =>
+                                                  InputValidators
+                                                      .nonNegativeDecimal(val,
+                                                          label: 'Bonus Qty'),
                                             ),
                                           ],
                                         ),
@@ -2617,9 +2647,16 @@ class _AddProductScreenState extends State<AddProductScreen> {
                                                 info: 'Units per retail pack'),
                                             TextFormField(
                                               controller: _packSizeCtrl,
-                                              keyboardType:
-                                                  TextInputType.number,
+                                              keyboardType: const TextInputType
+                                                  .numberWithOptions(
+                                                  decimal: true),
+                                              inputFormatters: InputValidators
+                                                  .decimalFormatters,
                                               decoration: _inputDecor('1'),
+                                              validator: (val) =>
+                                                  InputValidators
+                                                      .nonNegativeDecimal(val,
+                                                          label: 'Pack Size'),
                                             ),
                                           ],
                                         ),
@@ -2691,8 +2728,21 @@ class _AddProductScreenState extends State<AddProductScreen> {
                                                 _buildFieldLabel('Bonus Qty'),
                                                 TextFormField(
                                                     controller: _bonusQtyCtrl,
+                                                    keyboardType:
+                                                        const TextInputType
+                                                            .numberWithOptions(
+                                                            decimal: true),
+                                                    inputFormatters:
+                                                        InputValidators
+                                                            .decimalFormatters,
                                                     decoration:
-                                                        _inputDecor('0')),
+                                                        _inputDecor('0'),
+                                                    validator: (val) =>
+                                                        InputValidators
+                                                            .nonNegativeDecimal(
+                                                                val,
+                                                                label:
+                                                                    'Bonus Qty')),
                                               ],
                                             ),
                                           ),
@@ -2705,8 +2755,21 @@ class _AddProductScreenState extends State<AddProductScreen> {
                                                 _buildFieldLabel('Pack Size'),
                                                 TextFormField(
                                                     controller: _packSizeCtrl,
+                                                    keyboardType:
+                                                        const TextInputType
+                                                            .numberWithOptions(
+                                                            decimal: true),
+                                                    inputFormatters:
+                                                        InputValidators
+                                                            .decimalFormatters,
                                                     decoration:
-                                                        _inputDecor('1')),
+                                                        _inputDecor('1'),
+                                                    validator: (val) =>
+                                                        InputValidators
+                                                            .nonNegativeDecimal(
+                                                                val,
+                                                                label:
+                                                                    'Pack Size')),
                                               ],
                                             ),
                                           ),
@@ -2980,17 +3043,14 @@ class _AddProductScreenState extends State<AddProductScreen> {
                                         controller: _purchasePriceCtrl,
                                         keyboardType: const TextInputType
                                             .numberWithOptions(decimal: true),
+                                        inputFormatters:
+                                            InputValidators.decimalFormatters,
                                         decoration: _inputDecor('0.00'),
                                         onChanged: (_) => _recalcSellingPrice(),
-                                        validator: (val) {
-                                          if (val != null &&
-                                              val.trim().isNotEmpty &&
-                                              double.tryParse(val.trim()) ==
-                                                  null) {
-                                            return 'Must be a number';
-                                          }
-                                          return null;
-                                        },
+                                        validator: (val) =>
+                                            InputValidators.nonNegativeDecimal(
+                                                val,
+                                                label: 'Purchase Cost'),
                                       ),
                                     ],
                                   ),
@@ -3008,8 +3068,14 @@ class _AddProductScreenState extends State<AddProductScreen> {
                                         controller: _profitMarginCtrl,
                                         keyboardType: const TextInputType
                                             .numberWithOptions(decimal: true),
+                                        inputFormatters:
+                                            InputValidators.decimalFormatters,
                                         decoration: _inputDecor('25.0'),
                                         onChanged: (_) => _recalcSellingPrice(),
+                                        validator: (val) =>
+                                            InputValidators.nonNegativeDecimal(
+                                                val,
+                                                label: 'Profit Margin'),
                                       ),
                                     ],
                                   ),
@@ -3024,32 +3090,27 @@ class _AddProductScreenState extends State<AddProductScreen> {
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     _buildFieldLabel(
-                                        '${PosLocalization.tr("Selling Price", settings: widget.settings)} ($currency)*',
+                                        '${PosLocalization.tr("Selling Price", settings: widget.settings)} ($currency)',
                                         isRequired: true),
                                     TextFormField(
                                       controller: _sellingPriceCtrl,
                                       keyboardType:
                                           const TextInputType.numberWithOptions(
                                               decimal: true),
+                                      inputFormatters:
+                                          InputValidators.decimalFormatters,
                                       decoration: _inputDecor('0.00'),
                                       onChanged: (_) => _recalcMargin(),
-                                      validator: (val) {
-                                        if (val == null || val.trim().isEmpty) {
-                                          return 'Selling Price required';
-                                        }
-                                        final num = double.tryParse(val.trim());
-                                        if (num == null || num <= 0) {
-                                          return 'Must be > 0';
-                                        }
-                                        return null;
-                                      },
+                                      validator: (val) =>
+                                          InputValidators.positiveDecimal(val,
+                                              label: 'Selling Price'),
                                     ),
                                   ],
                                 ),
                               ),
                               const SizedBox(width: 16),
 
-                              // Opening Stock
+                              // Opening Stock (Read-only when editing an existing product)
                               if (_manageStock)
                                 Expanded(
                                   child: Column(
@@ -3057,13 +3118,25 @@ class _AddProductScreenState extends State<AddProductScreen> {
                                         CrossAxisAlignment.start,
                                     children: [
                                       _buildFieldLabel(PosLocalization.tr(
-                                          'Opening Stock (Units)',
+                                          (widget.productToEdit != null &&
+                                                  !widget.isDuplicate)
+                                              ? 'Current Stock (Managed via Purchase / + Stock)'
+                                              : 'Opening Stock (Units)',
                                           settings: widget.settings)),
                                       TextFormField(
                                         controller: _openingStockCtrl,
+                                        readOnly:
+                                            widget.productToEdit != null &&
+                                                !widget.isDuplicate,
                                         keyboardType: const TextInputType
                                             .numberWithOptions(decimal: true),
+                                        inputFormatters:
+                                            InputValidators.decimalFormatters,
                                         decoration: _inputDecor('0'),
+                                        validator: (val) =>
+                                            InputValidators.nonNegativeDecimal(
+                                                val,
+                                                label: 'Opening Stock'),
                                       ),
                                     ],
                                   ),
@@ -3282,13 +3355,13 @@ class _AddProductScreenState extends State<AddProductScreen> {
                       style: OutlinedButton.styleFrom(
                         padding: const EdgeInsets.symmetric(
                             horizontal: 24, vertical: 16),
-                        side: const BorderSide(color: Color(0xFF004EEB)),
-                        foregroundColor: const Color(0xFF004EEB),
+                        side: const BorderSide(color: Color(0xFF4F46E5)),
+                        foregroundColor: const Color(0xFF4F46E5),
                       ),
                       onPressed: _isSaving
                           ? null
                           : () async {
-                              final messenger = ScaffoldMessenger.of(context);
+                              final messenger = AppToast.of(context);
                               final success = await _saveProduct();
                               if (!mounted) return;
                               if (success) {
@@ -3318,7 +3391,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
                       style: ElevatedButton.styleFrom(
                         padding: const EdgeInsets.symmetric(
                             horizontal: 32, vertical: 16),
-                        backgroundColor: const Color(0xFF004EEB),
+                        backgroundColor: const Color(0xFF4F46E5),
                         foregroundColor: Colors.white,
                         elevation: 2,
                       ),
@@ -3585,7 +3658,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
                 decoration: BoxDecoration(
                   color: _isPickingImage
                       ? const Color(0xFF64748B)
-                      : const Color(0xFF004EEB),
+                      : const Color(0xFF4F46E5),
                   borderRadius:
                       const BorderRadius.horizontal(right: Radius.circular(6)),
                 ),

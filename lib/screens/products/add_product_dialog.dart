@@ -1,9 +1,11 @@
 import 'dart:math';
 import 'package:flutter/material.dart';
+import '../../widgets/app_toast.dart';
 import '../../models/models.dart';
 import '../../services/app_logger.dart';
 import '../../services/database_service.dart';
 import '../../services/regional_data_service.dart';
+import '../../utils/input_validators.dart';
 import '../../widgets/barcode_type_badge.dart';
 import '../../widgets/product_thumbnail.dart';
 import '../../widgets/searchable_select_dialog.dart';
@@ -222,7 +224,7 @@ class _AddProductDialogState extends State<AddProductDialog> {
       if (_sellingPriceController.text.trim().isEmpty) {
         missing.add('Selling Price');
       }
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppToast.of(context).showSnackBar(
         SnackBar(
           backgroundColor: Colors.red.shade700,
           behavior: SnackBarBehavior.floating,
@@ -243,7 +245,7 @@ class _AddProductDialogState extends State<AddProductDialog> {
         double.tryParse(_sellingPriceController.text.trim()) ?? 0.0;
     final curSymbol = _settings?.currencySymbol ?? 'Rs';
     if (purchaseVal > 0 && sellingVal < purchaseVal) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppToast.of(context).showSnackBar(
         SnackBar(
           backgroundColor: Colors.red.shade700,
           behavior: SnackBarBehavior.floating,
@@ -260,6 +262,19 @@ class _AddProductDialogState extends State<AddProductDialog> {
 
     try {
       final db = await DatabaseService.initialize();
+      double resolvedStock =
+          double.tryParse(_stockController.text.trim()) ?? 0.0;
+      if (widget.productToEdit?.id != null) {
+        final liveProduct = await db.getProductById(widget.productToEdit!.id!);
+        if (liveProduct != null) {
+          final initialShown =
+              widget.productToEdit!.stockQuantity.toInt().toString();
+          if (_stockController.text.trim() == initialShown) {
+            resolvedStock = liveProduct.stockQuantity;
+          }
+        }
+      }
+
       final product = Product(
         id: widget.productToEdit?.id,
         name: _nameController.text.trim(),
@@ -278,7 +293,7 @@ class _AddProductDialogState extends State<AddProductDialog> {
             double.tryParse(_purchasePriceController.text.trim()) ?? 0.0,
         sellingPrice:
             double.tryParse(_sellingPriceController.text.trim()) ?? 0.0,
-        stockQuantity: double.tryParse(_stockController.text.trim()) ?? 0.0,
+        stockQuantity: resolvedStock,
         alertQuantity: double.tryParse(_alertController.text.trim()) ?? 5.0,
         imageColor: (widget.productToEdit?.imageColor?.startsWith('#') ?? false)
             ? widget.productToEdit!.imageColor
@@ -308,7 +323,7 @@ class _AddProductDialogState extends State<AddProductDialog> {
       }
 
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppToast.of(context).showSnackBar(
           SnackBar(
             backgroundColor: const Color(0xFF10B981),
             behavior: SnackBarBehavior.floating,
@@ -332,7 +347,7 @@ class _AddProductDialogState extends State<AddProductDialog> {
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppToast.of(context).showSnackBar(
           SnackBar(content: Text('Error: $e'), backgroundColor: Colors.red),
         );
       }
@@ -352,7 +367,14 @@ class _AddProductDialogState extends State<AddProductDialog> {
         setState(() => _pickedImagePath = picked);
       }
     } finally {
-      if (mounted) setState(() => _isPickingImage = false);
+      if (mounted) {
+        setState(() => _isPickingImage = false);
+        // Ensure Flutter regains input focus after native file dialog closes.
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+        if (mounted) {
+          FocusScope.of(context).requestFocus();
+        }
+      }
     }
   }
 
@@ -783,7 +805,11 @@ class _AddProductDialogState extends State<AddProductDialog> {
                                   width: 110,
                                   child: TextFormField(
                                     controller: _bonusController,
-                                    keyboardType: TextInputType.number,
+                                    keyboardType:
+                                        const TextInputType.numberWithOptions(
+                                            decimal: true),
+                                    inputFormatters:
+                                        InputValidators.decimalFormatters,
                                     decoration: InputDecoration(
                                       labelText:
                                           PosLocalization.tr('Bonus Free'),

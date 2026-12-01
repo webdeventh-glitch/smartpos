@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 import 'package:flutter/material.dart';
+import '../widgets/app_toast.dart';
 import 'package:intl/intl.dart';
 import '../models/models.dart';
 import '../services/auth_service.dart';
@@ -122,174 +123,223 @@ class _SmartAppBarState extends State<SmartAppBar> {
             ),
           ],
         ),
-        content: SizedBox(
-          width: 500,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (_alertProducts.isNotEmpty) ...[
-                Row(
-                  children: [
-                    const Icon(Icons.warning_amber_rounded,
-                        size: 16, color: Color(0xFFD97706)),
-                    const SizedBox(width: 6),
-                    Text(
-                      PosLocalization.trParams(
-                        'Low Stock / Shortage Items ({count})',
-                        {'count': '${_alertProducts.length}'},
-                        settings: widget.settings,
-                      ),
-                      style: const TextStyle(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 13,
-                          color: Color(0xFFB45309)),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                Container(
-                  constraints: const BoxConstraints(maxHeight: 160),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFFFFBEB),
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: const Color(0xFFFDE68A)),
-                  ),
-                  child: ListView.separated(
-                    shrinkWrap: true,
-                    itemCount: _alertProducts.length,
-                    separatorBuilder: (_, __) =>
-                        const Divider(height: 1, color: Color(0xFFFDE68A)),
-                    itemBuilder: (context, idx) {
-                      final p = _alertProducts[idx];
-                      return Padding(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 12, vertical: 8),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Text(p.name,
-                                style: const TextStyle(
-                                    fontWeight: FontWeight.w600, fontSize: 12)),
-                            Text(
-                              PosLocalization.trParams(
-                                '{stock} left (Alert: {alert})',
-                                {
-                                  'stock': '${p.stockQuantity.toInt()}',
-                                  'alert': '${p.alertQuantity.toInt()}',
-                                },
-                                settings: widget.settings,
-                              ),
-                              style: const TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 12,
-                                  color: Color(0xFFDC2626)),
-                            ),
-                          ],
+        content: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxWidth: 500,
+            maxHeight: MediaQuery.sizeOf(context).height * 0.72,
+          ),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (_alertProducts.isNotEmpty) ...[
+                  Row(
+                    children: [
+                      const Icon(Icons.warning_amber_rounded,
+                          size: 16, color: Color(0xFFD97706)),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          PosLocalization.trParams(
+                            'Low Stock / Shortage Items ({count})',
+                            {'count': '${_alertProducts.length}'},
+                            settings: widget.settings,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 13,
+                              color: Color(0xFFD97706)),
                         ),
-                      );
-                    },
-                  ),
-                ),
-                const SizedBox(height: 16),
-              ],
-              if (_expiringProducts.isNotEmpty) ...[
-                Row(
-                  children: [
-                    const Icon(Icons.event_busy_rounded,
-                        size: 16, color: Color(0xFFDC2626)),
-                    const SizedBox(width: 6),
-                    Text(
-                      PosLocalization.trParams(
-                        'Impending Expiry Items (Within 6 Months) ({count})',
-                        {'count': '${_expiringProducts.length}'},
-                        settings: widget.settings,
                       ),
-                      style: const TextStyle(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 13,
-                          color: Color(0xFF991B1B)),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                Container(
-                  constraints: const BoxConstraints(maxHeight: 160),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFFEF2F2),
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: const Color(0xFFFECACA)),
+                    ],
                   ),
-                  child: ListView.separated(
-                    shrinkWrap: true,
-                    itemCount: _expiringProducts.length,
-                    separatorBuilder: (_, __) =>
-                        const Divider(height: 1, color: Color(0xFFFECACA)),
-                    itemBuilder: (context, idx) {
-                      final p = _expiringProducts[idx];
-                      return Padding(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 12, vertical: 8),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(p.name,
-                                    style: const TextStyle(
-                                        fontWeight: FontWeight.w600,
-                                        fontSize: 12)),
-                                if (p.batchNumber != null)
-                                  Text(
-                                      PosLocalization.trParams(
-                                        'Batch: {batch}',
-                                        {'batch': '${p.batchNumber}'},
-                                        settings: widget.settings,
-                                      ),
-                                      style: const TextStyle(
-                                          fontSize: 10,
-                                          color: Color(0xFF64748B))),
-                              ],
-                            ),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 6, vertical: 2),
-                              decoration: BoxDecoration(
-                                color: Colors.white,
-                                borderRadius: BorderRadius.circular(4),
-                                border:
-                                    Border.all(color: const Color(0xFFFCA5A5)),
+                  const SizedBox(height: 8),
+                  Container(
+                    constraints: const BoxConstraints(maxHeight: 160),
+                    decoration: BoxDecoration(
+                      color: Theme.of(context).brightness == Brightness.dark
+                          ? const Color(0xFF78350F).withValues(alpha: 0.25)
+                          : const Color(0xFFFFFBEB),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(
+                        color: Theme.of(context).brightness == Brightness.dark
+                            ? const Color(0xFF92400E)
+                            : const Color(0xFFFDE68A),
+                      ),
+                    ),
+                    child: ListView.separated(
+                      shrinkWrap: true,
+                      itemCount: _alertProducts.length,
+                      separatorBuilder: (_, __) => Divider(
+                        height: 1,
+                        color: Theme.of(context).brightness == Brightness.dark
+                            ? const Color(0xFF92400E)
+                            : const Color(0xFFFDE68A),
+                      ),
+                      itemBuilder: (context, idx) {
+                        final p = _alertProducts[idx];
+                        return Padding(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 12, vertical: 8),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  p.name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                      fontWeight: FontWeight.w600,
+                                      fontSize: 12),
+                                ),
                               ),
-                              child: Text(
+                              const SizedBox(width: 8),
+                              Text(
                                 PosLocalization.trParams(
-                                  'Exp: {date}',
-                                  {'date': '${p.expiryDate}'},
+                                  '{stock} left (Alert: {alert})',
+                                  {
+                                    'stock': '${p.stockQuantity.toInt()}',
+                                    'alert': '${p.alertQuantity.toInt()}',
+                                  },
                                   settings: widget.settings,
                                 ),
                                 style: const TextStyle(
                                     fontWeight: FontWeight.bold,
-                                    fontSize: 11,
+                                    fontSize: 12,
                                     color: Color(0xFFDC2626)),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                ],
+                if (_expiringProducts.isNotEmpty) ...[
+                  Row(
+                    children: [
+                      const Icon(Icons.event_busy_rounded,
+                          size: 16, color: Color(0xFFDC2626)),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          PosLocalization.trParams(
+                            'Impending Expiry Items (Within 6 Months) ({count})',
+                            {'count': '${_expiringProducts.length}'},
+                            settings: widget.settings,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 13,
+                              color: Color(0xFFEF4444)),
                         ),
-                      );
-                    },
+                      ),
+                    ],
                   ),
-                ),
+                  const SizedBox(height: 8),
+                  Container(
+                    constraints: const BoxConstraints(maxHeight: 160),
+                    decoration: BoxDecoration(
+                      color: Theme.of(context).brightness == Brightness.dark
+                          ? const Color(0xFF7F1D1D).withValues(alpha: 0.25)
+                          : const Color(0xFFFEF2F2),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(
+                        color: Theme.of(context).brightness == Brightness.dark
+                            ? const Color(0xFF991B1B)
+                            : const Color(0xFFFECACA),
+                      ),
+                    ),
+                    child: ListView.separated(
+                      shrinkWrap: true,
+                      itemCount: _expiringProducts.length,
+                      separatorBuilder: (_, __) => Divider(
+                        height: 1,
+                        color: Theme.of(context).brightness == Brightness.dark
+                            ? const Color(0xFF991B1B)
+                            : const Color(0xFFFECACA),
+                      ),
+                      itemBuilder: (context, idx) {
+                        final p = _expiringProducts[idx];
+                        return Padding(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 12, vertical: 8),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      p.name,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                          fontWeight: FontWeight.w600,
+                                          fontSize: 12),
+                                    ),
+                                    if (p.batchNumber != null)
+                                      Text(
+                                        PosLocalization.trParams(
+                                          'Batch: {batch}',
+                                          {'batch': '${p.batchNumber}'},
+                                          settings: widget.settings,
+                                        ),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                            fontSize: 10,
+                                            color: Color(0xFF64748B)),
+                                      ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 6, vertical: 2),
+                                decoration: BoxDecoration(
+                                  color: Theme.of(context).colorScheme.surface,
+                                  borderRadius: BorderRadius.circular(4),
+                                  border: Border.all(
+                                      color: const Color(0xFFFCA5A5)),
+                                ),
+                                child: Text(
+                                  PosLocalization.trParams(
+                                    'Exp: {date}',
+                                    {'date': '${p.expiryDate}'},
+                                    settings: widget.settings,
+                                  ),
+                                  style: const TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 11,
+                                      color: Color(0xFFDC2626)),
+                                ),
+                              ),
+                            ],
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                ],
+                if (_alertProducts.isEmpty && _expiringProducts.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.all(20),
+                    child: Center(
+                      child: Text(PosLocalization.tr(
+                          'All inventory is optimal! No items low on stock or expiring soon.',
+                          settings: widget.settings)),
+                    ),
+                  ),
               ],
-              if (_alertProducts.isEmpty && _expiringProducts.isEmpty)
-                Padding(
-                  padding: const EdgeInsets.all(20),
-                  child: Center(
-                    child: Text(PosLocalization.tr(
-                        'All inventory is optimal! No items low on stock or expiring soon.',
-                        settings: widget.settings)),
-                  ),
-                ),
-            ],
+            ),
           ),
         ),
         actions: [
@@ -349,7 +399,7 @@ class _SmartAppBarState extends State<SmartAppBar> {
     final currency = widget.settings.currencySymbol;
 
     return Container(
-      height: 62,
+      height: 60,
       decoration: BoxDecoration(
         color: isDark ? const Color(0xFF1E293B) : Colors.white,
         border: Border(
@@ -532,7 +582,7 @@ class _SmartAppBarState extends State<SmartAppBar> {
                                 if (widget.onLocationChanged != null) {
                                   widget.onLocationChanged!(locName);
                                 }
-                                ScaffoldMessenger.of(context).showSnackBar(
+                                AppToast.of(context).showSnackBar(
                                   SnackBar(
                                     content: Text(PosLocalization.trParams(
                                       'Switched active branch to {branch}',
@@ -943,8 +993,7 @@ class _SmartAppBarState extends State<SmartAppBar> {
                                 child: InkWell(
                                   onTap: () async {
                                     if (isOffline) {
-                                      ScaffoldMessenger.of(context)
-                                          .showSnackBar(
+                                      AppToast.of(context).showSnackBar(
                                         SnackBar(
                                           content: Text(PosLocalization.tr(
                                               'Offline SQLite Database active. All sales & stock changes are safely queued locally.',
@@ -954,8 +1003,7 @@ class _SmartAppBarState extends State<SmartAppBar> {
                                         ),
                                       );
                                     } else {
-                                      ScaffoldMessenger.of(context)
-                                          .showSnackBar(
+                                      AppToast.of(context).showSnackBar(
                                         SnackBar(
                                           content: Text(PosLocalization.tr(
                                               'Starting synchronization with Cloud/MySQL...',

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../widgets/app_toast.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../models/models.dart';
 import '../../../providers/providers.dart';
@@ -212,7 +213,7 @@ class PosOrderAdjustmentDialogs {
     required VoidCallback onManualDiscountOverride,
   }) {
     if (ref.read(cartProvider).items.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppToast.of(context).showSnackBar(
         const SnackBar(
           content:
               Text('Please add products to cart before applying discount.'),
@@ -230,7 +231,7 @@ class PosOrderAdjustmentDialogs {
         ((currentUser?.isAdmin == true) ? 100.0 : 5.0);
 
     if (!canGiveDiscount) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppToast.of(context).showSnackBar(
         const SnackBar(
           content: Text(
               'Permission Denied: Discounting is disabled for this salesman account by the Owner.'),
@@ -606,7 +607,7 @@ class PosOrderAdjustmentDialogs {
                       .read(cartProvider.notifier)
                       .setOrderDiscount('fixed', 0.0);
                   Navigator.pop(ctx);
-                  ScaffoldMessenger.of(context).showSnackBar(
+                  AppToast.of(context).showSnackBar(
                     SnackBar(
                       content: const Text('Discount removed.'),
                       backgroundColor: isDark
@@ -633,7 +634,7 @@ class PosOrderAdjustmentDialogs {
                   final parsed = double.tryParse(controller.text.trim()) ?? 0.0;
 
                   if (tempType == 'percentage' && parsed > maxDiscPercent) {
-                    ScaffoldMessenger.of(context).showSnackBar(
+                    AppToast.of(context).showSnackBar(
                       SnackBar(
                         content: Text(
                             'Limit Exceeded: Maximum authorized discount for this salesman is ${maxDiscPercent.toStringAsFixed(0)}%!'),
@@ -648,7 +649,7 @@ class PosOrderAdjustmentDialogs {
                     final effectivePct =
                         (parsed / ref.read(cartProvider).subtotal) * 100.0;
                     if (effectivePct > maxDiscPercent) {
-                      ScaffoldMessenger.of(context).showSnackBar(
+                      AppToast.of(context).showSnackBar(
                         SnackBar(
                           content: Text(
                               'Fixed discount exceeds your maximum authorized rate of ${maxDiscPercent.toStringAsFixed(0)}%!'),
@@ -674,7 +675,7 @@ class PosOrderAdjustmentDialogs {
                   if (totalCartCost > 0 &&
                       netOrderTotal < totalCartCost - 0.01) {
                     final isSuper = currentUser?.isSuperAdmin == true;
-                    ScaffoldMessenger.of(context).showSnackBar(
+                    AppToast.of(context).showSnackBar(
                       SnackBar(
                         content: Text(
                           isSuper
@@ -697,7 +698,7 @@ class PosOrderAdjustmentDialogs {
                   Navigator.pop(ctx);
 
                   final saved = ref.read(cartProvider).calculatedDiscount;
-                  ScaffoldMessenger.of(context).showSnackBar(
+                  AppToast.of(context).showSnackBar(
                     SnackBar(
                       content: Text(
                         ref.read(cartProvider).discountValue > 0
@@ -1167,7 +1168,7 @@ class PosOrderAdjustmentDialogs {
                   final newDisc = double.tryParse(discCtrl.text.trim()) ?? 0.0;
 
                   if (newPrice != item.unitPrice && !canEditPrice) {
-                    ScaffoldMessenger.of(context).showSnackBar(
+                    AppToast.of(context).showSnackBar(
                       const SnackBar(
                           content: Text(
                               'Permission Denied: Changing unit prices is not authorized for this salesman account.'),
@@ -1177,7 +1178,7 @@ class PosOrderAdjustmentDialogs {
                   }
 
                   if (newDisc > 0 && !canGiveDiscount) {
-                    ScaffoldMessenger.of(context).showSnackBar(
+                    AppToast.of(context).showSnackBar(
                       const SnackBar(
                           content: Text(
                               'Permission Denied: Discounts are disabled for this account.'),
@@ -1188,7 +1189,7 @@ class PosOrderAdjustmentDialogs {
 
                   if (lineDiscType == 'percentage' &&
                       newDisc > maxDiscPercent) {
-                    ScaffoldMessenger.of(context).showSnackBar(
+                    AppToast.of(context).showSnackBar(
                       SnackBar(
                           content: Text(
                               'Limit Exceeded: Maximum authorized discount is ${maxDiscPercent.toStringAsFixed(0)}%!'),
@@ -1201,7 +1202,7 @@ class PosOrderAdjustmentDialogs {
                     final effective =
                         (newDisc / (item.unitPrice * item.quantity)) * 100.0;
                     if (effective > maxDiscPercent) {
-                      ScaffoldMessenger.of(context).showSnackBar(
+                      AppToast.of(context).showSnackBar(
                         SnackBar(
                             content: Text(
                                 'Fixed discount exceeds maximum allowed rate of ${maxDiscPercent.toStringAsFixed(0)}%!'),
@@ -1225,7 +1226,7 @@ class PosOrderAdjustmentDialogs {
                   if (minCostPrice > 0 &&
                       netSellingPerUnit < minCostPrice - 0.01) {
                     final isSuper = currentUser?.isSuperAdmin == true;
-                    ScaffoldMessenger.of(context).showSnackBar(
+                    AppToast.of(context).showSnackBar(
                       SnackBar(
                         content: Text(
                           isSuper

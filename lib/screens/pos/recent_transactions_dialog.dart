@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../widgets/app_toast.dart';
 import 'package:flutter/services.dart';
 import '../../models/models.dart';
 import '../../services/database_service.dart';
@@ -77,7 +78,7 @@ class _RecentTransactionsDialogState extends State<RecentTransactionsDialog> {
     if (!mounted) return;
 
     if (fullSale == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppToast.of(context).showSnackBar(
         SnackBar(
             content: Text(PosLocalization.tr(
                 'Could not load sale details for printing.')),
@@ -112,7 +113,7 @@ class _RecentTransactionsDialogState extends State<RecentTransactionsDialog> {
 
   Future<void> _initiateReturn(Sale summarySale) async {
     if (summarySale.saleStatus != 'final') {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppToast.of(context).showSnackBar(
         SnackBar(
           content: Text(PosLocalization.tr(
               'Returns can only be processed for finalized sales.')),
@@ -126,7 +127,7 @@ class _RecentTransactionsDialogState extends State<RecentTransactionsDialog> {
     if (!mounted) return;
 
     if (fullSale == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppToast.of(context).showSnackBar(
         SnackBar(
             content: Text(PosLocalization.tr(
                 'Could not load sale items for return processing.')),
@@ -142,7 +143,7 @@ class _RecentTransactionsDialogState extends State<RecentTransactionsDialog> {
         initialSale: fullSale,
         onReturnSuccess: () {
           _loadRecentSales();
-          ScaffoldMessenger.of(context).showSnackBar(
+          AppToast.of(context).showSnackBar(
             SnackBar(
                 content:
                     Text(PosLocalization.tr('Return processed successfully!')),
@@ -315,7 +316,7 @@ class _RecentTransactionsDialogState extends State<RecentTransactionsDialog> {
       await db.transferSaleToCustomer(
           saleId: sale.id!, contact: selectedContact!);
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppToast.of(context).showSnackBar(
           SnackBar(
             content: Text(
               'Successfully transferred invoice ${sale.invoiceNo} to ${selectedContact!.name}\'s ledger!',
@@ -596,7 +597,7 @@ class _RecentTransactionsDialogState extends State<RecentTransactionsDialog> {
                                                       ClipboardData(
                                                           text:
                                                               sale.invoiceNo));
-                                                  ScaffoldMessenger.of(context)
+                                                  AppToast.of(context)
                                                       .showSnackBar(
                                                     SnackBar(
                                                       content: Text(

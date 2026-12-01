@@ -753,23 +753,23 @@ class AccountingRepository extends BaseRepository {
 
     // 3. Accounts Receivable (Total customer dues)
     final arRows = await db.rawQuery(
-        "SELECT SUM(balance) as ar FROM contacts WHERE type = 'customer' AND balance > 0");
+        "SELECT SUM(balance) as ar FROM contacts WHERE deleted_at IS NULL AND type = 'customer' AND balance > 0");
     final accountsReceivable = (arRows.first['ar'] as num?)?.toDouble() ?? 0.0;
 
     // 4. Accounts Payable (Total supplier dues)
     final apRows = await db.rawQuery(
-        "SELECT SUM(balance) as ap FROM contacts WHERE type = 'supplier' AND balance > 0");
+        "SELECT SUM(balance) as ap FROM contacts WHERE deleted_at IS NULL AND type = 'supplier' AND balance > 0");
     final accountsPayable = (apRows.first['ap'] as num?)?.toDouble() ?? 0.0;
 
     // 5. Inventory Valuation (Stock Quantity * Purchase Price)
     final invRows = await db.rawQuery(
-        "SELECT SUM(stock_quantity * purchase_price) as stock_val FROM products WHERE stock_quantity > 0");
+        "SELECT SUM(stock_quantity * purchase_price) as stock_val FROM products WHERE deleted_at IS NULL AND stock_quantity > 0");
     final inventoryValuation =
         (invRows.first['stock_val'] as num?)?.toDouble() ?? 0.0;
 
     // 6. Net Sales Revenue (Gross Final Sales minus Sale Returns)
     final salesRows = await db.rawQuery(
-        "SELECT SUM(total_amount) as total_rev FROM sales WHERE sale_status = 'final'");
+        "SELECT SUM(total_amount) as total_rev FROM sales WHERE deleted_at IS NULL AND sale_status = 'final'");
     final grossSalesRev =
         (salesRows.first['total_rev'] as num?)?.toDouble() ?? 0.0;
     double retRev = 0.0;
@@ -784,7 +784,7 @@ class AccountingRepository extends BaseRepository {
     final cogsRows = await db.rawQuery(
       "SELECT SUM((si.quantity + COALESCE(si.bonus_quantity, 0)) * (CASE WHEN si.unit_multiplier > 0 THEN si.unit_multiplier ELSE 1.0 END) * COALESCE(p.purchase_price, 0)) as cogs "
       "FROM sale_items si JOIN sales s ON si.sale_id = s.id LEFT JOIN products p ON si.product_id = p.id "
-      "WHERE s.sale_status = 'final'",
+      "WHERE s.deleted_at IS NULL AND s.sale_status = 'final'",
     );
     final grossCogsTotal = (cogsRows.first['cogs'] as num?)?.toDouble() ?? 0.0;
     double returnedCogsTotal = 0.0;
@@ -802,7 +802,7 @@ class AccountingRepository extends BaseRepository {
 
     // 8. Operating Expenses (subtracting expense refunds)
     final expRows = await db.rawQuery(
-      "SELECT SUM(CASE WHEN COALESCE(is_refund, 0) = 1 THEN -amount ELSE amount END) as total_exp FROM expenses",
+      "SELECT SUM(CASE WHEN COALESCE(is_refund, 0) = 1 THEN -amount ELSE amount END) as total_exp FROM expenses WHERE deleted_at IS NULL",
     );
     final expensesTotal =
         (expRows.first['total_exp'] as num?)?.toDouble() ?? 0.0;

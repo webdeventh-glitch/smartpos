@@ -1,5 +1,6 @@
 import 'dart:math';
 import 'package:flutter/material.dart';
+import '../../widgets/app_toast.dart';
 import '../../models/models.dart';
 import '../../navigation/app_routes.dart';
 import '../../services/auth_service.dart';
@@ -62,7 +63,7 @@ class _BrandsScreenState extends State<BrandsScreen> {
 
   Future<void> _openBrandDialog([Brand? brandToEdit]) async {
     if (!_canWriteCatalog) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppToast.of(context).showSnackBar(
         const SnackBar(
           content: Text('Access Denied: Missing product edit permission.'),
           backgroundColor: Color(0xFFEF4444),
@@ -181,7 +182,7 @@ class _BrandsScreenState extends State<BrandsScreen> {
                         onPressed: () async {
                           final name = nameCtrl.text.trim();
                           if (name.isEmpty) {
-                            ScaffoldMessenger.of(context).showSnackBar(
+                            AppToast.of(context).showSnackBar(
                               SnackBar(
                                   content: Text(PosLocalization.tr(
                                       'Please enter brand name',

@@ -1,5 +1,6 @@
 import 'dart:math';
 import 'package:flutter/material.dart';
+import '../../widgets/app_toast.dart';
 import '../../models/models.dart';
 import '../../services/database_service.dart';
 import '../../services/localization_service.dart';
@@ -249,7 +250,7 @@ class _VariationTemplatesScreenState extends State<VariationTemplatesScreen> {
                           onPressed: () async {
                             final name = nameCtrl.text.trim();
                             if (name.isEmpty) {
-                              ScaffoldMessenger.of(context).showSnackBar(
+                              AppToast.of(context).showSnackBar(
                                 const SnackBar(
                                     content: Text(
                                         'Please enter variation template name')),
@@ -257,7 +258,7 @@ class _VariationTemplatesScreenState extends State<VariationTemplatesScreen> {
                               return;
                             }
                             if (values.isEmpty) {
-                              ScaffoldMessenger.of(context).showSnackBar(
+                              AppToast.of(context).showSnackBar(
                                 const SnackBar(
                                     content:
                                         Text('Please add at least one value')),

@@ -39,7 +39,7 @@ class ContactsRepository extends BaseRepository implements IContactsRepository {
   // Contacts
   @override
   Future<List<Contact>> getContacts({String? type, String? search}) async {
-    final List<String> conditions = [];
+    final List<String> conditions = ['c.deleted_at IS NULL'];
     final List<dynamic> whereArgs = [];
 
     if (type != null) {
@@ -76,7 +76,7 @@ class ContactsRepository extends BaseRepository implements IContactsRepository {
   }) async {
     final safePage = page < 1 ? 1 : page;
     final safePageSize = pageSize < 1 ? 25 : pageSize;
-    final baseConditions = <String>[];
+    final baseConditions = <String>['c.deleted_at IS NULL'];
     final baseArgs = <dynamic>[];
 
     if (type != null && type.isNotEmpty) {
@@ -160,7 +160,7 @@ class ContactsRepository extends BaseRepository implements IContactsRepository {
         COALESCE(SUM(CASE WHEN credit_limit > 0 AND balance > credit_limit THEN 1 ELSE 0 END), 0) AS over_limit_count,
         COALESCE(SUM(CASE WHEN balance <= 0 THEN 1 ELSE 0 END), 0) AS clear_count
       FROM contacts
-      WHERE type = ?
+      WHERE deleted_at IS NULL AND type = ?
     ''', [type]);
     final r = rows.first;
     return {
@@ -173,26 +173,55 @@ class ContactsRepository extends BaseRepository implements IContactsRepository {
   }
 
   @override
-  Future<int> deleteContact(int id) async {
+  Future<int> deleteContact(int id, {String? reason}) async {
     final existing = await getContactById(id);
-    if (existing?.type == 'supplier') {
+    if (existing == null) return 0;
+    if (existing.type == 'supplier') {
       requirePermission('supplier.manage');
     } else {
       requirePermission('customer.manage');
     }
-    final count = await db.delete('contacts', where: 'id = ?', whereArgs: [id]);
+    if (existing.isDefaultWalkIn) {
+      throw StateError('Cannot delete the default Walk-in Customer account.');
+    }
+    if (existing.balance.abs() > 0.009) {
+      throw StateError(
+        'Cannot delete ${existing.type} "${existing.name}" because they have an unsettled Khata balance (${existing.balance.toStringAsFixed(2)}). '
+        'Settle the balance to 0 before deleting.',
+      );
+    }
+    final saleRes = await db.rawQuery(
+      'SELECT COUNT(*) AS cnt FROM sales WHERE deleted_at IS NULL AND customer_id = ?',
+      [id],
+    );
+    final saleCount = (saleRes.first['cnt'] as num?)?.toInt() ?? 0;
+    if (saleCount > 0) {
+      throw StateError(
+        'Cannot delete ${existing.type} "${existing.name}" because $saleCount linked Sale invoice(s) exist.',
+      );
+    }
+    final purRes = await db.rawQuery(
+      'SELECT COUNT(*) AS cnt FROM purchases WHERE deleted_at IS NULL AND supplier_id = ?',
+      [id],
+    );
+    final purCount = (purRes.first['cnt'] as num?)?.toInt() ?? 0;
+    if (purCount > 0) {
+      throw StateError(
+        'Cannot delete ${existing.type} "${existing.name}" because $purCount linked Purchase invoice(s) exist.',
+      );
+    }
+
+    final count = await softDeleteRow(db, 'contacts', id, reason: reason);
     if (count > 0) {
       await recordActivity(
         action: 'deleted',
         entityType: 'contact',
         entityId: id,
-        oldValues: existing == null
-            ? null
-            : {
-                'name': existing.name,
-                'type': existing.type,
-                'phone': existing.phone,
-              },
+        oldValues: {
+          'name': existing.name,
+          'type': existing.type,
+          'phone': existing.phone,
+        },
       );
     }
     return count;
@@ -288,7 +317,7 @@ class ContactsRepository extends BaseRepository implements IContactsRepository {
       SELECT c.*, cg.name AS customer_group_name
       FROM contacts c
       LEFT JOIN customer_groups cg ON cg.id = c.customer_group_id
-      WHERE c.id = ?
+      WHERE c.id = ? AND c.deleted_at IS NULL
       LIMIT 1
     ''', [id]);
     if (rows.isNotEmpty) return Contact.fromMap(rows.first);

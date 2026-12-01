@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../widgets/app_toast.dart';
 import '../../models/models.dart';
 import '../../services/app_logger.dart';
 import '../../services/database_service.dart';
@@ -549,7 +550,7 @@ class _InvoiceLayoutsManagerState extends State<InvoiceLayoutsManager> {
   }
 
   Future<void> _exportSamplePdf(InvoiceLayout layout) async {
-    final messenger = ScaffoldMessenger.of(context);
+    final messenger = AppToast.of(context);
     final sample = Sale(
       invoiceNo: 'SAMPLE-INV-101',
       customerName: 'Muhammad Tariq',

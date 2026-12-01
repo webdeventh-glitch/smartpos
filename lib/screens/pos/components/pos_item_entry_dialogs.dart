@@ -555,7 +555,7 @@ class PosItemEntryDialogs {
 
     final rawUnit = activeUnitName.toLowerCase().trim();
 
-    // 1. Weight / Weighed items (ØªÙˆÙ„Ù†Û’ ÙˆØ§Ù„Ø§ ÙˆØ²Ù† - Ú©Ù„ÙˆØŒ Ú¯Ø±Ø§Ù…ØŒ Ù…Ù†ØŒ Ø¯Ú¾Ú‘ÛŒ)
+    // 1. Weight / Weighed items (تولنے والا وزن - کلو، گرام، من، دھڑی)
     final isWeight = rawUnit.contains('kg') ||
         rawUnit.contains('kilo') ||
         rawUnit.contains('gram') ||
@@ -569,7 +569,7 @@ class PosItemEntryDialogs {
         rawUnit.contains('bori') ||
         rawUnit.contains('sack');
 
-    // 2. Liquid / Volume items (Ù…Ø§Ø¦Ø¹ Ù¾ÛŒÙ…Ø§Ø¦Ø´ - Ù„ÛŒÙ¹Ø±ØŒ Ù…Ù„ÛŒ Ù„ÛŒÙ¹Ø±)
+    // 2. Liquid / Volume items (مائع پیمائش - لیٹر، ملی لیٹر)
     final isLiquid = rawUnit.contains('liter') ||
         rawUnit.contains('litre') ||
         rawUnit.contains('ltr') ||
@@ -577,7 +577,7 @@ class PosItemEntryDialogs {
         rawUnit.contains('gallon') ||
         rawUnit.contains('gal');
 
-    // 3. Length / Fabric / Measurement (Ù¾ÛŒÙ…Ø§Ø¦Ø´ - Ù…ÛŒÙ¹Ø±ØŒ Ú¯Ø²ØŒ ÙÙ¹ØŒ Ø§Ù†Ú†)
+    // 3. Length / Fabric / Measurement (پیمائش - میٹر، گز، فٹ، انچ)
     final isMeasurement = rawUnit.contains('meter') ||
         rawUnit.contains('mtr') ||
         rawUnit == 'm' ||

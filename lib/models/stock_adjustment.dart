@@ -32,12 +32,14 @@ class StockAdjustmentItem {
 
   factory StockAdjustmentItem.fromMap(Map<String, dynamic> map) =>
       StockAdjustmentItem(
-        productId: map['product_id'] as int,
-        variationId: map['variation_id'] as int?,
-        productName: map['product_name'] as String,
+        productId: (map['product_id'] as num?)?.toInt() ?? 0,
+        variationId: (map['variation_id'] as num?)?.toInt(),
+        productName: map['product_name']?.toString() ?? '',
         sku: map['sku'] as String? ?? '',
-        quantity: (map['quantity'] as num).toDouble(),
-        unitPrice: (map['unit_price'] as num).toDouble(),
+        quantity: (map['quantity'] as num?)?.toDouble() ?? 0.0,
+        unitPrice:
+            ((map['unit_price'] ?? map['unit_cost']) as num?)?.toDouble() ??
+                0.0,
       );
 }
 

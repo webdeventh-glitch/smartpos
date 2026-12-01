@@ -104,6 +104,7 @@ class _MainShellState extends ConsumerState<MainShell> {
       _productToEdit = null;
       _isDuplicateProduct = false;
       _saleToResumeInPos = null;
+      ref.read(cartProvider.notifier).clear(resetHistory: true);
       ref.read(navigationProvider.notifier).goTo(AppRoute.dashboard);
     } else {
       final currentRoute = ref.read(navigationProvider);
@@ -223,11 +224,14 @@ class _MainShellState extends ConsumerState<MainShell> {
     }
   }
 
-  void _onOpenRegister() {
-    showDialog(
+  Future<void> _onOpenRegister() async {
+    await showDialog(
       context: context,
       builder: (_) => RegisterDetailsDialog(settings: _settings),
     );
+    if (mounted) {
+      await ref.read(activeRegisterProvider.notifier).refresh();
+    }
   }
 
   Future<void> _reloadSettings() async {
@@ -236,6 +240,7 @@ class _MainShellState extends ConsumerState<MainShell> {
     PosLocalization.setActiveSettings(fresh);
     if (mounted) {
       setState(() => _settings = fresh);
+      ref.read(settingsProvider.notifier).setSettings(fresh);
     }
   }
 
@@ -536,10 +541,13 @@ class _MainShellState extends ConsumerState<MainShell> {
                 settings: _settings,
                 activeLocationName: _activeLocationName,
                 onLocationChanged: (loc) {
+                  final nextSettings = _settings.copyWith(branchName: loc);
+                  PosLocalization.setActiveSettings(nextSettings);
                   setState(() {
                     _activeLocationName = loc;
-                    _settings = _settings.copyWith(branchName: loc);
+                    _settings = nextSettings;
                   });
+                  ref.read(settingsProvider.notifier).setSettings(nextSettings);
                 },
                 onOpenSettings: () => _navigateTo(AppRoute.settings),
               ),
@@ -551,15 +559,22 @@ class _MainShellState extends ConsumerState<MainShell> {
                   if (qulopStatus != null &&
                       qulopStatus.isNearExpiry &&
                       qulopStatus.isValid) {
+                    final isDarkMode =
+                        Theme.of(context).brightness == Brightness.dark;
                     return Container(
                       width: double.infinity,
-                      color: const Color(0xFFFEF3C7),
+                      color: isDarkMode
+                          ? const Color(0xFF78350F)
+                          : const Color(0xFFFEF3C7),
                       padding: const EdgeInsets.symmetric(
                           horizontal: 20, vertical: 8),
                       child: Row(
                         children: [
-                          const Icon(Icons.warning_amber_rounded,
-                              color: Color(0xFFD97706), size: 18),
+                          Icon(Icons.warning_amber_rounded,
+                              color: isDarkMode
+                                  ? const Color(0xFFFBBF24)
+                                  : const Color(0xFFD97706),
+                              size: 18),
                           const SizedBox(width: 10),
                           Expanded(
                             child: Text(
@@ -571,8 +586,10 @@ class _MainShellState extends ConsumerState<MainShell> {
                                 },
                                 settings: _settings,
                               ),
-                              style: const TextStyle(
-                                  color: Color(0xFF92400E),
+                              style: TextStyle(
+                                  color: isDarkMode
+                                      ? const Color(0xFFFDE68A)
+                                      : const Color(0xFF92400E),
                                   fontSize: 12,
                                   fontWeight: FontWeight.bold),
                             ),

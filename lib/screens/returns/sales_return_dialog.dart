@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../widgets/app_toast.dart';
 import 'package:intl/intl.dart';
 import '../../core/money.dart';
 import '../../models/models.dart';
@@ -159,7 +160,7 @@ class _SalesReturnDialogState extends State<SalesReturnDialog> {
   Future<void> _selectSale(Sale sale) async {
     if (sale.saleStatus != 'final') {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppToast.of(context).showSnackBar(
           SnackBar(
             content: Text(
                 'Only finalized invoices can be returned (status: ${sale.saleStatus}).'),
@@ -218,7 +219,7 @@ class _SalesReturnDialogState extends State<SalesReturnDialog> {
     if (found != null) {
       if (found.saleStatus != 'final') {
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
+          AppToast.of(context).showSnackBar(
             SnackBar(
               content: Text(
                   'Invoice "${found.invoiceNo}" is a ${found.saleStatus} and cannot be returned.'),
@@ -232,7 +233,7 @@ class _SalesReturnDialogState extends State<SalesReturnDialog> {
       await _selectSale(found);
     } else {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppToast.of(context).showSnackBar(
           SnackBar(
             content: Text('No invoice found matching "$clean"'),
             backgroundColor: Colors.orange,
@@ -306,7 +307,7 @@ class _SalesReturnDialogState extends State<SalesReturnDialog> {
       _addProductToManualBasket(fallback);
       _manualScanCtrl.clear();
     } else if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppToast.of(context).showSnackBar(
         SnackBar(
           content: Text('No product found matching "$q".'),
           backgroundColor: Colors.orange,
@@ -337,7 +338,7 @@ class _SalesReturnDialogState extends State<SalesReturnDialog> {
     if (_isSubmitting) return;
     final total = Money.round2(_totalRefundAmount);
     if (Money.lte(total, 0.0)) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppToast.of(context).showSnackBar(
         const SnackBar(
           content: Text(
               'Please select at least one product with quantity > 0 to return.'),
@@ -348,7 +349,7 @@ class _SalesReturnDialogState extends State<SalesReturnDialog> {
     }
 
     setState(() => _isSubmitting = true);
-    final messenger = ScaffoldMessenger.of(context);
+    final messenger = AppToast.of(context);
     try {
       final db = await DatabaseService.initialize();
       final nowStr = DateFormat('yyyy-MM-dd HH:mm:ss').format(DateTime.now());

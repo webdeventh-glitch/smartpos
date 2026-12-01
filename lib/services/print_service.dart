@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
+import '../widgets/app_toast.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import '../models/models.dart';
@@ -559,7 +560,7 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
   static Future<void> copyToClipboard(String text, BuildContext context) async {
     await Clipboard.setData(ClipboardData(text: text));
     if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppToast.of(context).showSnackBar(
         const SnackBar(
           content: Row(
             children: [
@@ -591,7 +592,7 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
       await file.writeAsString(htmlContent);
 
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppToast.of(context).showSnackBar(
           SnackBar(
             content: Text('Document saved to: ${file.path}'),
             backgroundColor: const Color(0xFF4F46E5),
@@ -602,7 +603,7 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
       }
     } catch (e) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppToast.of(context).showSnackBar(
           SnackBar(
               content: Text('Failed to save file: $e'),
               backgroundColor: Colors.red),

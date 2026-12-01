@@ -33,6 +33,7 @@ void main() {
       print(
           'SUCCESS: Database factory reset executed cleanly on isolated test db.');
     } finally {
+      await DatabaseService.closeOpenInstanceIfPathMatches(tempDbPath);
       if (tempFile.existsSync()) {
         try {
           tempFile.deleteSync();

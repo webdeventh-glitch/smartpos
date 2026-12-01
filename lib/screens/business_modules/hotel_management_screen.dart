@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../widgets/app_toast.dart';
 import 'package:intl/intl.dart';
 import '../../models/models.dart';
 import '../../services/app_logger.dart';
@@ -607,7 +608,7 @@ class _HotelManagementScreenState extends State<HotelManagementScreen> {
     });
 
     if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppToast.of(context).showSnackBar(
         SnackBar(
           content: Text(PosLocalization.trParams(
               'Room {room} billed ({currency}{total}) & marked for housekeeping.',
@@ -806,7 +807,7 @@ class _HotelManagementScreenState extends State<HotelManagementScreen> {
     );
 
     if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppToast.of(context).showSnackBar(
         SnackBar(
           content: Text(PosLocalization.trParams(
               '{category} ({currency}{charge}) added to Room {room} folio.',

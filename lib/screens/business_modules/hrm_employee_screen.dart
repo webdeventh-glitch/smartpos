@@ -1,11 +1,13 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
+import '../../widgets/app_toast.dart';
 import 'package:intl/intl.dart';
 import '../../models/models.dart';
 import '../../services/database_service.dart';
 import '../../services/pdf_export_service.dart';
 import '../../widgets/searchable_select_dialog.dart';
 import '../../widgets/smart_menu_dropdown.dart';
+import '../../widgets/responsive_layout_primitives.dart';
 import '../../widgets/universal_print_preview_dialog.dart';
 import '../../services/localization_service.dart';
 
@@ -246,7 +248,7 @@ class _HrmEmployeeScreenState extends State<HrmEmployeeScreen>
         );
 
     if (match == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppToast.of(context).showSnackBar(
         SnackBar(
           content: Text('Staff ID or name "$query" not found!'),
           backgroundColor: Colors.red,
@@ -275,7 +277,7 @@ class _HrmEmployeeScreenState extends State<HrmEmployeeScreen>
     );
 
     _quickScanCtrl.clear();
-    ScaffoldMessenger.of(context).showSnackBar(
+    AppToast.of(context).showSnackBar(
       SnackBar(
         content: Text(
           isClockingOut
@@ -694,7 +696,7 @@ class _HrmEmployeeScreenState extends State<HrmEmployeeScreen>
                     await _loadStaffLoans();
                     if (ctx.mounted) Navigator.pop(ctx);
                     if (mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
+                      AppToast.of(context).showSnackBar(
                         SnackBar(
                           content: Text(
                               'Advance loan $loanNo issued to ${selectedEmployee!['name']}!'),
@@ -1451,7 +1453,7 @@ class _HrmEmployeeScreenState extends State<HrmEmployeeScreen>
 
                             if (ctx.mounted) Navigator.pop(ctx);
                             if (mounted) {
-                              ScaffoldMessenger.of(context).showSnackBar(
+                              AppToast.of(context).showSnackBar(
                                 SnackBar(
                                   content: Text(
                                       'Salaries of $currency${netDisbursal.toStringAsFixed(0)} disbursed and posted to accounts!'),
@@ -1904,179 +1906,183 @@ class _HrmEmployeeScreenState extends State<HrmEmployeeScreen>
                             ? const Color(0xFF334155)
                             : const Color(0xFFE2E8F0)),
                   ),
-                  child: DataTable(
-                    headingRowColor: WidgetStateProperty.all(isDark
-                        ? const Color(0xFF0F172A)
-                        : const Color(0xFFF8FAFC)),
-                    columns: [
-                      DataColumn(
-                          label: Text(PosLocalization.tr('EMPLOYEE'),
-                              style: TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                  color: isDark
-                                      ? const Color(0xFF94A3B8)
-                                      : const Color(0xFF475569)))),
-                      DataColumn(
-                          label: Text(PosLocalization.tr('DESIGNATION'),
-                              style: TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                  color: isDark
-                                      ? const Color(0xFF94A3B8)
-                                      : const Color(0xFF475569)))),
-                      DataColumn(
-                          label: Text(PosLocalization.tr('CLOCK IN'),
-                              style: TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                  color: isDark
-                                      ? const Color(0xFF94A3B8)
-                                      : const Color(0xFF475569)))),
-                      DataColumn(
-                          label: Text(PosLocalization.tr('CLOCK OUT'),
-                              style: TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                  color: isDark
-                                      ? const Color(0xFF94A3B8)
-                                      : const Color(0xFF475569)))),
-                      DataColumn(
-                          label: Text(PosLocalization.tr('STATUS'),
-                              style: TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                  color: isDark
-                                      ? const Color(0xFF94A3B8)
-                                      : const Color(0xFF475569)))),
-                      DataColumn(
-                          label: Text(PosLocalization.tr('ACTIONS'),
-                              style: TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                  color: isDark
-                                      ? const Color(0xFF94A3B8)
-                                      : const Color(0xFF475569)))),
-                    ],
-                    rows: _staff.map((s) {
-                      final empId = s['empId'] as String;
-                      final att = _dailyAttendance[empId] ?? {};
-                      final statusStr = att['status'] as String? ?? 'Present';
-                      final isPresent = statusStr.toLowerCase() == 'present';
-                      final clockIn = att['clockIn'] as String? ?? '09:00 AM';
-                      final clockOut = att['clockOut'] as String? ?? '06:00 PM';
-
-                      Color badgeColor = const Color(0xFF10B981);
-                      if (statusStr.toLowerCase() == 'absent') {
-                        badgeColor = const Color(0xFFEF4444);
-                      } else if (statusStr.toLowerCase().contains('leave')) {
-                        badgeColor = const Color(0xFFF59E0B);
-                      } else if (statusStr.toLowerCase() == 'late') {
-                        badgeColor = const Color(0xFF8B5CF6);
-                      }
-
-                      return DataRow(
-                        cells: [
-                          DataCell(
-                            Row(
-                              children: [
-                                CircleAvatar(
-                                  radius: 16,
-                                  backgroundColor: const Color(0xFF2563EB)
-                                      .withValues(alpha: 0.15),
-                                  child: Text(
-                                      (s['name'] as String).substring(0, 1),
-                                      style: const TextStyle(
-                                          fontWeight: FontWeight.bold,
-                                          color: Color(0xFF2563EB))),
-                                ),
-                                const SizedBox(width: 10),
-                                Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: [
-                                    Text(s['name'] as String,
-                                        style: TextStyle(
-                                            fontWeight: FontWeight.bold,
-                                            color: isDark
-                                                ? Colors.white
-                                                : const Color(0xFF0F172A))),
-                                    Text(empId,
-                                        style: TextStyle(
-                                            fontSize: 11,
-                                            color: isDark
-                                                ? const Color(0xFF94A3B8)
-                                                : const Color(0xFF64748B))),
-                                  ],
-                                ),
-                              ],
-                            ),
-                          ),
-                          DataCell(Text(s['role'] as String,
-                              style: TextStyle(
-                                  fontSize: 12,
-                                  color: isDark
-                                      ? const Color(0xFFCBD5E1)
-                                      : const Color(0xFF334155)))),
-                          DataCell(Text(clockIn,
-                              style: TextStyle(
-                                  fontSize: 12,
-                                  color: isDark
-                                      ? const Color(0xFFCBD5E1)
-                                      : const Color(0xFF334155)))),
-                          DataCell(Text(clockOut,
-                              style: TextStyle(
-                                  fontSize: 12,
-                                  color: isDark
-                                      ? const Color(0xFFCBD5E1)
-                                      : const Color(0xFF334155)))),
-                          DataCell(
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 8, vertical: 3),
-                              decoration: BoxDecoration(
-                                color: badgeColor.withValues(alpha: 0.15),
-                                borderRadius: BorderRadius.circular(6),
-                              ),
-                              child: Text(
-                                statusStr,
+                  child: AppResponsiveTable(
+                    child: DataTable(
+                      headingRowColor: WidgetStateProperty.all(isDark
+                          ? const Color(0xFF0F172A)
+                          : const Color(0xFFF8FAFC)),
+                      columns: [
+                        DataColumn(
+                            label: Text(PosLocalization.tr('EMPLOYEE'),
                                 style: TextStyle(
-                                    fontSize: 10,
                                     fontWeight: FontWeight.bold,
-                                    color: badgeColor),
+                                    color: isDark
+                                        ? const Color(0xFF94A3B8)
+                                        : const Color(0xFF475569)))),
+                        DataColumn(
+                            label: Text(PosLocalization.tr('DESIGNATION'),
+                                style: TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                    color: isDark
+                                        ? const Color(0xFF94A3B8)
+                                        : const Color(0xFF475569)))),
+                        DataColumn(
+                            label: Text(PosLocalization.tr('CLOCK IN'),
+                                style: TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                    color: isDark
+                                        ? const Color(0xFF94A3B8)
+                                        : const Color(0xFF475569)))),
+                        DataColumn(
+                            label: Text(PosLocalization.tr('CLOCK OUT'),
+                                style: TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                    color: isDark
+                                        ? const Color(0xFF94A3B8)
+                                        : const Color(0xFF475569)))),
+                        DataColumn(
+                            label: Text(PosLocalization.tr('STATUS'),
+                                style: TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                    color: isDark
+                                        ? const Color(0xFF94A3B8)
+                                        : const Color(0xFF475569)))),
+                        DataColumn(
+                            label: Text(PosLocalization.tr('ACTIONS'),
+                                style: TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                    color: isDark
+                                        ? const Color(0xFF94A3B8)
+                                        : const Color(0xFF475569)))),
+                      ],
+                      rows: _staff.map((s) {
+                        final empId = s['empId'] as String;
+                        final att = _dailyAttendance[empId] ?? {};
+                        final statusStr = att['status'] as String? ?? 'Present';
+                        final isPresent = statusStr.toLowerCase() == 'present';
+                        final clockIn = att['clockIn'] as String? ?? '09:00 AM';
+                        final clockOut =
+                            att['clockOut'] as String? ?? '06:00 PM';
+
+                        Color badgeColor = const Color(0xFF10B981);
+                        if (statusStr.toLowerCase() == 'absent') {
+                          badgeColor = const Color(0xFFEF4444);
+                        } else if (statusStr.toLowerCase().contains('leave')) {
+                          badgeColor = const Color(0xFFF59E0B);
+                        } else if (statusStr.toLowerCase() == 'late') {
+                          badgeColor = const Color(0xFF8B5CF6);
+                        }
+
+                        return DataRow(
+                          cells: [
+                            DataCell(
+                              Row(
+                                children: [
+                                  CircleAvatar(
+                                    radius: 16,
+                                    backgroundColor: const Color(0xFF2563EB)
+                                        .withValues(alpha: 0.15),
+                                    child: Text(
+                                        (s['name'] as String).substring(0, 1),
+                                        style: const TextStyle(
+                                            fontWeight: FontWeight.bold,
+                                            color: Color(0xFF2563EB))),
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      Text(s['name'] as String,
+                                          style: TextStyle(
+                                              fontWeight: FontWeight.bold,
+                                              color: isDark
+                                                  ? Colors.white
+                                                  : const Color(0xFF0F172A))),
+                                      Text(empId,
+                                          style: TextStyle(
+                                              fontSize: 11,
+                                              color: isDark
+                                                  ? const Color(0xFF94A3B8)
+                                                  : const Color(0xFF64748B))),
+                                    ],
+                                  ),
+                                ],
                               ),
                             ),
-                          ),
-                          DataCell(
-                            Row(
-                              children: [
-                                ElevatedButton(
-                                  style: ElevatedButton.styleFrom(
-                                    backgroundColor: isPresent
-                                        ? const Color(0xFFEF4444)
-                                        : const Color(0xFF10B981),
-                                    foregroundColor: Colors.white,
-                                    visualDensity: VisualDensity.compact,
-                                  ),
-                                  onPressed: () {
-                                    final next =
-                                        isPresent ? 'Absent' : 'Present';
-                                    _saveAttendanceEntry(empId, status: next);
-                                  },
-                                  child: Text(
-                                      isPresent
-                                          ? 'Mark Absent'
-                                          : 'Mark Present',
-                                      style: const TextStyle(fontSize: 11)),
+                            DataCell(Text(s['role'] as String,
+                                style: TextStyle(
+                                    fontSize: 12,
+                                    color: isDark
+                                        ? const Color(0xFFCBD5E1)
+                                        : const Color(0xFF334155)))),
+                            DataCell(Text(clockIn,
+                                style: TextStyle(
+                                    fontSize: 12,
+                                    color: isDark
+                                        ? const Color(0xFFCBD5E1)
+                                        : const Color(0xFF334155)))),
+                            DataCell(Text(clockOut,
+                                style: TextStyle(
+                                    fontSize: 12,
+                                    color: isDark
+                                        ? const Color(0xFFCBD5E1)
+                                        : const Color(0xFF334155)))),
+                            DataCell(
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 8, vertical: 3),
+                                decoration: BoxDecoration(
+                                  color: badgeColor.withValues(alpha: 0.15),
+                                  borderRadius: BorderRadius.circular(6),
                                 ),
-                                const SizedBox(width: 6),
-                                OutlinedButton(
-                                  style: OutlinedButton.styleFrom(
-                                      visualDensity: VisualDensity.compact),
-                                  onPressed: () => _showPunchDialog(s),
-                                  child: Text(PosLocalization.tr('Punch'),
-                                      style: const TextStyle(fontSize: 11)),
+                                child: Text(
+                                  statusStr,
+                                  style: TextStyle(
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.bold,
+                                      color: badgeColor),
                                 ),
-                              ],
+                              ),
                             ),
-                          ),
-                        ],
-                      );
-                    }).toList(),
+                            DataCell(
+                              Row(
+                                children: [
+                                  ElevatedButton(
+                                    style: ElevatedButton.styleFrom(
+                                      backgroundColor: isPresent
+                                          ? const Color(0xFFEF4444)
+                                          : const Color(0xFF10B981),
+                                      foregroundColor: Colors.white,
+                                      visualDensity: VisualDensity.compact,
+                                    ),
+                                    onPressed: () {
+                                      final next =
+                                          isPresent ? 'Absent' : 'Present';
+                                      _saveAttendanceEntry(empId, status: next);
+                                    },
+                                    child: Text(
+                                        isPresent
+                                            ? 'Mark Absent'
+                                            : 'Mark Present',
+                                        style: const TextStyle(fontSize: 11)),
+                                  ),
+                                  const SizedBox(width: 6),
+                                  OutlinedButton(
+                                    style: OutlinedButton.styleFrom(
+                                        visualDensity: VisualDensity.compact),
+                                    onPressed: () => _showPunchDialog(s),
+                                    child: Text(PosLocalization.tr('Punch'),
+                                        style: const TextStyle(fontSize: 11)),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        );
+                      }).toList(),
+                    ),
                   ),
                 ),
               ],
@@ -2514,7 +2520,7 @@ class _HrmEmployeeScreenState extends State<HrmEmployeeScreen>
                   }
                   if (ctx.mounted) Navigator.pop(ctx);
                   if (mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
+                    AppToast.of(context).showSnackBar(
                       SnackBar(
                         content: Text(
                             'Commission of $currency${totalCommission.toStringAsFixed(2)} posted successfully!'),
@@ -2742,46 +2748,49 @@ class _HrmEmployeeScreenState extends State<HrmEmployeeScreen>
                 else
                   SingleChildScrollView(
                     scrollDirection: Axis.horizontal,
-                    child: DataTable(
-                      columns: [
-                        DataColumn(
-                            label: Text(PosLocalization.tr('Invoice #'))),
-                        DataColumn(
-                            label: Text(PosLocalization.tr('Date & Time'))),
-                        DataColumn(
-                            label:
-                                Text(PosLocalization.tr('Cashier / Counter'))),
-                        DataColumn(label: Text(PosLocalization.tr('Payment'))),
-                        DataColumn(
-                            label: Text(PosLocalization.tr('Sale Total'))),
-                        DataColumn(
-                            label: Text(PosLocalization.tr('Commission'))),
-                      ],
-                      rows: _commissionSales.take(50).map((sale) {
-                        final comm =
-                            (sale.totalAmount * _commissionRate) / 100.0;
-                        return DataRow(
-                          cells: [
-                            DataCell(Text(sale.invoiceNo,
-                                style: const TextStyle(
-                                    fontWeight: FontWeight.bold))),
-                            DataCell(Text(sale.createdAt.length >= 16
-                                ? sale.createdAt.substring(0, 16)
-                                : sale.createdAt)),
-                            DataCell(Text(sale.cashierName.isNotEmpty
-                                ? sale.cashierName
-                                : 'POS Operator')),
-                            DataCell(Text(sale.paymentMethod.toUpperCase())),
-                            DataCell(Text(
-                                '$currency${sale.totalAmount.toStringAsFixed(2)}')),
-                            DataCell(Text(
-                                '+$currency${comm.toStringAsFixed(2)}',
-                                style: const TextStyle(
-                                    fontWeight: FontWeight.bold,
-                                    color: Color(0xFF10B981)))),
-                          ],
-                        );
-                      }).toList(),
+                    child: AppResponsiveTable(
+                      child: DataTable(
+                        columns: [
+                          DataColumn(
+                              label: Text(PosLocalization.tr('Invoice #'))),
+                          DataColumn(
+                              label: Text(PosLocalization.tr('Date & Time'))),
+                          DataColumn(
+                              label: Text(
+                                  PosLocalization.tr('Cashier / Counter'))),
+                          DataColumn(
+                              label: Text(PosLocalization.tr('Payment'))),
+                          DataColumn(
+                              label: Text(PosLocalization.tr('Sale Total'))),
+                          DataColumn(
+                              label: Text(PosLocalization.tr('Commission'))),
+                        ],
+                        rows: _commissionSales.take(50).map((sale) {
+                          final comm =
+                              (sale.totalAmount * _commissionRate) / 100.0;
+                          return DataRow(
+                            cells: [
+                              DataCell(Text(sale.invoiceNo,
+                                  style: const TextStyle(
+                                      fontWeight: FontWeight.bold))),
+                              DataCell(Text(sale.createdAt.length >= 16
+                                  ? sale.createdAt.substring(0, 16)
+                                  : sale.createdAt)),
+                              DataCell(Text(sale.cashierName.isNotEmpty
+                                  ? sale.cashierName
+                                  : 'POS Operator')),
+                              DataCell(Text(sale.paymentMethod.toUpperCase())),
+                              DataCell(Text(
+                                  '$currency${sale.totalAmount.toStringAsFixed(2)}')),
+                              DataCell(Text(
+                                  '+$currency${comm.toStringAsFixed(2)}',
+                                  style: const TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      color: Color(0xFF10B981)))),
+                            ],
+                          );
+                        }).toList(),
+                      ),
                     ),
                   ),
               ],

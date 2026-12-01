@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
+import '../../widgets/app_toast.dart';
 import 'package:intl/intl.dart';
 import '../../models/models.dart';
 import '../../navigation/app_routes.dart';
@@ -584,7 +585,7 @@ class _StockTransfersScreenState extends State<StockTransfersScreen>
                               return;
                             }
                             if (fromLoc!.id == toLoc!.id) {
-                              ScaffoldMessenger.of(context).showSnackBar(
+                              AppToast.of(context).showSnackBar(
                                 const SnackBar(
                                   content: Text(
                                       'Source and destination locations must be different!'),
@@ -594,7 +595,7 @@ class _StockTransfersScreenState extends State<StockTransfersScreen>
                               return;
                             }
                             if (unitPrice < 0 || shipping < 0) {
-                              ScaffoldMessenger.of(context).showSnackBar(
+                              AppToast.of(context).showSnackBar(
                                 const SnackBar(
                                   content: Text(
                                       'Unit price and shipping charges cannot be negative.'),
@@ -617,7 +618,7 @@ class _StockTransfersScreenState extends State<StockTransfersScreen>
                                       : 0.0);
                               if (qty > avail) {
                                 if (!mounted) return;
-                                ScaffoldMessenger.of(context).showSnackBar(
+                                AppToast.of(context).showSnackBar(
                                   SnackBar(
                                     content: Text(
                                         'Insufficient stock at ${fromLoc!.name}: available ${avail.toStringAsFixed(2)}, requested ${qty.toStringAsFixed(2)}.'),
@@ -659,7 +660,7 @@ class _StockTransfersScreenState extends State<StockTransfersScreen>
                             _loadData();
 
                             if (mounted) {
-                              ScaffoldMessenger.of(context).showSnackBar(
+                              AppToast.of(context).showSnackBar(
                                 SnackBar(
                                   content: Text(
                                       'Stock transfer ${transfer.refNo} saved successfully!'),
@@ -1125,7 +1126,7 @@ class _StockTransfersScreenState extends State<StockTransfersScreen>
                             }
                             if (unitPrice < 0 || recovered < 0) {
                               if (ctx.mounted) {
-                                ScaffoldMessenger.of(ctx).showSnackBar(
+                                AppToast.of(ctx).showSnackBar(
                                   const SnackBar(
                                     content: Text(
                                         'Unit cost and recovered amount cannot be negative.'),
@@ -1165,7 +1166,7 @@ class _StockTransfersScreenState extends State<StockTransfersScreen>
                             _loadData();
 
                             if (mounted) {
-                              ScaffoldMessenger.of(context).showSnackBar(
+                              AppToast.of(context).showSnackBar(
                                 SnackBar(
                                   content: Text(
                                       'Stock adjustment ${adjustment.refNo} recorded and deducted from stock!'),
@@ -1410,7 +1411,7 @@ class _StockTransfersScreenState extends State<StockTransfersScreen>
       if (success) {
         _loadData();
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
+          AppToast.of(context).showSnackBar(
             SnackBar(
               content: Text(
                   'Transfer ${transfer.refNo} updated to ${selectedStatus.toUpperCase()}!'),
@@ -1723,8 +1724,7 @@ class _StockTransfersScreenState extends State<StockTransfersScreen>
                                                             'in_transit');
                                                     _loadData();
                                                     if (context.mounted) {
-                                                      ScaffoldMessenger.of(
-                                                              context)
+                                                      AppToast.of(context)
                                                           .showSnackBar(
                                                         SnackBar(
                                                           content: Text(
@@ -1756,8 +1756,7 @@ class _StockTransfersScreenState extends State<StockTransfersScreen>
                                                             t.id!, 'completed');
                                                     _loadData();
                                                     if (context.mounted) {
-                                                      ScaffoldMessenger.of(
-                                                              context)
+                                                      AppToast.of(context)
                                                           .showSnackBar(
                                                         SnackBar(
                                                           content: Text(

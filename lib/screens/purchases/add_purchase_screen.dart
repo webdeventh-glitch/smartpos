@@ -1,17 +1,19 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
+import '../../widgets/app_toast.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import '../../models/models.dart';
 import '../../services/database_service.dart';
 import '../../utils/currency_formatter.dart';
+import '../../utils/input_validators.dart';
 import '../../utils/serial_helper.dart';
 import '../../widgets/searchable_select_dialog.dart';
 import '../../widgets/smart_menu_dropdown.dart';
 import 'product_search_dialog.dart';
 import 'quick_add_supplier_dialog.dart';
 import 'quick_add_product_dialog.dart';
-import 'purchase_receipt_dialog.dart';
+import 'purchase_detail_screen.dart';
 import '../../services/localization_service.dart';
 
 class AddPurchaseScreen extends StatefulWidget {
@@ -875,7 +877,7 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
       setState(() {});
       _barcodeSearchFocusNode.requestFocus();
     } else {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppToast.of(context).showSnackBar(
         SnackBar(
           content: Text('No product matched barcode/SKU: "$query"'),
           backgroundColor: Colors.orange,
@@ -1071,6 +1073,7 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
                         child: TextField(
                           controller: countCtrl,
                           keyboardType: TextInputType.number,
+                          inputFormatters: InputValidators.integerFormatters,
                           decoration: const InputDecoration(
                             labelText: 'Panels Qty *',
                             hintText: '36',
@@ -1482,18 +1485,19 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
             documentPath: purchase.documentPath,
           );
 
-          await showDialog(
-            context: context,
-            builder: (_) => PurchaseReceiptDialog(
-              purchase: savedPurchase,
-              settings: widget.settings,
+          await Navigator.of(context).push(
+            MaterialPageRoute(
+              builder: (_) => PurchaseDetailScreen(
+                purchase: savedPurchase,
+                settings: widget.settings,
+              ),
             ),
           );
         }
 
         if (!mounted) return;
 
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppToast.of(context).showSnackBar(
           SnackBar(
             content: Text(
                 'Purchase Invoice $ref saved successfully (${_lineItems.length} products restocked).'),
@@ -1509,7 +1513,7 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppToast.of(context).showSnackBar(
           SnackBar(
               content: Text('Failed to save purchase: $e'),
               backgroundColor: Colors.red),
@@ -1603,16 +1607,20 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
                               children: [
                                 Row(
                                   children: [
-                                    Text(
-                                      PosLocalization.tr(
-                                          widget.purchaseToEdit != null
-                                              ? 'Edit Purchase'
-                                              : 'Add Purchase'),
-                                      style: TextStyle(
-                                        fontSize: 22,
-                                        fontWeight: FontWeight.w900,
-                                        color: textPrimary,
-                                        letterSpacing: -0.3,
+                                    Flexible(
+                                      child: Text(
+                                        PosLocalization.tr(
+                                            widget.purchaseToEdit != null
+                                                ? 'Edit Purchase'
+                                                : 'Add Purchase'),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontSize: 22,
+                                          fontWeight: FontWeight.w900,
+                                          color: textPrimary,
+                                          letterSpacing: -0.3,
+                                        ),
                                       ),
                                     ),
                                     const SizedBox(width: 10),
@@ -2327,16 +2335,27 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
                                                   double.tryParse(val.trim()) ??
                                                       0.0;
                                               it.unitCostBeforeDiscount = cost;
-                                              if (cost > 0 &&
-                                                  it.profitMarginPercent > 0) {
-                                                final sell = it
-                                                        .baseNetUnitCost *
-                                                    (1 +
-                                                        (it.profitMarginPercent /
-                                                            100));
-                                                it.sellingPrice = sell;
-                                                it.sellingCtrl.text =
-                                                    sell.toStringAsFixed(2);
+                                              if (cost > 0) {
+                                                if (it.profitMarginPercent >
+                                                    0) {
+                                                  final sell = it
+                                                          .baseNetUnitCost *
+                                                      (1 +
+                                                          (it.profitMarginPercent /
+                                                              100));
+                                                  it.sellingPrice = sell;
+                                                  it.sellingCtrl.text =
+                                                      sell.toStringAsFixed(2);
+                                                } else if (it.sellingPrice <
+                                                    it.baseNetUnitCost) {
+                                                  it.sellingPrice =
+                                                      it.baseNetUnitCost;
+                                                  it.sellingCtrl.text = it
+                                                      .baseNetUnitCost
+                                                      .toStringAsFixed(2);
+                                                  it.profitMarginPercent = 0.0;
+                                                  it.marginCtrl.text = '0.0';
+                                                }
                                               }
                                               _recalcPaidAmount(
                                                   forceFull: true);
@@ -2369,31 +2388,71 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
                                                       0.0;
                                               it.discountPercent =
                                                   disc.clamp(0.0, 100.0);
+                                              if (it.baseNetUnitCost > 0) {
+                                                if (it.profitMarginPercent >
+                                                    0) {
+                                                  final sell = it
+                                                          .baseNetUnitCost *
+                                                      (1 +
+                                                          (it.profitMarginPercent /
+                                                              100));
+                                                  it.sellingPrice = sell;
+                                                  it.sellingCtrl.text =
+                                                      sell.toStringAsFixed(2);
+                                                } else if (it.sellingPrice <
+                                                    it.baseNetUnitCost) {
+                                                  it.sellingPrice =
+                                                      it.baseNetUnitCost;
+                                                  it.sellingCtrl.text = it
+                                                      .baseNetUnitCost
+                                                      .toStringAsFixed(2);
+                                                }
+                                              }
                                               _recalcPaidAmount(
                                                   forceFull: true);
                                             },
                                           ),
                                         ),
 
-                                        // 5: Net Unit Cost
+                                        // 5: Net Unit Cost (+ per base unit breakdown)
                                         Padding(
                                           padding: const EdgeInsets.symmetric(
-                                              horizontal: 8, vertical: 8),
-                                          child: FittedBox(
-                                            fit: BoxFit.scaleDown,
-                                            child: Text(
-                                              CurrencyFormatter.exact(
-                                                it.netUnitCost,
-                                                currency: '$currency ',
-                                                settings: widget.settings,
+                                              horizontal: 8, vertical: 6),
+                                          child: Column(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              FittedBox(
+                                                fit: BoxFit.scaleDown,
+                                                child: Text(
+                                                  CurrencyFormatter.exact(
+                                                    it.netUnitCost,
+                                                    currency: '$currency ',
+                                                    settings: widget.settings,
+                                                  ),
+                                                  textAlign: TextAlign.center,
+                                                  maxLines: 1,
+                                                  style: TextStyle(
+                                                      fontSize: 13,
+                                                      fontWeight:
+                                                          FontWeight.bold,
+                                                      color: textPrimary),
+                                                ),
                                               ),
-                                              textAlign: TextAlign.center,
-                                              maxLines: 1,
-                                              style: TextStyle(
-                                                  fontSize: 13,
-                                                  fontWeight: FontWeight.bold,
-                                                  color: textPrimary),
-                                            ),
+                                              if (it.unitMultiplier > 1)
+                                                FittedBox(
+                                                  fit: BoxFit.scaleDown,
+                                                  child: Text(
+                                                    '${CurrencyFormatter.exact(it.baseNetUnitCost, currency: '$currency ', settings: widget.settings)} / ${it.product.unit}',
+                                                    maxLines: 1,
+                                                    style: const TextStyle(
+                                                        fontSize: 10,
+                                                        fontWeight:
+                                                            FontWeight.w700,
+                                                        color:
+                                                            Color(0xFF059669)),
+                                                  ),
+                                                ),
+                                            ],
                                           ),
                                         ),
 
@@ -3288,6 +3347,7 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
                         controller: _paidAmountCtrl,
                         keyboardType: const TextInputType.numberWithOptions(
                             decimal: true),
+                        inputFormatters: InputValidators.decimalFormatters,
                         style: TextStyle(
                             fontSize: 15,
                             fontWeight: FontWeight.w800,
@@ -3985,6 +4045,7 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
               child: TextFormField(
                 controller: _payTermNumberCtrl,
                 keyboardType: TextInputType.number,
+                inputFormatters: InputValidators.integerFormatters,
                 style: TextStyle(fontSize: 13, color: textPrimary),
                 decoration: inputDeco.copyWith(hintText: 'e.g. 30'),
                 onChanged: (_) => setState(() {}),

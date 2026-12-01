@@ -26,8 +26,11 @@ class ProductDetailDialog extends StatefulWidget {
 }
 
 class _ProductDetailDialogState extends State<ProductDetailDialog> {
+  late Product _product;
   List<ProductVariation> _variations = [];
   List<ProductSerialBatch> _serials = [];
+  List<BusinessLocation> _locations = [];
+  Map<int, double> _locationStocks = {};
   double _totalSold = 0.0;
   double _totalTransferred = 0.0;
   double _totalAdjusted = 0.0;
@@ -36,19 +39,26 @@ class _ProductDetailDialogState extends State<ProductDetailDialog> {
   @override
   void initState() {
     super.initState();
+    _product = widget.product;
     _load();
   }
 
   Future<void> _load() async {
     if (widget.product.id != null) {
       final dbService = await DatabaseService.initialize();
+      final freshProduct =
+          (await dbService.getProductById(widget.product.id!)) ??
+              widget.product;
       final vars = await dbService.getProductVariations(widget.product.id!);
+      final locations = await dbService.getBusinessLocations();
+      final locStocks =
+          await dbService.getProductLocationStocks(widget.product.id!);
 
-      // 1. Calculate total units sold
+      // 1. Calculate total units sold (in base units)
       double sold = 0.0;
       try {
         final soldRes = await dbService.db.rawQuery(
-          "SELECT SUM(si.quantity) as total_sold FROM sale_items si JOIN sales s ON si.sale_id = s.id WHERE si.product_id = ? AND s.sale_status = 'final'",
+          "SELECT SUM((si.quantity + COALESCE(si.bonus_quantity, 0)) * CASE WHEN COALESCE(si.unit_multiplier, 1) > 0 THEN COALESCE(si.unit_multiplier, 1) ELSE 1 END) as total_sold FROM sale_items si JOIN sales s ON si.sale_id = s.id WHERE si.product_id = ? AND s.sale_status = 'final'",
           [widget.product.id],
         );
         sold = (soldRes.first['total_sold'] as num?)?.toDouble() ?? 0.0;
@@ -102,8 +112,11 @@ class _ProductDetailDialogState extends State<ProductDetailDialog> {
 
       if (mounted) {
         setState(() {
+          _product = freshProduct;
           _variations = vars;
           _serials = serials;
+          _locations = locations;
+          _locationStocks = locStocks;
           _totalSold = sold;
           _totalTransferred = transferred;
           _totalAdjusted = adjusted;
@@ -248,7 +261,7 @@ class _ProductDetailDialogState extends State<ProductDetailDialog> {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final p = widget.product;
+    final p = _product;
     final currency = widget.settings.currencySymbol.isNotEmpty
         ? widget.settings.currencySymbol
         : 'Rs';
@@ -259,9 +272,34 @@ class _ProductDetailDialogState extends State<ProductDetailDialog> {
     final user = AuthService.currentUser;
     // Purchase price and cost margins are strictly confidential to the Super Admin (Owner)
     final canViewCost = user != null && user.isSuperAdmin;
-    final locationName = widget.settings.businessName.isNotEmpty
-        ? widget.settings.businessName
-        : 'Main Branch HQ';
+    final primaryLocationName = _locations.isNotEmpty
+        ? _locations.first.name
+        : (widget.settings.branchName.isNotEmpty
+            ? widget.settings.branchName
+            : 'Main Branch HQ');
+    final locationName = _locations.isNotEmpty
+        ? _locations.map((l) => l.name).join(', ')
+        : primaryLocationName;
+    final locationStockRows = <({String name, double qty})>[];
+    if (_locations.isNotEmpty) {
+      for (int i = 0; i < _locations.length; i++) {
+        final loc = _locations[i];
+        final locId = loc.id ?? (i + 1);
+        final hasEntry = _locationStocks.containsKey(locId);
+        final qty = hasEntry
+            ? _locationStocks[locId]!
+            : (_locationStocks.isEmpty && i == 0 ? p.stockQuantity : 0.0);
+        if (_locations.length == 1 ||
+            hasEntry ||
+            qty.abs() > 0.0001 ||
+            i == 0) {
+          locationStockRows.add((name: loc.name, qty: qty));
+        }
+      }
+    }
+    if (locationStockRows.isEmpty) {
+      locationStockRows.add((name: primaryLocationName, qty: p.stockQuantity));
+    }
 
     const greenHeaderColor = Color(0xFF10B981);
     final borderColor =
@@ -668,37 +706,52 @@ class _ProductDetailDialogState extends State<ProductDetailDialog> {
                                     _tableHeaderCell('Total Unit Adjusted'),
                                   ],
                                 ),
-                                // Main Stock Row
-                                TableRow(
-                                  decoration: BoxDecoration(
-                                      color: isDark
-                                          ? const Color(0xFF1E293B)
-                                          : Colors.white),
-                                  children: [
-                                    _tableBodyCell(p.sku, isDark: isDark),
-                                    _tableBodyCell(p.name, isDark: isDark),
-                                    _tableBodyCell(locationName,
-                                        isDark: isDark),
-                                    _tableBodyCell(
-                                        '$currency ${p.sellingPrice.toStringAsFixed(2)}',
-                                        isDark: isDark),
-                                    _tableBodyCell(
-                                        '${p.stockQuantity.toStringAsFixed(2)}${p.unit}',
-                                        isDark: isDark),
-                                    _tableBodyCell(
-                                        '$currency ${(p.stockQuantity * p.sellingPrice).toStringAsFixed(2)}',
-                                        isDark: isDark),
-                                    _tableBodyCell(
-                                        '${_totalSold.toStringAsFixed(2)}${p.unit}',
-                                        isDark: isDark),
-                                    _tableBodyCell(
-                                        '${_totalTransferred.toStringAsFixed(2)}${p.unit}',
-                                        isDark: isDark),
-                                    _tableBodyCell(
-                                        '${_totalAdjusted.toStringAsFixed(2)}${p.unit}',
-                                        isDark: isDark),
-                                  ],
-                                ),
+                                // Main Per-Location Stock Rows
+                                ...locationStockRows
+                                    .asMap()
+                                    .entries
+                                    .map((entry) {
+                                  final idx = entry.key;
+                                  final row = entry.value;
+                                  return TableRow(
+                                    decoration: BoxDecoration(
+                                      color: idx.isOdd
+                                          ? rowAltBg
+                                          : (isDark
+                                              ? const Color(0xFF1E293B)
+                                              : Colors.white),
+                                    ),
+                                    children: [
+                                      _tableBodyCell(p.sku, isDark: isDark),
+                                      _tableBodyCell(p.name, isDark: isDark),
+                                      _tableBodyCell(row.name, isDark: isDark),
+                                      _tableBodyCell(
+                                          '$currency ${p.sellingPrice.toStringAsFixed(2)}',
+                                          isDark: isDark),
+                                      _tableBodyCell(
+                                          '${row.qty.toStringAsFixed(2)} ${p.unit}',
+                                          isDark: isDark),
+                                      _tableBodyCell(
+                                          '$currency ${(row.qty * p.sellingPrice).toStringAsFixed(2)}',
+                                          isDark: isDark),
+                                      _tableBodyCell(
+                                          idx == 0
+                                              ? '${_totalSold.toStringAsFixed(2)} ${p.unit}'
+                                              : '—',
+                                          isDark: isDark),
+                                      _tableBodyCell(
+                                          idx == 0
+                                              ? '${_totalTransferred.toStringAsFixed(2)} ${p.unit}'
+                                              : '—',
+                                          isDark: isDark),
+                                      _tableBodyCell(
+                                          idx == 0
+                                              ? '${_totalAdjusted.toStringAsFixed(2)} ${p.unit}'
+                                              : '—',
+                                          isDark: isDark),
+                                    ],
+                                  );
+                                }),
                                 // Variation Stock Rows (if variable product)
                                 if (p.isVariable && _variations.isNotEmpty)
                                   ..._variations.map((v) {

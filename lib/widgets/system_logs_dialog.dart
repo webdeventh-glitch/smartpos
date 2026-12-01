@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
+import '../widgets/app_toast.dart';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 import '../services/app_logger.dart';
@@ -119,7 +120,7 @@ class _SystemLogsDialogState extends State<SystemLogsDialog> {
         Process.run('xdg-open', [dir.path]);
       }
     } catch (e) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppToast.of(context).showSnackBar(
         SnackBar(content: Text('Logs folder path:\n${dir.path}')),
       );
     }
@@ -128,7 +129,7 @@ class _SystemLogsDialogState extends State<SystemLogsDialog> {
   void _copyAllLogs(List<String> filtered) {
     if (filtered.isEmpty) return;
     Clipboard.setData(ClipboardData(text: filtered.join('\n')));
-    ScaffoldMessenger.of(context).showSnackBar(
+    AppToast.of(context).showSnackBar(
       SnackBar(
         backgroundColor: const Color(0xFF10B981),
         content: Text(
@@ -150,7 +151,7 @@ class _SystemLogsDialogState extends State<SystemLogsDialog> {
       await exportFile.writeAsString(filtered.join('\n'));
 
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppToast.of(context).showSnackBar(
           SnackBar(
             backgroundColor: const Color(0xFF10B981),
             content: Text(
@@ -160,7 +161,7 @@ class _SystemLogsDialogState extends State<SystemLogsDialog> {
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppToast.of(context).showSnackBar(
           SnackBar(
             backgroundColor: Colors.red,
             content: Text('Failed to export logs: $e'),

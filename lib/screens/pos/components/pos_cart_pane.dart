@@ -150,22 +150,26 @@ class PosCartPane extends ConsumerWidget {
                         ],
                         if (appliedPromoRuleName.isNotEmpty) ...[
                           const SizedBox(width: 8),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 8, vertical: 3),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFF10B981)
-                                  .withValues(alpha: 0.14),
-                              borderRadius: BorderRadius.circular(12),
-                              border:
-                                  Border.all(color: const Color(0xFF10B981)),
-                            ),
-                            child: Text(
-                              'Promo Applied: $appliedPromoRuleName',
-                              style: const TextStyle(
-                                  fontSize: 10.5,
-                                  fontWeight: FontWeight.bold,
-                                  color: Color(0xFF10B981)),
+                          Flexible(
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 8, vertical: 3),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFF10B981)
+                                    .withValues(alpha: 0.14),
+                                borderRadius: BorderRadius.circular(12),
+                                border:
+                                    Border.all(color: const Color(0xFF10B981)),
+                              ),
+                              child: Text(
+                                'Promo Applied: $appliedPromoRuleName',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                    fontSize: 10.5,
+                                    fontWeight: FontWeight.bold,
+                                    color: Color(0xFF10B981)),
+                              ),
                             ),
                           ),
                         ],
@@ -260,30 +264,36 @@ class PosCartPane extends ConsumerWidget {
                                                           : (grp.amount < 0
                                                               ? ' ${grp.amount.toStringAsFixed(0)}%'
                                                               : ' +${grp.amount.toStringAsFixed(0)}%');
-                                                      return Container(
-                                                        padding:
-                                                            const EdgeInsets
-                                                                .symmetric(
-                                                                horizontal: 6,
-                                                                vertical: 2),
-                                                        decoration:
-                                                            BoxDecoration(
-                                                          color: const Color(
-                                                              0xFF4F46E5),
-                                                          borderRadius:
-                                                              BorderRadius
-                                                                  .circular(4),
-                                                        ),
-                                                        child: Text(
-                                                          '${grp.name}$pctTag',
-                                                          style:
-                                                              const TextStyle(
-                                                                  fontSize: 10,
-                                                                  fontWeight:
-                                                                      FontWeight
-                                                                          .bold,
-                                                                  color: Colors
-                                                                      .white),
+                                                      return Flexible(
+                                                        child: Container(
+                                                          padding:
+                                                              const EdgeInsets
+                                                                  .symmetric(
+                                                                  horizontal: 6,
+                                                                  vertical: 2),
+                                                          decoration:
+                                                              BoxDecoration(
+                                                            color: const Color(
+                                                                0xFF4F46E5),
+                                                            borderRadius:
+                                                                BorderRadius
+                                                                    .circular(
+                                                                        4),
+                                                          ),
+                                                          child: Text(
+                                                            '${grp.name}$pctTag',
+                                                            maxLines: 1,
+                                                            overflow:
+                                                                TextOverflow
+                                                                    .ellipsis,
+                                                            style: const TextStyle(
+                                                                fontSize: 10,
+                                                                fontWeight:
+                                                                    FontWeight
+                                                                        .bold,
+                                                                color: Colors
+                                                                    .white),
+                                                          ),
                                                         ),
                                                       );
                                                     },
@@ -799,7 +809,7 @@ class PosCartPane extends ConsumerWidget {
                             fontSize: 11,
                             fontWeight: FontWeight.bold,
                             color: textSecondary))),
-                const SizedBox(width: 36),
+                const SizedBox(width: 68),
               ],
             ),
           ),
@@ -910,7 +920,7 @@ class PosCartPane extends ConsumerWidget {
                                     runSpacing: 2,
                                     children: [
                                       Text(
-                                        '${item.product.sku} â€¢ ${item.product.stockQuantity.toInt()} left',
+                                        '${item.product.sku} • ${item.product.stockQuantity.toInt()} left',
                                         style: TextStyle(
                                             fontSize: 11, color: textSecondary),
                                       ),
@@ -1232,7 +1242,10 @@ class PosCartPane extends ConsumerWidget {
                                         onShowItemDiscountDialog(item, index),
                                     borderRadius: BorderRadius.circular(4),
                                     child: Container(
-                                      width: 86,
+                                      constraints: const BoxConstraints(
+                                        maxWidth: 86,
+                                        minHeight: 32,
+                                      ),
                                       height: 32,
                                       padding: const EdgeInsets.symmetric(
                                           horizontal: 6),

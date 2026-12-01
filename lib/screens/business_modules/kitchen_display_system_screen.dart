@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import '../../widgets/app_toast.dart';
 import 'package:intl/intl.dart';
 import '../../models/models.dart';
 import '../../services/database_service.dart';
@@ -90,7 +91,7 @@ class _KitchenDisplaySystemScreenState
           .notifyLocalEvent('kot_updated', {'id': id, 'status': newStatus});
       await _loadOrders(silent: true);
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppToast.of(context).showSnackBar(
           SnackBar(
             content: Text(PosLocalization.trParams(
                 'KOT status updated to {status}',
@@ -106,7 +107,7 @@ class _KitchenDisplaySystemScreenState
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppToast.of(context).showSnackBar(
           SnackBar(
             content: Text(PosLocalization.trParams(
                 'Failed to update KOT status: {error}', {'error': '$e'},

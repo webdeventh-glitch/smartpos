@@ -581,14 +581,19 @@ class _DashboardScreenState extends State<DashboardScreen> {
               builder: (context, constraints) {
                 final width = constraints.maxWidth;
                 final cols = width > 1150 ? 4 : (width > 650 ? 2 : 1);
+                final textScale = MediaQuery.textScalerOf(context)
+                    .scale(1.0)
+                    .clamp(1.0, 1.35);
 
-                return GridView.count(
-                  crossAxisCount: cols,
-                  crossAxisSpacing: 14,
-                  mainAxisSpacing: 14,
+                return GridView(
+                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: cols,
+                    crossAxisSpacing: 14,
+                    mainAxisSpacing: 14,
+                    mainAxisExtent: 112.0 * textScale,
+                  ),
                   shrinkWrap: true,
                   physics: const NeverScrollableScrollPhysics(),
-                  childAspectRatio: width > 1150 ? 2.6 : 3.0,
                   children: [
                     // 1. Total Sales
                     _smartPosCard(

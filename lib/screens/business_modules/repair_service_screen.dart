@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
+import '../../widgets/app_toast.dart';
 import 'package:intl/intl.dart';
 import '../../models/models.dart';
 import '../../services/app_logger.dart';
@@ -1252,7 +1253,7 @@ class _RepairServiceScreenState extends State<RepairServiceScreen> {
                                 if (ctx.mounted) setDlgState(() {});
                                 await _loadJobs();
                                 if (!mounted) return;
-                                ScaffoldMessenger.of(context).showSnackBar(
+                                AppToast.of(context).showSnackBar(
                                   SnackBar(
                                     content: Text(PosLocalization.trParams(
                                         'Deducted {qty}x {name} from inventory! Attached to repair sheet.',
@@ -1422,7 +1423,7 @@ class _RepairServiceScreenState extends State<RepairServiceScreen> {
               }
               if (ctx.mounted) Navigator.pop(ctx);
               if (mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(
+                AppToast.of(context).showSnackBar(
                   SnackBar(
                     content: Text(PosLocalization.trParams(
                         'Notification dispatched to {customer} ({phone})!',

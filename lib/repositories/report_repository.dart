@@ -303,7 +303,8 @@ class ReportRepository extends BaseRepository {
     }
 
     final purchaseArgs = <dynamic>[];
-    String purchaseDateClause = ' WHERE COALESCE(is_purchase_order, 0) = 0';
+    String purchaseDateClause =
+        ' WHERE deleted_at IS NULL AND COALESCE(is_purchase_order, 0) = 0';
     if (startStr != null && expEndStr != null) {
       purchaseDateClause +=
           ' AND substr(created_at, 1, 10) >= ? AND substr(created_at, 1, 10) <= ?';
@@ -311,10 +312,10 @@ class ReportRepository extends BaseRepository {
     }
 
     final expArgs = <dynamic>[];
-    String expDateClause = '';
+    String expDateClause = ' WHERE deleted_at IS NULL';
     if (expStartStr != null && expEndStr != null) {
-      expDateClause =
-          ' WHERE substr(date, 1, 10) >= ? AND substr(date, 1, 10) <= ?';
+      expDateClause +=
+          ' AND substr(date, 1, 10) >= ? AND substr(date, 1, 10) <= ?';
       expArgs.addAll([expStartStr, expEndStr]);
     }
 
@@ -325,7 +326,7 @@ class ReportRepository extends BaseRepository {
         SUM(total_amount) as total_sales,
         SUM(COALESCE(tax_amount, 0)) as output_tax,
         SUM(MAX(0, total_amount - paid_amount)) as total_invoice_due
-      FROM sales WHERE sale_status = 'final'$salesDateClause
+      FROM sales WHERE deleted_at IS NULL AND sale_status = 'final'$salesDateClause
     ''', salesArgs);
 
     // Total Purchases & Purchase Due
@@ -348,6 +349,7 @@ class ReportRepository extends BaseRepository {
         COUNT(*) as total_products,
         SUM(CASE WHEN COALESCE(manage_stock, 1) != 0 AND stock_quantity <= alert_quantity THEN 1 ELSE 0 END) as low_stock_count
       FROM products
+      WHERE deleted_at IS NULL
     ''');
 
     // Customer & Supplier count
@@ -356,6 +358,7 @@ class ReportRepository extends BaseRepository {
         SUM(CASE WHEN type = 'customer' THEN 1 ELSE 0 END) as customer_count,
         SUM(CASE WHEN type = 'supplier' THEN 1 ELSE 0 END) as supplier_count
       FROM contacts
+      WHERE deleted_at IS NULL
     ''');
 
     final totalSales =
@@ -474,7 +477,7 @@ class ReportRepository extends BaseRepository {
 
     final salesRes = await db.rawQuery(
       "SELECT SUM(total_amount) as total_sales, SUM(COALESCE(tax_amount, 0)) as output_tax "
-      "FROM sales WHERE sale_status = 'final'$salesDateClause",
+      "FROM sales WHERE deleted_at IS NULL AND sale_status = 'final'$salesDateClause",
       salesArgs,
     );
     final cogsRes = await db.rawQuery(
@@ -483,12 +486,15 @@ class ReportRepository extends BaseRepository {
       "FROM sale_items si "
       "JOIN sales s ON si.sale_id = s.id "
       "LEFT JOIN products p ON si.product_id = p.id "
-      "WHERE s.sale_status = 'final'$joinedSalesDateClause",
+      "WHERE s.deleted_at IS NULL AND s.sale_status = 'final'$joinedSalesDateClause",
       salesArgs,
     );
+    final expWhere = hasRange
+        ? ' WHERE deleted_at IS NULL AND substr(date, 1, 10) >= ? AND substr(date, 1, 10) <= ?'
+        : ' WHERE deleted_at IS NULL';
     final expRes = await db.rawQuery(
       "SELECT SUM(CASE WHEN COALESCE(is_refund, 0) = 1 THEN -amount ELSE amount END) as total_expenses "
-      "FROM expenses$dateColClause",
+      "FROM expenses$expWhere",
       salesArgs,
     );
     double saleReturnsTotal = 0.0;
@@ -552,6 +558,7 @@ class ReportRepository extends BaseRepository {
         SUM(stock_quantity * purchase_price) as stock_value_cost,
         SUM(stock_quantity * selling_price) as stock_value_retail
       FROM products
+      WHERE deleted_at IS NULL
     ''');
 
     final totalItems = (res.first['total_items'] as int?) ?? 0;
@@ -579,7 +586,7 @@ class ReportRepository extends BaseRepository {
   }) async {
     String salesDateClause = '';
     String purchasesDateClause = '';
-    String expensesDateClause = '';
+    String expensesDateClause = ' WHERE deleted_at IS NULL';
     final List<dynamic> salesArgs = [];
     final List<dynamic> purchasesArgs = [];
     final List<dynamic> expensesArgs = [];
@@ -595,7 +602,7 @@ class ReportRepository extends BaseRepository {
       purchasesDateClause =
           ' AND substr(p.created_at, 1, 10) >= ? AND substr(p.created_at, 1, 10) <= ?';
       expensesDateClause =
-          ' WHERE substr(date, 1, 10) >= ? AND substr(date, 1, 10) <= ?';
+          ' WHERE deleted_at IS NULL AND substr(date, 1, 10) >= ? AND substr(date, 1, 10) <= ?';
 
       salesArgs.addAll([expStartDay, expEndDay]);
       purchasesArgs.addAll([expStartDay, expEndDay]);
@@ -604,7 +611,7 @@ class ReportRepository extends BaseRepository {
 
     // 1. Sales Summary
     final salesRes = await db.rawQuery(
-      "SELECT COUNT(*) as invoice_count, SUM(total_amount) as total_sales, SUM(paid_amount) as total_paid, SUM(MAX(total_amount - paid_amount, 0)) as total_due, SUM(tax_amount) as output_tax FROM sales s WHERE s.sale_status = 'final'$salesDateClause",
+      "SELECT COUNT(*) as invoice_count, SUM(total_amount) as total_sales, SUM(paid_amount) as total_paid, SUM(MAX(total_amount - paid_amount, 0)) as total_due, SUM(tax_amount) as output_tax FROM sales s WHERE s.deleted_at IS NULL AND s.sale_status = 'final'$salesDateClause",
       salesArgs,
     );
     final invoiceCount = (salesRes.first['invoice_count'] as int?) ?? 0;
@@ -618,7 +625,7 @@ class ReportRepository extends BaseRepository {
 
     // 2. COGS (prefer immutable unit_cost_at_sale snapshot, net of good-stock sale returns)
     final cogsRes = await db.rawQuery(
-      "SELECT SUM((si.quantity + COALESCE(si.bonus_quantity, 0)) * (CASE WHEN si.unit_multiplier > 0 THEN si.unit_multiplier ELSE 1.0 END) * (CASE WHEN COALESCE(si.unit_cost_at_sale, 0) > 0 THEN si.unit_cost_at_sale ELSE COALESCE(p.purchase_price, 0) END)) as cogs FROM sale_items si JOIN sales s ON si.sale_id = s.id LEFT JOIN products p ON si.product_id = p.id WHERE s.sale_status = 'final'$salesDateClause",
+      "SELECT SUM((si.quantity + COALESCE(si.bonus_quantity, 0)) * (CASE WHEN si.unit_multiplier > 0 THEN si.unit_multiplier ELSE 1.0 END) * (CASE WHEN COALESCE(si.unit_cost_at_sale, 0) > 0 THEN si.unit_cost_at_sale ELSE COALESCE(p.purchase_price, 0) END)) as cogs FROM sale_items si JOIN sales s ON si.sale_id = s.id LEFT JOIN products p ON si.product_id = p.id WHERE s.deleted_at IS NULL AND s.sale_status = 'final'$salesDateClause",
       salesArgs,
     );
     final grossCogs = (cogsRes.first['cogs'] as num?)?.toDouble() ?? 0.0;
@@ -646,7 +653,7 @@ class ReportRepository extends BaseRepository {
 
     // 3. Purchases Summary & Real Input Tax (exclude unconverted/converted PO headers)
     final purchasesRes = await db.rawQuery(
-      "SELECT COUNT(*) as po_count, SUM(total_amount) as total_purchases, SUM(paid_amount) as total_paid, SUM(MAX(total_amount - paid_amount, 0)) as total_due, SUM(tax_amount) as input_tax FROM purchases p WHERE COALESCE(p.is_purchase_order, 0) = 0 AND p.status = 'received'$purchasesDateClause",
+      "SELECT COUNT(*) as po_count, SUM(total_amount) as total_purchases, SUM(paid_amount) as total_paid, SUM(MAX(total_amount - paid_amount, 0)) as total_due, SUM(tax_amount) as input_tax FROM purchases p WHERE p.deleted_at IS NULL AND COALESCE(p.is_purchase_order, 0) = 0 AND p.status = 'received'$purchasesDateClause",
       purchasesArgs,
     );
     final poCount = (purchasesRes.first['po_count'] as int?) ?? 0;
@@ -691,7 +698,7 @@ class ReportRepository extends BaseRepository {
 
     // 6. Top 50 Best-Selling / Trending Products
     final topProductsRes = await db.rawQuery(
-      "SELECT COALESCE(si.product_id, p.id, 0) as product_id, si.product_name, p.sku, SUM(si.quantity) as total_qty, SUM(si.subtotal) as total_rev FROM sale_items si JOIN sales s ON si.sale_id = s.id LEFT JOIN products p ON si.product_id = p.id WHERE s.sale_status = 'final'$salesDateClause GROUP BY si.product_id, si.product_name, p.sku ORDER BY total_qty DESC LIMIT 50",
+      "SELECT COALESCE(si.product_id, p.id, 0) as product_id, si.product_name, p.sku, SUM(si.quantity) as total_qty, SUM(si.subtotal) as total_rev FROM sale_items si JOIN sales s ON si.sale_id = s.id LEFT JOIN products p ON si.product_id = p.id WHERE s.deleted_at IS NULL AND s.sale_status = 'final'$salesDateClause GROUP BY si.product_id, si.product_name, p.sku ORDER BY total_qty DESC LIMIT 50",
       salesArgs,
     );
     final topSellingProducts = topProductsRes
@@ -706,12 +713,12 @@ class ReportRepository extends BaseRepository {
 
     // 7. Customer Receivables & Top Debtors (Top 50)
     final custDuesRes = await db.rawQuery(
-        "SELECT SUM(balance) as total_ar FROM contacts WHERE type = 'customer' AND balance > 0");
+        "SELECT SUM(balance) as total_ar FROM contacts WHERE deleted_at IS NULL AND type = 'customer' AND balance > 0");
     final totalCustomerDue =
         (custDuesRes.first['total_ar'] as num?)?.toDouble() ?? 0.0;
 
     final topDebtorsRes = await db.rawQuery(
-        "SELECT id, name, phone, balance FROM contacts WHERE type = 'customer' AND balance > 0 ORDER BY balance DESC LIMIT 50");
+        "SELECT id, name, phone, balance FROM contacts WHERE deleted_at IS NULL AND type = 'customer' AND balance > 0 ORDER BY balance DESC LIMIT 50");
     final topDebtors = topDebtorsRes
         .map((r) => {
               'id': (r['id'] as num?)?.toInt() ?? 0,
@@ -723,12 +730,12 @@ class ReportRepository extends BaseRepository {
 
     // 8. Supplier Payables & Top Creditors (Top 50)
     final suppDuesRes = await db.rawQuery(
-        "SELECT SUM(balance) as total_ap FROM contacts WHERE type = 'supplier' AND balance > 0");
+        "SELECT SUM(balance) as total_ap FROM contacts WHERE deleted_at IS NULL AND type = 'supplier' AND balance > 0");
     final totalSupplierPayable =
         (suppDuesRes.first['total_ap'] as num?)?.toDouble() ?? 0.0;
 
     final topCreditorsRes = await db.rawQuery(
-        "SELECT id, name, phone, balance FROM contacts WHERE type = 'supplier' AND balance > 0 ORDER BY balance DESC LIMIT 50");
+        "SELECT id, name, phone, balance FROM contacts WHERE deleted_at IS NULL AND type = 'supplier' AND balance > 0 ORDER BY balance DESC LIMIT 50");
     final topCreditors = topCreditorsRes
         .map((r) => {
               'id': (r['id'] as num?)?.toInt() ?? 0,

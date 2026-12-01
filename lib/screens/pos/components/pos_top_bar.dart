@@ -304,7 +304,7 @@ class PosTopBar extends StatelessWidget {
                         isDark: isDark,
                       ),
 
-                      // [ â†¶ ] Undo / Clear
+                      // [ ↶ ] Undo / Clear
                       _topIconBtn(
                         icon: Icons.undo,
                         onTap: onClearCart,
@@ -394,7 +394,7 @@ class PosTopBar extends StatelessWidget {
                         isDark: isDark,
                       ),
 
-                      // [ âŒ§ ] Close
+                      // [ ⌧ ] Close
                       _topIconBtn(
                         icon: Icons.highlight_off,
                         onTap: onClearCart,
@@ -453,7 +453,7 @@ class PosTopBar extends StatelessWidget {
                         isDark: isDark,
                       ),
 
-                      // [ ï¸ ] Screen
+                      // [ ️ ] Screen
                       _topIconBtn(
                         icon: Icons.desktop_windows_outlined,
                         onTap: onOpenCustomerFacingDisplay,
@@ -471,7 +471,7 @@ class PosTopBar extends StatelessWidget {
                       ),
                       const SizedBox(width: 6),
 
-                      // [ âŠž / ] Toggle Grid / List Layout
+                      // [ ⊞ / ] Toggle Grid / List Layout
                       if (showProductPanel) ...[
                         _topIconBtn(
                           icon: isGridView
@@ -720,7 +720,7 @@ class PosTopBar extends StatelessWidget {
                     label: SizedBox(
                       width: double.infinity,
                       child: Text(
-                        'Cart ($cartItemCount) â€¢ $currency${grandTotal.toStringAsFixed(0)}',
+                        'Cart ($cartItemCount) • $currency${grandTotal.toStringAsFixed(0)}',
                         textAlign: TextAlign.center,
                         style: const TextStyle(
                             fontWeight: FontWeight.bold, fontSize: 12.5),

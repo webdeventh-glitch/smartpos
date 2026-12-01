@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../widgets/app_toast.dart';
 import 'package:intl/intl.dart';
 import '../../models/models.dart';
 import '../../services/database_service.dart';
@@ -247,7 +248,7 @@ class _AnnualClosingScreenState extends State<AnnualClosingScreen> {
       _loadData();
 
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppToast.of(context).showSnackBar(
           SnackBar(
             content: Text(
                 'Annual fiscal year closing for $yearTitle completed successfully!'),

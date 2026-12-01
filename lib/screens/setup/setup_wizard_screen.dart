@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -10,6 +11,7 @@ import '../../services/embedded_database_service.dart';
 import '../../services/regional_data_service.dart';
 import '../../services/currency_rate_service.dart';
 import '../../services/localization_service.dart';
+import '../../utils/input_validators.dart';
 import '../../widgets/smart_menu_dropdown.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 
@@ -104,6 +106,8 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
   bool _seedSampleData = true;
   bool _isInstallationComplete = false;
   BusinessSettings? _finalizedSettings;
+  OverlayEntry? _topNoticeOverlay;
+  Timer? _topNoticeTimer;
 
   // Step 3: Network Topology & Hybrid Database Engine Controllers
   String _deploymentMode =
@@ -302,6 +306,7 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
 
   @override
   void dispose() {
+    _dismissTopNotice();
     _licenseKeyCtrl.dispose();
     _bizNameCtrl.dispose();
     _branchCtrl.dispose();
@@ -423,21 +428,122 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
     }
   }
 
+  void _dismissTopNotice() {
+    _topNoticeTimer?.cancel();
+    _topNoticeTimer = null;
+    _topNoticeOverlay?.remove();
+    _topNoticeOverlay = null;
+  }
+
+  void _showTopNotice(
+    String message, {
+    Color backgroundColor = Colors.redAccent,
+    IconData icon = Icons.error_outline,
+    Duration duration = const Duration(seconds: 6),
+    String? actionLabel,
+    VoidCallback? onAction,
+  }) {
+    if (!mounted) return;
+    _dismissTopNotice();
+    final overlay = Overlay.maybeOf(context);
+    if (overlay == null) return;
+
+    final entry = OverlayEntry(
+      builder: (ctx) => Positioned(
+        top: 16,
+        right: 16,
+        child: Material(
+          color: Colors.transparent,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 460),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              decoration: BoxDecoration(
+                color: backgroundColor,
+                borderRadius: BorderRadius.circular(12),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.22),
+                    blurRadius: 16,
+                    offset: const Offset(0, 6),
+                  ),
+                ],
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.only(top: 1),
+                    child: Icon(icon, color: Colors.white, size: 18),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      message,
+                      maxLines: 5,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                        height: 1.35,
+                      ),
+                    ),
+                  ),
+                  if (actionLabel != null && onAction != null) ...[
+                    const SizedBox(width: 6),
+                    TextButton(
+                      style: TextButton.styleFrom(
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 8, vertical: 4),
+                        minimumSize: Size.zero,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                      onPressed: () {
+                        _dismissTopNotice();
+                        onAction();
+                      },
+                      child: Text(
+                        actionLabel,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.bold,
+                          decoration: TextDecoration.underline,
+                          decorationColor: Colors.white,
+                        ),
+                      ),
+                    ),
+                  ],
+                  const SizedBox(width: 4),
+                  IconButton(
+                    tooltip: _translateLabel('Close'),
+                    padding: EdgeInsets.zero,
+                    constraints:
+                        const BoxConstraints(minWidth: 28, minHeight: 28),
+                    icon:
+                        const Icon(Icons.close, color: Colors.white, size: 18),
+                    onPressed: _dismissTopNotice,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    _topNoticeOverlay = entry;
+    overlay.insert(entry);
+    _topNoticeTimer = Timer(duration, _dismissTopNotice);
+  }
+
   void _copyHardwareId() {
     Clipboard.setData(ClipboardData(text: _hardwareId));
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Row(
-          children: [
-            const Icon(Icons.check_circle, color: Colors.white, size: 18),
-            const SizedBox(width: 8),
-            Text('Hardware ID copied: $_hardwareId'),
-          ],
-        ),
-        backgroundColor: const Color(0xFF10B981),
-        behavior: SnackBarBehavior.floating,
-        duration: const Duration(seconds: 2),
-      ),
+    _showTopNotice(
+      'Hardware ID copied: $_hardwareId',
+      backgroundColor: const Color(0xFF10B981),
+      icon: Icons.check_circle,
+      duration: const Duration(seconds: 3),
     );
   }
 
@@ -627,15 +733,29 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
   }
 
   Future<void> _completeInstallation() async {
-    // Validate Step 4 admin username & password
+    // Validate Step 4 admin username, email, phone & password
     final adminUsername = _adminUserCtrl.text.trim();
-    if (adminUsername.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-            content:
-                Text(_translateLabel('Master Admin username cannot be empty.')),
-            backgroundColor: Colors.redAccent),
-      );
+    final userErr = InputValidators.username(adminUsername);
+    if (userErr != null) {
+      _showTopNotice(_translateLabel(userErr));
+      return;
+    }
+
+    final emailErr = InputValidators.email(_adminEmailCtrl.text);
+    if (emailErr != null) {
+      _showTopNotice(_translateLabel(emailErr));
+      return;
+    }
+
+    final phoneErr = InputValidators.phone(_adminPhoneCtrl.text);
+    if (phoneErr != null) {
+      _showTopNotice(_translateLabel(phoneErr));
+      return;
+    }
+
+    final bizPhoneErr = InputValidators.phone(_phoneCtrl.text);
+    if (bizPhoneErr != null) {
+      _showTopNotice(_translateLabel('Business phone: $bizPhoneErr'));
       return;
     }
 
@@ -643,18 +763,12 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
     final confirm = _adminConfirmPassCtrl.text.trim();
     final strengthErr = AuthService.validatePasswordStrength(pass);
     if (strengthErr != null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(strengthErr), backgroundColor: Colors.redAccent),
-      );
+      _showTopNotice(strengthErr);
       return;
     }
     if (pass != confirm) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-            content: Text(
-                _translateLabel('Passwords do not match. Please re-enter.')),
-            backgroundColor: Colors.redAccent),
-      );
+      _showTopNotice(
+          _translateLabel('Passwords do not match. Please re-enter.'));
       return;
     }
 
@@ -679,6 +793,11 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
       final isEmbeddedLocalMySql = _primaryDbType == 'mysql' &&
           (effectiveDbHost == '127.0.0.1' || effectiveDbHost == 'localhost') &&
           resolvedDbPort != 3306;
+
+      final taxModuleEnabled =
+          enabledModsList.contains(BusinessSettings.moduleFiscalTax);
+      final multiCurrencyModuleEnabled =
+          enabledModsList.contains(BusinessSettings.moduleMultiCurrency);
 
       var updated = widget.settings.copyWith(
         id: widget.settings.id,
@@ -740,7 +859,16 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
         timeZone: _timeZone,
         logoPath: _logoPath ?? '',
         isConfigured: widget.settings.isConfigured,
-        multiCurrencyEnabled: true,
+        enableTax: taxModuleEnabled,
+        defaultTaxRate: taxModuleEnabled ? widget.settings.defaultTaxRate : 0.0,
+        showTaxBreakdownOnReceipt: taxModuleEnabled
+            ? widget.settings.showTaxBreakdownOnReceipt
+            : false,
+        taxInclusivePricing:
+            taxModuleEnabled ? widget.settings.taxInclusivePricing : false,
+        fiscalComplianceMode:
+            taxModuleEnabled ? widget.settings.fiscalComplianceMode : 'none',
+        multiCurrencyEnabled: multiCurrencyModuleEnabled,
         showTotalInWords: true,
         primaryLanguage: _primaryLanguage,
         totalInWordsLanguage: _totalInWordsLanguage,
@@ -988,30 +1116,25 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
         setState(() {
           _isSeeding = false;
         });
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Installation Failed: $e'),
-            backgroundColor: Colors.redAccent,
-            duration: const Duration(seconds: 12),
-            action: SnackBarAction(
-              label: 'Details',
-              textColor: Colors.white,
-              onPressed: () {
-                showDialog(
-                  context: context,
-                  builder: (ctx) => AlertDialog(
-                    title: Text(_translateLabel('Installation Error')),
-                    content: SingleChildScrollView(child: Text('$e\n\n$stack')),
-                    actions: [
-                      TextButton(
-                          onPressed: () => Navigator.pop(ctx),
-                          child: Text(_translateLabel('Close'))),
-                    ],
-                  ),
-                );
-              },
-            ),
-          ),
+        _showTopNotice(
+          'Installation Failed: $e',
+          duration: const Duration(seconds: 12),
+          actionLabel: _translateLabel('Details'),
+          onAction: () {
+            if (!mounted) return;
+            showDialog(
+              context: context,
+              builder: (ctx) => AlertDialog(
+                title: Text(_translateLabel('Installation Error')),
+                content: SingleChildScrollView(child: Text('$e\n\n$stack')),
+                actions: [
+                  TextButton(
+                      onPressed: () => Navigator.pop(ctx),
+                      child: Text(_translateLabel('Close'))),
+                ],
+              ),
+            );
+          },
         );
       }
     }
@@ -1021,48 +1144,27 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
     if (_currentStep == 0) {
       // Step 1: Validate license
       if (_licenseStatus == null || !_licenseStatus!.isValid) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(_translateLabel(
-                'A verified License Key or Active Free Trial is required to proceed.')),
-            backgroundColor: Colors.redAccent,
-          ),
-        );
+        _showTopNotice(_translateLabel(
+            'A verified License Key or Active Free Trial is required to proceed.'));
         return;
       }
     } else if (_currentStep == 1) {
       // Step 2: Validate business name
       if (_bizNameCtrl.text.trim().isEmpty) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content:
-                Text(_translateLabel('Please enter Business / Store Name.')),
-            backgroundColor: Colors.redAccent,
-          ),
-        );
+        _showTopNotice(_translateLabel('Please enter Business / Store Name.'));
         return;
       }
       if (_selectedPresets.isEmpty) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(_translateLabel(
-                'Please select at least one Business Industry Preset.')),
-            backgroundColor: Colors.redAccent,
-          ),
-        );
+        _showTopNotice(_translateLabel(
+            'Please select at least one Business Industry Preset.'));
         return;
       }
     } else if (_currentStep == 2) {
       // Step 3: Validate network inputs
       if (_deploymentMode == 'lan_secondary' &&
           _lanHostCtrl.text.trim().isEmpty) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(_translateLabel(
-                'Please provide Primary Server IP for LAN terminal mode.')),
-            backgroundColor: Colors.redAccent,
-          ),
-        );
+        _showTopNotice(_translateLabel(
+            'Please provide Primary Server IP for LAN terminal mode.'));
         return;
       }
     }
@@ -1951,6 +2053,11 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
                             _fieldLabel('Contact Phone', isDark),
                             TextFormField(
                               controller: _phoneCtrl,
+                              keyboardType: TextInputType.phone,
+                              inputFormatters: InputValidators.phoneFormatters,
+                              autovalidateMode:
+                                  AutovalidateMode.onUserInteraction,
+                              validator: (v) => InputValidators.phone(v),
                               decoration: const InputDecoration(
                                   hintText: '+92 300 1234567', isDense: true),
                             ),
@@ -3855,12 +3962,10 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
                 _connectionTestResult = null;
               })
           : () {
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: Text(_translateLabel(
-                      'This deployment mode requires a Hybrid or Full Online license key from your software provider.')),
-                  backgroundColor: Colors.orange,
-                ),
+              _showTopNotice(
+                _translateLabel(
+                    'This deployment mode requires a Hybrid or Full Online license key from your software provider.'),
+                backgroundColor: Colors.orange,
               );
             },
       borderRadius: BorderRadius.circular(12),
@@ -3993,6 +4098,9 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
                   _fieldLabel('Master Username *', isDark),
                   TextFormField(
                     controller: _adminUserCtrl,
+                    inputFormatters: InputValidators.usernameFormatters,
+                    autovalidateMode: AutovalidateMode.onUserInteraction,
+                    validator: InputValidators.username,
                     decoration: const InputDecoration(
                         hintText: 'e.g. admin / owner',
                         prefixIcon: Icon(Icons.alternate_email, size: 18),
@@ -4013,6 +4121,10 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
                   _fieldLabel('Email Address', isDark),
                   TextFormField(
                     controller: _adminEmailCtrl,
+                    keyboardType: TextInputType.emailAddress,
+                    inputFormatters: InputValidators.emailFormatters,
+                    autovalidateMode: AutovalidateMode.onUserInteraction,
+                    validator: (v) => InputValidators.email(v),
                     decoration: const InputDecoration(
                         hintText: 'admin@smartpos.com',
                         prefixIcon: Icon(Icons.email, size: 18),
@@ -4029,6 +4141,10 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
                   _fieldLabel('Mobile Number', isDark),
                   TextFormField(
                     controller: _adminPhoneCtrl,
+                    keyboardType: TextInputType.phone,
+                    inputFormatters: InputValidators.phoneFormatters,
+                    autovalidateMode: AutovalidateMode.onUserInteraction,
+                    validator: (v) => InputValidators.phone(v),
                     decoration: const InputDecoration(
                         hintText: '+92 300 1234567',
                         prefixIcon: Icon(Icons.phone, size: 18),

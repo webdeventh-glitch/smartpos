@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../widgets/app_toast.dart';
 import '../../models/models.dart';
 import '../../services/database_service.dart';
 import '../../services/localization_service.dart';
@@ -185,7 +186,7 @@ class _PoultryBusinessScreenState extends State<PoultryBusinessScreen>
       data: flock,
     );
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(toast)));
+    AppToast.of(context).showSnackBar(SnackBar(content: Text(toast)));
   }
 
   void _showDispatchModal(Map<String, dynamic> flock) {

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../widgets/app_toast.dart';
 import '../../models/models.dart';
 import '../../services/app_logger.dart';
 import '../../services/database_service.dart';
@@ -317,7 +318,7 @@ class _PrinterManagementSectionState extends State<PrinterManagementSection> {
   }
 
   Future<void> _testPrint(ThermalPrinterConfig printer) async {
-    final messenger = ScaffoldMessenger.of(context);
+    final messenger = AppToast.of(context);
     try {
       final bytes = await ThermalPrinterService.buildTestPageBytes(
         printer: printer,

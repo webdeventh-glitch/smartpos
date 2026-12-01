@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../widgets/app_toast.dart';
 import '../../models/models.dart';
 import '../../services/app_logger.dart';
 import '../../services/auth_service.dart';
@@ -306,7 +307,7 @@ class _UserManagementScreenState extends State<UserManagementScreen>
                 final pass = passwordCtrl.text.trim();
 
                 if (name.isEmpty || username.isEmpty || pass.isEmpty) {
-                  ScaffoldMessenger.of(context).showSnackBar(
+                  AppToast.of(context).showSnackBar(
                     const SnackBar(
                         content:
                             Text('Please enter name, username, and password!'),
@@ -317,7 +318,7 @@ class _UserManagementScreenState extends State<UserManagementScreen>
 
                 final strengthErr = AuthService.validatePasswordStrength(pass);
                 if (strengthErr != null) {
-                  ScaffoldMessenger.of(context).showSnackBar(
+                  AppToast.of(context).showSnackBar(
                     SnackBar(
                         content: Text(strengthErr),
                         backgroundColor: Colors.red),
@@ -328,7 +329,7 @@ class _UserManagementScreenState extends State<UserManagementScreen>
                 // Check for duplicate username
                 if (_users.any((u) =>
                     u.username.toLowerCase() == username.toLowerCase())) {
-                  ScaffoldMessenger.of(context).showSnackBar(
+                  AppToast.of(context).showSnackBar(
                     const SnackBar(
                         content: Text(
                             'This username is already taken! Choose another.'),
@@ -378,7 +379,7 @@ class _UserManagementScreenState extends State<UserManagementScreen>
                   _loadUsers();
 
                   if (!mounted) return;
-                  ScaffoldMessenger.of(context).showSnackBar(
+                  AppToast.of(context).showSnackBar(
                     SnackBar(
                       content: Text(
                           'Staff account for "$name" created successfully!'),
@@ -416,7 +417,7 @@ class _UserManagementScreenState extends State<UserManagementScreen>
     final actor = AuthService.currentUser;
     final actorIsSuperAdmin = _actorIsSuperAdmin;
     if (!actorIsSuperAdmin && _isPrivilegedRole(user.role)) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppToast.of(context).showSnackBar(
         const SnackBar(
           content: Text(
               'Permission denied: Only SuperAdmin can edit or reset Admin/SuperAdmin accounts.'),
@@ -638,7 +639,7 @@ class _UserManagementScreenState extends State<UserManagementScreen>
                   final strengthErr =
                       AuthService.validatePasswordStrength(resetPassText);
                   if (strengthErr != null) {
-                    ScaffoldMessenger.of(context).showSnackBar(
+                    AppToast.of(context).showSnackBar(
                       SnackBar(
                           content: Text(strengthErr),
                           backgroundColor: Colors.red),
@@ -684,14 +685,14 @@ class _UserManagementScreenState extends State<UserManagementScreen>
                   _loadUsers();
 
                   if (!mounted) return;
-                  ScaffoldMessenger.of(context).showSnackBar(
+                  AppToast.of(context).showSnackBar(
                     const SnackBar(
                         content: Text('User profile updated successfully!'),
                         backgroundColor: Color(0xFF10B981)),
                   );
                 } catch (e) {
                   if (mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
+                    AppToast.of(context).showSnackBar(
                       SnackBar(
                           content: Text('$e'), backgroundColor: Colors.red),
                     );
@@ -714,7 +715,7 @@ class _UserManagementScreenState extends State<UserManagementScreen>
     if (actor != null &&
         (actor.id == user.id ||
             actor.username.toLowerCase() == user.username.toLowerCase())) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppToast.of(context).showSnackBar(
         const SnackBar(
             content:
                 Text('Cannot delete your own currently logged-in account!'),
@@ -724,7 +725,7 @@ class _UserManagementScreenState extends State<UserManagementScreen>
     }
     if (user.isSuperAdmin ||
         (!_actorIsSuperAdmin && _isPrivilegedRole(user.role))) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppToast.of(context).showSnackBar(
         const SnackBar(
             content: Text(
                 'Cannot delete Owner / Admin account without SuperAdmin privileges!'),
@@ -753,7 +754,7 @@ class _UserManagementScreenState extends State<UserManagementScreen>
                   if (ctx.mounted) Navigator.pop(ctx);
                   _loadUsers();
                   if (!mounted) return;
-                  ScaffoldMessenger.of(context).showSnackBar(
+                  AppToast.of(context).showSnackBar(
                     SnackBar(
                         content: Text('User ${user.name} removed.'),
                         backgroundColor: Colors.red),
@@ -761,7 +762,7 @@ class _UserManagementScreenState extends State<UserManagementScreen>
                 } catch (e) {
                   if (ctx.mounted) Navigator.pop(ctx);
                   if (!mounted) return;
-                  ScaffoldMessenger.of(context).showSnackBar(
+                  AppToast.of(context).showSnackBar(
                     SnackBar(content: Text('$e'), backgroundColor: Colors.red),
                   );
                 }
@@ -781,7 +782,7 @@ class _UserManagementScreenState extends State<UserManagementScreen>
     final actor = AuthService.currentUser;
     final actorIsSuperAdmin = _actorIsSuperAdmin;
     if (!actorIsSuperAdmin && _isPrivilegedRole(user.role)) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppToast.of(context).showSnackBar(
         const SnackBar(
           content: Text(
               'Permission denied: Only SuperAdmin can modify Admin/SuperAdmin permissions.'),
@@ -794,7 +795,7 @@ class _UserManagementScreenState extends State<UserManagementScreen>
         actor != null &&
         (actor.id == user.id ||
             actor.username.toLowerCase() == user.username.toLowerCase())) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppToast.of(context).showSnackBar(
         const SnackBar(
           content: Text(
               'Self-escalation blocked: Non-SuperAdmin users cannot elevate their own permissions.'),
@@ -1302,7 +1303,7 @@ class _UserManagementScreenState extends State<UserManagementScreen>
                   _loadUsers();
 
                   if (!mounted) return;
-                  ScaffoldMessenger.of(context).showSnackBar(
+                  AppToast.of(context).showSnackBar(
                     SnackBar(
                       content: Row(
                         children: [
@@ -1354,43 +1355,48 @@ class _UserManagementScreenState extends State<UserManagementScreen>
 
     return Container(
       margin: const EdgeInsets.only(bottom: 6),
-      decoration: BoxDecoration(
+      child: Material(
         color: isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC),
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(
-          color: value
-              ? activeColor.withValues(alpha: 0.3)
-              : (isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0)),
-        ),
-      ),
-      child: SwitchListTile(
-        dense: true,
-        secondary: Container(
-          padding: const EdgeInsets.all(6),
-          decoration: BoxDecoration(
-            color: (value ? activeColor : Colors.grey).withValues(alpha: 0.15),
-            borderRadius: BorderRadius.circular(6),
-          ),
-          child: Icon(icon, color: value ? activeColor : Colors.grey, size: 18),
-        ),
-        title: Text(
-          title,
-          style: TextStyle(
-            fontSize: 13,
-            fontWeight: FontWeight.bold,
-            color: isDark ? Colors.white : const Color(0xFF0F172A),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(8),
+          side: BorderSide(
+            color: value
+                ? activeColor.withValues(alpha: 0.3)
+                : (isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0)),
           ),
         ),
-        subtitle: Text(
-          subtitle,
-          style: TextStyle(
-            fontSize: 11,
-            color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
+        clipBehavior: Clip.antiAlias,
+        child: SwitchListTile(
+          dense: true,
+          secondary: Container(
+            padding: const EdgeInsets.all(6),
+            decoration: BoxDecoration(
+              color:
+                  (value ? activeColor : Colors.grey).withValues(alpha: 0.15),
+              borderRadius: BorderRadius.circular(6),
+            ),
+            child:
+                Icon(icon, color: value ? activeColor : Colors.grey, size: 18),
           ),
+          title: Text(
+            title,
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.bold,
+              color: isDark ? Colors.white : const Color(0xFF0F172A),
+            ),
+          ),
+          subtitle: Text(
+            subtitle,
+            style: TextStyle(
+              fontSize: 11,
+              color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
+            ),
+          ),
+          activeThumbColor: activeColor,
+          value: value,
+          onChanged: onChanged,
         ),
-        activeThumbColor: activeColor,
-        value: value,
-        onChanged: onChanged,
       ),
     );
   }
@@ -2018,7 +2024,7 @@ class _UserManagementScreenState extends State<UserManagementScreen>
     final canManageRoles =
         AuthService.currentUser?.hasPermission('role.manage') ?? false;
     if (!canManageRoles) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppToast.of(context).showSnackBar(
         const SnackBar(
           content: Text(
               'Permission denied: Only users with "role.manage" can modify roles.'),
@@ -2197,7 +2203,7 @@ class _UserManagementScreenState extends State<UserManagementScreen>
                     ? nameCtrl.text.trim()
                     : disp.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), '_');
                 if (disp.isEmpty || rawName.isEmpty) return;
-                final messenger = ScaffoldMessenger.of(context);
+                final messenger = AppToast.of(context);
                 final roleObj = AppRole(
                   id: existing?.id,
                   name: rawName,
@@ -2468,7 +2474,7 @@ class _UserManagementScreenState extends State<UserManagementScreen>
                                     await _loadUsers();
                                   } catch (e) {
                                     if (!mounted) return;
-                                    ScaffoldMessenger.of(context).showSnackBar(
+                                    AppToast.of(context).showSnackBar(
                                       SnackBar(
                                         content: Text('$e'),
                                         backgroundColor: Colors.red,

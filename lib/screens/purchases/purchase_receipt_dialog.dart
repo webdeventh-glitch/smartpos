@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../widgets/app_toast.dart';
 import 'package:flutter/services.dart';
 import '../../models/models.dart';
 import '../../services/pdf_export_service.dart';
@@ -615,7 +616,7 @@ class _PurchaseReceiptDialogState extends State<PurchaseReceiptDialog> {
                       onPressed: () {
                         Clipboard.setData(
                             ClipboardData(text: _generatePlainText()));
-                        ScaffoldMessenger.of(context).showSnackBar(
+                        AppToast.of(context).showSnackBar(
                           SnackBar(
                               content: Text(PosLocalization.tr(
                                   'Purchase Receipt text copied to clipboard!')),
@@ -632,7 +633,7 @@ class _PurchaseReceiptDialogState extends State<PurchaseReceiptDialog> {
                         side: const BorderSide(color: Color(0xFFDC2626)),
                       ),
                       onPressed: () async {
-                        final messenger = ScaffoldMessenger.of(context);
+                        final messenger = AppToast.of(context);
                         final bytes =
                             await PdfExportService.generatePurchasePdf(
                           purchase: p,
@@ -662,7 +663,7 @@ class _PurchaseReceiptDialogState extends State<PurchaseReceiptDialog> {
                             horizontal: 20, vertical: 12),
                       ),
                       onPressed: () async {
-                        final messenger = ScaffoldMessenger.of(context);
+                        final messenger = AppToast.of(context);
                         final bytes =
                             await PdfExportService.generatePurchasePdf(
                           purchase: p,

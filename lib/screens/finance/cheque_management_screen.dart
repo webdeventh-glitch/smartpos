@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../widgets/app_toast.dart';
 import '../../models/models.dart';
 import '../../services/database_service.dart';
 import '../../services/localization_service.dart';
@@ -51,7 +52,7 @@ class _ChequeManagementScreenState extends State<ChequeManagementScreen> {
     final db = await DatabaseService.initialize();
     await db.updateChequeStatus(transactionId: txn.id!, newStatus: newStatus);
     if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppToast.of(context).showSnackBar(
         SnackBar(
           content: Text(
               'Cheque ${txn.chequeNumber.isNotEmpty ? "#${txn.chequeNumber}" : txn.refNo} marked as ${newStatus.toUpperCase()}'),
@@ -207,12 +208,13 @@ class _ChequeManagementScreenState extends State<ChequeManagementScreen> {
             ),
             const SizedBox(height: 16),
             Expanded(
-              child: Container(
-                decoration: BoxDecoration(
-                  color: cardBg,
+              child: Material(
+                color: cardBg,
+                shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: borderColor),
+                  side: BorderSide(color: borderColor),
                 ),
+                clipBehavior: Clip.antiAlias,
                 child: _loading
                     ? const Center(child: CircularProgressIndicator())
                     : _cheques.isEmpty

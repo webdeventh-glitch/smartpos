@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import '../../widgets/app_toast.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
@@ -239,7 +240,7 @@ class _ContactLedgerScreenState extends State<ContactLedgerScreen> {
         settings: widget.settings));
 
     Clipboard.setData(ClipboardData(text: buffer.toString()));
-    ScaffoldMessenger.of(context).showSnackBar(
+    AppToast.of(context).showSnackBar(
       const SnackBar(
         content: Text(
             'Account statement copied to clipboard! Ready to share via WhatsApp or SMS.'),
@@ -265,7 +266,7 @@ class _ContactLedgerScreenState extends State<ContactLedgerScreen> {
 
     if (!mounted) return;
     if (walkInSales.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppToast.of(context).showSnackBar(
         const SnackBar(
           content: Text('No unassigned walk-in sales found to link.'),
           backgroundColor: Color(0xFF64748B),
@@ -498,7 +499,7 @@ class _ContactLedgerScreenState extends State<ContactLedgerScreen> {
         contact: contact,
       );
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppToast.of(context).showSnackBar(
           SnackBar(
             content: Text(
                 'Successfully linked invoice #${selectedSale!.invoiceNo} to ${contact.name}\'s Khata!'),
@@ -537,7 +538,7 @@ class _ContactLedgerScreenState extends State<ContactLedgerScreen> {
     final cur = widget.settings.currencySymbol;
 
     if (sale == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppToast.of(context).showSnackBar(
         SnackBar(
             content:
                 Text('Details for invoice $invoiceNo could not be loaded.')),
@@ -821,7 +822,7 @@ class _ContactLedgerScreenState extends State<ContactLedgerScreen> {
             icon: const Icon(Icons.fact_check_outlined, size: 20),
             onPressed: () async {
               if (widget.contact.id == null) return;
-              final messenger = ScaffoldMessenger.of(context);
+              final messenger = AppToast.of(context);
               final db = await DatabaseService.initialize();
               final result = await db.reconcileContactBalance(
                 widget.contact.id!,

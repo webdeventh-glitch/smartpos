@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../widgets/app_toast.dart';
 import 'package:intl/intl.dart';
 import 'package:path/path.dart' as p;
 import '../models/models.dart';
@@ -192,7 +193,7 @@ class _RecordContactPaymentDialogState
   Future<void> _savePayment() async {
     final rawAmt = double.tryParse(_amountCtrl.text.trim()) ?? 0.0;
     if (rawAmt <= 0) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppToast.of(context).showSnackBar(
         SnackBar(
           content: Text(PosLocalization.tr(
               'Please enter a valid payment amount greater than zero.',
@@ -228,7 +229,7 @@ class _RecordContactPaymentDialogState
         Navigator.pop(context, true);
         widget.onPaymentRecorded?.call();
 
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppToast.of(context).showSnackBar(
           SnackBar(
             content: Row(
               children: [
@@ -261,7 +262,7 @@ class _RecordContactPaymentDialogState
     } catch (e) {
       if (mounted) {
         setState(() => _isSaving = false);
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppToast.of(context).showSnackBar(
           SnackBar(
             content: Text(PosLocalization.trParams(
               'Failed to save payment: {error}',

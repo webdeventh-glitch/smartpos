@@ -341,13 +341,17 @@ class CartNotifier extends Notifier<CartState> {
     String? selectedUnitName,
     double unitMultiplier = 1.0,
     double? customUnitPrice,
+    String? selectedBatchNumber,
   }) {
     final effectiveMult = unitMultiplier > 0 ? unitMultiplier : 1.0;
     final targetUnitName =
         (selectedUnitName != null && selectedUnitName.trim().isNotEmpty)
             ? selectedUnitName.trim()
             : product.unit;
-    final basePrice = variation?.sellingPrice ?? product.sellingPrice;
+    final defaultBasePrice = variation?.sellingPrice ?? product.sellingPrice;
+    final basePrice = (customUnitPrice != null && customUnitPrice > 0)
+        ? double.parse((customUnitPrice / effectiveMult).toStringAsFixed(4))
+        : defaultBasePrice;
     final unitCost = variation?.purchasePrice ?? product.purchasePrice;
     final tieredPrice = customUnitPrice ??
         _resolveTieredUnitPrice(
@@ -358,7 +362,8 @@ class CartNotifier extends Notifier<CartState> {
           explicitPriceGroupId: state.activeSellingPriceGroupId,
           groupPrices: state.sellingPriceGroupPrices,
         );
-    final targetBatch = batchNumber ?? product.batchNumber;
+    final targetBatch =
+        selectedBatchNumber ?? batchNumber ?? product.batchNumber;
     final targetExpiry = expiryDate ?? product.expiryDate;
     final isIncomingReturn = quantity < 0;
     final updated = state.items.map((e) => e.clone()).toList();

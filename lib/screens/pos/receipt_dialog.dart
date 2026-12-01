@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import '../../widgets/app_toast.dart';
 import 'package:flutter/services.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import '../../models/models.dart';
@@ -309,7 +310,7 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
                                 fontWeight: FontWeight.bold, fontSize: 12)),
                         onPressed: () {
                           Clipboard.setData(ClipboardData(text: message));
-                          ScaffoldMessenger.of(context).showSnackBar(
+                          AppToast.of(context).showSnackBar(
                             const SnackBar(
                               content:
                                   Text('WhatsApp bill copied to clipboard!'),
@@ -353,7 +354,7 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
                           );
 
                           if (mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
+                            AppToast.of(context).showSnackBar(
                               SnackBar(
                                 content: Text(isDelivered
                                     ? 'Receipt dispatched via WhatsApp Cloud API!'
@@ -701,7 +702,7 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
                       onPressed: _isPrinting
                           ? null
                           : () async {
-                              final messenger = ScaffoldMessenger.of(context);
+                              final messenger = AppToast.of(context);
                               setState(() => _isPrinting = true);
                               try {
                                 final html =
@@ -816,7 +817,7 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
                       onPressed: () {
                         Clipboard.setData(
                             ClipboardData(text: _generatePlainTextReceipt()));
-                        ScaffoldMessenger.of(context).showSnackBar(
+                        AppToast.of(context).showSnackBar(
                           const SnackBar(
                             content: Text(
                                 'Invoice copied to clipboard for direct printing!'),
@@ -832,7 +833,7 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
                           size: 18, color: Color(0xFF7C3AED)),
                       tooltip: 'Direct ESC/POS Thermal Print',
                       onPressed: () async {
-                        final messenger = ScaffoldMessenger.of(context);
+                        final messenger = AppToast.of(context);
                         try {
                           final printed =
                               await ThermalPrinterService.printSaleReceipt(
@@ -871,7 +872,7 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
                           size: 18, color: Color(0xFFDC2626)),
                       tooltip: 'Export PDF Invoice',
                       onPressed: () async {
-                        final messenger = ScaffoldMessenger.of(context);
+                        final messenger = AppToast.of(context);
                         final db = await DatabaseService.initialize();
                         final layout = await db.getDefaultInvoiceLayout();
                         final prodImages = await db.getProductImagePathsByIds(
@@ -910,7 +911,7 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
                           size: 18, color: Color(0xFF0284C7)),
                       tooltip: 'Email PDF Invoice',
                       onPressed: () async {
-                        final messenger = ScaffoldMessenger.of(context);
+                        final messenger = AppToast.of(context);
                         final db = await DatabaseService.initialize();
                         final layout = await db.getDefaultInvoiceLayout();
                         final prodImages = await db.getProductImagePathsByIds(

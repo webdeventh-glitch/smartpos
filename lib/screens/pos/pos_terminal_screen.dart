@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
+import '../../widgets/app_toast.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -103,7 +104,8 @@ class PosTerminalScreen extends ConsumerStatefulWidget {
   ConsumerState<PosTerminalScreen> createState() => _PosTerminalScreenState();
 }
 
-class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen> {
+class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
+    with WidgetsBindingObserver {
   late Future<DatabaseService> _dbFuture;
 
   // Resumed Draft / Quotation Tracking
@@ -160,6 +162,10 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen> {
   int? _selectedBrandId;
   bool _filterFeatured = false;
   List<Product> _products = [];
+  Map<int, double> _locationStocks = {};
+  Map<int, double> _locationSellingPrices = {};
+  Map<int, List<ProductSerialBatch>> _locationActiveBatches = {};
+  int? _locationStocksCacheLocationId;
   String? _catalogCursorName;
   int? _catalogCursorId;
   bool _catalogHasMore = true;
@@ -195,6 +201,7 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _showProductPanel = widget.settings.showPosProductPanel;
     _shortcutsJson = widget.settings.keyboardShortcutsJson;
     _shortcutBindings =
@@ -249,6 +256,7 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     HardwareKeyboard.instance.removeHandler(_handlePosGlobalKey);
     LanRealtimeService.instance.wsConnected
         .removeListener(_onLanConnectionStateChanged);
@@ -264,6 +272,13 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen> {
     _closeCustomerDropdown();
     _closeProductDropdown();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && mounted) {
+      _reloadCatalogFromScratch();
+    }
   }
 
   void _onCatalogScroll() {
@@ -288,6 +303,16 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen> {
         _showProductPanel = widget.settings.showPosProductPanel;
       });
     }
+    if (oldWidget.settings.branchName != widget.settings.branchName &&
+        _locations.isNotEmpty) {
+      final branchLower = widget.settings.branchName.trim().toLowerCase();
+      final matched = _locations
+          .where((l) => l.name.trim().toLowerCase() == branchLower)
+          .firstOrNull;
+      if (matched?.id != null && matched!.id != _selectedLocationId) {
+        unawaited(_changeSelectedLocation(matched.id!));
+      }
+    }
     if (oldWidget.settings.deploymentMode != widget.settings.deploymentMode ||
         oldWidget.settings.serverHost != widget.settings.serverHost ||
         oldWidget.settings.serverPort != widget.settings.serverPort) {
@@ -298,12 +323,9 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen> {
   Future<void> _loadInitialData() async {
     _conversionUnitsCache.clear();
     final db = await _dbFuture;
-    if (!mounted) return;
-    // Await sequentially so sqflite never hits lock-contention watchdog timers in tests.
-    final categories = await db.getCategories();
-    if (!mounted) return;
-    final brands = await db.getBrands();
-    if (!mounted) return;
+    if (!mounted || !db.db.isOpen) return;
+    // Load the first catalog page and its branch stock/batch overlay first so
+    // products render immediately with accurate branch stock and instant taps.
     final firstPage = await db.getProductsPaged(
       categoryId: _selectedCategoryId,
       brandId: _selectedBrandId,
@@ -313,11 +335,41 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen> {
       pageSize: _posPageSize,
       includeTotalCount: false,
     );
-    if (!mounted) return;
+    if (!mounted || !db.db.isOpen) return;
+
+    final locId = _selectedLocationId;
+    final initialIds =
+        firstPage.items.map((p) => p.id).whereType<int>().toList();
+    final batchStocks = initialIds.isEmpty
+        ? const <int, double>{}
+        : await db.getProductsStockAtLocationBatch(initialIds, locId);
+    if (!mounted || !db.db.isOpen) return;
+    final batchLists = initialIds.isEmpty
+        ? const <int, List<ProductSerialBatch>>{}
+        : await db.getActiveBatchesAtLocationBatch(initialIds, locId);
+    if (!mounted || !db.db.isOpen) return;
+
+    final initStocks = <int, double>{};
+    final initPrices = <int, double>{};
+    final initBatches = <int, List<ProductSerialBatch>>{};
+    for (final p in firstPage.items) {
+      final id = p.id;
+      if (id == null) continue;
+      initStocks[id] = batchStocks[id] ?? p.stockQuantity;
+      final active = batchLists[id] ?? const <ProductSerialBatch>[];
+      initBatches[id] = active;
+      final pricedBatch = active.where((b) => b.sellingPrice > 0).firstOrNull;
+      if (pricedBatch != null) {
+        initPrices[id] = pricedBatch.sellingPrice;
+      }
+    }
+
     setState(() {
-      _categories = categories;
-      _brands = brands;
       _products = firstPage.items;
+      _locationStocks = initStocks;
+      _locationSellingPrices = initPrices;
+      _locationActiveBatches = initBatches;
+      _locationStocksCacheLocationId = locId;
       _catalogCursorName = firstPage.nextCursorSortValue;
       _catalogCursorId = firstPage.nextCursorId;
       _catalogHasMore = firstPage.hasMore;
@@ -325,49 +377,97 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen> {
       _loadingCatalog = false;
     });
 
+    final categories = await db.getCategories();
+    if (!mounted || !db.db.isOpen) return;
+    final brands = await db.getBrands();
+    if (!mounted || !db.db.isOpen) return;
+    setState(() {
+      _categories = categories;
+      _brands = brands;
+    });
+
     final customers = await db.getContacts(type: 'customer');
-    if (!mounted) return;
+    if (!mounted || !db.db.isOpen) return;
     final customerGroups = await db.getCustomerGroups();
-    if (!mounted) return;
+    if (!mounted || !db.db.isOpen) return;
     final taxRates = await db.getTaxRates();
-    if (!mounted) return;
+    if (!mounted || !db.db.isOpen) return;
     final taxGroups = await db.getTaxGroups();
-    if (!mounted) return;
+    if (!mounted || !db.db.isOpen) return;
     final List<ParkedSale> parked = (widget.settings.isLanSecondaryTerminal &&
             widget.settings.serverHost.trim().isNotEmpty &&
             !Platform.environment.containsKey('FLUTTER_TEST'))
         ? await LanRealtimeService.instance.fetchCounterDrafts()
         : await db.getParkedSales();
-    if (!mounted) return;
+    if (!mounted || !db.db.isOpen) return;
     final activeReg = await ref.read(activeRegisterProvider.future);
-    if (!mounted) return;
+    if (!mounted || !db.db.isOpen) return;
     final commissionAgents = await db.getCommissionAgents(activeOnly: true);
-    if (!mounted) return;
+    if (!mounted || !db.db.isOpen) return;
     final discountRules = await db.getDiscountRules(activeOnly: true);
-    if (!mounted) return;
+    if (!mounted || !db.db.isOpen) return;
     final locations = await db.getBusinessLocations();
-    if (!mounted) return;
+    if (!mounted || !db.db.isOpen) return;
     await PromotionsService.instance.loadSettings();
-    if (!mounted) return;
+    if (!mounted || !db.db.isOpen) return;
 
-    final Contact? defaultCust = customers.cast<Contact?>().firstWhere(
+    var defaultCust = customers.cast<Contact?>().firstWhere(
           (c) =>
-              c!.name.toLowerCase().contains('walk-in') ||
+              c!.isDefaultWalkIn ||
+              c.name.toLowerCase().contains('walk-in') ||
               c.name.toLowerCase().contains('walk in'),
-          orElse: () => customers.isNotEmpty ? customers.first : null,
+          orElse: () => null,
         );
+    if (defaultCust == null) {
+      final walkIn = Contact(
+        type: 'customer',
+        name: 'Walk-in Customer',
+        phone: 'N/A',
+        address: 'Local counter',
+        isDefaultWalkIn: true,
+      );
+      try {
+        final newId = await db.addContact(walkIn);
+        final createdWalkIn = Contact(
+          id: newId,
+          type: 'customer',
+          name: 'Walk-in Customer',
+          phone: 'N/A',
+          address: 'Local counter',
+          isDefaultWalkIn: true,
+        );
+        defaultCust = createdWalkIn;
+        customers.insert(0, createdWalkIn);
+      } catch (_) {
+        defaultCust = walkIn;
+      }
+      if (!mounted || !db.db.isOpen) return;
+    }
 
-    final validLocId = locations.any((l) => l.id == _selectedLocationId)
-        ? _selectedLocationId
-        : (locations.isNotEmpty && locations.first.id != null
-            ? locations.first.id!
-            : 1);
+    final branchLower = widget.settings.branchName.trim().toLowerCase();
+    final matchedByBranch = branchLower.isNotEmpty
+        ? locations
+            .where((l) => l.name.trim().toLowerCase() == branchLower)
+            .firstOrNull
+        : null;
+    final validLocId = matchedByBranch?.id ??
+        (locations.any((l) => l.id == _selectedLocationId)
+            ? _selectedLocationId
+            : (locations.isNotEmpty && locations.first.id != null
+                ? locations.first.id!
+                : 1));
 
+    final prevLocationId = _selectedLocationId;
     setState(() {
       _customers = customers;
       _customerGroups = customerGroups;
       _locations = locations;
       _selectedLocationId = validLocId;
+      if (validLocId != prevLocationId) {
+        _locationStocksCacheLocationId = null;
+        _locationActiveBatches = {};
+        _locationSellingPrices = {};
+      }
       _taxRates = taxRates;
       _taxGroups = taxGroups;
       _selectedCustomer = defaultCust;
@@ -375,6 +475,10 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen> {
       _commissionAgents = commissionAgents;
       _discountRules = discountRules;
     });
+    if (validLocId != prevLocationId) {
+      await _loadLocationStocks(_products);
+      if (!mounted || !db.db.isOpen) return;
+    }
     final effectiveTaxInclusive =
         widget.settings.isTaxEnabled && widget.settings.taxInclusivePricing;
     if (ref.read(cartProvider).isTaxInclusive != effectiveTaxInclusive) {
@@ -397,6 +501,75 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen> {
         });
       }
     }
+  }
+
+  Future<void> _loadLocationStocks(List<Product> products) async {
+    if (products.isEmpty) return;
+    final db = await _dbFuture;
+    if (!mounted || !db.db.isOpen) return;
+    final locId = _selectedLocationId;
+    final ids = products.map((p) => p.id).whereType<int>().toList();
+    if (ids.isEmpty) return;
+    final batchStocks = await db.getProductsStockAtLocationBatch(ids, locId);
+    if (!mounted || !db.db.isOpen) return;
+    final batchLists = await db.getActiveBatchesAtLocationBatch(ids, locId);
+    if (!mounted || locId != _selectedLocationId) return;
+    final next = Map<int, double>.from(_locationStocks);
+    final nextPrices = Map<int, double>.from(_locationSellingPrices);
+    final nextBatches =
+        Map<int, List<ProductSerialBatch>>.from(_locationActiveBatches);
+    for (final product in products) {
+      final id = product.id;
+      if (id == null) continue;
+      next[id] = batchStocks[id] ?? product.stockQuantity;
+      final active = batchLists[id] ?? const <ProductSerialBatch>[];
+      nextBatches[id] = active;
+      final pricedBatch = active.where((b) => b.sellingPrice > 0).firstOrNull;
+      if (pricedBatch != null) {
+        nextPrices[id] = pricedBatch.sellingPrice;
+      } else {
+        nextPrices.remove(id);
+      }
+    }
+    if (mounted) {
+      setState(() {
+        _locationStocks = next;
+        _locationSellingPrices = nextPrices;
+        _locationActiveBatches = nextBatches;
+        _locationStocksCacheLocationId = locId;
+      });
+    }
+  }
+
+  Future<double> _stockAtSelectedLocation(Product product) async {
+    final id = product.id;
+    if (id == null) return product.stockQuantity;
+    if (_locationStocksCacheLocationId == _selectedLocationId &&
+        _locationStocks.containsKey(id)) {
+      return _locationStocks[id]!;
+    }
+    final db = await _dbFuture;
+    if (!db.db.isOpen) return product.stockQuantity;
+    return db.getProductStockAtLocation(
+      id,
+      _selectedLocationId,
+      fallbackQuantity: product.stockQuantity,
+    );
+  }
+
+  Future<List<ProductSerialBatch>> _activeBatchesAtSelectedLocation(
+      Product product) async {
+    final id = product.id;
+    if (id == null) return const [];
+    if (_locationStocksCacheLocationId == _selectedLocationId &&
+        _locationActiveBatches.containsKey(id)) {
+      return _locationActiveBatches[id]!;
+    }
+    final db = await _dbFuture;
+    if (!db.db.isOpen) return const [];
+    return (await db.getActiveBatchesForProduct(id))
+        .where((batch) => batch.locationId == _selectedLocationId)
+        .toList();
   }
 
   Future<void> _promptOpenRegister({bool isDismissible = true}) async {
@@ -425,6 +598,7 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen> {
   Future<void> _reloadCatalogFromScratch() async {
     final token = ++_catalogQueryToken;
     final db = await _dbFuture;
+    if (!mounted || !db.db.isOpen) return;
     final page = await db.getProductsPaged(
       categoryId: _selectedCategoryId,
       brandId: _selectedBrandId,
@@ -434,15 +608,23 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen> {
       pageSize: _posPageSize,
       includeTotalCount: false,
     );
-    if (!mounted || token != _catalogQueryToken) return;
+    if (!mounted || !db.db.isOpen || token != _catalogQueryToken) return;
     setState(() {
       _products = page.items;
+      _locationStocks = {
+        for (final p in page.items)
+          if (p.id != null) p.id!: p.stockQuantity,
+      };
+      _locationStocksCacheLocationId = null;
+      _locationActiveBatches = {};
       _catalogCursorName = page.nextCursorSortValue;
       _catalogCursorId = page.nextCursorId;
       _catalogHasMore = page.hasMore;
       _loadingMoreCatalog = false;
       _loadingCatalog = false;
     });
+    await _loadLocationStocks(page.items);
+    if (!mounted) return;
     if (_catalogScrollController.hasClients &&
         _catalogScrollController.position.pixels > 0) {
       _catalogScrollController.jumpTo(0);
@@ -461,6 +643,7 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen> {
     final token = _catalogQueryToken;
     setState(() => _loadingMoreCatalog = true);
     final db = await _dbFuture;
+    if (!mounted || !db.db.isOpen) return;
     final page = await db.getProductsPaged(
       categoryId: _selectedCategoryId,
       brandId: _selectedBrandId,
@@ -472,7 +655,7 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen> {
       cursorId: _catalogCursorId,
       includeTotalCount: false,
     );
-    if (!mounted || token != _catalogQueryToken) return;
+    if (!mounted || !db.db.isOpen || token != _catalogQueryToken) return;
     final existingIds = _products.map((p) => p.id).whereType<int>().toSet();
     final nextItems = page.items.where((p) {
       if (p.id != null && existingIds.contains(p.id)) return false;
@@ -485,6 +668,21 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen> {
       _catalogHasMore = page.hasMore;
       _loadingMoreCatalog = false;
     });
+    await _loadLocationStocks(nextItems);
+  }
+
+  Future<void> _changeSelectedLocation(int locationId) async {
+    setState(() {
+      _selectedLocationId = locationId;
+      _locationStocksCacheLocationId = null;
+      _locationActiveBatches = {};
+      _locationSellingPrices = {};
+      _locationStocks = {
+        for (final p in _products)
+          if (p.id != null) p.id!: p.stockQuantity,
+      };
+    });
+    await _loadLocationStocks(_products);
   }
 
   void _applyProductFilter({bool immediate = false}) {
@@ -503,8 +701,8 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen> {
     setState(() {
       _isGridView = !_isGridView;
     });
-    ScaffoldMessenger.of(context).clearSnackBars();
-    ScaffoldMessenger.of(context).showSnackBar(
+    AppToast.of(context).clearSnackBars();
+    AppToast.of(context).showSnackBar(
       SnackBar(
         content: Row(
           mainAxisSize: MainAxisSize.min,
@@ -598,8 +796,8 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen> {
 
   void _toggleWholesaleMode() {
     ref.read(cartProvider.notifier).toggleWholesaleMode();
-    ScaffoldMessenger.of(context).clearSnackBars();
-    ScaffoldMessenger.of(context).showSnackBar(
+    AppToast.of(context).clearSnackBars();
+    AppToast.of(context).showSnackBar(
       SnackBar(
         content: Row(
           children: [
@@ -675,7 +873,9 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen> {
           .firstOrNull;
       if (v != null) return v.stockQuantity;
     }
-    return item.product.stockQuantity;
+    return item.product.id != null
+        ? (_locationStocks[item.product.id!] ?? item.product.stockQuantity)
+        : item.product.stockQuantity;
   }
 
   double _cartBaseQtyForId(int? productId, int? variationId,
@@ -727,7 +927,7 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen> {
   ) {
     final err = _checkCartBaseQtyError(item, index, newQty, newMultiplier);
     if (err != null) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppToast.of(context).showSnackBar(
         SnackBar(
           content: Text(err),
           backgroundColor: const Color(0xFFEF4444),
@@ -747,7 +947,7 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen> {
       return;
     }
     if (!u.allowDecimal && item.quantity != item.quantity.roundToDouble()) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppToast.of(context).showSnackBar(
         SnackBar(
           content: Text(
             'Cannot switch to "${u.actualName}": decimal quantity (${item.quantity}) is not allowed for this unit.',
@@ -1035,13 +1235,20 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen> {
       }
     }
 
-    final effectiveStock = chosen?.stockQuantity ?? product.stockQuantity;
+    final effectiveStock = chosen?.stockQuantity ??
+        (product.id != null &&
+                _locationStocksCacheLocationId == _selectedLocationId &&
+                _locationStocks.containsKey(product.id!)
+            ? _locationStocks[product.id!]!
+            : await _stockAtSelectedLocation(product));
+    if (!mounted) return;
     final labelName =
         chosen != null ? '${product.name} (${chosen.name})' : product.name;
     final alreadyInCart = _cartBaseQtyFor(product, chosen);
     if (!widget.settings.allowOverselling &&
+        product.manageStock &&
         (effectiveStock <= 0 || alreadyInCart + 1.0 > effectiveStock)) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppToast.of(context).showSnackBar(
         SnackBar(
           content: Text(
             effectiveStock <= 0
@@ -1088,12 +1295,12 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen> {
     }
 
     if (expDays != null && expDays <= 60) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppToast.of(context).showSnackBar(
         SnackBar(
           content: Text(
             expDays < 0
                 ? 'WARNING: ${product.name} is EXPIRED (${product.expiryDate})!'
-                : 'NOTICE: ${product.name} nearing expiry ($expDays days left â€¢ ${product.expiryDate}).',
+                : 'NOTICE: ${product.name} nearing expiry ($expDays days left • ${product.expiryDate}).',
             style: const TextStyle(fontWeight: FontWeight.bold),
           ),
           backgroundColor:
@@ -1106,10 +1313,13 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen> {
     String? selectedBatchNumber = product.batchNumber;
     String? selectedExpiryDate = product.expiryDate;
 
-    if (product.id != null &&
-        (widget.settings.isPharmacy || widget.settings.isBatchExpiryEnabled)) {
-      final db = await _dbFuture;
-      final activeBatches = await db.getActiveBatchesForProduct(product.id!);
+    ProductSerialBatch? selectedBatch;
+    if (product.id != null) {
+      final activeBatches =
+          (_locationStocksCacheLocationId == _selectedLocationId &&
+                  _locationActiveBatches.containsKey(product.id!))
+              ? _locationActiveBatches[product.id!]!
+              : await _activeBatchesAtSelectedLocation(product);
       if (!mounted) return;
       if (activeBatches.isNotEmpty) {
         if (activeBatches.length > 1) {
@@ -1117,13 +1327,16 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen> {
               await _showFefoBatchSelectorDialog(product, activeBatches);
           if (!mounted) return;
           if (chosenBatch != null) {
+            selectedBatch = chosenBatch;
             selectedBatchNumber = chosenBatch.batchNumber;
             selectedExpiryDate = chosenBatch.expiryDate;
           } else {
+            selectedBatch = activeBatches.first;
             selectedBatchNumber = activeBatches.first.batchNumber;
             selectedExpiryDate = activeBatches.first.expiryDate;
           }
         } else {
+          selectedBatch = activeBatches.first;
           selectedBatchNumber = activeBatches.first.batchNumber;
           selectedExpiryDate = activeBatches.first.expiryDate;
         }
@@ -1136,6 +1349,11 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen> {
           variation: chosen,
           batchNumber: selectedBatchNumber,
           expiryDate: selectedExpiryDate,
+          customUnitPrice:
+              selectedBatch != null && selectedBatch.sellingPrice > 0
+                  ? selectedBatch.sellingPrice
+                  : null,
+          selectedBatchNumber: selectedBatchNumber,
         );
     _applyProductTaxIfConfigured(product);
     _checkAndApplyNearExpiryDiscount(product, selectedExpiryDate);
@@ -1162,7 +1380,7 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen> {
           .read(cartProvider.notifier)
           .setItemDiscount(idx, 'percentage', discPercent);
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppToast.of(context).showSnackBar(
           SnackBar(
             content: Row(
               children: [
@@ -1171,7 +1389,7 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen> {
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    'âš¡ Auto-applied ${discPercent.toInt()}% Near-Expiry Clearance Discount for ${product.name} ($expDays days left â€¢ $targetExp)!',
+                    '⚡ Auto-applied ${discPercent.toInt()}% Near-Expiry Clearance Discount for ${product.name} ($expDays days left • $targetExp)!',
                     style: const TextStyle(fontWeight: FontWeight.bold),
                   ),
                 ),
@@ -1192,7 +1410,7 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen> {
       final serviceCharge = (subtotal * 0.05).roundToDouble();
       ref.read(cartProvider.notifier).setShippingCharge(serviceCharge);
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppToast.of(context).showSnackBar(
           SnackBar(
             content: Text(
                 'Dine-In mode: 5% Service Charge (${widget.settings.currencySymbol}${serviceCharge.toStringAsFixed(2)}) applied to order.'),
@@ -1240,7 +1458,7 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen> {
             .read(cartProvider.notifier)
             .setItemDiscount(idx, 'percentage', volDiscount);
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
+          AppToast.of(context).showSnackBar(
             SnackBar(
               content: Row(
                 children: [
@@ -1249,7 +1467,7 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen> {
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      'ðŸŽ‰ Bulk Volume Discount: ${volDiscount.toInt()}% OFF applied for ${item.quantity.toInt()}x ${product.name}!',
+                      '🎉 Bulk Volume Discount: ${volDiscount.toInt()}% OFF applied for ${item.quantity.toInt()}x ${product.name}!',
                       style: const TextStyle(fontWeight: FontWeight.bold),
                     ),
                   ),
@@ -1276,7 +1494,7 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen> {
             .read(cartProvider.notifier)
             .setItemDiscount(idx, 'percentage', effDiscountPercent);
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
+          AppToast.of(context).showSnackBar(
             SnackBar(
               content: Row(
                 children: [
@@ -1285,7 +1503,7 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen> {
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      'ðŸŽ ${promo.bogoRuleName}: $freeUnits free item(s) discounted on ${product.name}!',
+                      '🎁 ${promo.bogoRuleName}: $freeUnits free item(s) discounted on ${product.name}!',
                       style: const TextStyle(fontWeight: FontWeight.bold),
                     ),
                   ),
@@ -1304,7 +1522,7 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen> {
   void _showPromotionsDialog() {
     final currentUser = AuthService.currentUser;
     if (currentUser != null && !currentUser.isSuperAdmin) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppToast.of(context).showSnackBar(
         const SnackBar(
           content: Text(
               'Access Denied: Only Super Admin / Owner can configure promotional discount rules.'),
@@ -1410,7 +1628,7 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen> {
                           ),
                           const SizedBox(height: 6),
                           Text(
-                            'Active Window: ${promo.happyHourStartHour}:00 to ${promo.happyHourEndHour}:00 â€¢ Discount: ${promo.happyHourDiscountPercent.toInt()}% OFF',
+                            'Active Window: ${promo.happyHourStartHour}:00 to ${promo.happyHourEndHour}:00 • Discount: ${promo.happyHourDiscountPercent.toInt()}% OFF',
                             style: TextStyle(
                                 fontSize: 11,
                                 color: isDark
@@ -1430,7 +1648,7 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen> {
                             ),
                             child: Text(
                               isHhNow
-                                  ? 'ðŸ”¥ CURRENTLY ACTIVE (Auto-applied to cart)'
+                                  ? '🔥 CURRENTLY ACTIVE (Auto-applied to cart)'
                                   : 'Inactive right now (starts at ${promo.happyHourStartHour}:00)',
                               style: TextStyle(
                                 fontSize: 10,
@@ -1552,7 +1770,7 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen> {
                                       MainAxisAlignment.spaceBetween,
                                   children: [
                                     Text(
-                                      'â€¢ ${t.minQty}${t.maxQty != null ? ' - ${t.maxQty}' : '+'} units in cart line',
+                                      '• ${t.minQty}${t.maxQty != null ? ' - ${t.maxQty}' : '+'} units in cart line',
                                       style: const TextStyle(fontSize: 11),
                                     ),
                                     Text(
@@ -1588,7 +1806,7 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen> {
                   ref.read(cartProvider.notifier).setOrderDiscount(
                       'percentage', promo.happyHourDiscountPercent);
                   Navigator.pop(ctx);
-                  ScaffoldMessenger.of(context).showSnackBar(
+                  AppToast.of(context).showSnackBar(
                     SnackBar(
                       content: Text(
                           'Applied ${promo.happyHourDiscountPercent.toInt()}% Happy Hour order discount to current cart!'),
@@ -1624,8 +1842,8 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen> {
       } catch (_) {}
     });
     if (mounted) {
-      ScaffoldMessenger.of(context).hideCurrentSnackBar();
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppToast.of(context).hideCurrentSnackBar();
+      AppToast.of(context).showSnackBar(
         SnackBar(
           content: Text(
             _showProductPanel
@@ -1660,7 +1878,7 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen> {
       final maxStock = _maxStockForCartItem(item);
       final existingBase = _cartBaseQtyForId(item.product.id, item.variationId);
       if (existingBase + addBase > maxStock + 0.0001) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppToast.of(context).showSnackBar(
           SnackBar(
             content: Text(
               'Stock limit reached for ${item.displayName} (${maxStock.toStringAsFixed(maxStock % 1 == 0 ? 0 : 2)} ${item.product.unit} available).',
@@ -1713,7 +1931,7 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen> {
       final units = await _getCachedConversionUnits(product);
       if (units.isNotEmpty && !units.first.allowDecimal) {
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
+          AppToast.of(context).showSnackBar(
             SnackBar(
               content: Text(
                 'Decimal quantity ($qty) is not allowed for "${product.name}" (${units.first.actualName}).',
@@ -1727,12 +1945,18 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen> {
       }
     }
     if (!mounted) return;
-    final effectiveStock =
-        preselectedVariation?.stockQuantity ?? product.stockQuantity;
+    final effectiveStock = preselectedVariation?.stockQuantity ??
+        (product.id != null &&
+                _locationStocksCacheLocationId == _selectedLocationId &&
+                _locationStocks.containsKey(product.id!)
+            ? _locationStocks[product.id!]!
+            : await _stockAtSelectedLocation(product));
+    if (!mounted) return;
     final alreadyInCart = _cartBaseQtyFor(product, preselectedVariation);
     if (!widget.settings.allowOverselling &&
+        product.manageStock &&
         (effectiveStock <= 0 || alreadyInCart + qty > effectiveStock)) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppToast.of(context).showSnackBar(
         SnackBar(
           content: Text(
             effectiveStock <= 0
@@ -1779,12 +2003,12 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen> {
     }
 
     if (expDays != null && expDays <= 60) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppToast.of(context).showSnackBar(
         SnackBar(
           content: Text(
             expDays < 0
                 ? 'WARNING: ${product.name} is EXPIRED (${product.expiryDate})!'
-                : 'NOTICE: ${product.name} nearing expiry ($expDays days left â€¢ ${product.expiryDate}).',
+                : 'NOTICE: ${product.name} nearing expiry ($expDays days left • ${product.expiryDate}).',
             style: const TextStyle(fontWeight: FontWeight.bold),
           ),
           backgroundColor:
@@ -1794,16 +2018,40 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen> {
       );
     }
 
+    String? selectedBatchNumber = product.batchNumber;
+    String? selectedExpiryDate = product.expiryDate;
+    ProductSerialBatch? selectedBatch;
+    if (product.id != null) {
+      final activeBatches =
+          (_locationStocksCacheLocationId == _selectedLocationId &&
+                  _locationActiveBatches.containsKey(product.id!))
+              ? _locationActiveBatches[product.id!]!
+              : await _activeBatchesAtSelectedLocation(product);
+      if (!mounted) return;
+      if (activeBatches.isNotEmpty) {
+        selectedBatch = activeBatches.first;
+        selectedBatchNumber = selectedBatch.batchNumber;
+        selectedExpiryDate = selectedBatch.expiryDate.isNotEmpty
+            ? selectedBatch.expiryDate
+            : product.expiryDate;
+      }
+    }
+
     ref.read(cartProvider.notifier).addProduct(
           product,
           quantity: qty,
           variation: preselectedVariation,
           mergeByUnitPrice: true,
-          batchNumber: product.batchNumber,
-          expiryDate: product.expiryDate,
+          batchNumber: selectedBatchNumber,
+          expiryDate: selectedExpiryDate,
+          customUnitPrice:
+              selectedBatch != null && selectedBatch.sellingPrice > 0
+                  ? selectedBatch.sellingPrice
+                  : null,
+          selectedBatchNumber: selectedBatchNumber,
         );
     _applyProductTaxIfConfigured(product);
-    _checkAndApplyNearExpiryDiscount(product, product.expiryDate);
+    _checkAndApplyNearExpiryDiscount(product, selectedExpiryDate);
     PosSoundService.playAddProduct(enabled: widget.settings.enablePosSounds);
     _evaluatePromotionalPricing(product);
     _refreshRestaurantServiceChargeIfDineIn();
@@ -1862,12 +2110,12 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen> {
         _applyProductFilter(immediate: true);
         _searchFocusNode.requestFocus();
         if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppToast.of(context).showSnackBar(
           SnackBar(
             content: Text(
               scale.isPriceEmbedded
-                  ? 'Scale Price parsed: ${scaleItem.name} â€” ${computedQty.toStringAsFixed(3)} ${scaleItem.unit}'
-                  : 'Weight-Scale parsed: ${scaleItem.name} â€” ${computedQty.toStringAsFixed(3)} kg',
+                  ? 'Scale Price parsed: ${scaleItem.name} — ${computedQty.toStringAsFixed(3)} ${scaleItem.unit}'
+                  : 'Weight-Scale parsed: ${scaleItem.name} — ${computedQty.toStringAsFixed(3)} kg',
             ),
             backgroundColor: const Color(0xFF059669),
             duration: const Duration(milliseconds: 1500),
@@ -2084,7 +2332,7 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen> {
 
   void _openKotDialog() {
     if (_cart.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppToast.of(context).showSnackBar(
         const SnackBar(
             content: Text('Cart is empty! Add food items first.'),
             backgroundColor: Colors.orange),
@@ -2151,7 +2399,7 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen> {
         product: targetProd,
         serials: availableSerials,
         onSerialSelected: (imei) {
-          ScaffoldMessenger.of(context).showSnackBar(
+          AppToast.of(context).showSnackBar(
             SnackBar(
                 content: Text('Attached IMEI/Serial: $imei to sale invoice!'),
                 backgroundColor: const Color(0xFF4F46E5)),
@@ -2214,7 +2462,7 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen> {
           saleStatus == 'quotation' ? 'quotation.manage' : 'sale.create';
       final currentUser = AuthService.currentUser;
       if (currentUser != null && !currentUser.hasPermission(requiredPerm)) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppToast.of(context).showSnackBar(
           SnackBar(
             content: Text(
               saleStatus == 'quotation'
@@ -2228,7 +2476,7 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen> {
       }
 
       if (_cart.isEmpty) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppToast.of(context).showSnackBar(
           const SnackBar(
               content: Text('Please add items to cart before checkout!'),
               backgroundColor: Colors.orange),
@@ -2305,7 +2553,7 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen> {
           );
           if (opened != true) {
             if (mounted) {
-              ScaffoldMessenger.of(context).showSnackBar(
+              AppToast.of(context).showSnackBar(
                 const SnackBar(
                   content: Text(
                       'A cash register shift must be open before finalizing sales!'),
@@ -2367,8 +2615,7 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen> {
           ? _customWalkInNameCtrl.text.trim()
           : (_selectedCustomer?.name ?? 'Walk-in Customer');
 
-      final taxableBase =
-          (_subtotal - _calculatedDiscount).clamp(0.0, double.infinity);
+      final taxableBase = cartSnapshot.grossAfterDiscount;
       final resolvedTaxRate = cartSnapshot.selectedTaxGroup != null
           ? cartSnapshot.selectedTaxGroup!.computeEffectiveRate(_taxRates)
           : (cartSnapshot.selectedTaxRate?.amount ??
@@ -2447,7 +2694,7 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen> {
             .toLowerCase()
             .contains('insufficient stock')) {
           if (mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
+            AppToast.of(context).showSnackBar(
               SnackBar(
                 content: Text(remoteRes.error!),
                 backgroundColor: const Color(0xFFEF4444),
@@ -2470,7 +2717,7 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen> {
             exchangeRefundMethod: resolvedRefundMethod,
           );
           if (mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
+            AppToast.of(context).showSnackBar(
               const SnackBar(
                 content: Text(
                     'LAN Main Server offline: bill saved to local counter queue.'),
@@ -2533,7 +2780,7 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen> {
         _refocusBarcodeIfEnabled();
 
         if (saleStatus == 'draft') {
-          ScaffoldMessenger.of(context).showSnackBar(
+          AppToast.of(context).showSnackBar(
             SnackBar(
               content: Row(
                 children: [
@@ -2615,7 +2862,7 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen> {
 
   void _quickCashCheckout() {
     if (_cart.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppToast.of(context).showSnackBar(
         SnackBar(
           content: Text(
             PosLocalization.tr(
@@ -2646,7 +2893,7 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen> {
                     color: Color(0xFFDC2626), fontWeight: FontWeight.bold)),
             content: Text(
               'Quick checkout is blocked because the following drug(s) have expired:\n\n'
-              '${expiredItems.map((e) => 'â€¢ ${e.displayName} (Exp: ${e.expiryDate})').join('\n')}\n\n'
+              '${expiredItems.map((e) => '• ${e.displayName} (Exp: ${e.expiryDate})').join('\n')}\n\n'
               'Please remove expired items from the cart.',
             ),
             actions: [
@@ -2686,7 +2933,7 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen> {
 
   void _quickCardCheckout() {
     if (_cart.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppToast.of(context).showSnackBar(
         SnackBar(
             content: Text(PosLocalization.tr(
                 'Cart is empty! Add products first',
@@ -2823,7 +3070,7 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen> {
               onPressed: () {
                 final ref = cardRefCtrl.text.trim();
                 if (isOffline && ref.isEmpty) {
-                  ScaffoldMessenger.of(context).showSnackBar(
+                  AppToast.of(context).showSnackBar(
                     const SnackBar(
                       content: Text(
                           'Slip # or Auth Code is required for card checkout.'),
@@ -2855,7 +3102,7 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen> {
 
   void _quickCreditCheckout() {
     if (_cart.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppToast.of(context).showSnackBar(
         SnackBar(
             content: Text(PosLocalization.tr(
                 'Cart is empty! Add products first',
@@ -2983,7 +3230,7 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen> {
 
   void _handleMultiplePayClick() {
     if (_cart.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppToast.of(context).showSnackBar(
         const SnackBar(
             content: Text('Cart is empty! Add products first.'),
             backgroundColor: Colors.orange),
@@ -3080,7 +3327,7 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen> {
 
   void _openPaymentModal() async {
     if (_cart.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppToast.of(context).showSnackBar(
         const SnackBar(
             content: Text('Cart is empty! Add products first.'),
             backgroundColor: Colors.orange),
@@ -3216,7 +3463,7 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen> {
       }
 
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppToast.of(context).showSnackBar(
           SnackBar(
             content: Text(
               'Token Bill Loaded into Cash Counter: ${match.note} (${match.getItems().length} items, Total: ${widget.settings.currencySymbol} ${match.total.toStringAsFixed(2)})',
@@ -3233,7 +3480,7 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen> {
 
   Future<void> _sendToCashCounterToken() async {
     if (_cart.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppToast.of(context).showSnackBar(
         const SnackBar(
           content: Text('Cart is empty! Add items before sending token.'),
           backgroundColor: Colors.orange,
@@ -3253,7 +3500,7 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen> {
     final parked = ParkedSale(
       customerId: _selectedCustomer?.id,
       customerName: _selectedCustomer?.name ?? 'Walk-in Customer',
-      note: '$tokenNum â€¢ $counterTag',
+      note: '$tokenNum • $counterTag',
       total: _grandTotal,
       createdAt: now,
       itemsJson: jsonEncode(itemsMap),
@@ -3275,7 +3522,7 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen> {
       );
       if (!mounted) return;
       if (!res.success) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppToast.of(context).showSnackBar(
           SnackBar(
             content: Text(
                 'Main Payment Counter unreachable (${res.error ?? "network error"}). Bill kept in cart.'),
@@ -3293,10 +3540,10 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen> {
     await _refreshParkedCounterQueue();
     _refocusBarcodeIfEnabled();
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
+    AppToast.of(context).showSnackBar(
       SnackBar(
         content: Text(
-          'Sent to Cash Counter ($tokenNum) â€” Customer can pay at Main Counter!',
+          'Sent to Cash Counter ($tokenNum) — Customer can pay at Main Counter!',
         ),
         backgroundColor: const Color(0xFF0D9488),
         duration: const Duration(seconds: 3),
@@ -3342,7 +3589,7 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen> {
     ref.read(cartProvider.notifier).clear();
 
     if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppToast.of(context).showSnackBar(
         SnackBar(
           content: Text(
               'Sale suspended ($_parkedCount held). Next customer can be served.'),
@@ -3441,7 +3688,7 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen> {
       }
     });
 
-    ScaffoldMessenger.of(context).showSnackBar(
+    AppToast.of(context).showSnackBar(
       SnackBar(
         content: Row(
           children: [
@@ -3487,7 +3734,7 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen> {
     final canDeleteSale = currentUser?.hasPermission('sale.delete') ?? true;
 
     if (!canDeleteSale) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppToast.of(context).showSnackBar(
         const SnackBar(
           content: Text(
               'Permission Denied: Discarding active carts requires Manager or Owner authorization.'),
@@ -3578,7 +3825,7 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen> {
           sellingPriceGroupPrices: groupPrices,
         );
     if (cust.creditLimit > 0 && cust.balance >= cust.creditLimit && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppToast.of(context).showSnackBar(
         SnackBar(
           content: Text(
             'Warning: ${cust.name} has reached credit limit (${widget.settings.currencySymbol}${cust.balance.toStringAsFixed(0)} / ${widget.settings.currencySymbol}${cust.creditLimit.toStringAsFixed(0)})',
@@ -3591,7 +3838,7 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen> {
       final signLabel = group.amount >= 0
           ? '+${group.amount.toStringAsFixed(1)}%'
           : '${group.amount.toStringAsFixed(1)}%';
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppToast.of(context).showSnackBar(
         SnackBar(
           content:
               Text('Applied ${group.name} ($signLabel) tiered pricing to cart'),
@@ -3710,9 +3957,16 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen> {
                               color: borderCol.withValues(alpha: 0.4)),
                           itemBuilder: (_, idx) {
                             final p = displayList[idx];
-                            final stockColor = p.stockQuantity <= 0
+                            final locStock = p.id != null
+                                ? (_locationStocks[p.id!] ?? p.stockQuantity)
+                                : p.stockQuantity;
+                            final displayPrice = p.id != null
+                                ? (_locationSellingPrices[p.id!] ??
+                                    p.sellingPrice)
+                                : p.sellingPrice;
+                            final stockColor = locStock <= 0
                                 ? const Color(0xFFEF4444)
-                                : (p.stockQuantity <= p.alertQuantity
+                                : (locStock <= p.alertQuantity
                                     ? const Color(0xFFD97706)
                                     : const Color(0xFF10B981));
                             return InkWell(
@@ -3745,7 +3999,7 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen> {
                                           ),
                                           const SizedBox(height: 2),
                                           Text(
-                                            'SKU: ${p.sku}${p.barcode.isNotEmpty ? ' â€¢ ${p.barcode}' : ''}',
+                                            'SKU: ${p.sku}${p.barcode.isNotEmpty ? ' • ${p.barcode}' : ''}',
                                             style: TextStyle(
                                               fontSize: 11,
                                               color: textSecondary,
@@ -3766,7 +4020,7 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen> {
                                         borderRadius: BorderRadius.circular(6),
                                       ),
                                       child: Text(
-                                        'Stock: ${p.stockQuantity % 1 == 0 ? p.stockQuantity.toInt() : p.stockQuantity.toStringAsFixed(1)}',
+                                        'Stock: ${locStock % 1 == 0 ? locStock.toInt() : locStock.toStringAsFixed(1)}',
                                         style: TextStyle(
                                           fontSize: 11,
                                           fontWeight: FontWeight.w700,
@@ -3776,7 +4030,7 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen> {
                                     ),
                                     const SizedBox(width: 10),
                                     Text(
-                                      CurrencyFormatter.exact(p.sellingPrice,
+                                      CurrencyFormatter.exact(displayPrice,
                                           currency:
                                               '${widget.settings.currencySymbol} '),
                                       style: TextStyle(
@@ -4175,7 +4429,7 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen> {
   Future<void> _openCashDrawer() async {
     final success = await ThermalPrinterService.openCashDrawerStandalone();
     if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppToast.of(context).showSnackBar(
         SnackBar(
           content: Text(success
               ? 'Cash drawer pulse sent to printer.'
@@ -4280,7 +4534,7 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen> {
                                         fontSize: 16,
                                         fontWeight: FontWeight.w900)),
                                 Text(
-                                    'Customer Facing Display â€¢ ${_selectedCustomer?.name ?? 'Walk-in Customer'}',
+                                    'Customer Facing Display • ${_selectedCustomer?.name ?? 'Walk-in Customer'}',
                                     style: const TextStyle(
                                         fontSize: 12, color: Colors.grey)),
                               ],
@@ -4524,8 +4778,7 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen> {
               settings: widget.settings,
               locations: _locations,
               selectedLocationId: _selectedLocationId,
-              onLocationChanged: (val) =>
-                  setState(() => _selectedLocationId = val),
+              onLocationChanged: _changeSelectedLocation,
               nowTime: nowTime,
               isFullscreen: _isFullscreen,
               onToggleFullscreen: () =>
@@ -4694,6 +4947,8 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen> {
                         },
                         onToggleProductLayout: _toggleProductLayout,
                         onReloadCatalogFromScratch: _reloadCatalogFromScratch,
+                        locationStocks: _locationStocks,
+                        locationSellingPrices: _locationSellingPrices,
                         onProductTap: (p) => _addToCart(p),
                         getDaysUntilExpiry: _getDaysUntilExpiry,
                       ),

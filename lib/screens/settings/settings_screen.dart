@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
+import '../../widgets/app_toast.dart';
 import 'package:flutter/services.dart';
 import '../../models/models.dart';
 import '../../navigation/app_routes.dart';
@@ -15,7 +16,6 @@ import '../../widgets/barcode_type_badge.dart';
 import '../../widgets/smart_menu_dropdown.dart';
 import 'components/ai_settings_tab.dart';
 import 'components/bill_customization_tab.dart';
-import 'components/database_purge_tab.dart';
 import 'components/invoice_schemes_tab.dart';
 import 'components/license_management_tab.dart';
 import 'components/locations_tab.dart';
@@ -105,7 +105,7 @@ class _SettingsScreenState extends State<SettingsScreen>
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 9, vsync: this);
+    _tabController = TabController(length: 8, vsync: this);
     final s = widget.settings;
     _bizNameCtrl = TextEditingController(text: s.businessName);
     _branchCtrl = TextEditingController(text: s.branchName);
@@ -281,14 +281,14 @@ class _SettingsScreenState extends State<SettingsScreen>
         return '6. Pharmacy / Medical Store';
       case 'restaurant':
       case 'cafe':
-        return 'ï¸ 7. Restaurant / Cafe';
+        return '️ 7. Restaurant / Cafe';
       case 'repair':
       case 'service':
         return '8. Repairing Shop / Service Center';
       case 'hotel':
         return '9. Hotel Management';
       case 'gym':
-        return 'ï¸ 10. Gym / Fitness Center';
+        return '️ 10. Gym / Fitness Center';
       case 'manufacturing':
         return '11. Manufacturing / Production';
       case 'woocommerce':
@@ -377,7 +377,19 @@ class _SettingsScreenState extends State<SettingsScreen>
   }
 
   BusinessSettings _buildFullSettingsSnapshot() {
+    final syncedModules = Set<String>.from(widget.settings.activeModules);
+    if (_enableTax) {
+      syncedModules.add(BusinessSettings.moduleFiscalTax);
+    } else {
+      syncedModules.remove(BusinessSettings.moduleFiscalTax);
+    }
+    if (_multiCurrencyEnabled) {
+      syncedModules.add(BusinessSettings.moduleMultiCurrency);
+    } else {
+      syncedModules.remove(BusinessSettings.moduleMultiCurrency);
+    }
     return _receiptCtrl.applyTo(widget.settings.copyWith(
+      enabledModules: syncedModules.join(','),
       businessName: _bizNameCtrl.text.trim(),
       branchName: _branchCtrl.text.trim(),
       currencySymbol: _currencySymCtrl.text.trim(),
@@ -445,7 +457,7 @@ class _SettingsScreenState extends State<SettingsScreen>
       if (!formState.validate()) return;
     } else if (_bizNameCtrl.text.trim().isEmpty) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppToast.of(context).showSnackBar(
           const SnackBar(
             content: Text('Business Name cannot be empty.'),
             backgroundColor: Colors.red,
@@ -466,7 +478,7 @@ class _SettingsScreenState extends State<SettingsScreen>
       widget.onSettingsUpdated(updated);
 
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppToast.of(context).showSnackBar(
           const SnackBar(
             content: Text('Settings saved successfully!'),
             backgroundColor: Color(0xFF10B981),
@@ -475,7 +487,7 @@ class _SettingsScreenState extends State<SettingsScreen>
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppToast.of(context).showSnackBar(
           SnackBar(
               content: Text('Error saving settings: $e'),
               backgroundColor: Colors.red),
@@ -512,7 +524,7 @@ class _SettingsScreenState extends State<SettingsScreen>
           widget.onSettingsUpdated(updated);
 
           if (!mounted) return;
-          ScaffoldMessenger.of(context).showSnackBar(
+          AppToast.of(context).showSnackBar(
             SnackBar(
               content: Row(
                 children: [
@@ -527,7 +539,7 @@ class _SettingsScreenState extends State<SettingsScreen>
             ),
           );
         } else {
-          ScaffoldMessenger.of(context).showSnackBar(
+          AppToast.of(context).showSnackBar(
             SnackBar(
                 content: Text(result.message), backgroundColor: Colors.orange),
           );
@@ -535,7 +547,7 @@ class _SettingsScreenState extends State<SettingsScreen>
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppToast.of(context).showSnackBar(
           SnackBar(
               content: Text(
                   '${PosLocalization.tr("Error fetching exchange rates:", primaryOverride: _receiptCtrl.primaryLanguage, secondaryOverride: _receiptCtrl.secondaryLanguage, enableSecondaryOverride: _receiptCtrl.enableSecondaryLanguage)} $e'),
@@ -668,9 +680,6 @@ class _SettingsScreenState extends State<SettingsScreen>
                   icon: Icon(Icons.vpn_key_rounded, size: 18),
                   text: 'License & Activation'),
               Tab(
-                  icon: Icon(Icons.storage_rounded, size: 18),
-                  text: 'Purge & Medicine Engine'),
-              Tab(
                   icon: Icon(Icons.system_update_alt_rounded, size: 18),
                   text: 'Software Update & Backup'),
               Tab(
@@ -688,410 +697,660 @@ class _SettingsScreenState extends State<SettingsScreen>
             // Tab 0: Store Profile
             SingleChildScrollView(
               padding: const EdgeInsets.all(24),
-              child: Container(
-                padding: const EdgeInsets.all(24),
-                decoration: BoxDecoration(
-                  color: isDark ? const Color(0xFF1E293B) : Colors.white,
+              child: Material(
+                color: isDark ? const Color(0xFF1E293B) : Colors.white,
+                shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(12),
-                  border: Border.all(
-                      color: isDark
-                          ? const Color(0xFF334155)
-                          : const Color(0xFFE2E8F0)),
+                  side: BorderSide(
+                    color: isDark
+                        ? const Color(0xFF334155)
+                        : const Color(0xFFE2E8F0),
+                  ),
                 ),
-                child: Form(
-                  key: _formKey,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      // Application Theme & Appearance Mode
-                      Container(
-                        margin: const EdgeInsets.only(bottom: 24),
-                        padding: const EdgeInsets.all(16),
-                        decoration: BoxDecoration(
-                          color: isDark
-                              ? const Color(0xFF0F172A)
-                              : const Color(0xFFF8FAFC),
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(
-                              color: isDark
-                                  ? const Color(0xFF334155)
-                                  : const Color(0xFFE2E8F0)),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                Icon(Icons.palette_outlined,
-                                    size: 20, color: primaryColor),
-                                const SizedBox(width: 8),
-                                Text(
-                                  'Application Display & Theme Mode',
-                                  style: TextStyle(
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 15,
-                                    color: isDark
-                                        ? Colors.white
-                                        : const Color(0xFF0F172A),
-                                  ),
-                                ),
-                                const Spacer(),
-                                ValueListenableBuilder<ThemeMode>(
-                                  valueListenable:
-                                      ThemeService.themeModeNotifier,
-                                  builder: (context, currentMode, _) {
-                                    return Container(
-                                      padding: const EdgeInsets.symmetric(
-                                          horizontal: 10, vertical: 4),
-                                      decoration: BoxDecoration(
-                                        color: isDark
-                                            ? const Color(0xFF312E81)
-                                            : const Color(0xFFEEF2FF),
-                                        borderRadius: BorderRadius.circular(20),
-                                      ),
-                                      child: Text(
-                                        currentMode == ThemeMode.dark
-                                            ? 'Dark Mode Active'
-                                            : 'ï¸ Light Mode Active',
-                                        style: TextStyle(
-                                          fontSize: 11,
-                                          fontWeight: FontWeight.bold,
-                                          color: isDark
-                                              ? const Color(0xFFA5B4FC)
-                                              : const Color(0xFF4F46E5),
-                                        ),
-                                      ),
-                                    );
-                                  },
-                                ),
-                              ],
+                clipBehavior: Clip.antiAlias,
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Form(
+                    key: _formKey,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        // Application Theme & Appearance Mode
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 24),
+                          child: Material(
+                            color: isDark
+                                ? const Color(0xFF0F172A)
+                                : const Color(0xFFF8FAFC),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                              side: BorderSide(
+                                color: isDark
+                                    ? const Color(0xFF334155)
+                                    : const Color(0xFFE2E8F0),
+                              ),
                             ),
-                            const SizedBox(height: 6),
-                            Text(
-                              'Choose your preferred visual appearance. Dark theme reduces eye strain during long cashier and store shifts.',
-                              style: TextStyle(
-                                  fontSize: 12,
-                                  color: isDark
-                                      ? const Color(0xFF94A3B8)
-                                      : const Color(0xFF64748B)),
-                            ),
-                            const SizedBox(height: 14),
-                            ValueListenableBuilder<ThemeMode>(
-                              valueListenable: ThemeService.themeModeNotifier,
-                              builder: (context, currentMode, _) {
-                                return Row(
-                                  children: [
-                                    Expanded(
-                                      child: InkWell(
-                                        onTap: () => ThemeService.setMode(
-                                            ThemeMode.light),
-                                        borderRadius: BorderRadius.circular(10),
-                                        child: Container(
-                                          padding: const EdgeInsets.all(14),
-                                          decoration: BoxDecoration(
-                                            color: currentMode ==
-                                                    ThemeMode.light
-                                                ? (isDark
-                                                    ? const Color(0xFF1E293B)
-                                                    : Colors.white)
-                                                : (isDark
-                                                    ? const Color(0xFF1E293B)
-                                                        .withValues(alpha: 0.4)
-                                                    : const Color(0xFFF1F5F9)),
-                                            borderRadius:
-                                                BorderRadius.circular(10),
-                                            border: Border.all(
-                                              color: currentMode ==
-                                                      ThemeMode.light
-                                                  ? const Color(0xFF4F46E5)
-                                                  : (isDark
-                                                      ? const Color(0xFF334155)
-                                                      : const Color(
-                                                          0xFFE2E8F0)),
-                                              width:
-                                                  currentMode == ThemeMode.light
-                                                      ? 2.0
-                                                      : 1.0,
-                                            ),
-                                          ),
-                                          child: Row(
-                                            children: [
-                                              Container(
-                                                padding:
-                                                    const EdgeInsets.all(8),
-                                                decoration: BoxDecoration(
-                                                  color:
-                                                      const Color(0xFFFEF3C7),
-                                                  borderRadius:
-                                                      BorderRadius.circular(8),
-                                                ),
-                                                child: const Icon(
-                                                    Icons.wb_sunny_rounded,
-                                                    color: Color(0xFFD97706),
-                                                    size: 20),
-                                              ),
-                                              const SizedBox(width: 12),
-                                              Expanded(
-                                                child: Column(
-                                                  crossAxisAlignment:
-                                                      CrossAxisAlignment.start,
-                                                  children: [
-                                                    Text(
-                                                      'Light Daylight Theme',
-                                                      style: TextStyle(
-                                                        fontWeight:
-                                                            FontWeight.bold,
-                                                        fontSize: 13,
-                                                        color: isDark
-                                                            ? Colors.white
-                                                            : const Color(
-                                                                0xFF0F172A),
-                                                      ),
-                                                    ),
-                                                    const SizedBox(height: 2),
-                                                    Text(
-                                                      'Crisp high contrast for daytime',
-                                                      style: TextStyle(
-                                                          fontSize: 11,
-                                                          color: isDark
-                                                              ? const Color(
-                                                                  0xFF94A3B8)
-                                                              : const Color(
-                                                                  0xFF64748B)),
-                                                    ),
-                                                  ],
-                                                ),
-                                              ),
-                                              if (currentMode ==
-                                                  ThemeMode.light)
-                                                const Icon(Icons.check_circle,
-                                                    color: Color(0xFF4F46E5),
-                                                    size: 20),
-                                            ],
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 14),
-                                    Expanded(
-                                      child: InkWell(
-                                        onTap: () => ThemeService.setMode(
-                                            ThemeMode.dark),
-                                        borderRadius: BorderRadius.circular(10),
-                                        child: Container(
-                                          padding: const EdgeInsets.all(14),
-                                          decoration: BoxDecoration(
-                                            color: currentMode == ThemeMode.dark
-                                                ? const Color(0xFF0F172A)
-                                                : (isDark
-                                                    ? const Color(0xFF1E293B)
-                                                        .withValues(alpha: 0.4)
-                                                    : const Color(0xFFF1F5F9)),
-                                            borderRadius:
-                                                BorderRadius.circular(10),
-                                            border: Border.all(
-                                              color: currentMode ==
-                                                      ThemeMode.dark
-                                                  ? const Color(0xFF6366F1)
-                                                  : (isDark
-                                                      ? const Color(0xFF334155)
-                                                      : const Color(
-                                                          0xFFE2E8F0)),
-                                              width:
-                                                  currentMode == ThemeMode.dark
-                                                      ? 2.0
-                                                      : 1.0,
-                                            ),
-                                          ),
-                                          child: Row(
-                                            children: [
-                                              Container(
-                                                padding:
-                                                    const EdgeInsets.all(8),
-                                                decoration: BoxDecoration(
-                                                  color:
-                                                      const Color(0xFF312E81),
-                                                  borderRadius:
-                                                      BorderRadius.circular(8),
-                                                ),
-                                                child: const Icon(
-                                                    Icons.nightlight_round,
-                                                    color: Color(0xFFA5B4FC),
-                                                    size: 20),
-                                              ),
-                                              const SizedBox(width: 12),
-                                              Expanded(
-                                                child: Column(
-                                                  crossAxisAlignment:
-                                                      CrossAxisAlignment.start,
-                                                  children: [
-                                                    Text(
-                                                      'Dark Midnight Theme',
-                                                      style: TextStyle(
-                                                        fontWeight:
-                                                            FontWeight.bold,
-                                                        fontSize: 13,
-                                                        color: isDark
-                                                            ? Colors.white
-                                                            : const Color(
-                                                                0xFF0F172A),
-                                                      ),
-                                                    ),
-                                                    const SizedBox(height: 2),
-                                                    Text(
-                                                      'Deep slate background, easy on eyes',
-                                                      style: TextStyle(
-                                                          fontSize: 11,
-                                                          color: isDark
-                                                              ? const Color(
-                                                                  0xFF94A3B8)
-                                                              : const Color(
-                                                                  0xFF64748B)),
-                                                    ),
-                                                  ],
-                                                ),
-                                              ),
-                                              if (currentMode == ThemeMode.dark)
-                                                const Icon(Icons.check_circle,
-                                                    color: Color(0xFF6366F1),
-                                                    size: 20),
-                                            ],
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                );
-                              },
-                            ),
-                            const SizedBox(height: 12),
-                            ValueListenableBuilder<bool>(
-                              valueListenable:
-                                  ThemeService.touchFriendlyNotifier,
-                              builder: (context, touchEnabled, _) {
-                                return SwitchListTile(
-                                  contentPadding: EdgeInsets.zero,
-                                  value: touchEnabled,
-                                  onChanged: (val) async {
-                                    setState(() => _touchFriendlyMode = val);
-                                    ThemeService.setTouchFriendly(val);
-                                    final updated = widget.settings
-                                        .copyWith(touchFriendlyMode: val);
-                                    final db =
-                                        await DatabaseService.initialize();
-                                    await db.updateBusinessSettings(updated);
-                                    widget.onSettingsUpdated(updated);
-                                  },
-                                  title: Text(
-                                    'Touch-Friendly POS & Form Mode',
-                                    style: TextStyle(
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 13.5,
-                                      color: isDark
-                                          ? Colors.white
-                                          : const Color(0xFF0F172A),
-                                    ),
-                                  ),
-                                  subtitle: Text(
-                                    'Increases tap target sizes and button padding for touchscreens & tablets',
-                                    style: TextStyle(
-                                      fontSize: 11.5,
-                                      color: isDark
-                                          ? const Color(0xFF94A3B8)
-                                          : const Color(0xFF64748B),
-                                    ),
-                                  ),
-                                  secondary: const Icon(Icons.touch_app_rounded,
-                                      color: Color(0xFF4F46E5)),
-                                );
-                              },
-                            ),
-                            const SizedBox(height: 8),
-                            SwitchListTile(
-                              contentPadding: EdgeInsets.zero,
-                              value: _receiptCtrl.enablePosSounds,
-                              onChanged: (val) async {
-                                setState(
-                                    () => _receiptCtrl.enablePosSounds = val);
-                                final updated = widget.settings
-                                    .copyWith(enablePosSounds: val);
-                                final db = await DatabaseService.initialize();
-                                await db.updateBusinessSettings(updated);
-                                widget.onSettingsUpdated(updated);
-                                if (val) {
-                                  PosSoundService.playAddProduct(enabled: true);
-                                }
-                              },
-                              title: Row(
+                            clipBehavior: Clip.antiAlias,
+                            child: Padding(
+                              padding: const EdgeInsets.all(16),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Expanded(
-                                    child: Text(
-                                      'POS Sound Effects (Sale, Add Product, Cancel)',
-                                      style: TextStyle(
-                                        fontWeight: FontWeight.bold,
-                                        fontSize: 13.5,
+                                  Row(
+                                    children: [
+                                      Icon(Icons.palette_outlined,
+                                          size: 20, color: primaryColor),
+                                      const SizedBox(width: 8),
+                                      Text(
+                                        'Application Display & Theme Mode',
+                                        style: TextStyle(
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 15,
+                                          color: isDark
+                                              ? Colors.white
+                                              : const Color(0xFF0F172A),
+                                        ),
+                                      ),
+                                      const Spacer(),
+                                      ValueListenableBuilder<ThemeMode>(
+                                        valueListenable:
+                                            ThemeService.themeModeNotifier,
+                                        builder: (context, currentMode, _) {
+                                          return Container(
+                                            padding: const EdgeInsets.symmetric(
+                                                horizontal: 10, vertical: 4),
+                                            decoration: BoxDecoration(
+                                              color: isDark
+                                                  ? const Color(0xFF312E81)
+                                                  : const Color(0xFFEEF2FF),
+                                              borderRadius:
+                                                  BorderRadius.circular(20),
+                                            ),
+                                            child: Text(
+                                              currentMode == ThemeMode.dark
+                                                  ? 'Dark Mode Active'
+                                                  : '️ Light Mode Active',
+                                              style: TextStyle(
+                                                fontSize: 11,
+                                                fontWeight: FontWeight.bold,
+                                                color: isDark
+                                                    ? const Color(0xFFA5B4FC)
+                                                    : const Color(0xFF4F46E5),
+                                              ),
+                                            ),
+                                          );
+                                        },
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 6),
+                                  Text(
+                                    'Choose your preferred visual appearance. Dark theme reduces eye strain during long cashier and store shifts.',
+                                    style: TextStyle(
+                                        fontSize: 12,
                                         color: isDark
-                                            ? Colors.white
-                                            : const Color(0xFF0F172A),
+                                            ? const Color(0xFF94A3B8)
+                                            : const Color(0xFF64748B)),
+                                  ),
+                                  const SizedBox(height: 14),
+                                  ValueListenableBuilder<ThemeMode>(
+                                    valueListenable:
+                                        ThemeService.themeModeNotifier,
+                                    builder: (context, currentMode, _) {
+                                      return Row(
+                                        children: [
+                                          Expanded(
+                                            child: InkWell(
+                                              onTap: () => ThemeService.setMode(
+                                                  ThemeMode.light),
+                                              borderRadius:
+                                                  BorderRadius.circular(10),
+                                              child: Container(
+                                                padding:
+                                                    const EdgeInsets.all(14),
+                                                decoration: BoxDecoration(
+                                                  color: currentMode ==
+                                                          ThemeMode.light
+                                                      ? (isDark
+                                                          ? const Color(
+                                                              0xFF1E293B)
+                                                          : Colors.white)
+                                                      : (isDark
+                                                          ? const Color(
+                                                                  0xFF1E293B)
+                                                              .withValues(
+                                                                  alpha: 0.4)
+                                                          : const Color(
+                                                              0xFFF1F5F9)),
+                                                  borderRadius:
+                                                      BorderRadius.circular(10),
+                                                  border: Border.all(
+                                                    color: currentMode ==
+                                                            ThemeMode.light
+                                                        ? const Color(
+                                                            0xFF4F46E5)
+                                                        : (isDark
+                                                            ? const Color(
+                                                                0xFF334155)
+                                                            : const Color(
+                                                                0xFFE2E8F0)),
+                                                    width: currentMode ==
+                                                            ThemeMode.light
+                                                        ? 2.0
+                                                        : 1.0,
+                                                  ),
+                                                ),
+                                                child: Row(
+                                                  children: [
+                                                    Container(
+                                                      padding:
+                                                          const EdgeInsets.all(
+                                                              8),
+                                                      decoration: BoxDecoration(
+                                                        color: const Color(
+                                                            0xFFFEF3C7),
+                                                        borderRadius:
+                                                            BorderRadius
+                                                                .circular(8),
+                                                      ),
+                                                      child: const Icon(
+                                                          Icons
+                                                              .wb_sunny_rounded,
+                                                          color:
+                                                              Color(0xFFD97706),
+                                                          size: 20),
+                                                    ),
+                                                    const SizedBox(width: 12),
+                                                    Expanded(
+                                                      child: Column(
+                                                        crossAxisAlignment:
+                                                            CrossAxisAlignment
+                                                                .start,
+                                                        children: [
+                                                          Text(
+                                                            'Light Daylight Theme',
+                                                            style: TextStyle(
+                                                              fontWeight:
+                                                                  FontWeight
+                                                                      .bold,
+                                                              fontSize: 13,
+                                                              color: isDark
+                                                                  ? Colors.white
+                                                                  : const Color(
+                                                                      0xFF0F172A),
+                                                            ),
+                                                          ),
+                                                          const SizedBox(
+                                                              height: 2),
+                                                          Text(
+                                                            'Crisp high contrast for daytime',
+                                                            style: TextStyle(
+                                                                fontSize: 11,
+                                                                color: isDark
+                                                                    ? const Color(
+                                                                        0xFF94A3B8)
+                                                                    : const Color(
+                                                                        0xFF64748B)),
+                                                          ),
+                                                        ],
+                                                      ),
+                                                    ),
+                                                    if (currentMode ==
+                                                        ThemeMode.light)
+                                                      const Icon(
+                                                          Icons.check_circle,
+                                                          color:
+                                                              Color(0xFF4F46E5),
+                                                          size: 20),
+                                                  ],
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                          const SizedBox(width: 14),
+                                          Expanded(
+                                            child: InkWell(
+                                              onTap: () => ThemeService.setMode(
+                                                  ThemeMode.dark),
+                                              borderRadius:
+                                                  BorderRadius.circular(10),
+                                              child: Container(
+                                                padding:
+                                                    const EdgeInsets.all(14),
+                                                decoration: BoxDecoration(
+                                                  color: currentMode ==
+                                                          ThemeMode.dark
+                                                      ? const Color(0xFF0F172A)
+                                                      : (isDark
+                                                          ? const Color(
+                                                                  0xFF1E293B)
+                                                              .withValues(
+                                                                  alpha: 0.4)
+                                                          : const Color(
+                                                              0xFFF1F5F9)),
+                                                  borderRadius:
+                                                      BorderRadius.circular(10),
+                                                  border: Border.all(
+                                                    color: currentMode ==
+                                                            ThemeMode.dark
+                                                        ? const Color(
+                                                            0xFF6366F1)
+                                                        : (isDark
+                                                            ? const Color(
+                                                                0xFF334155)
+                                                            : const Color(
+                                                                0xFFE2E8F0)),
+                                                    width: currentMode ==
+                                                            ThemeMode.dark
+                                                        ? 2.0
+                                                        : 1.0,
+                                                  ),
+                                                ),
+                                                child: Row(
+                                                  children: [
+                                                    Container(
+                                                      padding:
+                                                          const EdgeInsets.all(
+                                                              8),
+                                                      decoration: BoxDecoration(
+                                                        color: const Color(
+                                                            0xFF312E81),
+                                                        borderRadius:
+                                                            BorderRadius
+                                                                .circular(8),
+                                                      ),
+                                                      child: const Icon(
+                                                          Icons
+                                                              .nightlight_round,
+                                                          color:
+                                                              Color(0xFFA5B4FC),
+                                                          size: 20),
+                                                    ),
+                                                    const SizedBox(width: 12),
+                                                    Expanded(
+                                                      child: Column(
+                                                        crossAxisAlignment:
+                                                            CrossAxisAlignment
+                                                                .start,
+                                                        children: [
+                                                          Text(
+                                                            'Dark Midnight Theme',
+                                                            style: TextStyle(
+                                                              fontWeight:
+                                                                  FontWeight
+                                                                      .bold,
+                                                              fontSize: 13,
+                                                              color: isDark
+                                                                  ? Colors.white
+                                                                  : const Color(
+                                                                      0xFF0F172A),
+                                                            ),
+                                                          ),
+                                                          const SizedBox(
+                                                              height: 2),
+                                                          Text(
+                                                            'Deep slate background, easy on eyes',
+                                                            style: TextStyle(
+                                                                fontSize: 11,
+                                                                color: isDark
+                                                                    ? const Color(
+                                                                        0xFF94A3B8)
+                                                                    : const Color(
+                                                                        0xFF64748B)),
+                                                          ),
+                                                        ],
+                                                      ),
+                                                    ),
+                                                    if (currentMode ==
+                                                        ThemeMode.dark)
+                                                      const Icon(
+                                                          Icons.check_circle,
+                                                          color:
+                                                              Color(0xFF6366F1),
+                                                          size: 20),
+                                                  ],
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      );
+                                    },
+                                  ),
+                                  const SizedBox(height: 12),
+                                  ValueListenableBuilder<bool>(
+                                    valueListenable:
+                                        ThemeService.touchFriendlyNotifier,
+                                    builder: (context, touchEnabled, _) {
+                                      return SwitchListTile(
+                                        contentPadding: EdgeInsets.zero,
+                                        value: touchEnabled,
+                                        onChanged: (val) async {
+                                          setState(
+                                              () => _touchFriendlyMode = val);
+                                          ThemeService.setTouchFriendly(val);
+                                          final updated = widget.settings
+                                              .copyWith(touchFriendlyMode: val);
+                                          final db = await DatabaseService
+                                              .initialize();
+                                          await db
+                                              .updateBusinessSettings(updated);
+                                          widget.onSettingsUpdated(updated);
+                                        },
+                                        title: Text(
+                                          'Touch-Friendly POS & Form Mode',
+                                          style: TextStyle(
+                                            fontWeight: FontWeight.bold,
+                                            fontSize: 13.5,
+                                            color: isDark
+                                                ? Colors.white
+                                                : const Color(0xFF0F172A),
+                                          ),
+                                        ),
+                                        subtitle: Text(
+                                          'Increases tap target sizes and button padding for touchscreens & tablets',
+                                          style: TextStyle(
+                                            fontSize: 11.5,
+                                            color: isDark
+                                                ? const Color(0xFF94A3B8)
+                                                : const Color(0xFF64748B),
+                                          ),
+                                        ),
+                                        secondary: const Icon(
+                                            Icons.touch_app_rounded,
+                                            color: Color(0xFF4F46E5)),
+                                      );
+                                    },
+                                  ),
+                                  const SizedBox(height: 8),
+                                  SwitchListTile(
+                                    contentPadding: EdgeInsets.zero,
+                                    value: _receiptCtrl.enablePosSounds,
+                                    onChanged: (val) async {
+                                      setState(() =>
+                                          _receiptCtrl.enablePosSounds = val);
+                                      final updated = widget.settings
+                                          .copyWith(enablePosSounds: val);
+                                      final db =
+                                          await DatabaseService.initialize();
+                                      await db.updateBusinessSettings(updated);
+                                      widget.onSettingsUpdated(updated);
+                                      if (val) {
+                                        PosSoundService.playAddProduct(
+                                            enabled: true);
+                                      }
+                                    },
+                                    title: Row(
+                                      children: [
+                                        Expanded(
+                                          child: Text(
+                                            'POS Sound Effects (Sale, Add Product, Cancel)',
+                                            style: TextStyle(
+                                              fontWeight: FontWeight.bold,
+                                              fontSize: 13.5,
+                                              color: isDark
+                                                  ? Colors.white
+                                                  : const Color(0xFF0F172A),
+                                            ),
+                                          ),
+                                        ),
+                                        TextButton.icon(
+                                          onPressed:
+                                              _receiptCtrl.enablePosSounds
+                                                  ? () => PosSoundService
+                                                      .playSaleComplete(
+                                                          enabled: true)
+                                                  : null,
+                                          icon: const Icon(
+                                              Icons.volume_up_rounded,
+                                              size: 16),
+                                          label: const Text('Test',
+                                              style: TextStyle(fontSize: 12)),
+                                        ),
+                                      ],
+                                    ),
+                                    subtitle: Text(
+                                      'Play pleasant audio chimes when adding items, completing sales, or cancelling cart (turn off to mute)',
+                                      style: TextStyle(
+                                        fontSize: 11.5,
+                                        color: isDark
+                                            ? const Color(0xFF94A3B8)
+                                            : const Color(0xFF64748B),
                                       ),
                                     ),
-                                  ),
-                                  TextButton.icon(
-                                    onPressed: _receiptCtrl.enablePosSounds
-                                        ? () =>
-                                            PosSoundService.playSaleComplete(
-                                                enabled: true)
-                                        : null,
-                                    icon: const Icon(Icons.volume_up_rounded,
-                                        size: 16),
-                                    label: const Text('Test',
-                                        style: TextStyle(fontSize: 12)),
+                                    secondary: Icon(
+                                      _receiptCtrl.enablePosSounds
+                                          ? Icons.volume_up_rounded
+                                          : Icons.volume_off_rounded,
+                                      color: _receiptCtrl.enablePosSounds
+                                          ? const Color(0xFF4F46E5)
+                                          : const Color(0xFF94A3B8),
+                                    ),
                                   ),
                                 ],
                               ),
-                              subtitle: Text(
-                                'Play pleasant audio chimes when adding items, completing sales, or cancelling cart (turn off to mute)',
-                                style: TextStyle(
-                                  fontSize: 11.5,
-                                  color: isDark
-                                      ? const Color(0xFF94A3B8)
-                                      : const Color(0xFF64748B),
+                            ),
+                          ),
+                        ),
+
+                        Text(
+                          'Store Identification & Industry Model',
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 16,
+                            color: isDark
+                                ? const Color(0xFFF8FAFC)
+                                : const Color(0xFF0F172A),
+                          ),
+                        ),
+                        const SizedBox(height: 14),
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            // Business Logo Box
+                            Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Container(
+                                  width: 130,
+                                  height: 110,
+                                  decoration: BoxDecoration(
+                                    color: isDark
+                                        ? const Color(0xFF1E293B)
+                                        : const Color(0xFFF8FAFC),
+                                    borderRadius: BorderRadius.circular(10),
+                                    border: Border.all(
+                                      color: isDark
+                                          ? const Color(0xFF334155)
+                                          : const Color(0xFFE2E8F0),
+                                    ),
+                                  ),
+                                  child: (_logoPath != null &&
+                                          _logoPath!.isNotEmpty &&
+                                          File(_logoPath!).existsSync())
+                                      ? Stack(
+                                          alignment: Alignment.center,
+                                          children: [
+                                            Padding(
+                                              padding: const EdgeInsets.all(4),
+                                              child: ClipRRect(
+                                                borderRadius:
+                                                    BorderRadius.circular(6),
+                                                child: Image.file(
+                                                  File(_logoPath!),
+                                                  fit: BoxFit.contain,
+                                                  width: 120,
+                                                  height: 100,
+                                                  cacheWidth: 280,
+                                                  errorBuilder: (_, __, ___) =>
+                                                      const Icon(
+                                                    Icons.broken_image_outlined,
+                                                    size: 32,
+                                                    color: Colors.grey,
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                            Positioned(
+                                              top: 2,
+                                              right: 2,
+                                              child: InkWell(
+                                                onTap: () => setState(
+                                                    () => _logoPath = null),
+                                                child: Container(
+                                                  padding:
+                                                      const EdgeInsets.all(3),
+                                                  decoration:
+                                                      const BoxDecoration(
+                                                          color:
+                                                              Colors.redAccent,
+                                                          shape:
+                                                              BoxShape.circle),
+                                                  child: const Icon(Icons.close,
+                                                      size: 12,
+                                                      color: Colors.white),
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        )
+                                      : InkWell(
+                                          onTap: () async {
+                                            final picked =
+                                                await NativeFileHelper
+                                                    .pickBusinessLogo();
+                                            if (!mounted) return;
+                                            if (picked != null) {
+                                              setState(
+                                                  () => _logoPath = picked);
+                                            }
+                                          },
+                                          borderRadius:
+                                              BorderRadius.circular(10),
+                                          child: Column(
+                                            mainAxisAlignment:
+                                                MainAxisAlignment.center,
+                                            children: [
+                                              Icon(
+                                                  Icons
+                                                      .add_photo_alternate_outlined,
+                                                  size: 32,
+                                                  color: isDark
+                                                      ? const Color(0xFF64748B)
+                                                      : const Color(
+                                                          0xFF94A3B8)),
+                                              const SizedBox(height: 4),
+                                              const Text(
+                                                'Upload Logo',
+                                                style: TextStyle(
+                                                    fontSize: 11,
+                                                    fontWeight: FontWeight.bold,
+                                                    color: Color(0xFF4F46E5)),
+                                              ),
+                                              Text(
+                                                'PNG, JPG, WEBP',
+                                                style: TextStyle(
+                                                    fontSize: 9,
+                                                    color: isDark
+                                                        ? const Color(
+                                                            0xFF64748B)
+                                                        : const Color(
+                                                            0xFF94A3B8)),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
                                 ),
-                              ),
-                              secondary: Icon(
-                                _receiptCtrl.enablePosSounds
-                                    ? Icons.volume_up_rounded
-                                    : Icons.volume_off_rounded,
-                                color: _receiptCtrl.enablePosSounds
-                                    ? const Color(0xFF4F46E5)
-                                    : const Color(0xFF94A3B8),
+                                if (_logoPath != null &&
+                                    _logoPath!.isNotEmpty &&
+                                    File(_logoPath!).existsSync()) ...[
+                                  const SizedBox(height: 4),
+                                  Row(
+                                    children: [
+                                      TextButton.icon(
+                                        onPressed: () async {
+                                          final picked = await NativeFileHelper
+                                              .pickBusinessLogo();
+                                          if (!mounted) return;
+                                          if (picked != null) {
+                                            setState(() => _logoPath = picked);
+                                          }
+                                        },
+                                        icon: const Icon(Icons.edit, size: 11),
+                                        label: const Text('Change',
+                                            style: TextStyle(fontSize: 10)),
+                                        style: TextButton.styleFrom(
+                                            visualDensity:
+                                                VisualDensity.compact,
+                                            padding: EdgeInsets.zero),
+                                      ),
+                                      const SizedBox(width: 4),
+                                      TextButton.icon(
+                                        onPressed: () =>
+                                            setState(() => _logoPath = null),
+                                        icon: const Icon(Icons.delete_outline,
+                                            size: 11, color: Colors.redAccent),
+                                        label: const Text('Remove',
+                                            style: TextStyle(
+                                                fontSize: 10,
+                                                color: Colors.redAccent)),
+                                        style: TextButton.styleFrom(
+                                            visualDensity:
+                                                VisualDensity.compact,
+                                            padding: EdgeInsets.zero),
+                                      ),
+                                    ],
+                                  ),
+                                ],
+                              ],
+                            ),
+                            const SizedBox(width: 16),
+
+                            // Business Name and Branch
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Row(
+                                    children: [
+                                      Expanded(
+                                        flex: 3,
+                                        child: TextFormField(
+                                          controller: _bizNameCtrl,
+                                          decoration: const InputDecoration(
+                                              labelText: 'Business Name *',
+                                              isDense: true),
+                                          validator: (v) =>
+                                              v == null || v.isEmpty
+                                                  ? 'Business name required'
+                                                  : null,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 16),
+                                      Expanded(
+                                        flex: 2,
+                                        child: TextFormField(
+                                          controller: _branchCtrl,
+                                          decoration: const InputDecoration(
+                                              labelText:
+                                                  'Default Branch Name *',
+                                              isDense: true),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ],
                               ),
                             ),
                           ],
                         ),
-                      ),
-
-                      Text(
-                        'Store Identification & Industry Model',
-                        style: TextStyle(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 16,
-                          color: isDark
-                              ? const Color(0xFFF8FAFC)
-                              : const Color(0xFF0F172A),
-                        ),
-                      ),
-                      const SizedBox(height: 14),
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          // Business Logo Box
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Container(
-                                width: 130,
-                                height: 110,
+                        const SizedBox(height: 14),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 14, vertical: 12),
                                 decoration: BoxDecoration(
                                   color: isDark
                                       ? const Color(0xFF1E293B)
@@ -1100,435 +1359,317 @@ class _SettingsScreenState extends State<SettingsScreen>
                                   border: Border.all(
                                     color: isDark
                                         ? const Color(0xFF334155)
-                                        : const Color(0xFFE2E8F0),
+                                        : const Color(0xFFCBD5E1),
                                   ),
                                 ),
-                                child: (_logoPath != null &&
-                                        _logoPath!.isNotEmpty &&
-                                        File(_logoPath!).existsSync())
-                                    ? Stack(
-                                        alignment: Alignment.center,
+                                child: Row(
+                                  children: [
+                                    Container(
+                                      padding: const EdgeInsets.all(9),
+                                      decoration: BoxDecoration(
+                                        color: const Color(0xFFEEF2FF),
+                                        borderRadius: BorderRadius.circular(8),
+                                      ),
+                                      child: const Icon(
+                                          Icons.business_center_rounded,
+                                          size: 20,
+                                          color: Color(0xFF4F46E5)),
+                                    ),
+                                    const SizedBox(width: 12),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        mainAxisSize: MainAxisSize.min,
                                         children: [
-                                          Padding(
-                                            padding: const EdgeInsets.all(4),
-                                            child: ClipRRect(
-                                              borderRadius:
-                                                  BorderRadius.circular(6),
-                                              child: Image.file(
-                                                File(_logoPath!),
-                                                fit: BoxFit.contain,
-                                                width: 120,
-                                                height: 100,
-                                                cacheWidth: 280,
-                                                errorBuilder: (_, __, ___) =>
-                                                    const Icon(
-                                                  Icons.broken_image_outlined,
-                                                  size: 32,
-                                                  color: Colors.grey,
+                                          Row(
+                                            children: [
+                                              Flexible(
+                                                child: Text(
+                                                  'Active Business Domain Profile',
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: TextStyle(
+                                                    fontSize: 10.5,
+                                                    fontWeight: FontWeight.w600,
+                                                    color: isDark
+                                                        ? const Color(
+                                                            0xFF94A3B8)
+                                                        : const Color(
+                                                            0xFF64748B),
+                                                  ),
                                                 ),
                                               ),
-                                            ),
-                                          ),
-                                          Positioned(
-                                            top: 2,
-                                            right: 2,
-                                            child: InkWell(
-                                              onTap: () => setState(
-                                                  () => _logoPath = null),
-                                              child: Container(
+                                              const SizedBox(width: 6),
+                                              Container(
                                                 padding:
-                                                    const EdgeInsets.all(3),
-                                                decoration: const BoxDecoration(
-                                                    color: Colors.redAccent,
-                                                    shape: BoxShape.circle),
-                                                child: const Icon(Icons.close,
-                                                    size: 12,
-                                                    color: Colors.white),
+                                                    const EdgeInsets.symmetric(
+                                                        horizontal: 6,
+                                                        vertical: 1.5),
+                                                decoration: BoxDecoration(
+                                                  color:
+                                                      const Color(0xFFECFDF5),
+                                                  borderRadius:
+                                                      BorderRadius.circular(4),
+                                                  border: Border.all(
+                                                      color: const Color(
+                                                          0xFFA7F3D0),
+                                                      width: 0.5),
+                                                ),
+                                                child: const Text(
+                                                  'ACTIVE PROFILE',
+                                                  style: TextStyle(
+                                                    fontSize: 8.5,
+                                                    fontWeight: FontWeight.w900,
+                                                    color: Color(0xFF047857),
+                                                    letterSpacing: 0.5,
+                                                  ),
+                                                ),
                                               ),
+                                            ],
+                                          ),
+                                          const SizedBox(height: 2),
+                                          Text(
+                                            _getBusinessTypeName(_businessType),
+                                            style: TextStyle(
+                                              fontSize: 13,
+                                              fontWeight: FontWeight.bold,
+                                              color: isDark
+                                                  ? Colors.white
+                                                  : const Color(0xFF0F172A),
+                                            ),
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                          const SizedBox(height: 1),
+                                          Text(
+                                            'Adapt software units, categories, precision & POS to your business',
+                                            style: TextStyle(
+                                              fontSize: 9.5,
+                                              color: isDark
+                                                  ? const Color(0xFF64748B)
+                                                  : const Color(0xFF94A3B8),
                                             ),
                                           ),
                                         ],
-                                      )
-                                    : InkWell(
-                                        onTap: () async {
-                                          final picked = await NativeFileHelper
-                                              .pickBusinessLogo();
-                                          if (!mounted) return;
-                                          if (picked != null) {
-                                            setState(() => _logoPath = picked);
-                                          }
-                                        },
-                                        borderRadius: BorderRadius.circular(10),
-                                        child: Column(
-                                          mainAxisAlignment:
-                                              MainAxisAlignment.center,
-                                          children: [
-                                            Icon(
-                                                Icons
-                                                    .add_photo_alternate_outlined,
-                                                size: 32,
-                                                color: isDark
-                                                    ? const Color(0xFF64748B)
-                                                    : const Color(0xFF94A3B8)),
-                                            const SizedBox(height: 4),
-                                            const Text(
-                                              'Upload Logo',
-                                              style: TextStyle(
-                                                  fontSize: 11,
-                                                  fontWeight: FontWeight.bold,
-                                                  color: Color(0xFF4F46E5)),
-                                            ),
-                                            Text(
-                                              'PNG, JPG, WEBP',
-                                              style: TextStyle(
-                                                  fontSize: 9,
-                                                  color: isDark
-                                                      ? const Color(0xFF64748B)
-                                                      : const Color(
-                                                          0xFF94A3B8)),
-                                            ),
-                                          ],
-                                        ),
                                       ),
-                              ),
-                              if (_logoPath != null &&
-                                  _logoPath!.isNotEmpty &&
-                                  File(_logoPath!).existsSync()) ...[
-                                const SizedBox(height: 4),
-                                Row(
-                                  children: [
-                                    TextButton.icon(
-                                      onPressed: () async {
-                                        final picked = await NativeFileHelper
-                                            .pickBusinessLogo();
-                                        if (!mounted) return;
-                                        if (picked != null) {
-                                          setState(() => _logoPath = picked);
-                                        }
-                                      },
-                                      icon: const Icon(Icons.edit, size: 11),
-                                      label: const Text('Change',
-                                          style: TextStyle(fontSize: 10)),
-                                      style: TextButton.styleFrom(
-                                          visualDensity: VisualDensity.compact,
-                                          padding: EdgeInsets.zero),
                                     ),
-                                    const SizedBox(width: 4),
-                                    TextButton.icon(
-                                      onPressed: () =>
-                                          setState(() => _logoPath = null),
-                                      icon: const Icon(Icons.delete_outline,
-                                          size: 11, color: Colors.redAccent),
-                                      label: const Text('Remove',
-                                          style: TextStyle(
-                                              fontSize: 10,
-                                              color: Colors.redAccent)),
-                                      style: TextButton.styleFrom(
-                                          visualDensity: VisualDensity.compact,
-                                          padding: EdgeInsets.zero),
+                                    const SizedBox(width: 10),
+                                    ElevatedButton.icon(
+                                      onPressed:
+                                          _openSwitchBusinessProfileDialog,
+                                      icon: const Icon(Icons.lock_rounded,
+                                          size: 14),
+                                      label: const Text('Locked Profile'),
+                                      style: ElevatedButton.styleFrom(
+                                        backgroundColor:
+                                            const Color(0xFF4F46E5),
+                                        foregroundColor: Colors.white,
+                                        padding: const EdgeInsets.symmetric(
+                                            horizontal: 14, vertical: 10),
+                                        textStyle: const TextStyle(
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.bold),
+                                        shape: RoundedRectangleBorder(
+                                            borderRadius:
+                                                BorderRadius.circular(8)),
+                                        elevation: 0,
+                                      ),
                                     ),
                                   ],
                                 ),
-                              ],
-                            ],
-                          ),
-                          const SizedBox(width: 16),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 16),
 
-                          // Business Name and Branch
-                          Expanded(
+                        // Industry Specific Options: Drug Act 1976 compliance for Pharmacy
+                        if (_businessType == 'pharmacy') ...[
+                          Container(
+                            padding: const EdgeInsets.all(16),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFF0FDF4),
+                              borderRadius: BorderRadius.circular(10),
+                              border:
+                                  Border.all(color: const Color(0xFFBBF7D0)),
+                            ),
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
+                                const Row(
+                                  children: [
+                                    Icon(Icons.verified,
+                                        color: Color(0xFF16A34A), size: 18),
+                                    SizedBox(width: 8),
+                                    Text(
+                                      'Pharmaceutical & Drug Act 1976 Compliance Configuration',
+                                      style: TextStyle(
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 14,
+                                          color: Color(0xFF166534)),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 12),
                                 Row(
                                   children: [
                                     Expanded(
-                                      flex: 3,
                                       child: TextFormField(
-                                        controller: _bizNameCtrl,
+                                        controller: _drugLicenseCtrl,
                                         decoration: const InputDecoration(
-                                            labelText: 'Business Name *',
-                                            isDense: true),
-                                        validator: (v) => v == null || v.isEmpty
-                                            ? 'Business name required'
-                                            : null,
+                                          labelText:
+                                              'Drug License Number (e.g. DL-KZD-8891)',
+                                          isDense: true,
+                                          filled: true,
+                                          fillColor: Colors.white,
+                                        ),
                                       ),
                                     ),
                                     const SizedBox(width: 16),
                                     Expanded(
-                                      flex: 2,
                                       child: TextFormField(
-                                        controller: _branchCtrl,
+                                        controller: _dlWarrantorCtrl,
                                         decoration: const InputDecoration(
-                                            labelText: 'Default Branch Name *',
-                                            isDense: true),
+                                          labelText:
+                                              'Form 2A Warrantor / Qualified Person',
+                                          isDense: true,
+                                          filled: true,
+                                          fillColor: Colors.white,
+                                        ),
                                       ),
                                     ),
                                   ],
+                                ),
+                                const SizedBox(height: 8),
+                                const Text(
+                                  'Enables Form 2A Drug Act 1976 legal warranty, Section 236H tax calculations, Expiry dates, Batch numbers, and Bonus quantities across POS Terminal and Invoices.',
+                                  style: TextStyle(
+                                      fontSize: 11, color: Color(0xFF15803D)),
                                 ),
                               ],
                             ),
                           ),
+                          const SizedBox(height: 16),
                         ],
-                      ),
-                      const SizedBox(height: 14),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 14, vertical: 12),
-                              decoration: BoxDecoration(
-                                color: isDark
-                                    ? const Color(0xFF1E293B)
-                                    : const Color(0xFFF8FAFC),
-                                borderRadius: BorderRadius.circular(10),
-                                border: Border.all(
-                                  color: isDark
-                                      ? const Color(0xFF334155)
-                                      : const Color(0xFFCBD5E1),
-                                ),
-                              ),
-                              child: Row(
-                                children: [
-                                  Container(
-                                    padding: const EdgeInsets.all(9),
-                                    decoration: BoxDecoration(
-                                      color: const Color(0xFFEEF2FF),
-                                      borderRadius: BorderRadius.circular(8),
-                                    ),
-                                    child: const Icon(
-                                        Icons.business_center_rounded,
-                                        size: 20,
-                                        color: Color(0xFF4F46E5)),
-                                  ),
-                                  const SizedBox(width: 12),
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Row(
-                                          children: [
-                                            Text(
-                                              'Active Business Domain Profile',
-                                              style: TextStyle(
-                                                fontSize: 10.5,
-                                                fontWeight: FontWeight.w600,
-                                                color: isDark
-                                                    ? const Color(0xFF94A3B8)
-                                                    : const Color(0xFF64748B),
-                                              ),
-                                            ),
-                                            const SizedBox(width: 6),
-                                            Container(
-                                              padding:
-                                                  const EdgeInsets.symmetric(
-                                                      horizontal: 6,
-                                                      vertical: 1.5),
-                                              decoration: BoxDecoration(
-                                                color: const Color(0xFFECFDF5),
-                                                borderRadius:
-                                                    BorderRadius.circular(4),
-                                                border: Border.all(
-                                                    color:
-                                                        const Color(0xFFA7F3D0),
-                                                    width: 0.5),
-                                              ),
-                                              child: const Text(
-                                                'ACTIVE PROFILE',
-                                                style: TextStyle(
-                                                  fontSize: 8.5,
-                                                  fontWeight: FontWeight.w900,
-                                                  color: Color(0xFF047857),
-                                                  letterSpacing: 0.5,
-                                                ),
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                        const SizedBox(height: 2),
-                                        Text(
-                                          _getBusinessTypeName(_businessType),
-                                          style: TextStyle(
-                                            fontSize: 13,
-                                            fontWeight: FontWeight.bold,
-                                            color: isDark
-                                                ? Colors.white
-                                                : const Color(0xFF0F172A),
-                                          ),
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                        ),
-                                        const SizedBox(height: 1),
-                                        Text(
-                                          'Adapt software units, categories, precision & POS to your business',
-                                          style: TextStyle(
-                                            fontSize: 9.5,
-                                            color: isDark
-                                                ? const Color(0xFF64748B)
-                                                : const Color(0xFF94A3B8),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                  const SizedBox(width: 10),
-                                  ElevatedButton.icon(
-                                    onPressed: _openSwitchBusinessProfileDialog,
-                                    icon: const Icon(Icons.lock_rounded,
-                                        size: 14),
-                                    label: const Text('Locked Profile'),
-                                    style: ElevatedButton.styleFrom(
-                                      backgroundColor: const Color(0xFF4F46E5),
-                                      foregroundColor: Colors.white,
-                                      padding: const EdgeInsets.symmetric(
-                                          horizontal: 14, vertical: 10),
-                                      textStyle: const TextStyle(
-                                          fontSize: 12,
-                                          fontWeight: FontWeight.bold),
-                                      shape: RoundedRectangleBorder(
-                                          borderRadius:
-                                              BorderRadius.circular(8)),
-                                      elevation: 0,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 16),
-
-                      // Industry Specific Options: Drug Act 1976 compliance for Pharmacy
-                      if (_businessType == 'pharmacy') ...[
-                        Container(
-                          padding: const EdgeInsets.all(16),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFF0FDF4),
-                            borderRadius: BorderRadius.circular(10),
-                            border: Border.all(color: const Color(0xFFBBF7D0)),
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const Row(
-                                children: [
-                                  Icon(Icons.verified,
-                                      color: Color(0xFF16A34A), size: 18),
-                                  SizedBox(width: 8),
-                                  Text(
-                                    'Pharmaceutical & Drug Act 1976 Compliance Configuration',
-                                    style: TextStyle(
-                                        fontWeight: FontWeight.bold,
-                                        fontSize: 14,
-                                        color: Color(0xFF166534)),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 12),
-                              Row(
-                                children: [
-                                  Expanded(
-                                    child: TextFormField(
-                                      controller: _drugLicenseCtrl,
-                                      decoration: const InputDecoration(
-                                        labelText:
-                                            'Drug License Number (e.g. DL-KZD-8891)',
-                                        isDense: true,
-                                        filled: true,
-                                        fillColor: Colors.white,
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 16),
-                                  Expanded(
-                                    child: TextFormField(
-                                      controller: _dlWarrantorCtrl,
-                                      decoration: const InputDecoration(
-                                        labelText:
-                                            'Form 2A Warrantor / Qualified Person',
-                                        isDense: true,
-                                        filled: true,
-                                        fillColor: Colors.white,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 8),
-                              const Text(
-                                'Enables Form 2A Drug Act 1976 legal warranty, Section 236H tax calculations, Expiry dates, Batch numbers, and Bonus quantities across POS Terminal and Invoices.',
-                                style: TextStyle(
-                                    fontSize: 11, color: Color(0xFF15803D)),
-                              ),
-                            ],
-                          ),
-                        ),
                         const SizedBox(height: 16),
-                      ],
-                      const SizedBox(height: 16),
 
-                      // 1. Official Base Currency Selector Card
-                      Container(
-                        padding: const EdgeInsets.all(16),
-                        decoration: BoxDecoration(
+                        // 1. Official Base Currency Selector Card
+                        Material(
                           color: isDark
                               ? const Color(0xFF1E293B)
                               : const Color(0xFFF8FAFC),
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                            side: BorderSide(
                               color: isDark
                                   ? const Color(0xFF334155)
-                                  : const Color(0xFFCBD5E1)),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                  : const Color(0xFFCBD5E1),
+                            ),
+                          ),
+                          clipBehavior: Clip.antiAlias,
+                          child: Padding(
+                            padding: const EdgeInsets.all(16),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Row(
+                                  mainAxisAlignment:
+                                      MainAxisAlignment.spaceBetween,
                                   children: [
-                                    Container(
-                                      padding: const EdgeInsets.all(8),
-                                      decoration: BoxDecoration(
-                                        color: const Color(0xFF4F46E5)
-                                            .withValues(alpha: 0.12),
-                                        borderRadius: BorderRadius.circular(8),
-                                      ),
-                                      child: const FaIcon(
-                                          FontAwesomeIcons.coins,
-                                          color: Color(0xFF4F46E5),
-                                          size: 16),
-                                    ),
-                                    const SizedBox(width: 10),
-                                    Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        const Text(
-                                          'Official Business Base Currency',
-                                          style: TextStyle(
-                                              fontWeight: FontWeight.bold,
-                                              fontSize: 15),
-                                        ),
-                                        Text(
-                                          'All ledger accounts, stock inventory valuation, and profit & loss reports are recorded in this base currency',
-                                          style: TextStyle(
-                                            fontSize: 11,
-                                            color: isDark
-                                                ? const Color(0xFF94A3B8)
-                                                : const Color(0xFF64748B),
+                                    Expanded(
+                                      child: Row(
+                                        children: [
+                                          Container(
+                                            padding: const EdgeInsets.all(8),
+                                            decoration: BoxDecoration(
+                                              color: const Color(0xFF4F46E5)
+                                                  .withValues(alpha: 0.12),
+                                              borderRadius:
+                                                  BorderRadius.circular(8),
+                                            ),
+                                            child: const FaIcon(
+                                                FontAwesomeIcons.coins,
+                                                color: Color(0xFF4F46E5),
+                                                size: 16),
                                           ),
-                                        ),
-                                      ],
+                                          const SizedBox(width: 10),
+                                          Expanded(
+                                            child: Column(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.start,
+                                              children: [
+                                                const Text(
+                                                  'Official Business Base Currency',
+                                                  style: TextStyle(
+                                                      fontWeight:
+                                                          FontWeight.bold,
+                                                      fontSize: 15),
+                                                ),
+                                                Text(
+                                                  'All ledger accounts, stock inventory valuation, and profit & loss reports are recorded in this base currency',
+                                                  style: TextStyle(
+                                                    fontSize: 11,
+                                                    color: isDark
+                                                        ? const Color(
+                                                            0xFF94A3B8)
+                                                        : const Color(
+                                                            0xFF64748B),
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    const SizedBox(width: 12),
+                                    ElevatedButton.icon(
+                                      onPressed: () {
+                                        showDialog(
+                                          context: context,
+                                          builder: (_) => CurrencySearchDialog(
+                                            initialCode: _currencyCodeCtrl.text,
+                                            onSelected: (info) {
+                                              setState(() {
+                                                _selectedCurrencyInfo = info;
+                                                _currencySymCtrl.text =
+                                                    info.symbol;
+                                                _currencyCodeCtrl.text =
+                                                    info.code;
+                                                _ratesList = CurrencyRateService
+                                                    .defaultRatesForBase(
+                                                        info.code);
+                                              });
+                                            },
+                                          ),
+                                        );
+                                      },
+                                      icon: const Icon(Icons.search_rounded,
+                                          size: 16),
+                                      label: const Text(
+                                          'Search 140+ Currencies',
+                                          style: TextStyle(
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.bold)),
+                                      style: ElevatedButton.styleFrom(
+                                        backgroundColor:
+                                            const Color(0xFF4F46E5),
+                                        foregroundColor: Colors.white,
+                                        padding: const EdgeInsets.symmetric(
+                                            horizontal: 14, vertical: 10),
+                                        shape: RoundedRectangleBorder(
+                                            borderRadius:
+                                                BorderRadius.circular(8)),
+                                      ),
                                     ),
                                   ],
                                 ),
-                                ElevatedButton.icon(
-                                  onPressed: () {
+                                const SizedBox(height: 12),
+
+                                // Clickable Current Currency Banner
+                                InkWell(
+                                  onTap: () {
                                     showDialog(
                                       context: context,
                                       builder: (_) => CurrencySearchDialog(
@@ -1545,762 +1686,728 @@ class _SettingsScreenState extends State<SettingsScreen>
                                       ),
                                     );
                                   },
-                                  icon: const Icon(Icons.search_rounded,
-                                      size: 16),
-                                  label: const Text('Search 140+ Currencies',
-                                      style: TextStyle(
-                                          fontSize: 12,
-                                          fontWeight: FontWeight.bold)),
-                                  style: ElevatedButton.styleFrom(
-                                    backgroundColor: const Color(0xFF4F46E5),
-                                    foregroundColor: Colors.white,
-                                    padding: const EdgeInsets.symmetric(
-                                        horizontal: 14, vertical: 10),
-                                    shape: RoundedRectangleBorder(
-                                        borderRadius: BorderRadius.circular(8)),
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 12),
-
-                            // Clickable Current Currency Banner
-                            InkWell(
-                              onTap: () {
-                                showDialog(
-                                  context: context,
-                                  builder: (_) => CurrencySearchDialog(
-                                    initialCode: _currencyCodeCtrl.text,
-                                    onSelected: (info) {
-                                      setState(() {
-                                        _selectedCurrencyInfo = info;
-                                        _currencySymCtrl.text = info.symbol;
-                                        _currencyCodeCtrl.text = info.code;
-                                        _ratesList = CurrencyRateService
-                                            .defaultRatesForBase(info.code);
-                                      });
-                                    },
-                                  ),
-                                );
-                              },
-                              borderRadius: BorderRadius.circular(10),
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(
-                                    horizontal: 14, vertical: 12),
-                                decoration: BoxDecoration(
-                                  color: isDark
-                                      ? const Color(0xFF0F172A)
-                                      : Colors.white,
                                   borderRadius: BorderRadius.circular(10),
-                                  border: Border.all(
-                                      color: const Color(0xFF4F46E5)
-                                          .withValues(alpha: 0.4),
-                                      width: 1.5),
-                                ),
-                                child: Row(
-                                  children: [
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(
-                                          horizontal: 10, vertical: 5),
-                                      decoration: BoxDecoration(
-                                        color: const Color(0xFF4F46E5),
-                                        borderRadius: BorderRadius.circular(6),
-                                      ),
-                                      child: Text(
-                                        _currencyCodeCtrl.text.isNotEmpty
-                                            ? _currencyCodeCtrl.text
-                                            : 'PKR',
-                                        style: const TextStyle(
-                                            color: Colors.white,
-                                            fontWeight: FontWeight.w900,
-                                            fontSize: 13),
-                                      ),
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 14, vertical: 12),
+                                    decoration: BoxDecoration(
+                                      color: isDark
+                                          ? const Color(0xFF0F172A)
+                                          : Colors.white,
+                                      borderRadius: BorderRadius.circular(10),
+                                      border: Border.all(
+                                          color: const Color(0xFF4F46E5)
+                                              .withValues(alpha: 0.4),
+                                          width: 1.5),
                                     ),
-                                    const SizedBox(width: 12),
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            _selectedCurrencyInfo != null
-                                                ? '${_selectedCurrencyInfo!.name} (${_selectedCurrencyInfo!.country})'
-                                                : 'Pakistani Rupee (Pakistan)',
-                                            style: TextStyle(
-                                              fontSize: 14,
-                                              fontWeight: FontWeight.bold,
-                                              color: isDark
-                                                  ? Colors.white
-                                                  : const Color(0xFF0F172A),
-                                            ),
-                                          ),
-                                          Text(
-                                            'Symbol: ${_currencySymCtrl.text.isNotEmpty ? _currencySymCtrl.text : "Rs"}  •  Click to search and change currency',
-                                            style: TextStyle(
-                                              fontSize: 11,
-                                              color: isDark
-                                                  ? const Color(0xFF94A3B8)
-                                                  : const Color(0xFF64748B),
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                    const Icon(
-                                        Icons.arrow_drop_down_circle_outlined,
-                                        color: Color(0xFF4F46E5)),
-                                  ],
-                                ),
-                              ),
-                            ),
-                            const SizedBox(height: 12),
-
-                            // Quick Regional Presets
-                            Wrap(
-                              spacing: 8,
-                              runSpacing: 8,
-                              children: [
-                                ActionChip(
-                                  avatar: const FaIcon(FontAwesomeIcons.coins,
-                                      size: 11, color: Color(0xFF4F46E5)),
-                                  label: const Text(
-                                      'Pakistani Rupee (Rs / PKR)',
-                                      style: TextStyle(
-                                          fontSize: 11,
-                                          fontWeight: FontWeight.bold)),
-                                  backgroundColor:
-                                      _currencyCodeCtrl.text == 'PKR'
-                                          ? const Color(0xFFEEF2FF)
-                                          : (isDark
-                                              ? const Color(0xFF1E293B)
-                                              : const Color(0xFFF1F5F9)),
-                                  side: BorderSide(
-                                      color: _currencyCodeCtrl.text == 'PKR'
-                                          ? const Color(0xFF4F46E5)
-                                          : Colors.transparent),
-                                  onPressed: () {
-                                    setState(() {
-                                      _currencySymCtrl.text = 'Rs';
-                                      _currencyCodeCtrl.text = 'PKR';
-                                      _selectedCurrencyInfo =
-                                          RegionalDataService.findCurrency(
-                                              'PKR');
-                                      _ratesList = CurrencyRateService
-                                          .defaultRatesForBase('PKR');
-                                    });
-                                  },
-                                ),
-                                ActionChip(
-                                  avatar: const FaIcon(FontAwesomeIcons.coins,
-                                      size: 11, color: Color(0xFFD97706)),
-                                  label: const Text('Saudi Riyal (SAR)',
-                                      style: TextStyle(
-                                          fontSize: 11,
-                                          fontWeight: FontWeight.bold)),
-                                  backgroundColor:
-                                      _currencyCodeCtrl.text == 'SAR'
-                                          ? const Color(0xFFFEF3C7)
-                                          : (isDark
-                                              ? const Color(0xFF1E293B)
-                                              : const Color(0xFFF1F5F9)),
-                                  side: BorderSide(
-                                      color: _currencyCodeCtrl.text == 'SAR'
-                                          ? const Color(0xFFD97706)
-                                          : Colors.transparent),
-                                  onPressed: () {
-                                    setState(() {
-                                      _currencySymCtrl.text = 'SAR';
-                                      _currencyCodeCtrl.text = 'SAR';
-                                      _selectedCurrencyInfo =
-                                          RegionalDataService.findCurrency(
-                                              'SAR');
-                                      _ratesList = CurrencyRateService
-                                          .defaultRatesForBase('SAR');
-                                    });
-                                  },
-                                ),
-                                ActionChip(
-                                  avatar: const FaIcon(FontAwesomeIcons.coins,
-                                      size: 11, color: Color(0xFF0284C7)),
-                                  label: const Text('UAE Dirham (AED)',
-                                      style: TextStyle(
-                                          fontSize: 11,
-                                          fontWeight: FontWeight.bold)),
-                                  backgroundColor:
-                                      _currencyCodeCtrl.text == 'AED'
-                                          ? const Color(0xFFE0F2FE)
-                                          : (isDark
-                                              ? const Color(0xFF1E293B)
-                                              : const Color(0xFFF1F5F9)),
-                                  side: BorderSide(
-                                      color: _currencyCodeCtrl.text == 'AED'
-                                          ? const Color(0xFF0284C7)
-                                          : Colors.transparent),
-                                  onPressed: () {
-                                    setState(() {
-                                      _currencySymCtrl.text = 'AED';
-                                      _currencyCodeCtrl.text = 'AED';
-                                      _selectedCurrencyInfo =
-                                          RegionalDataService.findCurrency(
-                                              'AED');
-                                      _ratesList = CurrencyRateService
-                                          .defaultRatesForBase('AED');
-                                    });
-                                  },
-                                ),
-                                ActionChip(
-                                  avatar: const FaIcon(
-                                      FontAwesomeIcons.dollarSign,
-                                      size: 11,
-                                      color: Color(0xFF10B981)),
-                                  label: const Text('US Dollar (\$ / USD)',
-                                      style: TextStyle(
-                                          fontSize: 11,
-                                          fontWeight: FontWeight.bold)),
-                                  backgroundColor:
-                                      _currencyCodeCtrl.text == 'USD'
-                                          ? const Color(0xFFD1FAE5)
-                                          : (isDark
-                                              ? const Color(0xFF1E293B)
-                                              : const Color(0xFFF1F5F9)),
-                                  side: BorderSide(
-                                      color: _currencyCodeCtrl.text == 'USD'
-                                          ? const Color(0xFF10B981)
-                                          : Colors.transparent),
-                                  onPressed: () {
-                                    setState(() {
-                                      _currencySymCtrl.text = '\$';
-                                      _currencyCodeCtrl.text = 'USD';
-                                      _selectedCurrencyInfo =
-                                          RegionalDataService.findCurrency(
-                                              'USD');
-                                      _ratesList = CurrencyRateService
-                                          .defaultRatesForBase('USD');
-                                    });
-                                  },
-                                ),
-                                ActionChip(
-                                  avatar: const FaIcon(
-                                      FontAwesomeIcons.sterlingSign,
-                                      size: 11,
-                                      color: Color(0xFF7C3AED)),
-                                  label: const Text('British Pound (£ / GBP)',
-                                      style: TextStyle(
-                                          fontSize: 11,
-                                          fontWeight: FontWeight.bold)),
-                                  backgroundColor:
-                                      _currencyCodeCtrl.text == 'GBP'
-                                          ? const Color(0xFFEDE9FE)
-                                          : (isDark
-                                              ? const Color(0xFF1E293B)
-                                              : const Color(0xFFF1F5F9)),
-                                  side: BorderSide(
-                                      color: _currencyCodeCtrl.text == 'GBP'
-                                          ? const Color(0xFF7C3AED)
-                                          : Colors.transparent),
-                                  onPressed: () {
-                                    setState(() {
-                                      _currencySymCtrl.text = '£';
-                                      _currencyCodeCtrl.text = 'GBP';
-                                      _selectedCurrencyInfo =
-                                          RegionalDataService.findCurrency(
-                                              'GBP');
-                                      _ratesList = CurrencyRateService
-                                          .defaultRatesForBase('GBP');
-                                    });
-                                  },
-                                ),
-                                ActionChip(
-                                  avatar: const FaIcon(
-                                      FontAwesomeIcons.euroSign,
-                                      size: 11,
-                                      color: Color(0xFF0D9488)),
-                                  label: const Text('Euro (€ / EUR)',
-                                      style: TextStyle(
-                                          fontSize: 11,
-                                          fontWeight: FontWeight.bold)),
-                                  backgroundColor:
-                                      _currencyCodeCtrl.text == 'EUR'
-                                          ? const Color(0xFFCCFBF1)
-                                          : (isDark
-                                              ? const Color(0xFF1E293B)
-                                              : const Color(0xFFF1F5F9)),
-                                  side: BorderSide(
-                                      color: _currencyCodeCtrl.text == 'EUR'
-                                          ? const Color(0xFF0D9488)
-                                          : Colors.transparent),
-                                  onPressed: () {
-                                    setState(() {
-                                      _currencySymCtrl.text = '€';
-                                      _currencyCodeCtrl.text = 'EUR';
-                                      _selectedCurrencyInfo =
-                                          RegionalDataService.findCurrency(
-                                              'EUR');
-                                      _ratesList = CurrencyRateService
-                                          .defaultRatesForBase('EUR');
-                                    });
-                                  },
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 14),
-                            SwitchListTile(
-                              contentPadding: EdgeInsets.zero,
-                              title: const Text(
-                                'Enable Tax / GST',
-                                style: TextStyle(
-                                    fontSize: 13, fontWeight: FontWeight.w600),
-                              ),
-                              subtitle: const Text(
-                                'Turn off to disable tax controls across POS, Purchases, and Bills',
-                                style: TextStyle(fontSize: 11.5),
-                              ),
-                              value: _enableTax,
-                              onChanged: (val) {
-                                setState(() {
-                                  _enableTax = val;
-                                  if (!val) {
-                                    _taxCtrl.text = '0.0';
-                                    _receiptCtrl.showTaxBreakdownOnReceipt =
-                                        false;
-                                  }
-                                });
-                              },
-                            ),
-                            const SizedBox(height: 8),
-                            ConstrainedBox(
-                              constraints: const BoxConstraints(maxWidth: 320),
-                              child: TextFormField(
-                                controller: _taxCtrl,
-                                enabled: _enableTax,
-                                keyboardType:
-                                    const TextInputType.numberWithOptions(
-                                        decimal: true),
-                                decoration: const InputDecoration(
-                                  labelText: 'Default Tax Rate (%)',
-                                  isDense: true,
-                                  prefixIcon:
-                                      Icon(Icons.percent_rounded, size: 18),
-                                  helperText:
-                                      'Default sales tax / GST applied at checkout',
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-
-                      // 2. Multi-Currency Counter Sales & Free Live API Engine Section
-                      Container(
-                        padding: const EdgeInsets.all(16),
-                        decoration: BoxDecoration(
-                          color: isDark
-                              ? const Color(0xFF1E293B)
-                              : const Color(0xFFF0FDF4),
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(
-                              color: isDark
-                                  ? const Color(0xFF334155)
-                                  : const Color(0xFF86EFAC)),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                Row(
-                                  children: [
-                                    Container(
-                                      padding: const EdgeInsets.all(8),
-                                      decoration: BoxDecoration(
-                                        color: const Color(0xFF16A34A)
-                                            .withValues(alpha: 0.15),
-                                        borderRadius: BorderRadius.circular(8),
-                                      ),
-                                      child: const Icon(
-                                          Icons.currency_exchange_rounded,
-                                          color: Color(0xFF16A34A),
-                                          size: 22),
-                                    ),
-                                    const SizedBox(width: 12),
-                                    Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
+                                    child: Row(
                                       children: [
-                                        Row(
-                                          children: [
-                                            const Text(
-                                              'Multi-Currency Sales & Live Exchange Rates',
-                                              style: TextStyle(
-                                                  fontWeight: FontWeight.bold,
-                                                  fontSize: 14),
-                                            ),
-                                            const SizedBox(width: 8),
-                                            Container(
-                                              padding:
-                                                  const EdgeInsets.symmetric(
-                                                      horizontal: 6,
-                                                      vertical: 2),
-                                              decoration: BoxDecoration(
-                                                color: const Color(0xFF16A34A)
-                                                    .withValues(alpha: 0.2),
-                                                borderRadius:
-                                                    BorderRadius.circular(4),
-                                              ),
-                                              child: const Text(
-                                                  'FREE API • 0 COST',
-                                                  style: TextStyle(
-                                                      fontSize: 9,
-                                                      fontWeight:
-                                                          FontWeight.bold,
-                                                      color:
-                                                          Color(0xFF16A34A))),
-                                            ),
-                                          ],
-                                        ),
-                                        Text(
-                                          'Automatically convert sales if customers tender in foreign currencies (USD, SAR, AED)',
-                                          style: TextStyle(
-                                            fontSize: 11,
-                                            color: isDark
-                                                ? const Color(0xFF94A3B8)
-                                                : const Color(0xFF15803D),
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(
+                                              horizontal: 10, vertical: 5),
+                                          decoration: BoxDecoration(
+                                            color: const Color(0xFF4F46E5),
+                                            borderRadius:
+                                                BorderRadius.circular(6),
+                                          ),
+                                          child: Text(
+                                            _currencyCodeCtrl.text.isNotEmpty
+                                                ? _currencyCodeCtrl.text
+                                                : 'PKR',
+                                            style: const TextStyle(
+                                                color: Colors.white,
+                                                fontWeight: FontWeight.w900,
+                                                fontSize: 13),
                                           ),
                                         ),
+                                        const SizedBox(width: 12),
+                                        Expanded(
+                                          child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
+                                              Text(
+                                                _selectedCurrencyInfo != null
+                                                    ? '${_selectedCurrencyInfo!.name} (${_selectedCurrencyInfo!.country})'
+                                                    : 'Pakistani Rupee (Pakistan)',
+                                                style: TextStyle(
+                                                  fontSize: 14,
+                                                  fontWeight: FontWeight.bold,
+                                                  color: isDark
+                                                      ? Colors.white
+                                                      : const Color(0xFF0F172A),
+                                                ),
+                                              ),
+                                              Text(
+                                                'Symbol: ${_currencySymCtrl.text.isNotEmpty ? _currencySymCtrl.text : "Rs"}  •  Click to search and change currency',
+                                                style: TextStyle(
+                                                  fontSize: 11,
+                                                  color: isDark
+                                                      ? const Color(0xFF94A3B8)
+                                                      : const Color(0xFF64748B),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                        const Icon(
+                                            Icons
+                                                .arrow_drop_down_circle_outlined,
+                                            color: Color(0xFF4F46E5)),
                                       ],
                                     ),
+                                  ),
+                                ),
+                                const SizedBox(height: 12),
+
+                                // Quick Regional Presets
+                                Wrap(
+                                  spacing: 8,
+                                  runSpacing: 8,
+                                  children: [
+                                    ActionChip(
+                                      avatar: const FaIcon(
+                                          FontAwesomeIcons.coins,
+                                          size: 11,
+                                          color: Color(0xFF4F46E5)),
+                                      label: const Text(
+                                          'Pakistani Rupee (Rs / PKR)',
+                                          style: TextStyle(
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.bold)),
+                                      backgroundColor:
+                                          _currencyCodeCtrl.text == 'PKR'
+                                              ? const Color(0xFFEEF2FF)
+                                              : (isDark
+                                                  ? const Color(0xFF1E293B)
+                                                  : const Color(0xFFF1F5F9)),
+                                      side: BorderSide(
+                                          color: _currencyCodeCtrl.text == 'PKR'
+                                              ? const Color(0xFF4F46E5)
+                                              : Colors.transparent),
+                                      onPressed: () {
+                                        setState(() {
+                                          _currencySymCtrl.text = 'Rs';
+                                          _currencyCodeCtrl.text = 'PKR';
+                                          _selectedCurrencyInfo =
+                                              RegionalDataService.findCurrency(
+                                                  'PKR');
+                                          _ratesList = CurrencyRateService
+                                              .defaultRatesForBase('PKR');
+                                        });
+                                      },
+                                    ),
+                                    ActionChip(
+                                      avatar: const FaIcon(
+                                          FontAwesomeIcons.coins,
+                                          size: 11,
+                                          color: Color(0xFFD97706)),
+                                      label: const Text('Saudi Riyal (SAR)',
+                                          style: TextStyle(
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.bold)),
+                                      backgroundColor:
+                                          _currencyCodeCtrl.text == 'SAR'
+                                              ? const Color(0xFFFEF3C7)
+                                              : (isDark
+                                                  ? const Color(0xFF1E293B)
+                                                  : const Color(0xFFF1F5F9)),
+                                      side: BorderSide(
+                                          color: _currencyCodeCtrl.text == 'SAR'
+                                              ? const Color(0xFFD97706)
+                                              : Colors.transparent),
+                                      onPressed: () {
+                                        setState(() {
+                                          _currencySymCtrl.text = 'SAR';
+                                          _currencyCodeCtrl.text = 'SAR';
+                                          _selectedCurrencyInfo =
+                                              RegionalDataService.findCurrency(
+                                                  'SAR');
+                                          _ratesList = CurrencyRateService
+                                              .defaultRatesForBase('SAR');
+                                        });
+                                      },
+                                    ),
+                                    ActionChip(
+                                      avatar: const FaIcon(
+                                          FontAwesomeIcons.coins,
+                                          size: 11,
+                                          color: Color(0xFF0284C7)),
+                                      label: const Text('UAE Dirham (AED)',
+                                          style: TextStyle(
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.bold)),
+                                      backgroundColor:
+                                          _currencyCodeCtrl.text == 'AED'
+                                              ? const Color(0xFFE0F2FE)
+                                              : (isDark
+                                                  ? const Color(0xFF1E293B)
+                                                  : const Color(0xFFF1F5F9)),
+                                      side: BorderSide(
+                                          color: _currencyCodeCtrl.text == 'AED'
+                                              ? const Color(0xFF0284C7)
+                                              : Colors.transparent),
+                                      onPressed: () {
+                                        setState(() {
+                                          _currencySymCtrl.text = 'AED';
+                                          _currencyCodeCtrl.text = 'AED';
+                                          _selectedCurrencyInfo =
+                                              RegionalDataService.findCurrency(
+                                                  'AED');
+                                          _ratesList = CurrencyRateService
+                                              .defaultRatesForBase('AED');
+                                        });
+                                      },
+                                    ),
+                                    ActionChip(
+                                      avatar: const FaIcon(
+                                          FontAwesomeIcons.dollarSign,
+                                          size: 11,
+                                          color: Color(0xFF10B981)),
+                                      label: const Text('US Dollar (\$ / USD)',
+                                          style: TextStyle(
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.bold)),
+                                      backgroundColor:
+                                          _currencyCodeCtrl.text == 'USD'
+                                              ? const Color(0xFFD1FAE5)
+                                              : (isDark
+                                                  ? const Color(0xFF1E293B)
+                                                  : const Color(0xFFF1F5F9)),
+                                      side: BorderSide(
+                                          color: _currencyCodeCtrl.text == 'USD'
+                                              ? const Color(0xFF10B981)
+                                              : Colors.transparent),
+                                      onPressed: () {
+                                        setState(() {
+                                          _currencySymCtrl.text = '\$';
+                                          _currencyCodeCtrl.text = 'USD';
+                                          _selectedCurrencyInfo =
+                                              RegionalDataService.findCurrency(
+                                                  'USD');
+                                          _ratesList = CurrencyRateService
+                                              .defaultRatesForBase('USD');
+                                        });
+                                      },
+                                    ),
+                                    ActionChip(
+                                      avatar: const FaIcon(
+                                          FontAwesomeIcons.sterlingSign,
+                                          size: 11,
+                                          color: Color(0xFF7C3AED)),
+                                      label: const Text(
+                                          'British Pound (£ / GBP)',
+                                          style: TextStyle(
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.bold)),
+                                      backgroundColor:
+                                          _currencyCodeCtrl.text == 'GBP'
+                                              ? const Color(0xFFEDE9FE)
+                                              : (isDark
+                                                  ? const Color(0xFF1E293B)
+                                                  : const Color(0xFFF1F5F9)),
+                                      side: BorderSide(
+                                          color: _currencyCodeCtrl.text == 'GBP'
+                                              ? const Color(0xFF7C3AED)
+                                              : Colors.transparent),
+                                      onPressed: () {
+                                        setState(() {
+                                          _currencySymCtrl.text = '£';
+                                          _currencyCodeCtrl.text = 'GBP';
+                                          _selectedCurrencyInfo =
+                                              RegionalDataService.findCurrency(
+                                                  'GBP');
+                                          _ratesList = CurrencyRateService
+                                              .defaultRatesForBase('GBP');
+                                        });
+                                      },
+                                    ),
+                                    ActionChip(
+                                      avatar: const FaIcon(
+                                          FontAwesomeIcons.euroSign,
+                                          size: 11,
+                                          color: Color(0xFF0D9488)),
+                                      label: const Text('Euro (€ / EUR)',
+                                          style: TextStyle(
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.bold)),
+                                      backgroundColor:
+                                          _currencyCodeCtrl.text == 'EUR'
+                                              ? const Color(0xFFCCFBF1)
+                                              : (isDark
+                                                  ? const Color(0xFF1E293B)
+                                                  : const Color(0xFFF1F5F9)),
+                                      side: BorderSide(
+                                          color: _currencyCodeCtrl.text == 'EUR'
+                                              ? const Color(0xFF0D9488)
+                                              : Colors.transparent),
+                                      onPressed: () {
+                                        setState(() {
+                                          _currencySymCtrl.text = '€';
+                                          _currencyCodeCtrl.text = 'EUR';
+                                          _selectedCurrencyInfo =
+                                              RegionalDataService.findCurrency(
+                                                  'EUR');
+                                          _ratesList = CurrencyRateService
+                                              .defaultRatesForBase('EUR');
+                                        });
+                                      },
+                                    ),
                                   ],
                                 ),
-                                Row(
-                                  children: [
-                                    Text(
-                                      _multiCurrencyEnabled
-                                          ? 'Active'
-                                          : 'Disabled',
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.bold,
-                                        color: _multiCurrencyEnabled
-                                            ? const Color(0xFF16A34A)
-                                            : Colors.grey,
-                                      ),
+                                const SizedBox(height: 14),
+                                SwitchListTile(
+                                  contentPadding: EdgeInsets.zero,
+                                  title: const Text(
+                                    'Enable Tax / GST',
+                                    style: TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w600),
+                                  ),
+                                  subtitle: const Text(
+                                    'Turn off to disable tax controls across POS, Purchases, and Bills',
+                                    style: TextStyle(fontSize: 11.5),
+                                  ),
+                                  value: _enableTax,
+                                  onChanged: (val) {
+                                    setState(() {
+                                      _enableTax = val;
+                                      if (!val) {
+                                        _taxCtrl.text = '0.0';
+                                        _receiptCtrl.showTaxBreakdownOnReceipt =
+                                            false;
+                                      }
+                                    });
+                                  },
+                                ),
+                                const SizedBox(height: 8),
+                                ConstrainedBox(
+                                  constraints:
+                                      const BoxConstraints(maxWidth: 320),
+                                  child: TextFormField(
+                                    controller: _taxCtrl,
+                                    enabled: _enableTax,
+                                    keyboardType:
+                                        const TextInputType.numberWithOptions(
+                                            decimal: true),
+                                    decoration: const InputDecoration(
+                                      labelText: 'Default Tax Rate (%)',
+                                      isDense: true,
+                                      prefixIcon:
+                                          Icon(Icons.percent_rounded, size: 18),
+                                      helperText:
+                                          'Default sales tax / GST applied at checkout',
                                     ),
-                                    Switch(
-                                      value: _multiCurrencyEnabled,
-                                      activeThumbColor: const Color(0xFF16A34A),
-                                      onChanged: (val) => setState(
-                                          () => _multiCurrencyEnabled = val),
-                                    ),
-                                  ],
+                                  ),
                                 ),
                               ],
                             ),
-                            if (_multiCurrencyEnabled) ...[
-                              const SizedBox(height: 12),
-                              const Divider(height: 1),
-                              const SizedBox(height: 12),
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+
+                        // 2. Multi-Currency Counter Sales & Free Live API Engine Section
+                        Container(
+                          padding: const EdgeInsets.all(16),
+                          decoration: BoxDecoration(
+                            color: isDark
+                                ? const Color(0xFF1E293B)
+                                : const Color(0xFFF0FDF4),
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                                color: isDark
+                                    ? const Color(0xFF334155)
+                                    : const Color(0xFF86EFAC)),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
                               Row(
                                 mainAxisAlignment:
                                     MainAxisAlignment.spaceBetween,
                                 children: [
-                                  Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
+                                  Expanded(
+                                    child: Row(
+                                      children: [
+                                        Container(
+                                          padding: const EdgeInsets.all(8),
+                                          decoration: BoxDecoration(
+                                            color: const Color(0xFF16A34A)
+                                                .withValues(alpha: 0.15),
+                                            borderRadius:
+                                                BorderRadius.circular(8),
+                                          ),
+                                          child: const Icon(
+                                              Icons.currency_exchange_rounded,
+                                              color: Color(0xFF16A34A),
+                                              size: 22),
+                                        ),
+                                        const SizedBox(width: 12),
+                                        Expanded(
+                                          child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
+                                              Wrap(
+                                                spacing: 8,
+                                                runSpacing: 4,
+                                                crossAxisAlignment:
+                                                    WrapCrossAlignment.center,
+                                                children: [
+                                                  const Text(
+                                                    'Multi-Currency Sales & Live Exchange Rates',
+                                                    style: TextStyle(
+                                                        fontWeight:
+                                                            FontWeight.bold,
+                                                        fontSize: 14),
+                                                  ),
+                                                  Container(
+                                                    padding: const EdgeInsets
+                                                        .symmetric(
+                                                        horizontal: 6,
+                                                        vertical: 2),
+                                                    decoration: BoxDecoration(
+                                                      color: const Color(
+                                                              0xFF16A34A)
+                                                          .withValues(
+                                                              alpha: 0.2),
+                                                      borderRadius:
+                                                          BorderRadius.circular(
+                                                              4),
+                                                    ),
+                                                    child: const Text(
+                                                        'FREE API • 0 COST',
+                                                        style: TextStyle(
+                                                            fontSize: 9,
+                                                            fontWeight:
+                                                                FontWeight.bold,
+                                                            color: Color(
+                                                                0xFF16A34A))),
+                                                  ),
+                                                ],
+                                              ),
+                                              Text(
+                                                'Automatically convert sales if customers tender in foreign currencies (USD, SAR, AED)',
+                                                style: TextStyle(
+                                                  fontSize: 11,
+                                                  color: isDark
+                                                      ? const Color(0xFF94A3B8)
+                                                      : const Color(0xFF15803D),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Row(
                                     children: [
-                                      const Text(
-                                          'Foreign Currency Exchange Rates Table',
-                                          style: TextStyle(
-                                              fontWeight: FontWeight.bold,
-                                              fontSize: 13)),
                                       Text(
-                                        _lastRatesSync.isNotEmpty
-                                            ? 'Last updated: ${_lastRatesSync.split("T").first}'
-                                            : 'Offline baseline rates active (Not yet synced online)',
+                                        _multiCurrencyEnabled
+                                            ? 'Active'
+                                            : 'Disabled',
                                         style: TextStyle(
-                                            fontSize: 10.5,
-                                            color: isDark
-                                                ? const Color(0xFF94A3B8)
-                                                : const Color(0xFF64748B)),
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.bold,
+                                          color: _multiCurrencyEnabled
+                                              ? const Color(0xFF16A34A)
+                                              : Colors.grey,
+                                        ),
+                                      ),
+                                      Switch(
+                                        value: _multiCurrencyEnabled,
+                                        activeThumbColor:
+                                            const Color(0xFF16A34A),
+                                        onChanged: (val) => setState(
+                                            () => _multiCurrencyEnabled = val),
                                       ),
                                     ],
                                   ),
-                                  ElevatedButton.icon(
-                                    onPressed:
-                                        _isSyncingRates ? null : _syncLiveRates,
-                                    icon: _isSyncingRates
-                                        ? const SizedBox(
-                                            width: 14,
-                                            height: 14,
-                                            child: CircularProgressIndicator(
-                                                strokeWidth: 2,
-                                                color: Colors.white))
-                                        : const Icon(Icons.sync_rounded,
-                                            size: 16),
-                                    label: Text(
-                                      _isSyncingRates
-                                          ? 'Syncing...'
-                                          : 'Sync Live Rates Now',
-                                      style: const TextStyle(
-                                          fontSize: 12,
-                                          fontWeight: FontWeight.bold),
-                                    ),
-                                    style: ElevatedButton.styleFrom(
-                                      backgroundColor: const Color(0xFF16A34A),
-                                      foregroundColor: Colors.white,
-                                      padding: const EdgeInsets.symmetric(
-                                          horizontal: 14, vertical: 10),
-                                      shape: RoundedRectangleBorder(
-                                          borderRadius:
-                                              BorderRadius.circular(8)),
-                                    ),
-                                  ),
                                 ],
                               ),
-                              const SizedBox(height: 12),
-                              // Rate rows
-                              ..._ratesList.map((rate) =>
-                                  _buildCurrencyRateRow(rate, isDark)),
-                              const SizedBox(height: 8),
-                              Container(
-                                padding: const EdgeInsets.all(10),
-                                decoration: BoxDecoration(
-                                  color: isDark
-                                      ? const Color(0xFF0F172A)
-                                      : const Color(0xFFF1F5F9),
-                                  borderRadius: BorderRadius.circular(8),
-                                ),
-                                child: Row(
+                              if (_multiCurrencyEnabled) ...[
+                                const SizedBox(height: 12),
+                                const Divider(height: 1),
+                                const SizedBox(height: 12),
+                                Row(
+                                  mainAxisAlignment:
+                                      MainAxisAlignment.spaceBetween,
                                   children: [
-                                    const Icon(Icons.info_outline,
-                                        size: 16, color: Color(0xFF4F46E5)),
-                                    const SizedBox(width: 8),
-                                    Expanded(
-                                      child: Text(
-                                        'All ledgers, inventory valuation, and profit & loss remain recorded in your base currency (${_currencyCodeCtrl.text}). When foreign currency is tendered at POS, automatic exchange rate conversion and local change calculations are applied.',
-                                        style: TextStyle(
-                                            fontSize: 11,
-                                            color: isDark
-                                                ? const Color(0xFFCBD5E1)
-                                                : const Color(0xFF334155),
-                                            height: 1.3),
+                                    Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        const Text(
+                                            'Foreign Currency Exchange Rates Table',
+                                            style: TextStyle(
+                                                fontWeight: FontWeight.bold,
+                                                fontSize: 13)),
+                                        Text(
+                                          _lastRatesSync.isNotEmpty
+                                              ? 'Last updated: ${_lastRatesSync.split("T").first}'
+                                              : 'Offline baseline rates active (Not yet synced online)',
+                                          style: TextStyle(
+                                              fontSize: 10.5,
+                                              color: isDark
+                                                  ? const Color(0xFF94A3B8)
+                                                  : const Color(0xFF64748B)),
+                                        ),
+                                      ],
+                                    ),
+                                    ElevatedButton.icon(
+                                      onPressed: _isSyncingRates
+                                          ? null
+                                          : _syncLiveRates,
+                                      icon: _isSyncingRates
+                                          ? const SizedBox(
+                                              width: 14,
+                                              height: 14,
+                                              child: CircularProgressIndicator(
+                                                  strokeWidth: 2,
+                                                  color: Colors.white))
+                                          : const Icon(Icons.sync_rounded,
+                                              size: 16),
+                                      label: Text(
+                                        _isSyncingRates
+                                            ? 'Syncing...'
+                                            : 'Sync Live Rates Now',
+                                        style: const TextStyle(
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.bold),
+                                      ),
+                                      style: ElevatedButton.styleFrom(
+                                        backgroundColor:
+                                            const Color(0xFF16A34A),
+                                        foregroundColor: Colors.white,
+                                        padding: const EdgeInsets.symmetric(
+                                            horizontal: 14, vertical: 10),
+                                        shape: RoundedRectangleBorder(
+                                            borderRadius:
+                                                BorderRadius.circular(8)),
                                       ),
                                     ),
                                   ],
                                 ),
-                              ),
+                                const SizedBox(height: 12),
+                                // Rate rows
+                                ..._ratesList.map((rate) =>
+                                    _buildCurrencyRateRow(rate, isDark)),
+                                const SizedBox(height: 8),
+                                Container(
+                                  padding: const EdgeInsets.all(10),
+                                  decoration: BoxDecoration(
+                                    color: isDark
+                                        ? const Color(0xFF0F172A)
+                                        : const Color(0xFFF1F5F9),
+                                    borderRadius: BorderRadius.circular(8),
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      const Icon(Icons.info_outline,
+                                          size: 16, color: Color(0xFF4F46E5)),
+                                      const SizedBox(width: 8),
+                                      Expanded(
+                                        child: Text(
+                                          'All ledgers, inventory valuation, and profit & loss remain recorded in your base currency (${_currencyCodeCtrl.text}). When foreign currency is tendered at POS, automatic exchange rate conversion and local change calculations are applied.',
+                                          style: TextStyle(
+                                              fontSize: 11,
+                                              color: isDark
+                                                  ? const Color(0xFFCBD5E1)
+                                                  : const Color(0xFF334155),
+                                              height: 1.3),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
                             ],
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+
+                        const Text('Business Parameters & Financial Year',
+                            style: TextStyle(
+                                fontWeight: FontWeight.bold, fontSize: 16)),
+                        const SizedBox(height: 12),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: TextFormField(
+                                controller: _startDateCtrl,
+                                decoration: const InputDecoration(
+                                  labelText:
+                                      'Business Start Date (dd/mm/yyyy) *',
+                                  isDense: true,
+                                  prefixIcon:
+                                      Icon(Icons.calendar_today, size: 18),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 16),
+                            Expanded(
+                              child: TextFormField(
+                                controller: _defaultProfitPercentCtrl,
+                                keyboardType:
+                                    const TextInputType.numberWithOptions(
+                                        decimal: true),
+                                decoration: const InputDecoration(
+                                  labelText: 'Default Profit Margin (%) *',
+                                  isDense: true,
+                                  prefixIcon: Icon(Icons.trending_up, size: 18),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 16),
+                            Expanded(
+                              child: SmartMenuDropdown<String>(
+                                value: _financialYearStartMonth,
+                                items: const [
+                                  'January',
+                                  'February',
+                                  'March',
+                                  'April',
+                                  'May',
+                                  'June',
+                                  'July',
+                                  'August',
+                                  'September',
+                                  'October',
+                                  'November',
+                                  'December',
+                                ],
+                                decoration: const InputDecoration(
+                                    labelText: 'Financial Year Start Month *',
+                                    isDense: true),
+                                labelBuilder: (m) => m,
+                                onChanged: (val) => setState(
+                                    () => _financialYearStartMonth = val),
+                              ),
+                            ),
                           ],
                         ),
-                      ),
-                      const SizedBox(height: 16),
-
-                      const Text('Business Parameters & Financial Year',
-                          style: TextStyle(
-                              fontWeight: FontWeight.bold, fontSize: 16)),
-                      const SizedBox(height: 12),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: TextFormField(
-                              controller: _startDateCtrl,
-                              decoration: const InputDecoration(
-                                labelText: 'Business Start Date (dd/mm/yyyy) *',
-                                isDense: true,
-                                prefixIcon:
-                                    Icon(Icons.calendar_today, size: 18),
+                        const SizedBox(height: 14),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: SmartMenuDropdown<String>(
+                                value: _stockAccountingMethod,
+                                items: const ['FIFO', 'LIFO', 'AVCO'],
+                                decoration: const InputDecoration(
+                                    labelText: 'Stock Accounting Method *',
+                                    isDense: true),
+                                labelBuilder: (val) => switch (val) {
+                                  'LIFO' => 'LIFO (Last In First Out)',
+                                  'AVCO' => 'AVCO (Weighted Average)',
+                                  _ => 'FIFO (First In First Out)',
+                                },
+                                onChanged: (val) => setState(
+                                    () => _stockAccountingMethod = val),
                               ),
                             ),
-                          ),
-                          const SizedBox(width: 16),
-                          Expanded(
-                            child: TextFormField(
-                              controller: _defaultProfitPercentCtrl,
-                              keyboardType:
-                                  const TextInputType.numberWithOptions(
-                                      decimal: true),
-                              decoration: const InputDecoration(
-                                labelText: 'Default Profit Margin (%) *',
-                                isDense: true,
-                                prefixIcon: Icon(Icons.trending_up, size: 18),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 16),
-                          Expanded(
-                            child: SmartMenuDropdown<String>(
-                              value: _financialYearStartMonth,
-                              items: const [
-                                'January',
-                                'February',
-                                'March',
-                                'April',
-                                'May',
-                                'June',
-                                'July',
-                                'August',
-                                'September',
-                                'October',
-                                'November',
-                                'December',
-                              ],
-                              decoration: const InputDecoration(
-                                  labelText: 'Financial Year Start Month *',
-                                  isDense: true),
-                              labelBuilder: (m) => m,
-                              onChanged: (val) => setState(
-                                  () => _financialYearStartMonth = val),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 14),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: SmartMenuDropdown<String>(
-                              value: _stockAccountingMethod,
-                              items: const ['FIFO', 'LIFO', 'AVCO'],
-                              decoration: const InputDecoration(
-                                  labelText: 'Stock Accounting Method *',
-                                  isDense: true),
-                              labelBuilder: (val) => switch (val) {
-                                'LIFO' => 'LIFO (Last In First Out)',
-                                'AVCO' => 'AVCO (Weighted Average)',
-                                _ => 'FIFO (First In First Out)',
-                              },
-                              onChanged: (val) =>
-                                  setState(() => _stockAccountingMethod = val),
-                            ),
-                          ),
-                          const SizedBox(width: 16),
-                          Expanded(
-                            child: TextFormField(
-                              controller: _transactionEditDaysCtrl,
-                              keyboardType: TextInputType.number,
-                              decoration: const InputDecoration(
-                                labelText: 'Transaction Edit Window (Days)',
-                                hintText: 'e.g. 30',
-                                isDense: true,
-                                prefixIcon:
-                                    Icon(Icons.edit_calendar_rounded, size: 18),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 16),
-
-                      SmartMenuDropdown<int>(
-                        value: [0, 30, 60, 240, 480, 720, 1440]
-                                .contains(_sessionTimeoutMinutes)
-                            ? _sessionTimeoutMinutes
-                            : 480,
-                        items: const [30, 60, 240, 480, 720, 1440, 0],
-                        decoration: const InputDecoration(
-                          labelText: 'Session Inactivity Timeout (Security)',
-                          isDense: true,
-                          prefixIcon: Icon(Icons.timer_outlined, size: 18),
-                        ),
-                        labelBuilder: (val) => switch (val) {
-                          30 => '30 Minutes (High Security)',
-                          60 => '1 Hour',
-                          240 => '4 Hours',
-                          480 => '8 Hours (Default)',
-                          720 => '12 Hours',
-                          1440 => '24 Hours',
-                          _ => 'Disabled (Never Timeout)',
-                        },
-                        onChanged: (val) =>
-                            setState(() => _sessionTimeoutMinutes = val),
-                      ),
-                      const SizedBox(height: 16),
-
-                      const Text('Currency Placement & Numerical Precision',
-                          style: TextStyle(
-                              fontWeight: FontWeight.bold, fontSize: 16)),
-                      const SizedBox(height: 12),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: SmartMenuDropdown<String>(
-                              value: _currencyPlacement,
-                              items: const ['before', 'after'],
-                              decoration: const InputDecoration(
-                                  labelText: 'Currency Symbol Placement',
-                                  isDense: true),
-                              labelBuilder: (val) => val == 'after'
-                                  ? 'After Amount (e.g. 500 Rs)'
-                                  : 'Before Amount (e.g. Rs 500)',
-                              onChanged: (val) =>
-                                  setState(() => _currencyPlacement = val),
-                            ),
-                          ),
-                          const SizedBox(width: 16),
-                          Expanded(
-                            child: TextFormField(
-                              controller: _currencyPrecisionCtrl,
-                              keyboardType: TextInputType.number,
-                              decoration: const InputDecoration(
-                                labelText: 'Currency Precision (Decimals: 0-4)',
-                                hintText: '2',
-                                isDense: true,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 16),
-                          Expanded(
-                            child: TextFormField(
-                              controller: _quantityPrecisionCtrl,
-                              keyboardType: TextInputType.number,
-                              decoration: const InputDecoration(
-                                labelText: 'Quantity Precision (Decimals: 0-4)',
-                                hintText: '2',
-                                isDense: true,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 16),
-
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          const Text('Regional Timezone & Formatting',
-                              style: TextStyle(
-                                  fontWeight: FontWeight.bold, fontSize: 16)),
-                          TextButton.icon(
-                            onPressed: () {
-                              showDialog(
-                                context: context,
-                                builder: (_) => TimeZoneSearchDialog(
-                                  initialId: _timeZone,
-                                  onSelected: (tz) {
-                                    setState(() => _timeZone = tz.id);
-                                  },
+                            const SizedBox(width: 16),
+                            Expanded(
+                              child: TextFormField(
+                                controller: _transactionEditDaysCtrl,
+                                keyboardType: TextInputType.number,
+                                decoration: const InputDecoration(
+                                  labelText: 'Transaction Edit Window (Days)',
+                                  hintText: 'e.g. 30',
+                                  isDense: true,
+                                  prefixIcon: Icon(Icons.edit_calendar_rounded,
+                                      size: 18),
                                 ),
-                              );
-                            },
-                            icon: const Icon(Icons.search,
-                                size: 16, color: Color(0xFF0284C7)),
-                            label: const Text(
-                              'Search 80+ Timezones',
-                              style: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.bold,
-                                  color: Color(0xFF0284C7)),
+                              ),
                             ),
+                          ],
+                        ),
+                        const SizedBox(height: 16),
+
+                        SmartMenuDropdown<int>(
+                          value: [0, 30, 60, 240, 480, 720, 1440]
+                                  .contains(_sessionTimeoutMinutes)
+                              ? _sessionTimeoutMinutes
+                              : 480,
+                          items: const [30, 60, 240, 480, 720, 1440, 0],
+                          decoration: const InputDecoration(
+                            labelText: 'Session Inactivity Timeout (Security)',
+                            isDense: true,
+                            prefixIcon: Icon(Icons.timer_outlined, size: 18),
                           ),
-                        ],
-                      ),
-                      const SizedBox(height: 12),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: InkWell(
-                              onTap: () {
+                          labelBuilder: (val) => switch (val) {
+                            30 => '30 Minutes (High Security)',
+                            60 => '1 Hour',
+                            240 => '4 Hours',
+                            480 => '8 Hours (Default)',
+                            720 => '12 Hours',
+                            1440 => '24 Hours',
+                            _ => 'Disabled (Never Timeout)',
+                          },
+                          onChanged: (val) =>
+                              setState(() => _sessionTimeoutMinutes = val),
+                        ),
+                        const SizedBox(height: 16),
+
+                        const Text('Currency Placement & Numerical Precision',
+                            style: TextStyle(
+                                fontWeight: FontWeight.bold, fontSize: 16)),
+                        const SizedBox(height: 12),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: SmartMenuDropdown<String>(
+                                value: _currencyPlacement,
+                                items: const ['before', 'after'],
+                                decoration: const InputDecoration(
+                                    labelText: 'Currency Symbol Placement',
+                                    isDense: true),
+                                labelBuilder: (val) => val == 'after'
+                                    ? 'After Amount (e.g. 500 Rs)'
+                                    : 'Before Amount (e.g. Rs 500)',
+                                onChanged: (val) =>
+                                    setState(() => _currencyPlacement = val),
+                              ),
+                            ),
+                            const SizedBox(width: 16),
+                            Expanded(
+                              child: TextFormField(
+                                controller: _currencyPrecisionCtrl,
+                                keyboardType: TextInputType.number,
+                                decoration: const InputDecoration(
+                                  labelText:
+                                      'Currency Precision (Decimals: 0-4)',
+                                  hintText: '2',
+                                  isDense: true,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 16),
+                            Expanded(
+                              child: TextFormField(
+                                controller: _quantityPrecisionCtrl,
+                                keyboardType: TextInputType.number,
+                                decoration: const InputDecoration(
+                                  labelText:
+                                      'Quantity Precision (Decimals: 0-4)',
+                                  hintText: '2',
+                                  isDense: true,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 16),
+
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            const Text('Regional Timezone & Formatting',
+                                style: TextStyle(
+                                    fontWeight: FontWeight.bold, fontSize: 16)),
+                            TextButton.icon(
+                              onPressed: () {
                                 showDialog(
                                   context: context,
                                   builder: (_) => TimeZoneSearchDialog(
@@ -2311,151 +2418,181 @@ class _SettingsScreenState extends State<SettingsScreen>
                                   ),
                                 );
                               },
-                              child: InputDecorator(
-                                decoration: const InputDecoration(
-                                  labelText:
-                                      'System Time Zone * (Click to search)',
-                                  isDense: true,
-                                ),
-                                child: Row(
-                                  children: [
-                                    const Icon(Icons.schedule,
-                                        size: 18, color: Color(0xFF0284C7)),
-                                    const SizedBox(width: 8),
-                                    Expanded(
-                                      child: Text(
-                                        RegionalDataService.findTimeZone(
-                                                    _timeZone)
-                                                ?.label ??
-                                            _timeZone,
-                                        style: TextStyle(
-                                          fontSize: 13,
-                                          fontWeight: FontWeight.bold,
-                                          color: isDark
-                                              ? Colors.white
-                                              : const Color(0xFF0F172A),
-                                        ),
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
+                              icon: const Icon(Icons.search,
+                                  size: 16, color: Color(0xFF0284C7)),
+                              label: const Text(
+                                'Search 80+ Timezones',
+                                style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.bold,
+                                    color: Color(0xFF0284C7)),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: InkWell(
+                                onTap: () {
+                                  showDialog(
+                                    context: context,
+                                    builder: (_) => TimeZoneSearchDialog(
+                                      initialId: _timeZone,
+                                      onSelected: (tz) {
+                                        setState(() => _timeZone = tz.id);
+                                      },
                                     ),
-                                    const Icon(Icons.arrow_drop_down,
-                                        color: Color(0xFF0284C7)),
-                                  ],
+                                  );
+                                },
+                                child: InputDecorator(
+                                  decoration: const InputDecoration(
+                                    labelText:
+                                        'System Time Zone * (Click to search)',
+                                    isDense: true,
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      const Icon(Icons.schedule,
+                                          size: 18, color: Color(0xFF0284C7)),
+                                      const SizedBox(width: 8),
+                                      Expanded(
+                                        child: Text(
+                                          RegionalDataService.findTimeZone(
+                                                      _timeZone)
+                                                  ?.label ??
+                                              _timeZone,
+                                          style: TextStyle(
+                                            fontSize: 13,
+                                            fontWeight: FontWeight.bold,
+                                            color: isDark
+                                                ? Colors.white
+                                                : const Color(0xFF0F172A),
+                                          ),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                      ),
+                                      const Icon(Icons.arrow_drop_down,
+                                          color: Color(0xFF0284C7)),
+                                    ],
+                                  ),
                                 ),
                               ),
                             ),
-                          ),
-                          const SizedBox(width: 16),
-                          Expanded(
-                            child: SmartMenuDropdown<String>(
-                              value: _dateFormat,
-                              items: const [
-                                'dd/mm/yyyy',
-                                'mm/dd/yyyy',
-                                'yyyy-mm-dd',
-                                'dd-mm-yyyy',
-                              ],
-                              decoration: const InputDecoration(
-                                  labelText: 'Date Display Format',
-                                  isDense: true),
-                              labelBuilder: (val) => switch (val) {
-                                'mm/dd/yyyy' => 'mm/dd/yyyy (10/21/2026)',
-                                'yyyy-mm-dd' => 'yyyy-mm-dd (2026-10-21)',
-                                'dd-mm-yyyy' => 'dd-mm-yyyy (21-10-2026)',
-                                _ => 'dd/mm/yyyy (21/10/2026)',
-                              },
-                              onChanged: (val) =>
-                                  setState(() => _dateFormat = val),
+                            const SizedBox(width: 16),
+                            Expanded(
+                              child: SmartMenuDropdown<String>(
+                                value: _dateFormat,
+                                items: const [
+                                  'dd/mm/yyyy',
+                                  'mm/dd/yyyy',
+                                  'yyyy-mm-dd',
+                                  'dd-mm-yyyy',
+                                ],
+                                decoration: const InputDecoration(
+                                    labelText: 'Date Display Format',
+                                    isDense: true),
+                                labelBuilder: (val) => switch (val) {
+                                  'mm/dd/yyyy' => 'mm/dd/yyyy (10/21/2026)',
+                                  'yyyy-mm-dd' => 'yyyy-mm-dd (2026-10-21)',
+                                  'dd-mm-yyyy' => 'dd-mm-yyyy (21-10-2026)',
+                                  _ => 'dd/mm/yyyy (21/10/2026)',
+                                },
+                                onChanged: (val) =>
+                                    setState(() => _dateFormat = val),
+                              ),
                             ),
-                          ),
-                          const SizedBox(width: 16),
-                          Expanded(
-                            child: SmartMenuDropdown<String>(
-                              value: _timeFormat,
-                              items: const ['12 Hour', '24 Hour'],
-                              decoration: const InputDecoration(
-                                  labelText: 'Time Format', isDense: true),
-                              labelBuilder: (val) => val == '24 Hour'
-                                  ? '24 Hour (e.g. 14:45)'
-                                  : '12 Hour (e.g. 02:45 PM)',
-                              onChanged: (val) =>
-                                  setState(() => _timeFormat = val),
+                            const SizedBox(width: 16),
+                            Expanded(
+                              child: SmartMenuDropdown<String>(
+                                value: _timeFormat,
+                                items: const ['12 Hour', '24 Hour'],
+                                decoration: const InputDecoration(
+                                    labelText: 'Time Format', isDense: true),
+                                labelBuilder: (val) => val == '24 Hour'
+                                    ? '24 Hour (e.g. 14:45)'
+                                    : '12 Hour (e.g. 02:45 PM)',
+                                onChanged: (val) =>
+                                    setState(() => _timeFormat = val),
+                              ),
                             ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 16),
-
-                      const Text('Contact Information',
-                          style: TextStyle(
-                              fontWeight: FontWeight.bold, fontSize: 16)),
-                      const SizedBox(height: 14),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: TextFormField(
-                              controller: _phoneCtrl,
-                              decoration: const InputDecoration(
-                                  labelText: 'Phone', isDense: true),
-                            ),
-                          ),
-                          const SizedBox(width: 16),
-                          Expanded(
-                            child: TextFormField(
-                              controller: _emailCtrl,
-                              decoration: const InputDecoration(
-                                  labelText: 'Email', isDense: true),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 14),
-                      TextFormField(
-                        controller: _addressCtrl,
-                        decoration: const InputDecoration(
-                            labelText: 'Store Physical Address', isDense: true),
-                      ),
-                      const SizedBox(height: 16),
-
-                      const Text('Thermal Receipt Footer',
-                          style: TextStyle(
-                              fontWeight: FontWeight.bold, fontSize: 16)),
-                      const SizedBox(height: 14),
-                      TextFormField(
-                        controller: _footerCtrl,
-                        decoration: const InputDecoration(
-                          labelText: 'Receipt Footer Message',
-                          hintText:
-                              'e.g. Thank you for shopping with us! Please come again.',
-                          isDense: true,
+                          ],
                         ),
-                      ),
-                      const SizedBox(height: 22),
+                        const SizedBox(height: 16),
 
-                      _buildPosTerminalTogglesCard(isDark),
-                      const SizedBox(height: 24),
-
-                      Align(
-                        alignment: Alignment.centerRight,
-                        child: ElevatedButton.icon(
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: const Color(0xFF0038B8),
-                            foregroundColor: Colors.white,
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 28, vertical: 14),
-                            shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(8)),
-                          ),
-                          icon: const Icon(Icons.save, size: 20),
-                          label: Text(
-                              _isSaving ? 'Saving...' : 'Save Store Profile',
-                              style:
-                                  const TextStyle(fontWeight: FontWeight.bold)),
-                          onPressed: _isSaving ? null : _saveGeneralSettings,
+                        const Text('Contact Information',
+                            style: TextStyle(
+                                fontWeight: FontWeight.bold, fontSize: 16)),
+                        const SizedBox(height: 14),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: TextFormField(
+                                controller: _phoneCtrl,
+                                decoration: const InputDecoration(
+                                    labelText: 'Phone', isDense: true),
+                              ),
+                            ),
+                            const SizedBox(width: 16),
+                            Expanded(
+                              child: TextFormField(
+                                controller: _emailCtrl,
+                                decoration: const InputDecoration(
+                                    labelText: 'Email', isDense: true),
+                              ),
+                            ),
+                          ],
                         ),
-                      ),
-                    ],
+                        const SizedBox(height: 14),
+                        TextFormField(
+                          controller: _addressCtrl,
+                          decoration: const InputDecoration(
+                              labelText: 'Store Physical Address',
+                              isDense: true),
+                        ),
+                        const SizedBox(height: 16),
+
+                        const Text('Thermal Receipt Footer',
+                            style: TextStyle(
+                                fontWeight: FontWeight.bold, fontSize: 16)),
+                        const SizedBox(height: 14),
+                        TextFormField(
+                          controller: _footerCtrl,
+                          decoration: const InputDecoration(
+                            labelText: 'Receipt Footer Message',
+                            hintText:
+                                'e.g. Thank you for shopping with us! Please come again.',
+                            isDense: true,
+                          ),
+                        ),
+                        const SizedBox(height: 22),
+
+                        _buildPosTerminalTogglesCard(isDark),
+                        const SizedBox(height: 24),
+
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: ElevatedButton.icon(
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: const Color(0xFF0038B8),
+                              foregroundColor: Colors.white,
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 28, vertical: 14),
+                              shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(8)),
+                            ),
+                            icon: const Icon(Icons.save, size: 20),
+                            label: Text(
+                                _isSaving ? 'Saving...' : 'Save Store Profile',
+                                style: const TextStyle(
+                                    fontWeight: FontWeight.bold)),
+                            onPressed: _isSaving ? null : _saveGeneralSettings,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -2498,13 +2635,7 @@ class _SettingsScreenState extends State<SettingsScreen>
               onSettingsUpdated: widget.onSettingsUpdated,
             ),
 
-            // Tab 5: Purge & Medicine Engine
-            DatabasePurgeTab(
-              settings: widget.settings,
-              onSettingsUpdated: widget.onSettingsUpdated,
-            ),
-
-            // Tab 6: Software Update & Backup Center
+            // Tab 5: Software Update & Backup Center
             SoftwareUpdateBackupTab(
               settings: widget.settings,
               onSettingsUpdated: widget.onSettingsUpdated,
@@ -2755,346 +2886,182 @@ class _SettingsScreenState extends State<SettingsScreen>
   }
 
   Widget _buildPosTerminalTogglesCard(bool isDark) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC),
+    return Material(
+      color: isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC),
+      shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-            color: isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0)),
+        side: BorderSide(
+          color: isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0),
+        ),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              const Icon(Icons.tune_rounded,
-                  size: 18, color: Color(0xFF4F46E5)),
-              const SizedBox(width: 8),
-              Text(
-                'POS Terminal & Super Store Toggles',
-                style: TextStyle(
-                  fontWeight: FontWeight.bold,
-                  fontSize: 15,
-                  color: isDark ? Colors.white : const Color(0xFF0F172A),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 4),
-          Text(
-            'Turn product grid/list panel ON/OFF for barcode-first superstores, and control billing behavior.',
-            style: TextStyle(
-              fontSize: 11.5,
-              color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
-            ),
-          ),
-          const SizedBox(height: 8),
-          _posToggleRow(
-            isDark: isDark,
-            icon: Icons.view_sidebar_rounded,
-            title: 'Show Product Grid / Catalog Panel on POS',
-            subtitle:
-                'Turn OFF for barcode-only superstores so Cart gets 100% full width (can also toggle quickly from POS top bar).',
-            value: _showPosProductPanel,
-            onChanged: (val) {
-              setState(() => _showPosProductPanel = val);
-              _applyPosToggle((s) => s.copyWith(showPosProductPanel: val));
-            },
-          ),
-          _posToggleRow(
-            isDark: isDark,
-            icon: Icons.compress_rounded,
-            title: 'Compact Product List Rows',
-            subtitle:
-                'Shrinks right-side catalog width & row padding so more cart & product items fit cleanly on screen.',
-            value: _compactPosProductList,
-            onChanged: (val) {
-              setState(() => _compactPosProductList = val);
-              _applyPosToggle((s) => s.copyWith(compactPosProductList: val));
-            },
-          ),
-          _posToggleRow(
-            isDark: isDark,
-            icon: Icons.qr_code_scanner_rounded,
-            title: 'Auto-Focus Barcode Scanner Input',
-            subtitle:
-                'Automatically keeps cursor inside barcode search box after scanning items or completing bills.',
-            value: _autoFocusBarcodeSearch,
-            onChanged: (val) {
-              setState(() => _autoFocusBarcodeSearch = val);
-              _applyPosToggle((s) => s.copyWith(autoFocusBarcodeSearch: val));
-            },
-          ),
-          _posToggleRow(
-            isDark: isDark,
-            icon: Icons.confirmation_number_outlined,
-            title: 'Enable Salesman Counter Token Queue (LAN)',
-            subtitle:
-                'Allows salesman counters to send bills/tokens directly to Main Cash Counter in real time.',
-            value: _enableCounterTokenQueue,
-            onChanged: (val) {
-              setState(() => _enableCounterTokenQueue = val);
-              _applyPosToggle((s) => s.copyWith(enableCounterTokenQueue: val));
-            },
-          ),
-          _posToggleRow(
-            isDark: isDark,
-            icon: Icons.warning_amber_rounded,
-            title: 'Confirm Before Cancel / Clear Cart',
-            subtitle:
-                'Shows a confirmation dialog before clearing active items from POS cart.',
-            value: _confirmBeforeCancelSale,
-            onChanged: (val) {
-              setState(() => _confirmBeforeCancelSale = val);
-              _applyPosToggle((s) => s.copyWith(confirmBeforeCancelSale: val));
-            },
-          ),
-          _posToggleRow(
-            isDark: isDark,
-            icon: Icons.inventory_2_outlined,
-            title: 'Allow Overselling (Sell Zero / Negative Stock)',
-            subtitle:
-                'When OFF (recommended), prevents adding or selling quantities above available stock.',
-            value: _allowOverselling,
-            onChanged: (val) {
-              setState(() => _allowOverselling = val);
-              _applyPosToggle((s) => s.copyWith(allowOverselling: val));
-            },
-          ),
-          _posToggleRow(
-            isDark: isDark,
-            icon: Icons.print_rounded,
-            title: 'Auto-Print Thermal Receipt After Checkout',
-            subtitle:
-                'Automatically dispatches bill to default thermal printer immediately when Cash/Card sale finishes.',
-            value: _autoPrintReceipt,
-            onChanged: (val) {
-              setState(() => _autoPrintReceipt = val);
-              _applyPosToggle((s) => s.copyWith(autoPrintReceipt: val));
-            },
-          ),
-          _posToggleRow(
-            isDark: isDark,
-            icon: Icons.soup_kitchen_outlined,
-            title: 'Auto-Print KOT Ticket (Restaurant / Cafe)',
-            subtitle:
-                'Automatically sends kitchen order tickets on checkout when Restaurant/Cafe mode is active.',
-            value: _autoPrintKot,
-            onChanged: (val) {
-              setState(() => _autoPrintKot = val);
-              _applyPosToggle((s) => s.copyWith(autoPrintKot: val));
-            },
-          ),
-          _posToggleRow(
-            isDark: isDark,
-            icon: Icons.person_pin_outlined,
-            title: PosLocalization.tr(
-                'Prompt / Allow Customer Name on Walk-in Sales',
-                settings: widget.settings),
-            subtitle:
-                'Allows typing customer name on cash walk-in bills without registering an account. Prints on invoice and enables 1-click transfer to customer ledger later.',
-            value: _promptWalkinCustomerName,
-            onChanged: (val) {
-              setState(() => _promptWalkinCustomerName = val);
-              _applyPosToggle((s) => s.copyWith(promptWalkinCustomerName: val));
-            },
-          ),
-          const SizedBox(height: 12),
-          // POS Default Print Format Selector
-          Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: isDark ? const Color(0xFF1E293B) : const Color(0xFFF1F5F9),
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(
-                color:
-                    isDark ? const Color(0xFF334155) : const Color(0xFFCBD5E1),
-              ),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+      clipBehavior: Clip.antiAlias,
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
               children: [
-                Row(
-                  children: [
-                    const Icon(Icons.print_outlined,
-                        size: 18, color: Color(0xFF0284C7)),
-                    const SizedBox(width: 8),
-                    Text(
-                      PosLocalization.tr('Default POS Print Format',
-                          settings: widget.settings),
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.bold,
-                        color: isDark ? Colors.white : const Color(0xFF0F172A),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 4),
+                const Icon(Icons.tune_rounded,
+                    size: 18, color: Color(0xFF4F46E5)),
+                const SizedBox(width: 8),
                 Text(
-                  'Grocery/Kiryana stores use Thermal receipts. Solar agencies and Medicine distribution agencies use Standard A4/A5 Bills. (Reports always print A4).',
+                  'POS Terminal & Super Store Toggles',
                   style: TextStyle(
-                    fontSize: 11,
-                    color: isDark
-                        ? const Color(0xFF94A3B8)
-                        : const Color(0xFF64748B),
+                    fontWeight: FontWeight.bold,
+                    fontSize: 15,
+                    color: isDark ? Colors.white : const Color(0xFF0F172A),
                   ),
-                ),
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    Expanded(
-                      child: InkWell(
-                        onTap: () {
-                          setState(() => _posDefaultPrintFormat = 'thermal');
-                          _applyPosToggle((s) =>
-                              s.copyWith(posDefaultPrintFormat: 'thermal'));
-                        },
-                        borderRadius: BorderRadius.circular(8),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                              vertical: 10, horizontal: 12),
-                          decoration: BoxDecoration(
-                            color: _posDefaultPrintFormat == 'thermal'
-                                ? const Color(0xFF0284C7)
-                                    .withValues(alpha: 0.15)
-                                : Colors.transparent,
-                            borderRadius: BorderRadius.circular(8),
-                            border: Border.all(
-                              color: _posDefaultPrintFormat == 'thermal'
-                                  ? const Color(0xFF0284C7)
-                                  : (isDark
-                                      ? const Color(0xFF475569)
-                                      : const Color(0xFFCBD5E1)),
-                              width:
-                                  _posDefaultPrintFormat == 'thermal' ? 2 : 1,
-                            ),
-                          ),
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Icon(
-                                Icons.receipt_long,
-                                size: 16,
-                                color: _posDefaultPrintFormat == 'thermal'
-                                    ? const Color(0xFF0284C7)
-                                    : (isDark
-                                        ? const Color(0xFF94A3B8)
-                                        : const Color(0xFF64748B)),
-                              ),
-                              const SizedBox(width: 6),
-                              Text(
-                                'Thermal Receipt (80mm/58mm)',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight:
-                                      _posDefaultPrintFormat == 'thermal'
-                                          ? FontWeight.bold
-                                          : FontWeight.normal,
-                                  color: _posDefaultPrintFormat == 'thermal'
-                                      ? (isDark
-                                          ? Colors.white
-                                          : const Color(0xFF0284C7))
-                                      : (isDark
-                                          ? const Color(0xFF94A3B8)
-                                          : const Color(0xFF475569)),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: InkWell(
-                        onTap: () {
-                          setState(() => _posDefaultPrintFormat = 'a4');
-                          _applyPosToggle(
-                              (s) => s.copyWith(posDefaultPrintFormat: 'a4'));
-                        },
-                        borderRadius: BorderRadius.circular(8),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                              vertical: 10, horizontal: 12),
-                          decoration: BoxDecoration(
-                            color: _posDefaultPrintFormat == 'a4'
-                                ? const Color(0xFF10B981)
-                                    .withValues(alpha: 0.15)
-                                : Colors.transparent,
-                            borderRadius: BorderRadius.circular(8),
-                            border: Border.all(
-                              color: _posDefaultPrintFormat == 'a4'
-                                  ? const Color(0xFF10B981)
-                                  : (isDark
-                                      ? const Color(0xFF475569)
-                                      : const Color(0xFFCBD5E1)),
-                              width: _posDefaultPrintFormat == 'a4' ? 2 : 1,
-                            ),
-                          ),
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Icon(
-                                Icons.description,
-                                size: 16,
-                                color: _posDefaultPrintFormat == 'a4'
-                                    ? const Color(0xFF10B981)
-                                    : (isDark
-                                        ? const Color(0xFF94A3B8)
-                                        : const Color(0xFF64748B)),
-                              ),
-                              const SizedBox(width: 6),
-                              Text(
-                                'Standard Tax Invoice (A4/A5 Bill)',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: _posDefaultPrintFormat == 'a4'
-                                      ? FontWeight.bold
-                                      : FontWeight.normal,
-                                  color: _posDefaultPrintFormat == 'a4'
-                                      ? (isDark
-                                          ? Colors.white
-                                          : const Color(0xFF047857))
-                                      : (isDark
-                                          ? const Color(0xFF94A3B8)
-                                          : const Color(0xFF475569)),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
                 ),
               ],
             ),
-          ),
-          const SizedBox(height: 14),
-          // Default Product Barcode Type Selector
-          Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: isDark ? const Color(0xFF1E293B) : const Color(0xFFF1F5F9),
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(
+            const SizedBox(height: 4),
+            Text(
+              'Turn product grid/list panel ON/OFF for barcode-first superstores, and control billing behavior.',
+              style: TextStyle(
+                fontSize: 11.5,
                 color:
-                    isDark ? const Color(0xFF334155) : const Color(0xFFCBD5E1),
+                    isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
               ),
             ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    const Icon(Icons.qr_code_2_rounded,
-                        size: 18, color: Color(0xFF4F46E5)),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        PosLocalization.tr('Default Product Barcode Type',
+            const SizedBox(height: 8),
+            _posToggleRow(
+              isDark: isDark,
+              icon: Icons.view_sidebar_rounded,
+              title: 'Show Product Grid / Catalog Panel on POS',
+              subtitle:
+                  'Turn OFF for barcode-only superstores so Cart gets 100% full width (can also toggle quickly from POS top bar).',
+              value: _showPosProductPanel,
+              onChanged: (val) {
+                setState(() => _showPosProductPanel = val);
+                _applyPosToggle((s) => s.copyWith(showPosProductPanel: val));
+              },
+            ),
+            _posToggleRow(
+              isDark: isDark,
+              icon: Icons.compress_rounded,
+              title: 'Compact Product List Rows',
+              subtitle:
+                  'Shrinks right-side catalog width & row padding so more cart & product items fit cleanly on screen.',
+              value: _compactPosProductList,
+              onChanged: (val) {
+                setState(() => _compactPosProductList = val);
+                _applyPosToggle((s) => s.copyWith(compactPosProductList: val));
+              },
+            ),
+            _posToggleRow(
+              isDark: isDark,
+              icon: Icons.qr_code_scanner_rounded,
+              title: 'Auto-Focus Barcode Scanner Input',
+              subtitle:
+                  'Automatically keeps cursor inside barcode search box after scanning items or completing bills.',
+              value: _autoFocusBarcodeSearch,
+              onChanged: (val) {
+                setState(() => _autoFocusBarcodeSearch = val);
+                _applyPosToggle((s) => s.copyWith(autoFocusBarcodeSearch: val));
+              },
+            ),
+            _posToggleRow(
+              isDark: isDark,
+              icon: Icons.confirmation_number_outlined,
+              title: 'Enable Salesman Counter Token Queue (LAN)',
+              subtitle:
+                  'Allows salesman counters to send bills/tokens directly to Main Cash Counter in real time.',
+              value: _enableCounterTokenQueue,
+              onChanged: (val) {
+                setState(() => _enableCounterTokenQueue = val);
+                _applyPosToggle(
+                    (s) => s.copyWith(enableCounterTokenQueue: val));
+              },
+            ),
+            _posToggleRow(
+              isDark: isDark,
+              icon: Icons.warning_amber_rounded,
+              title: 'Confirm Before Cancel / Clear Cart',
+              subtitle:
+                  'Shows a confirmation dialog before clearing active items from POS cart.',
+              value: _confirmBeforeCancelSale,
+              onChanged: (val) {
+                setState(() => _confirmBeforeCancelSale = val);
+                _applyPosToggle(
+                    (s) => s.copyWith(confirmBeforeCancelSale: val));
+              },
+            ),
+            _posToggleRow(
+              isDark: isDark,
+              icon: Icons.inventory_2_outlined,
+              title: 'Allow Overselling (Sell Zero / Negative Stock)',
+              subtitle:
+                  'When OFF (recommended), prevents adding or selling quantities above available stock.',
+              value: _allowOverselling,
+              onChanged: (val) {
+                setState(() => _allowOverselling = val);
+                _applyPosToggle((s) => s.copyWith(allowOverselling: val));
+              },
+            ),
+            _posToggleRow(
+              isDark: isDark,
+              icon: Icons.print_rounded,
+              title: 'Auto-Print Thermal Receipt After Checkout',
+              subtitle:
+                  'Automatically dispatches bill to default thermal printer immediately when Cash/Card sale finishes.',
+              value: _autoPrintReceipt,
+              onChanged: (val) {
+                setState(() => _autoPrintReceipt = val);
+                _applyPosToggle((s) => s.copyWith(autoPrintReceipt: val));
+              },
+            ),
+            _posToggleRow(
+              isDark: isDark,
+              icon: Icons.soup_kitchen_outlined,
+              title: 'Auto-Print KOT Ticket (Restaurant / Cafe)',
+              subtitle:
+                  'Automatically sends kitchen order tickets on checkout when Restaurant/Cafe mode is active.',
+              value: _autoPrintKot,
+              onChanged: (val) {
+                setState(() => _autoPrintKot = val);
+                _applyPosToggle((s) => s.copyWith(autoPrintKot: val));
+              },
+            ),
+            _posToggleRow(
+              isDark: isDark,
+              icon: Icons.person_pin_outlined,
+              title: PosLocalization.tr(
+                  'Prompt / Allow Customer Name on Walk-in Sales',
+                  settings: widget.settings),
+              subtitle:
+                  'Allows typing customer name on cash walk-in bills without registering an account. Prints on invoice and enables 1-click transfer to customer ledger later.',
+              value: _promptWalkinCustomerName,
+              onChanged: (val) {
+                setState(() => _promptWalkinCustomerName = val);
+                _applyPosToggle(
+                    (s) => s.copyWith(promptWalkinCustomerName: val));
+              },
+            ),
+            const SizedBox(height: 12),
+            // POS Default Print Format Selector
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color:
+                    isDark ? const Color(0xFF1E293B) : const Color(0xFFF1F5F9),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(
+                  color: isDark
+                      ? const Color(0xFF334155)
+                      : const Color(0xFFCBD5E1),
+                ),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      const Icon(Icons.print_outlined,
+                          size: 18, color: Color(0xFF0284C7)),
+                      const SizedBox(width: 8),
+                      Text(
+                        PosLocalization.tr('Default POS Print Format',
                             settings: widget.settings),
                         style: TextStyle(
                           fontSize: 13,
@@ -3103,165 +3070,360 @@ class _SettingsScreenState extends State<SettingsScreen>
                               isDark ? Colors.white : const Color(0xFF0F172A),
                         ),
                       ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  'Automatically pre-selected when adding new products or printing labels. You can still override per product.',
-                  style: TextStyle(
-                    fontSize: 11,
-                    color: isDark
-                        ? const Color(0xFF94A3B8)
-                        : const Color(0xFF64748B),
+                    ],
                   ),
-                ),
-                const SizedBox(height: 10),
-                BarcodeTypeDropdown(
-                  value: _defaultBarcodeType,
-                  decoration: InputDecoration(
-                    isDense: true,
-                    filled: true,
-                    fillColor: isDark ? const Color(0xFF0F172A) : Colors.white,
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(8),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Grocery/Kiryana stores use Thermal receipts. Solar agencies and Medicine distribution agencies use Standard A4/A5 Bills. (Reports always print A4).',
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: isDark
+                          ? const Color(0xFF94A3B8)
+                          : const Color(0xFF64748B),
                     ),
-                    contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 12, vertical: 10),
                   ),
-                  onChanged: (val) {
-                    setState(() => _defaultBarcodeType = val);
-                    _applyPosToggle((s) => s.copyWith(defaultBarcodeType: val));
-                  },
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 14),
-          // Pakistan Payment Methods Toggles Card
-          Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: isDark ? const Color(0xFF1E293B) : const Color(0xFFF1F5F9),
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(
-                color:
-                    isDark ? const Color(0xFF334155) : const Color(0xFFCBD5E1),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: InkWell(
+                          onTap: () {
+                            setState(() => _posDefaultPrintFormat = 'thermal');
+                            _applyPosToggle((s) =>
+                                s.copyWith(posDefaultPrintFormat: 'thermal'));
+                          },
+                          borderRadius: BorderRadius.circular(8),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                                vertical: 10, horizontal: 12),
+                            decoration: BoxDecoration(
+                              color: _posDefaultPrintFormat == 'thermal'
+                                  ? const Color(0xFF0284C7)
+                                      .withValues(alpha: 0.15)
+                                  : Colors.transparent,
+                              borderRadius: BorderRadius.circular(8),
+                              border: Border.all(
+                                color: _posDefaultPrintFormat == 'thermal'
+                                    ? const Color(0xFF0284C7)
+                                    : (isDark
+                                        ? const Color(0xFF475569)
+                                        : const Color(0xFFCBD5E1)),
+                                width:
+                                    _posDefaultPrintFormat == 'thermal' ? 2 : 1,
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Icon(
+                                  Icons.receipt_long,
+                                  size: 16,
+                                  color: _posDefaultPrintFormat == 'thermal'
+                                      ? const Color(0xFF0284C7)
+                                      : (isDark
+                                          ? const Color(0xFF94A3B8)
+                                          : const Color(0xFF64748B)),
+                                ),
+                                const SizedBox(width: 6),
+                                Flexible(
+                                  child: Text(
+                                    'Thermal Receipt (80mm/58mm)',
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight:
+                                          _posDefaultPrintFormat == 'thermal'
+                                              ? FontWeight.bold
+                                              : FontWeight.normal,
+                                      color: _posDefaultPrintFormat == 'thermal'
+                                          ? (isDark
+                                              ? Colors.white
+                                              : const Color(0xFF0284C7))
+                                          : (isDark
+                                              ? const Color(0xFF94A3B8)
+                                              : const Color(0xFF475569)),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: InkWell(
+                          onTap: () {
+                            setState(() => _posDefaultPrintFormat = 'a4');
+                            _applyPosToggle(
+                                (s) => s.copyWith(posDefaultPrintFormat: 'a4'));
+                          },
+                          borderRadius: BorderRadius.circular(8),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                                vertical: 10, horizontal: 12),
+                            decoration: BoxDecoration(
+                              color: _posDefaultPrintFormat == 'a4'
+                                  ? const Color(0xFF10B981)
+                                      .withValues(alpha: 0.15)
+                                  : Colors.transparent,
+                              borderRadius: BorderRadius.circular(8),
+                              border: Border.all(
+                                color: _posDefaultPrintFormat == 'a4'
+                                    ? const Color(0xFF10B981)
+                                    : (isDark
+                                        ? const Color(0xFF475569)
+                                        : const Color(0xFFCBD5E1)),
+                                width: _posDefaultPrintFormat == 'a4' ? 2 : 1,
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Icon(
+                                  Icons.description,
+                                  size: 16,
+                                  color: _posDefaultPrintFormat == 'a4'
+                                      ? const Color(0xFF10B981)
+                                      : (isDark
+                                          ? const Color(0xFF94A3B8)
+                                          : const Color(0xFF64748B)),
+                                ),
+                                const SizedBox(width: 6),
+                                Flexible(
+                                  child: Text(
+                                    'Standard Tax Invoice (A4/A5 Bill)',
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: _posDefaultPrintFormat == 'a4'
+                                          ? FontWeight.bold
+                                          : FontWeight.normal,
+                                      color: _posDefaultPrintFormat == 'a4'
+                                          ? (isDark
+                                              ? Colors.white
+                                              : const Color(0xFF047857))
+                                          : (isDark
+                                              ? const Color(0xFF94A3B8)
+                                              : const Color(0xFF475569)),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
               ),
             ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    const Icon(Icons.account_balance_wallet_rounded,
-                        size: 18, color: Color(0xFF10B981)),
-                    const SizedBox(width: 8),
-                    Text(
-                      PosLocalization.tr('Pakistan POS Payment Methods',
-                          settings: widget.settings),
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.bold,
-                        color: isDark ? Colors.white : const Color(0xFF0F172A),
+            const SizedBox(height: 14),
+            // Default Product Barcode Type Selector
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color:
+                    isDark ? const Color(0xFF1E293B) : const Color(0xFFF1F5F9),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(
+                  color: isDark
+                      ? const Color(0xFF334155)
+                      : const Color(0xFFCBD5E1),
+                ),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      const Icon(Icons.qr_code_2_rounded,
+                          size: 18, color: Color(0xFF4F46E5)),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          PosLocalization.tr('Default Product Barcode Type',
+                              settings: widget.settings),
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.bold,
+                            color:
+                                isDark ? Colors.white : const Color(0xFF0F172A),
+                          ),
+                        ),
                       ),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Automatically pre-selected when adding new products or printing labels. You can still override per product.',
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: isDark
+                          ? const Color(0xFF94A3B8)
+                          : const Color(0xFF64748B),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  BarcodeTypeDropdown(
+                    value: _defaultBarcodeType,
+                    decoration: InputDecoration(
+                      isDense: true,
+                      filled: true,
+                      fillColor:
+                          isDark ? const Color(0xFF0F172A) : Colors.white,
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 12, vertical: 10),
+                    ),
+                    onChanged: (val) {
+                      setState(() => _defaultBarcodeType = val);
+                      _applyPosToggle(
+                          (s) => s.copyWith(defaultBarcodeType: val));
+                    },
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 14),
+            // Pakistan Payment Methods Toggles Card
+            Material(
+              color: isDark ? const Color(0xFF1E293B) : const Color(0xFFF1F5F9),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(10),
+                side: BorderSide(
+                  color: isDark
+                      ? const Color(0xFF334155)
+                      : const Color(0xFFCBD5E1),
+                ),
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        const Icon(Icons.account_balance_wallet_rounded,
+                            size: 18, color: Color(0xFF10B981)),
+                        const SizedBox(width: 8),
+                        Text(
+                          PosLocalization.tr('Pakistan POS Payment Methods',
+                              settings: widget.settings),
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.bold,
+                            color:
+                                isDark ? Colors.white : const Color(0xFF0F172A),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Toggle which payment tender buttons appear at POS checkout. Cash is always available. Disable card if not using card swipe machines.',
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: isDark
+                            ? const Color(0xFF94A3B8)
+                            : const Color(0xFF64748B),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    _posToggleRow(
+                      isDark: isDark,
+                      icon: Icons.credit_card_outlined,
+                      title:
+                          '${PosLocalization.tr('Debit / Credit Card Payment', settings: widget.settings)} [F8]',
+                      subtitle:
+                          'Show Card checkout button (rarely used in local PK retail; off by default).',
+                      value: _enableCardPayment,
+                      onChanged: (val) {
+                        setState(() => _enableCardPayment = val);
+                        _applyPosToggle(
+                            (s) => s.copyWith(enableCardPayment: val));
+                      },
+                    ),
+                    _posToggleRow(
+                      isDark: isDark,
+                      icon: Icons.phone_android_rounded,
+                      title: PosLocalization.tr('EasyPaisa Mobile Account',
+                          settings: widget.settings),
+                      subtitle:
+                          'Enable EasyPaisa tender button and QR in Payment Modal.',
+                      value: _enableEasyPaisa,
+                      onChanged: (val) {
+                        setState(() => _enableEasyPaisa = val);
+                        _applyPosToggle(
+                            (s) => s.copyWith(enableEasyPaisa: val));
+                      },
+                    ),
+                    _posToggleRow(
+                      isDark: isDark,
+                      icon: Icons.account_balance_wallet_outlined,
+                      title: PosLocalization.tr('JazzCash Mobile Account',
+                          settings: widget.settings),
+                      subtitle:
+                          'Enable JazzCash tender button and QR in Payment Modal.',
+                      value: _enableJazzCash,
+                      onChanged: (val) {
+                        setState(() => _enableJazzCash = val);
+                        _applyPosToggle((s) => s.copyWith(enableJazzCash: val));
+                      },
+                    ),
+                    _posToggleRow(
+                      isDark: isDark,
+                      icon: Icons.account_balance_outlined,
+                      title: PosLocalization.tr(
+                          'Direct Bank Transfer / IBFT / Raast',
+                          settings: widget.settings),
+                      subtitle:
+                          'Enable direct bank account & Raast payment tender option.',
+                      value: _enableBankTransfer,
+                      onChanged: (val) {
+                        setState(() => _enableBankTransfer = val);
+                        _applyPosToggle(
+                            (s) => s.copyWith(enableBankTransfer: val));
+                      },
+                    ),
+                    _posToggleRow(
+                      isDark: isDark,
+                      icon: Icons.article_outlined,
+                      title: PosLocalization.tr('Cheque Payment Clearing',
+                          settings: widget.settings),
+                      subtitle:
+                          'Enable Cheque payment with cheque number and clearing date.',
+                      value: _enableChequePayment,
+                      onChanged: (val) {
+                        setState(() => _enableChequePayment = val);
+                        _applyPosToggle(
+                            (s) => s.copyWith(enableChequePayment: val));
+                      },
+                    ),
+                    _posToggleRow(
+                      isDark: isDark,
+                      icon: Icons.menu_book_rounded,
+                      title:
+                          '${PosLocalization.tr('Credit / Khata / Udhaar Sale', settings: widget.settings)} [F6]',
+                      subtitle:
+                          'Enable due/credit sale for registered customers.',
+                      value: _enableCreditSale,
+                      onChanged: (val) {
+                        setState(() => _enableCreditSale = val);
+                        _applyPosToggle(
+                            (s) => s.copyWith(enableCreditSale: val));
+                      },
                     ),
                   ],
                 ),
-                const SizedBox(height: 4),
-                Text(
-                  'Toggle which payment tender buttons appear at POS checkout. Cash is always available. Disable card if not using card swipe machines.',
-                  style: TextStyle(
-                    fontSize: 11,
-                    color: isDark
-                        ? const Color(0xFF94A3B8)
-                        : const Color(0xFF64748B),
-                  ),
-                ),
-                const SizedBox(height: 8),
-                _posToggleRow(
-                  isDark: isDark,
-                  icon: Icons.credit_card_outlined,
-                  title:
-                      '${PosLocalization.tr('Debit / Credit Card Payment', settings: widget.settings)} [F8]',
-                  subtitle:
-                      'Show Card checkout button (rarely used in local PK retail; off by default).',
-                  value: _enableCardPayment,
-                  onChanged: (val) {
-                    setState(() => _enableCardPayment = val);
-                    _applyPosToggle((s) => s.copyWith(enableCardPayment: val));
-                  },
-                ),
-                _posToggleRow(
-                  isDark: isDark,
-                  icon: Icons.phone_android_rounded,
-                  title: PosLocalization.tr('EasyPaisa Mobile Account',
-                      settings: widget.settings),
-                  subtitle:
-                      'Enable EasyPaisa tender button and QR in Payment Modal.',
-                  value: _enableEasyPaisa,
-                  onChanged: (val) {
-                    setState(() => _enableEasyPaisa = val);
-                    _applyPosToggle((s) => s.copyWith(enableEasyPaisa: val));
-                  },
-                ),
-                _posToggleRow(
-                  isDark: isDark,
-                  icon: Icons.account_balance_wallet_outlined,
-                  title: PosLocalization.tr('JazzCash Mobile Account',
-                      settings: widget.settings),
-                  subtitle:
-                      'Enable JazzCash tender button and QR in Payment Modal.',
-                  value: _enableJazzCash,
-                  onChanged: (val) {
-                    setState(() => _enableJazzCash = val);
-                    _applyPosToggle((s) => s.copyWith(enableJazzCash: val));
-                  },
-                ),
-                _posToggleRow(
-                  isDark: isDark,
-                  icon: Icons.account_balance_outlined,
-                  title: PosLocalization.tr(
-                      'Direct Bank Transfer / IBFT / Raast',
-                      settings: widget.settings),
-                  subtitle:
-                      'Enable direct bank account & Raast payment tender option.',
-                  value: _enableBankTransfer,
-                  onChanged: (val) {
-                    setState(() => _enableBankTransfer = val);
-                    _applyPosToggle((s) => s.copyWith(enableBankTransfer: val));
-                  },
-                ),
-                _posToggleRow(
-                  isDark: isDark,
-                  icon: Icons.article_outlined,
-                  title: PosLocalization.tr('Cheque Payment Clearing',
-                      settings: widget.settings),
-                  subtitle:
-                      'Enable Cheque payment with cheque number and clearing date.',
-                  value: _enableChequePayment,
-                  onChanged: (val) {
-                    setState(() => _enableChequePayment = val);
-                    _applyPosToggle(
-                        (s) => s.copyWith(enableChequePayment: val));
-                  },
-                ),
-                _posToggleRow(
-                  isDark: isDark,
-                  icon: Icons.menu_book_rounded,
-                  title:
-                      '${PosLocalization.tr('Credit / Khata / Udhaar Sale', settings: widget.settings)} [F6]',
-                  subtitle: 'Enable due/credit sale for registered customers.',
-                  value: _enableCreditSale,
-                  onChanged: (val) {
-                    setState(() => _enableCreditSale = val);
-                    _applyPosToggle((s) => s.copyWith(enableCreditSale: val));
-                  },
-                ),
-              ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
+import '../../widgets/app_toast.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import '../../models/models.dart';
@@ -399,7 +400,7 @@ class _PurchaseOrdersScreenState extends State<PurchaseOrdersScreen> {
       if (qty - recv > 0.0001) pendingIndices.add(i);
     }
     if (pendingIndices.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppToast.of(context).showSnackBar(
         SnackBar(
             content: Text(PosLocalization.tr(
                 'All items on this Purchase Order have already been received.'))),
@@ -674,7 +675,7 @@ class _PurchaseOrdersScreenState extends State<PurchaseOrdersScreen> {
                           );
                           if (ctx.mounted) Navigator.pop(ctx);
                           if (mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
+                            AppToast.of(context).showSnackBar(
                               SnackBar(
                                 content: Text(
                                     'Goods received and stock updated for ${po.refNo}'),
@@ -686,7 +687,7 @@ class _PurchaseOrdersScreenState extends State<PurchaseOrdersScreen> {
                         } catch (e) {
                           setDlg(() => receiving = false);
                           if (mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
+                            AppToast.of(context).showSnackBar(
                               SnackBar(
                                   content: Text('$e'),
                                   backgroundColor: Colors.red),
@@ -756,7 +757,7 @@ class _PurchaseOrdersScreenState extends State<PurchaseOrdersScreen> {
     );
 
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
+    AppToast.of(context).showSnackBar(
       SnackBar(
         content: Text(
             'PO PDF saved (${savedFile.path.split('\\').last}), email client launched & summary copied!'),
@@ -878,12 +879,13 @@ class _PurchaseOrdersScreenState extends State<PurchaseOrdersScreen> {
             ),
             const SizedBox(height: 16),
             Expanded(
-              child: Container(
-                decoration: BoxDecoration(
-                  color: cardBg,
+              child: Material(
+                color: cardBg,
+                shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: borderColor),
+                  side: BorderSide(color: borderColor),
                 ),
+                clipBehavior: Clip.antiAlias,
                 child: Column(
                   children: [
                     Expanded(

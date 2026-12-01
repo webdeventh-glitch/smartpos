@@ -1,6 +1,8 @@
 import 'dart:convert';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import '../core/money.dart';
 import '../models/models.dart';
+import '../services/database_service.dart';
 import 'base_repository.dart';
 
 abstract class IPurchaseRepository {
@@ -60,7 +62,9 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
       final nowStr = DateTime.now().toIso8601String();
       await enforceFiscalLock(txn, nowStr);
       final rows = await txn.query('purchases',
-          where: 'id = ?', whereArgs: [purchaseId], limit: 1);
+          where: 'id = ? AND deleted_at IS NULL',
+          whereArgs: [purchaseId],
+          limit: 1);
       if (rows.isEmpty) throw Exception('Purchase #$purchaseId not found');
       final purchase = Purchase.fromMap(rows.first);
 
@@ -139,7 +143,6 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
   }
 
   @override
-  @override
   Future<int> createPurchase({
     required Purchase purchase,
     required List<Map<String, dynamic>> items,
@@ -156,7 +159,7 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
       }
       final purchaseId = await txn.insert('purchases', purchaseMap);
 
-      await _applyPurchaseEffects(
+      final affectedProductIds = await _applyPurchaseEffects(
         txn,
         purchaseId: purchaseId,
         purchase: purchase,
@@ -166,23 +169,26 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
         chequeDueDate: chequeDueDate,
       );
 
-      // Queue for live MySQL sync
-      await txn.insert('sync_queue', {
-        'entity_type': 'purchase',
-        'entity_id': purchaseId.toString(),
-        'action': 'create',
-        'payload_json': jsonEncode({
+      // Queue purchase & authoritative post-mutation product snapshots for live MySQL sync
+      await queueSyncItemInTxn(
+        txn,
+        entityType: 'purchase',
+        entityId: purchaseId.toString(),
+        action: 'create',
+        payload: {
           'purchase': purchase.toMap()..['id'] = purchaseId,
           'items': items,
-        }),
-        'status': 'pending',
-        'retry_count': 0,
-        'created_at': DateTime.now().toIso8601String(),
-      });
+        },
+      );
+      await queueProductSnapshotsInTxn(txn, affectedProductIds);
 
       return purchaseId;
     });
-    dbService.triggerAsyncMySqlSync();
+    notifySyncAndRealtime(
+      stockChanged: purchase.status.trim().toLowerCase() == 'received',
+      source: 'purchase_create',
+      extra: {'purchaseId': purchaseId},
+    );
     await recordActivity(
       action: 'created',
       entityType: 'purchase',
@@ -215,25 +221,45 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
     final updated = await db.transaction((txn) async {
       await enforceFiscalLock(txn, purchase.createdAt);
       final rows = await txn.query('purchases',
-          where: 'id = ?', whereArgs: [purchaseId], limit: 1);
+          where: 'id = ? AND deleted_at IS NULL',
+          whereArgs: [purchaseId],
+          limit: 1);
       if (rows.isEmpty) return false;
 
       final oldPurchase = Purchase.fromMap(rows.first);
       await enforceFiscalLock(txn, oldPurchase.createdAt);
-      final wasReceived = oldPurchase.status == 'received';
+      final wasReceived = oldPurchase.status.trim().toLowerCase() == 'received';
+      final willBeReceived = purchase.status.trim().toLowerCase() == 'received';
+      final affectedProductIds = <int>{};
+
+      // Guard: Do not allow editing a received purchase if its stock/batches
+      // have already been sold/consumed below the net stock reduction.
+      if (wasReceived) {
+        final oldLocId =
+            oldPurchase.locationId > 0 ? oldPurchase.locationId : 1;
+        final newLocId = purchase.locationId > 0 ? purchase.locationId : 1;
+        await _assertPurchaseStockReversible(
+          txn,
+          purchase: oldPurchase,
+          oldItems: oldPurchase.getItems(),
+          newItems: (willBeReceived && newLocId == oldLocId) ? items : const [],
+          actionLabel: 'modify',
+        );
+      }
 
       // 1. Reverse prior stock & branch location stock if previously received
       if (wasReceived) {
         final oldLocId =
             oldPurchase.locationId > 0 ? oldPurchase.locationId : 1;
         for (final item in oldPurchase.getItems()) {
-          final productId = item['product_id'] as int?;
+          final productId = await _resolvePurchaseProductId(txn, item);
           final variationId = item['variation_id'] as int?;
           final qty = (item['quantity'] as num?)?.toDouble() ?? 1.0;
           final bonusQty = (item['bonus_quantity'] as num?)?.toDouble() ?? 0.0;
           final unitMult = (item['unit_multiplier'] as num?)?.toDouble() ?? 1.0;
           final stockDelta = (qty + bonusQty) * (unitMult > 0 ? unitMult : 1.0);
           if (productId != null) {
+            affectedProductIds.add(productId);
             await adjustLocationStock(
               txn,
               productId: productId,
@@ -291,7 +317,7 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
           where: 'id = ?', whereArgs: [purchaseId]);
 
       // 6. Apply new stock, batch/serial, supplier balance, and payment effects
-      await _applyPurchaseEffects(
+      final newAffectedIds = await _applyPurchaseEffects(
         txn,
         purchaseId: purchaseId,
         purchase: purchase,
@@ -300,20 +326,20 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
         bankName: bankName,
         chequeDueDate: chequeDueDate,
       );
+      affectedProductIds.addAll(newAffectedIds);
 
-      // 7. Queue for live MySQL sync
-      await txn.insert('sync_queue', {
-        'entity_type': 'purchase',
-        'entity_id': purchaseId.toString(),
-        'action': 'update',
-        'payload_json': jsonEncode({
+      // 7. Queue purchase & updated product snapshots for live MySQL sync
+      await queueSyncItemInTxn(
+        txn,
+        entityType: 'purchase',
+        entityId: purchaseId.toString(),
+        action: 'update',
+        payload: {
           'purchase': purchaseMap,
           'items': items,
-        }),
-        'status': 'pending',
-        'retry_count': 0,
-        'created_at': DateTime.now().toIso8601String(),
-      });
+        },
+      );
+      await queueProductSnapshotsInTxn(txn, affectedProductIds);
 
       await recordActivity(
         action: 'updated',
@@ -337,12 +363,56 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
     });
 
     if (updated) {
-      dbService.triggerAsyncMySqlSync();
+      notifySyncAndRealtime(
+        stockChanged: true,
+        source: 'purchase_update',
+        extra: {'purchaseId': purchaseId},
+      );
     }
     return updated;
   }
 
-  Future<void> _applyPurchaseEffects(
+  Future<int?> _resolvePurchaseProductId(
+    dynamic txn,
+    Map<String, dynamic> item,
+  ) async {
+    final rawId = item['product_id'];
+    final int? pid = rawId is int
+        ? rawId
+        : (rawId is num
+            ? rawId.toInt()
+            : int.tryParse(rawId?.toString() ?? ''));
+    if (pid != null) {
+      final rows = await txn.query('products',
+          columns: ['id'], where: 'id = ?', whereArgs: [pid], limit: 1);
+      if (rows.isNotEmpty) return pid;
+    }
+    final sku = (item['sku'] ?? '').toString().trim();
+    if (sku.isNotEmpty) {
+      final rows = await txn.query(
+        'products',
+        columns: ['id'],
+        where: 'sku = ? COLLATE NOCASE OR barcode = ? COLLATE NOCASE',
+        whereArgs: [sku, sku],
+        limit: 1,
+      );
+      if (rows.isNotEmpty) return (rows.first['id'] as num?)?.toInt();
+    }
+    final name = (item['product_name'] ?? '').toString().trim();
+    if (name.isNotEmpty) {
+      final rows = await txn.query(
+        'products',
+        columns: ['id'],
+        where: 'name = ? COLLATE NOCASE',
+        whereArgs: [name],
+        limit: 1,
+      );
+      if (rows.isNotEmpty) return (rows.first['id'] as num?)?.toInt();
+    }
+    return null;
+  }
+
+  Future<Set<int>> _applyPurchaseEffects(
     dynamic txn, {
     required int purchaseId,
     required Purchase purchase,
@@ -351,7 +421,8 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
     String bankName = '',
     String chequeDueDate = '',
   }) async {
-    final isReceived = purchase.status == 'received';
+    final isReceived = purchase.status.trim().toLowerCase() == 'received';
+    final affectedProductIds = <int>{};
     final bsMethodRows = await txn.query(
       'business_settings',
       columns: ['stock_accounting_method'],
@@ -367,7 +438,7 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
         rawMethod == 'AVCO' || rawMethod.contains('AVERAGE');
 
     for (var item in items) {
-      final productId = item['product_id'] as int?;
+      final productId = await _resolvePurchaseProductId(txn, item);
       final variationId = item['variation_id'] as int?;
       final qty = (item['quantity'] as num).toDouble();
       final bonusQty = (item['bonus_quantity'] as num?)?.toDouble() ?? 0.0;
@@ -388,6 +459,7 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
 
       if (productId != null) {
         if (isReceived) {
+          affectedProductIds.add(productId);
           double? resolvedCost = baseUnitCost;
           if (baseUnitCost != null &&
               useWeightedAverageCost &&
@@ -487,10 +559,17 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
 
           // If expiry date or batch is provided, update product metadata
           if (expDate != null && expDate.isNotEmpty) {
-            await txn.rawUpdate(
-              'UPDATE products SET expiry_date = ?, batch_number = COALESCE(NULLIF(batch_number, \'\'), ?) WHERE id = ?',
-              [expDate, batchNo ?? '', productId],
-            );
+            if (batchNo != null && batchNo.isNotEmpty) {
+              await txn.rawUpdate(
+                'UPDATE products SET expiry_date = ?, batch_number = ? WHERE id = ?',
+                [expDate, batchNo, productId],
+              );
+            } else {
+              await txn.rawUpdate(
+                'UPDATE products SET expiry_date = ? WHERE id = ?',
+                [expDate, productId],
+              );
+            }
           } else if (batchNo != null && batchNo.isNotEmpty) {
             await txn.rawUpdate(
               'UPDATE products SET batch_number = ? WHERE id = ?',
@@ -504,6 +583,8 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
         final startSerial = item['start_serial'] as String? ?? '';
         final endSerial = item['end_serial'] as String? ?? '';
         final warrantyMonths = (item['warranty_months'] as num?)?.toInt() ?? 0;
+        final safeLocId = purchase.locationId > 0 ? purchase.locationId : 1;
+        final batchPurchaseCost = baseUnitCost ?? unitCost ?? 0.0;
 
         if (serialsList.isNotEmpty) {
           final prodRow = await txn.query('products',
@@ -529,9 +610,10 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
               'warranty_months': warrantyMonths,
               'status': isReceived ? 'in_stock' : purchase.status,
               'purchase_id': purchaseId,
-              'location_id': purchase.locationId,
-              'purchase_price': unitCost ?? 0.0,
+              'location_id': safeLocId,
+              'purchase_price': batchPurchaseCost,
               'selling_price': sellingPrice ?? 0.0,
+              'quantity': isReceived ? 1.0 : 0.0,
               'notes': (startSerial.isNotEmpty && endSerial.isNotEmpty)
                   ? 'Lot: $batchNo ($startSerial - $endSerial)'
                   : 'Recorded via Purchase ${purchase.refNo}',
@@ -558,9 +640,10 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
             'warranty_months': warrantyMonths,
             'status': isReceived ? 'in_stock' : purchase.status,
             'purchase_id': purchaseId,
-            'location_id': purchase.locationId,
-            'purchase_price': unitCost ?? 0.0,
+            'location_id': safeLocId,
+            'purchase_price': batchPurchaseCost,
             'selling_price': sellingPrice ?? 0.0,
+            'quantity': isReceived ? stockDelta : 0.0,
             'notes': (startSerial.isNotEmpty && endSerial.isNotEmpty)
                 ? 'Lot Range: $startSerial - $endSerial'
                 : 'Recorded via Purchase ${purchase.refNo}',
@@ -619,27 +702,30 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
         'cheque_status': isCheque ? 'pending' : '',
       });
     }
+    return affectedProductIds;
   }
 
   /// Update purchase status (e.g. 'ordered' -> 'received', 'pending' -> 'received', or revert)
   Future<bool> updatePurchaseStatus(int purchaseId, String newStatus) async {
     requirePermission('purchase.edit', anyOf: const ['purchase.create']);
+    final normalizedNewStatus = newStatus.trim().toLowerCase();
     return await db.transaction((txn) async {
       final rows = await txn.query('purchases',
           where: 'id = ?', whereArgs: [purchaseId], limit: 1);
       if (rows.isEmpty) return false;
       final purchase = Purchase.fromMap(rows.first);
       await enforceFiscalLock(txn, purchase.createdAt);
-      final oldStatus = purchase.status;
-      if (oldStatus == newStatus) return true;
+      final oldStatus = purchase.status.trim().toLowerCase();
+      if (oldStatus == normalizedNewStatus) return true;
 
       final items = purchase.getItems();
       final locId = purchase.locationId > 0 ? purchase.locationId : 1;
+      final affectedProductIds = <int>{};
 
       // 1. Transitioning TO received from non-received:
-      if (oldStatus != 'received' && newStatus == 'received') {
+      if (oldStatus != 'received' && normalizedNewStatus == 'received') {
         for (final item in items) {
-          final productId = item['product_id'] as int?;
+          final productId = await _resolvePurchaseProductId(txn, item);
           final variationId = item['variation_id'] as int?;
           final qty = (item['quantity'] as num?)?.toDouble() ?? 1.0;
           final alreadyRecv = oldStatus == 'partial'
@@ -665,6 +751,7 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
               (item['expiry_date'] ?? item['exp_date'])?.toString().trim();
 
           if (productId != null) {
+            affectedProductIds.add(productId);
             if (variationId != null) {
               if (unitCost != null &&
                   sellingPrice != null &&
@@ -711,18 +798,46 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
             item['received_quantity'] = qty;
 
             if (expDate != null && expDate.isNotEmpty) {
+              if (batchNo != null && batchNo.isNotEmpty) {
+                await txn.rawUpdate(
+                  'UPDATE products SET expiry_date = ?, batch_number = ? WHERE id = ?',
+                  [expDate, batchNo, productId],
+                );
+              } else {
+                await txn.rawUpdate(
+                  'UPDATE products SET expiry_date = ? WHERE id = ?',
+                  [expDate, productId],
+                );
+              }
+            } else if (batchNo != null && batchNo.isNotEmpty) {
               await txn.rawUpdate(
-                'UPDATE products SET expiry_date = ?, batch_number = COALESCE(NULLIF(batch_number, \'\'), ?) WHERE id = ?',
-                [expDate, batchNo ?? '', productId],
+                'UPDATE products SET batch_number = ? WHERE id = ?',
+                [batchNo, productId],
+              );
+            }
+
+            // Activate and restore stock quantity on matching batch/serial rows
+            if (batchNo != null && batchNo.isNotEmpty && stockDelta > 0) {
+              await txn.rawUpdate(
+                'UPDATE product_serials_batches '
+                'SET status = \'in_stock\', quantity = ?, location_id = ? '
+                'WHERE purchase_id = ? AND product_id = ? AND batch_number = ? '
+                'AND COALESCE(serial_number_1, \'\') = \'\' '
+                'AND COALESCE(serial_number_2, \'\') = \'\'',
+                [stockDelta, locId, purchaseId, productId, batchNo],
               );
             }
           }
         }
 
-        // Activate serial/batch entries
+        // Activate serial entries (quantity = 1.0 per serial) & any remaining rows
         await txn.rawUpdate(
-          'UPDATE product_serials_batches SET status = \'in_stock\' WHERE purchase_id = ?',
-          [purchaseId],
+          'UPDATE product_serials_batches '
+          'SET status = \'in_stock\', '
+          'quantity = CASE WHEN COALESCE(serial_number_1, \'\') != \'\' OR COALESCE(serial_number_2, \'\') != \'\' THEN 1.0 ELSE CASE WHEN quantity <= 0 THEN 1.0 ELSE quantity END END, '
+          'location_id = CASE WHEN COALESCE(location_id, 0) <= 0 THEN ? ELSE location_id END '
+          'WHERE purchase_id = ?',
+          [locId, purchaseId],
         );
 
         // Add due amount to supplier balance (skip if PO already billed via partial GRNs)
@@ -736,15 +851,22 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
         }
       }
       // 2. Transitioning FROM received to non-received:
-      else if (oldStatus == 'received' && newStatus != 'received') {
+      else if (oldStatus == 'received' && normalizedNewStatus != 'received') {
+        await _assertPurchaseStockReversible(
+          txn,
+          purchase: purchase,
+          oldItems: items,
+          actionLabel: 'revert status of',
+        );
         for (final item in items) {
-          final productId = item['product_id'] as int?;
+          final productId = await _resolvePurchaseProductId(txn, item);
           final variationId = item['variation_id'] as int?;
           final qty = (item['quantity'] as num?)?.toDouble() ?? 1.0;
           final bonusQty = (item['bonus_quantity'] as num?)?.toDouble() ?? 0.0;
           final unitMult = (item['unit_multiplier'] as num?)?.toDouble() ?? 1.0;
           final stockDelta = (qty + bonusQty) * (unitMult > 0 ? unitMult : 1.0);
           if (productId != null) {
+            affectedProductIds.add(productId);
             await adjustLocationStock(
               txn,
               productId: productId,
@@ -760,10 +882,10 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
           }
         }
 
-        // Deactivate serial/batch entries
+        // Deactivate serial/batch entries and zero out their available quantity
         await txn.rawUpdate(
-          'UPDATE product_serials_batches SET status = ? WHERE purchase_id = ?',
-          [newStatus, purchaseId],
+          'UPDATE product_serials_batches SET status = ?, quantity = 0.0 WHERE purchase_id = ?',
+          [normalizedNewStatus, purchaseId],
         );
 
         // Revert supplier balance without erasing advance credit
@@ -781,23 +903,30 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
       await txn.update(
         'purchases',
         {
-          'status': newStatus,
+          'status': normalizedNewStatus,
           'items_json': jsonEncode(items),
         },
         where: 'id = ?',
         whereArgs: [purchaseId],
       );
 
-      // Queue for live MySQL sync
-      await txn.insert('sync_queue', {
-        'entity_type': 'purchase',
-        'entity_id': purchaseId.toString(),
-        'action': 'update_status',
-        'payload_json': jsonEncode({'id': purchaseId, 'status': newStatus}),
-        'status': 'pending',
-        'retry_count': 0,
-        'created_at': DateTime.now().toIso8601String(),
-      });
+      // Queue purchase status & authoritative product snapshots for live MySQL sync
+      final updatedPurchaseMap = Map<String, dynamic>.from(rows.first)
+        ..['status'] = normalizedNewStatus
+        ..['items_json'] = jsonEncode(items);
+      await queueSyncItemInTxn(
+        txn,
+        entityType: 'purchase',
+        entityId: purchaseId.toString(),
+        action: 'update_status',
+        payload: {
+          'id': purchaseId,
+          'ref_no': purchase.refNo,
+          'status': normalizedNewStatus,
+          'purchase': updatedPurchaseMap,
+        },
+      );
+      await queueProductSnapshotsInTxn(txn, affectedProductIds);
 
       return true;
     }).then((ok) async {
@@ -806,34 +935,198 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
           action: 'updated',
           entityType: 'purchase',
           entityId: purchaseId,
-          newValues: {'status': newStatus},
+          newValues: {'status': normalizedNewStatus},
+        );
+        notifySyncAndRealtime(
+          stockChanged: true,
+          source: 'purchase_status',
+          extra: {'purchaseId': purchaseId},
         );
       }
       return ok;
     });
   }
 
-  Future<bool> deletePurchase(int purchaseId) async {
+  /// Default ERP integrity guard: blocks deleting, reverting, or reducing a
+  /// received purchase when any of its received stock/batches has already been
+  /// sold, returned, or transferred (preventing negative stock & corrupted COGS).
+  Future<void> _assertPurchaseStockReversible(
+    DatabaseExecutor txn, {
+    required Purchase purchase,
+    required List<Map<String, dynamic>> oldItems,
+    List<Map<String, dynamic>> newItems = const [],
+    required String actionLabel,
+  }) async {
+    if (DatabaseService.suppressSync) return;
+    final purchaseId = purchase.id;
+    if (purchaseId == null) return;
+
+    // 1. Block if linked Purchase Returns exist
+    final returnRows = await txn.rawQuery(
+      'SELECT COUNT(*) AS cnt FROM purchase_returns WHERE purchase_id = ?',
+      [purchaseId],
+    );
+    final returnCount = (returnRows.first['cnt'] as num?)?.toInt() ?? 0;
+    if (returnCount > 0) {
+      throw StateError(
+        'Cannot $actionLabel purchase "${purchase.refNo}" because $returnCount linked Purchase Return(s) exist. '
+        'Remove or settle the linked return(s) first.',
+      );
+    }
+
+    // 2. Block if any serials/batches from this purchase were already sold
+    final soldBatchRows = await txn.rawQuery(
+      "SELECT COUNT(*) AS cnt FROM product_serials_batches "
+      "WHERE purchase_id = ? AND (sale_id IS NOT NULL OR LOWER(COALESCE(status, '')) = 'sold')",
+      [purchaseId],
+    );
+    final soldBatchCount = (soldBatchRows.first['cnt'] as num?)?.toInt() ?? 0;
+    if (soldBatchCount > 0) {
+      throw StateError(
+        'Cannot $actionLabel purchase "${purchase.refNo}" because serialized/batch items from this purchase have already been sold. '
+        'Use Purchase Return or Sale Return instead.',
+      );
+    }
+
+    // 3. Aggregate net base-unit stock reduction per product & variation
+    final oldQtyByProd = <int, double>{};
+    final oldQtyByVar = <int, double>{};
+    for (final item in oldItems) {
+      final pid = await _resolvePurchaseProductId(txn, item);
+      if (pid == null) continue;
+      final qty = (item['quantity'] as num?)?.toDouble() ?? 1.0;
+      final bonus = (item['bonus_quantity'] as num?)?.toDouble() ?? 0.0;
+      final mult = (item['unit_multiplier'] as num?)?.toDouble() ?? 1.0;
+      final baseQty = (qty + bonus) * (mult > 0 ? mult : 1.0);
+      oldQtyByProd[pid] = (oldQtyByProd[pid] ?? 0.0) + baseQty;
+      final vid = item['variation_id'] as int?;
+      if (vid != null) {
+        oldQtyByVar[vid] = (oldQtyByVar[vid] ?? 0.0) + baseQty;
+      }
+    }
+
+    final newQtyByProd = <int, double>{};
+    final newQtyByVar = <int, double>{};
+    for (final item in newItems) {
+      final pid = await _resolvePurchaseProductId(txn, item);
+      if (pid == null) continue;
+      final qty = (item['quantity'] as num?)?.toDouble() ?? 1.0;
+      final bonus = (item['bonus_quantity'] as num?)?.toDouble() ?? 0.0;
+      final mult = (item['unit_multiplier'] as num?)?.toDouble() ?? 1.0;
+      final baseQty = (qty + bonus) * (mult > 0 ? mult : 1.0);
+      newQtyByProd[pid] = (newQtyByProd[pid] ?? 0.0) + baseQty;
+      final vid = item['variation_id'] as int?;
+      if (vid != null) {
+        newQtyByVar[vid] = (newQtyByVar[vid] ?? 0.0) + baseQty;
+      }
+    }
+
+    final locId = purchase.locationId > 0 ? purchase.locationId : 1;
+    String fmt(double v) =>
+        v % 1 == 0 ? v.toInt().toString() : v.toStringAsFixed(2);
+
+    for (final entry in oldQtyByProd.entries) {
+      final pid = entry.key;
+      final netReduction = entry.value - (newQtyByProd[pid] ?? 0.0);
+      if (netReduction <= 0.0001) continue;
+
+      final prodRows = await txn.query(
+        'products',
+        columns: ['name', 'stock_quantity', 'manage_stock'],
+        where: 'id = ?',
+        whereArgs: [pid],
+        limit: 1,
+      );
+      if (prodRows.isEmpty) continue;
+      final manageStock = (prodRows.first['manage_stock'] as int? ?? 1) != 0;
+      if (!manageStock) continue;
+      final prodName = (prodRows.first['name'] as String?) ?? 'Product #$pid';
+      final globalQty =
+          (prodRows.first['stock_quantity'] as num?)?.toDouble() ?? 0.0;
+
+      if (globalQty + 0.0001 < netReduction) {
+        throw StateError(
+          'Cannot $actionLabel purchase "${purchase.refNo}": stock for "$prodName" has already been sold or consumed '
+          '(Available: ${fmt(globalQty)}, Required to reverse: ${fmt(netReduction)}). '
+          'Use Purchase Return instead to keep inventory and profit accurate.',
+        );
+      }
+
+      final locRows = await txn.query(
+        'product_locations',
+        columns: ['qty_available'],
+        where: 'product_id = ? AND location_id = ?',
+        whereArgs: [pid, locId],
+        limit: 1,
+      );
+      if (locRows.isNotEmpty) {
+        final locQty =
+            (locRows.first['qty_available'] as num?)?.toDouble() ?? 0.0;
+        if (locQty + 0.0001 < netReduction) {
+          throw StateError(
+            'Cannot $actionLabel purchase "${purchase.refNo}": branch stock for "$prodName" is only ${fmt(locQty)} '
+            '(Required to reverse: ${fmt(netReduction)}). Stock has already been sold or transferred — use Purchase Return instead.',
+          );
+        }
+      }
+    }
+
+    for (final entry in oldQtyByVar.entries) {
+      final vid = entry.key;
+      final netReduction = entry.value - (newQtyByVar[vid] ?? 0.0);
+      if (netReduction <= 0.0001) continue;
+      final vRows = await txn.query(
+        'variations',
+        columns: ['name', 'stock_quantity'],
+        where: 'id = ?',
+        whereArgs: [vid],
+        limit: 1,
+      );
+      if (vRows.isEmpty) continue;
+      final varQty = (vRows.first['stock_quantity'] as num?)?.toDouble() ?? 0.0;
+      if (varQty + 0.0001 < netReduction) {
+        final vName = (vRows.first['name'] as String?) ?? 'Variation #$vid';
+        throw StateError(
+          'Cannot $actionLabel purchase "${purchase.refNo}": variation "$vName" has already been sold or consumed '
+          '(Available: ${fmt(varQty)}, Required to reverse: ${fmt(netReduction)}). Use Purchase Return instead.',
+        );
+      }
+    }
+  }
+
+  Future<bool> deletePurchase(int purchaseId, {String? reason}) async {
     requirePermission('purchase.delete');
-    return await db.transaction((txn) async {
+    bool wasReceivedFlag = false;
+    final deleted = await db.transaction((txn) async {
       final rows = await txn.query('purchases',
-          where: 'id = ?', whereArgs: [purchaseId], limit: 1);
+          where: 'id = ? AND deleted_at IS NULL',
+          whereArgs: [purchaseId],
+          limit: 1);
       if (rows.isEmpty) return false;
       final purchase = Purchase.fromMap(rows.first);
       await enforceFiscalLock(txn, purchase.createdAt);
-      final wasReceived = purchase.status == 'received';
+      final wasReceived = purchase.status.trim().toLowerCase() == 'received';
+      wasReceivedFlag = wasReceived;
+      final affectedProductIds = <int>{};
 
-      // 1. Reverse stock & branch location stock if goods were received into inventory
+      // 1. Guard & reverse stock + branch location stock if goods were received into inventory
       if (wasReceived) {
+        await _assertPurchaseStockReversible(
+          txn,
+          purchase: purchase,
+          oldItems: purchase.getItems(),
+          actionLabel: 'delete',
+        );
         final locId = purchase.locationId > 0 ? purchase.locationId : 1;
         for (final item in purchase.getItems()) {
-          final productId = item['product_id'] as int?;
+          final productId = await _resolvePurchaseProductId(txn, item);
           final variationId = item['variation_id'] as int?;
           final qty = (item['quantity'] as num?)?.toDouble() ?? 1.0;
           final bonusQty = (item['bonus_quantity'] as num?)?.toDouble() ?? 0.0;
           final unitMult = (item['unit_multiplier'] as num?)?.toDouble() ?? 1.0;
           final stockDelta = (qty + bonusQty) * (unitMult > 0 ? unitMult : 1.0);
           if (productId != null) {
+            affectedProductIds.add(productId);
             await adjustLocationStock(
               txn,
               productId: productId,
@@ -929,20 +1222,18 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
           where: 'ref_no = ? AND payment_type = ?',
           whereArgs: [purchase.refNo, 'pay']);
 
-      // 6. Delete purchase
-      await txn.delete('purchases', where: 'id = ?', whereArgs: [purchaseId]);
+      // 6. Soft-delete purchase (preserves audit trail while excluding from active queries/reports)
+      await softDeleteRow(txn, 'purchases', purchaseId, reason: reason);
 
-      // 7. Sync queue
-      await txn.insert('sync_queue', {
-        'entity_type': 'purchase',
-        'entity_id': purchaseId.toString(),
-        'action': 'delete',
-        'payload_json':
-            jsonEncode({'id': purchaseId, 'ref_no': purchase.refNo}),
-        'status': 'pending',
-        'retry_count': 0,
-        'created_at': DateTime.now().toIso8601String(),
-      });
+      // 7. Sync queue (purchase delete + reversed product snapshots)
+      await queueSyncItemInTxn(
+        txn,
+        entityType: 'purchase',
+        entityId: purchaseId.toString(),
+        action: 'delete',
+        payload: {'id': purchaseId, 'ref_no': purchase.refNo},
+      );
+      await queueProductSnapshotsInTxn(txn, affectedProductIds);
 
       await recordActivity(
         action: 'deleted',
@@ -958,11 +1249,23 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
 
       return true;
     });
+    if (deleted) {
+      notifySyncAndRealtime(
+        stockChanged: wasReceivedFlag,
+        source: 'purchase_delete',
+        extra: {'purchaseId': purchaseId},
+      );
+    }
+    return deleted;
   }
 
   @override
   Future<List<Purchase>> getPurchases() async {
-    final rows = await db.query('purchases', orderBy: 'id DESC');
+    final rows = await db.query(
+      'purchases',
+      where: 'deleted_at IS NULL',
+      orderBy: 'id DESC',
+    );
     return rows.map((e) => Purchase.fromMap(e)).toList();
   }
 
@@ -979,7 +1282,7 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
   }) async {
     final safePage = page < 1 ? 1 : page;
     final safePageSize = pageSize < 1 ? 25 : pageSize;
-    final baseConditions = <String>[];
+    final baseConditions = <String>['deleted_at IS NULL'];
     final baseArgs = <dynamic>[];
 
     if (purchaseOrdersOnly == true) {
@@ -1056,6 +1359,7 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
         COALESCE(SUM(CASE WHEN status = 'ordered' THEN 1 ELSE 0 END), 0) AS ordered_count,
         COALESCE(SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END), 0) AS pending_count
       FROM purchases
+      WHERE deleted_at IS NULL AND COALESCE(is_purchase_order, 0) = 0
     ''');
     final r = rows.first;
     return {
@@ -1145,6 +1449,7 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
         'items_json': jsonEncode(pr.items.map((i) => i.toMap()).toList()),
       };
       final id = await txn.insert('purchase_returns', map);
+      final affectedProductIds = <int>{};
       for (final item in pr.items) {
         final itemMap = item.toMap();
         itemMap['return_id'] = id;
@@ -1152,6 +1457,7 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
 
         final mult = item.unitMultiplier > 0 ? item.unitMultiplier : 1.0;
         final deductBaseQty = item.quantity * mult;
+        affectedProductIds.add(item.productId);
 
         // Deduct returned quantity from branch location stock AND global/variation stock
         await adjustLocationStock(
@@ -1226,7 +1532,24 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
           'created_at': nowStr,
         });
       }
+      await queueSyncItemInTxn(
+        txn,
+        entityType: 'purchase_return',
+        entityId: id.toString(),
+        action: 'create',
+        payload: {
+          'return': {...map, 'id': id}
+        },
+      );
+      await queueProductSnapshotsInTxn(txn, affectedProductIds);
       return id;
+    }).then((returnId) {
+      notifySyncAndRealtime(
+        stockChanged: true,
+        source: 'purchase_return',
+        extra: {'returnId': returnId},
+      );
+      return returnId;
     });
   }
 
@@ -1242,7 +1565,8 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
       {int limit = 5}) async {
     final rows = await db.query(
       'purchases',
-      where: "is_purchase_order = 1 AND status != 'received'",
+      where:
+          "deleted_at IS NULL AND is_purchase_order = 1 AND status != 'received'",
       orderBy: 'id DESC',
     );
     final orders = rows.map((e) => Purchase.fromMap(e)).toList();
@@ -1274,7 +1598,7 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
       await enforceFiscalLock(txn, DateTime.now().toIso8601String());
       final rows = await txn.query(
         'purchases',
-        where: 'id = ?',
+        where: 'id = ? AND deleted_at IS NULL',
         whereArgs: [poId],
         limit: 1,
       );
@@ -1302,6 +1626,7 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
       }
 
       final poLocId = po.locationId > 0 ? po.locationId : 1;
+      final affectedProductIds = <int>{};
 
       for (int i = 0; i < poItems.length; i++) {
         final line = poItems[i];
@@ -1341,12 +1666,13 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
           'subtotal': subtotal,
         });
 
-        final productId = line['product_id'] as int?;
+        final productId = await _resolvePurchaseProductId(txn, line);
         final variationId = line['variation_id'] as int?;
         final baseUnitCost = unitCost > 0
             ? double.parse((unitCost / safeMult).toStringAsFixed(2))
             : 0.0;
         if (productId != null) {
+          affectedProductIds.add(productId);
           if (variationId != null && baseUnitCost > 0) {
             await txn.rawUpdate(
               'UPDATE variations SET purchase_price = ? WHERE id = ?',
@@ -1510,6 +1836,32 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
         });
       }
 
+      await queueSyncItemInTxn(
+        txn,
+        entityType: 'purchase',
+        entityId: grnId.toString(),
+        action: 'create',
+        payload: {
+          'purchase': grnPurchase.toMap()..['id'] = grnId,
+          'items': grnItems,
+        },
+      );
+      await queueSyncItemInTxn(
+        txn,
+        entityType: 'purchase',
+        entityId: poId.toString(),
+        action: 'update_status',
+        payload: {
+          'id': poId,
+          'ref_no': po.refNo,
+          'status': newPoStatus,
+          'purchase': po.toMap()
+            ..['id'] = poId
+            ..['status'] = newPoStatus,
+        },
+      );
+      await queueProductSnapshotsInTxn(txn, affectedProductIds);
+
       await recordActivity(
         action: 'received',
         entityType: 'purchase_order',
@@ -1526,7 +1878,11 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
       return grnId;
     });
 
-    dbService.triggerAsyncMySqlSync();
+    notifySyncAndRealtime(
+      stockChanged: true,
+      source: 'po_receive',
+      extra: {'poId': poId, 'grnId': grnPurchaseId},
+    );
     return grnPurchaseId;
   }
 }

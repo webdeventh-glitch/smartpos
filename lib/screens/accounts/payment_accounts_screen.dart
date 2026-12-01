@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../widgets/app_toast.dart';
 import 'package:intl/intl.dart';
 import '../../models/models.dart';
 import '../../services/database_service.dart';
@@ -353,8 +354,7 @@ class _PaymentAccountsScreenState extends State<PaymentAccountsScreen>
                                     _load();
 
                                     if (mounted) {
-                                      ScaffoldMessenger.of(context)
-                                          .showSnackBar(
+                                      AppToast.of(context).showSnackBar(
                                         SnackBar(
                                             content: Text(
                                                 'Payment account "$name" created successfully!'),
@@ -389,7 +389,7 @@ class _PaymentAccountsScreenState extends State<PaymentAccountsScreen>
   Future<void> _showTransferFundsDialog(
       {PaymentAccount? initialFromAccount}) async {
     if (_accounts.length < 2) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppToast.of(context).showSnackBar(
         SnackBar(
             content: Text(PosLocalization.tr(
                 'At least 2 payment accounts are required to transfer funds.'))),
@@ -619,7 +619,7 @@ class _PaymentAccountsScreenState extends State<PaymentAccountsScreen>
                               ? null
                               : () async {
                                   if (fromAcc.id == toAcc.id) {
-                                    ScaffoldMessenger.of(context).showSnackBar(
+                                    AppToast.of(context).showSnackBar(
                                       SnackBar(
                                           content: Text(PosLocalization.tr(
                                               'Source and destination accounts cannot be the same!')),
@@ -652,8 +652,7 @@ class _PaymentAccountsScreenState extends State<PaymentAccountsScreen>
                                     _load();
 
                                     if (mounted) {
-                                      ScaffoldMessenger.of(context)
-                                          .showSnackBar(
+                                      AppToast.of(context).showSnackBar(
                                         SnackBar(
                                           content: Text(
                                               'Transferred $currency${amount.toStringAsFixed(2)} from ${fromAcc.name} to ${toAcc.name}!'),
@@ -904,8 +903,7 @@ class _PaymentAccountsScreenState extends State<PaymentAccountsScreen>
                                     if (ctx.mounted) Navigator.pop(ctx);
                                     _load();
                                     if (mounted) {
-                                      ScaffoldMessenger.of(context)
-                                          .showSnackBar(
+                                      AppToast.of(context).showSnackBar(
                                         SnackBar(
                                           content: Text(
                                               'Deposited $currency${amt.toStringAsFixed(2)} into ${acc.name}!'),
@@ -968,7 +966,7 @@ class _PaymentAccountsScreenState extends State<PaymentAccountsScreen>
       if (ok) {
         _load();
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
+          AppToast.of(context).showSnackBar(
             SnackBar(
               content: Text('Transfer ${t.refNo} reversed and deleted.'),
               backgroundColor: const Color(0xFF10B981),

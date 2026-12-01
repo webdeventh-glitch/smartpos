@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
+import '../../widgets/app_toast.dart';
 import '../../models/models.dart';
 import '../../services/app_logger.dart';
 import '../../services/database_service.dart';
 import '../../services/localization_service.dart';
 import '../../widgets/smart_menu_dropdown.dart';
+import '../../widgets/responsive_layout_primitives.dart';
 
 class AccountingCrmScreen extends StatefulWidget {
   final BusinessSettings settings;
@@ -176,7 +178,7 @@ class _AccountingCrmScreenState extends State<AccountingCrmScreen>
     final db = await DatabaseService.initialize();
     await db.updateChequeStatus(transactionId: txn.id!, newStatus: newStatus);
     if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppToast.of(context).showSnackBar(
         SnackBar(
           content: Text(
               'Cheque #${txn.chequeNumber.isNotEmpty ? txn.chequeNumber : txn.refNo} marked as ${newStatus.toUpperCase()}'),
@@ -416,7 +418,7 @@ class _AccountingCrmScreenState extends State<AccountingCrmScreen>
                 final refNo = refCtrl.text.trim();
 
                 if (narration.isEmpty || amt <= 0) {
-                  ScaffoldMessenger.of(context).showSnackBar(
+                  AppToast.of(context).showSnackBar(
                     const SnackBar(
                         content:
                             Text('Please enter valid narration and amount!'),
@@ -426,7 +428,7 @@ class _AccountingCrmScreenState extends State<AccountingCrmScreen>
                 }
 
                 if (debitAcc == creditAcc) {
-                  ScaffoldMessenger.of(context).showSnackBar(
+                  AppToast.of(context).showSnackBar(
                     const SnackBar(
                         content: Text(
                             'Debit and Credit accounts must be different!'),
@@ -450,7 +452,7 @@ class _AccountingCrmScreenState extends State<AccountingCrmScreen>
                 _loadData();
 
                 if (mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
+                  AppToast.of(context).showSnackBar(
                     SnackBar(
                       content: Text(
                           'Voucher $refNo posted successfully! Dr $debitAcc / Cr $creditAcc'),
@@ -635,97 +637,100 @@ class _AccountingCrmScreenState extends State<AccountingCrmScreen>
                                     ? const Color(0xFF334155)
                                     : const Color(0xFFE2E8F0)),
                           ),
-                          child: DataTable(
-                            headingRowColor: WidgetStateProperty.all(isDark
-                                ? const Color(0xFF0F172A)
-                                : const Color(0xFFF8FAFC)),
-                            columns: [
-                              DataColumn(
-                                  label: Text('CODE',
-                                      style: TextStyle(
-                                          fontWeight: FontWeight.bold,
-                                          color: isDark
-                                              ? const Color(0xFF94A3B8)
-                                              : const Color(0xFF475569)))),
-                              DataColumn(
-                                  label: Text('ACCOUNT HEAD',
-                                      style: TextStyle(
-                                          fontWeight: FontWeight.bold,
-                                          color: isDark
-                                              ? const Color(0xFF94A3B8)
-                                              : const Color(0xFF475569)))),
-                              DataColumn(
-                                  label: Text('CLASSIFICATION',
-                                      style: TextStyle(
-                                          fontWeight: FontWeight.bold,
-                                          color: isDark
-                                              ? const Color(0xFF94A3B8)
-                                              : const Color(0xFF475569)))),
-                              DataColumn(
-                                  numeric: true,
-                                  label: Text('NET BALANCE',
-                                      style: TextStyle(
-                                          fontWeight: FontWeight.bold,
-                                          color: isDark
-                                              ? const Color(0xFF94A3B8)
-                                              : const Color(0xFF475569)))),
-                            ],
-                            rows: _chartOfAccounts.map((a) {
-                              final type = a['type'] as String;
-                              Color typeColor = const Color(0xFF3B82F6);
-                              if (type == 'Asset') {
-                                typeColor = const Color(0xFF10B981);
-                              }
-                              if (type == 'Liability') {
-                                typeColor = const Color(0xFFEF4444);
-                              }
-                              if (type == 'Revenue') {
-                                typeColor = const Color(0xFF8B5CF6);
-                              }
-                              if (type == 'Expense') {
-                                typeColor = const Color(0xFFF97316);
-                              }
+                          child: AppResponsiveTable(
+                            child: DataTable(
+                              headingRowColor: WidgetStateProperty.all(isDark
+                                  ? const Color(0xFF0F172A)
+                                  : const Color(0xFFF8FAFC)),
+                              columns: [
+                                DataColumn(
+                                    label: Text('CODE',
+                                        style: TextStyle(
+                                            fontWeight: FontWeight.bold,
+                                            color: isDark
+                                                ? const Color(0xFF94A3B8)
+                                                : const Color(0xFF475569)))),
+                                DataColumn(
+                                    label: Text('ACCOUNT HEAD',
+                                        style: TextStyle(
+                                            fontWeight: FontWeight.bold,
+                                            color: isDark
+                                                ? const Color(0xFF94A3B8)
+                                                : const Color(0xFF475569)))),
+                                DataColumn(
+                                    label: Text('CLASSIFICATION',
+                                        style: TextStyle(
+                                            fontWeight: FontWeight.bold,
+                                            color: isDark
+                                                ? const Color(0xFF94A3B8)
+                                                : const Color(0xFF475569)))),
+                                DataColumn(
+                                    numeric: true,
+                                    label: Text('NET BALANCE',
+                                        style: TextStyle(
+                                            fontWeight: FontWeight.bold,
+                                            color: isDark
+                                                ? const Color(0xFF94A3B8)
+                                                : const Color(0xFF475569)))),
+                              ],
+                              rows: _chartOfAccounts.map((a) {
+                                final type = a['type'] as String;
+                                Color typeColor = const Color(0xFF3B82F6);
+                                if (type == 'Asset') {
+                                  typeColor = const Color(0xFF10B981);
+                                }
+                                if (type == 'Liability') {
+                                  typeColor = const Color(0xFFEF4444);
+                                }
+                                if (type == 'Revenue') {
+                                  typeColor = const Color(0xFF8B5CF6);
+                                }
+                                if (type == 'Expense') {
+                                  typeColor = const Color(0xFFF97316);
+                                }
 
-                              return DataRow(
-                                cells: [
-                                  DataCell(Text(a['code'] as String,
-                                      style: const TextStyle(
-                                          fontWeight: FontWeight.bold,
-                                          fontFamily: 'monospace'))),
-                                  DataCell(Text(a['name'] as String,
+                                return DataRow(
+                                  cells: [
+                                    DataCell(Text(a['code'] as String,
+                                        style: const TextStyle(
+                                            fontWeight: FontWeight.bold,
+                                            fontFamily: 'monospace'))),
+                                    DataCell(Text(a['name'] as String,
+                                        style: TextStyle(
+                                            fontWeight: FontWeight.w700,
+                                            color: isDark
+                                                ? Colors.white
+                                                : const Color(0xFF0F172A)))),
+                                    DataCell(
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                            horizontal: 8, vertical: 3),
+                                        decoration: BoxDecoration(
+                                          color:
+                                              typeColor.withValues(alpha: 0.15),
+                                          borderRadius:
+                                              BorderRadius.circular(6),
+                                        ),
+                                        child: Text(type,
+                                            style: TextStyle(
+                                                fontSize: 11,
+                                                fontWeight: FontWeight.bold,
+                                                color: typeColor)),
+                                      ),
+                                    ),
+                                    DataCell(Text(
+                                      '$currency${(a['balance'] as double).toStringAsFixed(2)}',
                                       style: TextStyle(
-                                          fontWeight: FontWeight.w700,
+                                          fontWeight: FontWeight.w800,
+                                          fontSize: 13,
                                           color: isDark
                                               ? Colors.white
-                                              : const Color(0xFF0F172A)))),
-                                  DataCell(
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(
-                                          horizontal: 8, vertical: 3),
-                                      decoration: BoxDecoration(
-                                        color:
-                                            typeColor.withValues(alpha: 0.15),
-                                        borderRadius: BorderRadius.circular(6),
-                                      ),
-                                      child: Text(type,
-                                          style: TextStyle(
-                                              fontSize: 11,
-                                              fontWeight: FontWeight.bold,
-                                              color: typeColor)),
-                                    ),
-                                  ),
-                                  DataCell(Text(
-                                    '$currency${(a['balance'] as double).toStringAsFixed(2)}',
-                                    style: TextStyle(
-                                        fontWeight: FontWeight.w800,
-                                        fontSize: 13,
-                                        color: isDark
-                                            ? Colors.white
-                                            : const Color(0xFF0F172A)),
-                                  )),
-                                ],
-                              );
-                            }).toList(),
+                                              : const Color(0xFF0F172A)),
+                                    )),
+                                  ],
+                                );
+                              }).toList(),
+                            ),
                           ),
                         ),
                       ),

@@ -1469,7 +1469,6 @@ class NativeFileHelper {
     if (_isDialogOpen) return null;
     _isDialogOpen = true;
     final ownerHwnd = _getForegroundWindow();
-    var usedFallbackPicker = false;
     try {
       // Let the triggering PointerUpEvent / InkWell tap / scheduled frame unwind
       // completely on Flutter's merged UI+Platform thread before opening picker.
@@ -1496,8 +1495,6 @@ class NativeFileHelper {
           debugPrint('MethodChannel IFileOpenDialog failed, falling back: $e');
         }
       }
-
-      usedFallbackPicker = true;
 
       // 2. Fallback: Out-of-process SmartPicker.exe
       final pickerExe = _findSmartPickerExe();
@@ -1569,10 +1566,8 @@ if (\$dialog.ShowDialog(\$form) -eq [System.Windows.Forms.DialogResult]::OK) {
       return null;
     } finally {
       _isDialogOpen = false;
-      if (usedFallbackPicker) {
-        await Future<void>.delayed(const Duration(milliseconds: 16));
-        _restoreForegroundWindow(ownerHwnd);
-      }
+      await Future<void>.delayed(const Duration(milliseconds: 16));
+      _restoreForegroundWindow(ownerHwnd);
     }
   }
 

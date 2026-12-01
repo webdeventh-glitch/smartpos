@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
+import '../../widgets/app_toast.dart';
 import 'package:http/http.dart' as http;
 import '../../models/models.dart';
 import '../../services/app_logger.dart';
@@ -94,7 +95,7 @@ class _WooCommerceSyncScreenState extends State<WooCommerceSyncScreen>
     );
     _configureAutoSyncTimer();
     if (showToast && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppToast.of(context).showSnackBar(
         SnackBar(
           content: Text(
               PosLocalization.tr('WooCommerce API settings saved to SQLite.')),
@@ -132,7 +133,7 @@ class _WooCommerceSyncScreenState extends State<WooCommerceSyncScreen>
     final rawUrl = _urlCtrl.text.trim();
     final parsed = Uri.tryParse(rawUrl);
     if (parsed == null || !parsed.hasScheme || parsed.host.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppToast.of(context).showSnackBar(
         SnackBar(
           content: Text(PosLocalization.tr(
               'Enter a valid store URL (https://...) before syncing.')),
@@ -242,7 +243,7 @@ class _WooCommerceSyncScreenState extends State<WooCommerceSyncScreen>
       );
       await _loadConfigAndLogs();
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppToast.of(context).showSnackBar(
           SnackBar(
             content: Text(statusMsg),
             backgroundColor: const Color(0xFF10B981),
@@ -267,7 +268,7 @@ class _WooCommerceSyncScreenState extends State<WooCommerceSyncScreen>
       );
       await _loadConfigAndLogs();
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppToast.of(context).showSnackBar(
           SnackBar(
             content: Text(statusMsg),
             backgroundColor: const Color(0xFFDC2626),
@@ -286,7 +287,7 @@ class _WooCommerceSyncScreenState extends State<WooCommerceSyncScreen>
     final rawUrl = _urlCtrl.text.trim();
     final parsed = Uri.tryParse(rawUrl);
     if (parsed == null || !parsed.hasScheme || parsed.host.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppToast.of(context).showSnackBar(
         SnackBar(
           content: Text(PosLocalization.tr(
               'Enter a valid store URL (https://...) before syncing.')),
@@ -380,7 +381,7 @@ class _WooCommerceSyncScreenState extends State<WooCommerceSyncScreen>
       );
       await _loadConfigAndLogs();
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppToast.of(context).showSnackBar(
           SnackBar(
             content: Text(statusMsg),
             backgroundColor: const Color(0xFF10B981),
@@ -405,7 +406,7 @@ class _WooCommerceSyncScreenState extends State<WooCommerceSyncScreen>
       );
       await _loadConfigAndLogs();
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppToast.of(context).showSnackBar(
           SnackBar(
             content: Text(statusMsg),
             backgroundColor: const Color(0xFFDC2626),
@@ -423,7 +424,7 @@ class _WooCommerceSyncScreenState extends State<WooCommerceSyncScreen>
     final rawUrl = _urlCtrl.text.trim();
     final parsed = Uri.tryParse(rawUrl);
     if (parsed == null || !parsed.hasScheme || parsed.host.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppToast.of(context).showSnackBar(
         SnackBar(
           content: Text(PosLocalization.tr(
               'Enter a valid store URL (https://...) before syncing.')),
@@ -474,7 +475,7 @@ class _WooCommerceSyncScreenState extends State<WooCommerceSyncScreen>
         _isSyncing = false;
         _syncLogs.insert(0, logEntry);
       });
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppToast.of(context).showSnackBar(
         SnackBar(
           content: Text(eventDetails),
           backgroundColor: eventStatus == 'Success'

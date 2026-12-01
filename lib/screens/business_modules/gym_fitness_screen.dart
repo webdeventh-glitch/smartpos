@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../widgets/app_toast.dart';
 import '../../models/models.dart';
 import '../../services/app_logger.dart';
 import '../../services/database_service.dart';
@@ -428,7 +429,7 @@ class _GymFitnessScreenState extends State<GymFitnessScreen> {
             '30 Days Added (${DateTime.now().add(const Duration(days: 30)).toString().substring(0, 10)})',
       });
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppToast.of(context).showSnackBar(
           SnackBar(
             backgroundColor: const Color(0xFF10B981),
             content: Text('Membership renewed for 30 days for ${m['name']}'),
@@ -1054,8 +1055,7 @@ class _GymFitnessScreenState extends State<GymFitnessScreen> {
                                                 },
                                               );
                                               if (!context.mounted) return;
-                                              ScaffoldMessenger.of(context)
-                                                  .showSnackBar(
+                                              AppToast.of(context).showSnackBar(
                                                 SnackBar(
                                                   content: Text(
                                                       'Attendance saved to database for $nameVal'),

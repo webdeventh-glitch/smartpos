@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../widgets/app_toast.dart';
 import '../../models/models.dart';
 import '../../services/app_logger.dart';
 import '../../services/database_service.dart';
@@ -134,7 +135,7 @@ class _CloudSyncScreenState extends State<CloudSyncScreen> {
           _syncResult = res['message'] as String? ?? '';
         });
 
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppToast.of(context).showSnackBar(
           SnackBar(
             content: Text(_syncResult),
             backgroundColor: (res['success'] as bool? ?? false)
@@ -171,7 +172,7 @@ class _CloudSyncScreenState extends State<CloudSyncScreen> {
     widget.onSettingsUpdated?.call(updated);
 
     if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppToast.of(context).showSnackBar(
         SnackBar(
           content: Row(
             children: [
@@ -290,16 +291,14 @@ class _CloudSyncScreenState extends State<CloudSyncScreen> {
                 ],
               ),
             ),
-            // ignore: deprecated_member_use
-            Radio<String>(
-              value: mode,
-              // ignore: deprecated_member_use
-              groupValue: _syncMode,
-              activeColor: const Color(0xFF4F46E5),
-              // ignore: deprecated_member_use
-              onChanged: (val) {
-                if (val != null) setState(() => _syncMode = val);
-              },
+            Icon(
+              _syncMode == mode
+                  ? Icons.radio_button_checked_rounded
+                  : Icons.radio_button_off_rounded,
+              color: _syncMode == mode
+                  ? Theme.of(context).colorScheme.primary
+                  : Theme.of(context).colorScheme.outline,
+              size: 22,
             ),
           ],
         ),

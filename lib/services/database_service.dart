@@ -18,7 +18,7 @@ class DatabaseService {
   final String? dbFilePath;
   DatabaseService(this.db, {this.dbFilePath});
 
-  static const int currentSchemaVersion = 22;
+  static const int currentSchemaVersion = 26;
   static DatabaseService? _instance;
   static DatabaseService? get instanceOrNull => _instance;
   static DatabaseService get instance =>
@@ -160,6 +160,7 @@ class DatabaseService {
           await DatabaseEncryptionService.migratePlaintextSecrets(db,
               dbPath: dbPath);
           await DatabaseSchema.importLegacySimpleStockIfPresent(db, dbPath);
+          await DatabaseSchema.ensureWalkInCustomerExists(db);
         },
       ),
     );
@@ -762,6 +763,20 @@ class DatabaseService {
       registerRepo.getCashMovements(registerId);
   Future<Map<int, double>> getProductLocationStocks(int productId) =>
       inventoryRepo.getProductLocationStocks(productId);
+  Future<double> getProductStockAtLocation(int productId, int locationId,
+          {double? fallbackQuantity}) =>
+      inventoryRepo.getProductStockAtLocation(productId, locationId,
+          fallbackQuantity: fallbackQuantity);
+  Future<Map<int, double>> getProductsStockAtLocationBatch(
+          List<int> productIds, int locationId) =>
+      inventoryRepo.getProductsStockAtLocationBatch(productIds, locationId);
+  Future<Map<int, double>> getActiveBatchSellingPricesAtLocationBatch(
+          List<int> productIds, int locationId) =>
+      inventoryRepo.getActiveBatchSellingPricesAtLocationBatch(
+          productIds, locationId);
+  Future<Map<int, List<ProductSerialBatch>>> getActiveBatchesAtLocationBatch(
+          List<int> productIds, int locationId) =>
+      inventoryRepo.getActiveBatchesAtLocationBatch(productIds, locationId);
   Future<Map<String, dynamic>> submitPhysicalStockCount({
     required Map<int, double> countedQuantities,
     int locationId = 1,

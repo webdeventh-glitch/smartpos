@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../widgets/app_toast.dart';
 import '../../models/models.dart';
 import '../../services/database_service.dart';
 import '../../services/localization_service.dart';
@@ -39,7 +40,7 @@ class _ModuleSettingsScreenState extends State<ModuleSettingsScreen> {
 
   void _togglePreset(String presetKey, bool enabled) {
     if (widget.settings.isConfigured) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppToast.of(context).showSnackBar(
         SnackBar(
           content: Text(
             PosLocalization.trParams(
@@ -106,7 +107,7 @@ class _ModuleSettingsScreenState extends State<ModuleSettingsScreen> {
 
   void _applyTierPreset(SaasTierPreset tier) {
     if (widget.settings.isConfigured) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppToast.of(context).showSnackBar(
         SnackBar(
           content: Text(
             PosLocalization.trParams(
@@ -125,7 +126,7 @@ class _ModuleSettingsScreenState extends State<ModuleSettingsScreen> {
       _activeModules =
           Set<String>.from(tier.modules.map((m) => m.toLowerCase()));
     });
-    ScaffoldMessenger.of(context).showSnackBar(
+    AppToast.of(context).showSnackBar(
       SnackBar(
         content: Text(
           PosLocalization.trParams(
@@ -150,7 +151,7 @@ class _ModuleSettingsScreenState extends State<ModuleSettingsScreen> {
     final lower = key.toLowerCase();
     if (widget.settings.isConfigured &&
         !widget.settings.isModuleAllowedForInstalledBusiness(lower)) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppToast.of(context).showSnackBar(
         SnackBar(
           content: Text(
             PosLocalization.trParams(
@@ -300,7 +301,7 @@ class _ModuleSettingsScreenState extends State<ModuleSettingsScreen> {
                         Navigator.pop(ctx);
                       }
                       if (mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(
+                        AppToast.of(context).showSnackBar(
                           SnackBar(
                             content: Text(
                               PosLocalization.trParams(
@@ -333,7 +334,7 @@ class _ModuleSettingsScreenState extends State<ModuleSettingsScreen> {
       _activeModules = defaults.map((k) => k.toLowerCase()).toSet();
       _activePresets = {widget.settings.lockedIndustryPreset};
     });
-    ScaffoldMessenger.of(context).showSnackBar(
+    AppToast.of(context).showSnackBar(
       SnackBar(
         content: Text(
           PosLocalization.trParams(
@@ -386,7 +387,7 @@ class _ModuleSettingsScreenState extends State<ModuleSettingsScreen> {
         BusinessSettings.moduleReturns,
       };
     });
-    ScaffoldMessenger.of(context).showSnackBar(
+    AppToast.of(context).showSnackBar(
       SnackBar(
         content: Text(PosLocalization.tr('Switched to Minimalist Core POS mode',
             settings: widget.settings)),
@@ -399,16 +400,30 @@ class _ModuleSettingsScreenState extends State<ModuleSettingsScreen> {
   Future<void> _saveConfiguration() async {
     setState(() => _isSaving = true);
     try {
+      final taxModEnabled =
+          _activeModules.contains(BusinessSettings.moduleFiscalTax);
+      final fxModEnabled =
+          _activeModules.contains(BusinessSettings.moduleMultiCurrency);
       final updatedSettings = widget.settings.copyWith(
         enabledModules: _activeModules.join(','),
         industryPresets: _activePresets.join(','),
+        enableTax: taxModEnabled ? widget.settings.enableTax : false,
+        defaultTaxRate: taxModEnabled ? widget.settings.defaultTaxRate : 0.0,
+        showTaxBreakdownOnReceipt:
+            taxModEnabled ? widget.settings.showTaxBreakdownOnReceipt : false,
+        taxInclusivePricing:
+            taxModEnabled ? widget.settings.taxInclusivePricing : false,
+        fiscalComplianceMode:
+            taxModEnabled ? widget.settings.fiscalComplianceMode : 'none',
+        multiCurrencyEnabled:
+            fxModEnabled ? widget.settings.multiCurrencyEnabled : false,
       );
       final db = await DatabaseService.initialize();
       await db.updateBusinessSettings(updatedSettings);
       widget.onSettingsUpdated?.call();
 
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppToast.of(context).showSnackBar(
           SnackBar(
             content: Row(
               children: [
@@ -428,7 +443,7 @@ class _ModuleSettingsScreenState extends State<ModuleSettingsScreen> {
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppToast.of(context).showSnackBar(
           SnackBar(
             content: Text(PosLocalization.trParams(
                 'Failed to save module settings: {error}', {'error': '$e'},

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../widgets/app_toast.dart';
 import '../models/models.dart';
 import '../services/database_service.dart';
 import '../services/localization_service.dart';
@@ -142,7 +143,7 @@ class _PayDueDialogState extends State<PayDueDialog> {
       if (mounted) {
         Navigator.of(context).pop(true);
         widget.onPaymentSuccess?.call();
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppToast.of(context).showSnackBar(
           SnackBar(
             backgroundColor: const Color(0xFF059669),
             content: Row(

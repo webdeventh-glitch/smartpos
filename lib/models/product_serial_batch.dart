@@ -20,6 +20,7 @@ class ProductSerialBatch {
   final int locationId;
   final double purchasePrice;
   final double sellingPrice;
+  final double quantity;
   final String notes;
   final String createdAt;
 
@@ -41,6 +42,7 @@ class ProductSerialBatch {
     this.locationId = 1,
     this.purchasePrice = 0.0,
     this.sellingPrice = 0.0,
+    this.quantity = 1.0,
     this.notes = '',
     required this.createdAt,
   });
@@ -72,6 +74,7 @@ class ProductSerialBatch {
         'location_id': locationId,
         'purchase_price': purchasePrice,
         'selling_price': sellingPrice,
+        'quantity': quantity,
         'notes': notes,
         'created_at': createdAt,
       };
@@ -95,6 +98,7 @@ class ProductSerialBatch {
         locationId: (map['location_id'] as num?)?.toInt() ?? 1,
         purchasePrice: (map['purchase_price'] as num?)?.toDouble() ?? 0.0,
         sellingPrice: (map['selling_price'] as num?)?.toDouble() ?? 0.0,
+        quantity: (map['quantity'] as num?)?.toDouble() ?? 1.0,
         notes: map['notes'] as String? ?? '',
         createdAt: map['created_at'] as String? ?? '',
       );

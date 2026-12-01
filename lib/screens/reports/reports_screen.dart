@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../widgets/app_toast.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import '../../models/models.dart';
@@ -11,6 +12,7 @@ import '../../utils/currency_formatter.dart';
 import '../../widgets/universal_print_preview_dialog.dart';
 import '../../widgets/skeleton_loader.dart';
 import '../../widgets/smart_menu_dropdown.dart';
+import '../../widgets/responsive_layout_primitives.dart';
 import '../pos/pos_power_dialogs.dart';
 import '../products/product_detail_dialog.dart';
 import '../contacts/contact_ledger_dialog.dart';
@@ -135,59 +137,73 @@ class _ReportsScreenState extends State<ReportsScreen>
 
   Future<void> _load() async {
     setState(() => _loading = true);
-    final db = await DatabaseService.initialize();
+    try {
+      final db = await DatabaseService.initialize();
 
-    final rep = await db.getComprehensiveBusinessReport(
-      startDate: _startDate,
-      endDate: _endDate,
-    );
-    final ls = await db.getLowStockProducts();
-    final regRep = await db.getRegisterReport(
-      startDate: _startDate,
-      endDate: _endDate,
-      status: _registerStatusFilter,
-      cashierName: _registerSearchCtrl.text.trim(),
-    );
-    final expRep = await db.getStockExpiryReport(
-      filter: _stockExpiryFilter,
-      searchQuery: _stockExpirySearchCtrl.text.trim(),
-    );
-    final qStats = await db.getQuotationConversionStats(
-      startDate: _startDate,
-      endDate: _endDate,
-    );
-    final actLogs = await db.getActivityLogs(
-      limit: 200,
-      entityType: _activityEntityFilter,
-      action: _activityActionFilter,
-      search: _activitySearchCtrl.text.trim(),
-    );
-    final cheques = await db.getCheques(
-      startDate: _startDate,
-      endDate: _endDate,
-    );
-    final chequeSummary = await db.getChequeSummary(
-      startDate: _startDate,
-      endDate: _endDate,
-    );
-    final commReport = await db.getCommissionReport(
-      startDate: _startDate,
-      endDate: _endDate,
-    );
+      final rep = await db.getComprehensiveBusinessReport(
+        startDate: _startDate,
+        endDate: _endDate,
+      );
+      final ls = await db.getLowStockProducts();
+      final regRep = await db.getRegisterReport(
+        startDate: _startDate,
+        endDate: _endDate,
+        status: _registerStatusFilter,
+        cashierName: _registerSearchCtrl.text.trim(),
+      );
+      final expRep = await db.getStockExpiryReport(
+        filter: _stockExpiryFilter,
+        searchQuery: _stockExpirySearchCtrl.text.trim(),
+      );
+      final qStats = await db.getQuotationConversionStats(
+        startDate: _startDate,
+        endDate: _endDate,
+      );
+      final actLogs = await db.getActivityLogs(
+        limit: 200,
+        entityType: _activityEntityFilter,
+        action: _activityActionFilter,
+        search: _activitySearchCtrl.text.trim(),
+      );
+      final cheques = await db.getCheques(
+        startDate: _startDate,
+        endDate: _endDate,
+      );
+      final chequeSummary = await db.getChequeSummary(
+        startDate: _startDate,
+        endDate: _endDate,
+      );
+      final commReport = await db.getCommissionReport(
+        startDate: _startDate,
+        endDate: _endDate,
+      );
 
-    if (mounted) {
-      setState(() {
-        _report = rep;
-        _quotationStats = qStats;
-        _lowStock = ls;
-        _registerReports = regRep;
-        _stockExpiryReports = expRep;
-        _activityLogs = actLogs;
-        _chequeReportRows = cheques;
-        _chequeReportSummary = chequeSummary;
-        _commissionReportRows = commReport;
-        _loading = false;
-      });
+      if (mounted) {
+        setState(() {
+          _report = rep;
+          _quotationStats = qStats;
+          _lowStock = ls;
+          _registerReports = regRep;
+          _stockExpiryReports = expRep;
+          _activityLogs = actLogs;
+          _chequeReportRows = cheques;
+          _chequeReportSummary = chequeSummary;
+          _commissionReportRows = commReport;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        AppToast.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Failed to load reports: $e'),
+            backgroundColor: const Color(0xFFDC2626),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _loading = false);
+      }
     }
   }
 
@@ -298,7 +314,7 @@ class _ReportsScreenState extends State<ReportsScreen>
     buffer.writeln('==============================================');
 
     Clipboard.setData(ClipboardData(text: buffer.toString()));
-    ScaffoldMessenger.of(context).showSnackBar(
+    AppToast.of(context).showSnackBar(
       const SnackBar(
         content: Text('Comprehensive Business Report copied to clipboard!'),
         backgroundColor: Color(0xFF10B981),
@@ -929,7 +945,7 @@ class _ReportsScreenState extends State<ReportsScreen>
   }
 
   Future<void> _exportActiveReportPdf() async {
-    final messenger = ScaffoldMessenger.of(context);
+    final messenger = AppToast.of(context);
     final tabTitles = [
       'Executive_Profit_Loss_Report',
       'Purchase_Sale_Comparative_Report',
@@ -1084,7 +1100,7 @@ class _ReportsScreenState extends State<ReportsScreen>
                   label: const Text('Copy to Clipboard'),
                   onPressed: () {
                     Clipboard.setData(ClipboardData(text: aiResponse));
-                    ScaffoldMessenger.of(context).showSnackBar(
+                    AppToast.of(context).showSnackBar(
                       const SnackBar(
                           content: Text('AI Summary copied to clipboard!'),
                           backgroundColor: Color(0xFF10B981)),
@@ -2106,8 +2122,7 @@ class _ReportsScreenState extends State<ReportsScreen>
                     child:
                         Text('No cash register shifts logged for this period.'))
                 : SingleChildScrollView(
-                    child: SizedBox(
-                      width: double.infinity,
+                    child: AppResponsiveTable(
                       child: DataTable(
                         headingRowColor: WidgetStateProperty.all(isDark
                             ? const Color(0xFF0F172A)
@@ -2462,8 +2477,7 @@ class _ReportsScreenState extends State<ReportsScreen>
                 ? const Center(
                     child: Text('No products matching expiry filter.'))
                 : SingleChildScrollView(
-                    child: SizedBox(
-                      width: double.infinity,
+                    child: AppResponsiveTable(
                       child: DataTable(
                         headingRowColor: WidgetStateProperty.all(isDark
                             ? const Color(0xFF0F172A)
@@ -2757,8 +2771,7 @@ class _ReportsScreenState extends State<ReportsScreen>
                 ? const Center(
                     child: Text('No sales records found for this period.'))
                 : SingleChildScrollView(
-                    child: SizedBox(
-                      width: double.infinity,
+                    child: AppResponsiveTable(
                       child: DataTable(
                         headingRowColor: WidgetStateProperty.all(isDark
                             ? const Color(0xFF0F172A)
@@ -3919,11 +3932,13 @@ class _ReportsScreenState extends State<ReportsScreen>
         ),
         const SizedBox(height: 14),
         Expanded(
-          child: Container(
-            decoration: BoxDecoration(
-                color: cardBg,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: borderColor)),
+          child: Material(
+            color: cardBg,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+              side: BorderSide(color: borderColor),
+            ),
+            clipBehavior: Clip.antiAlias,
             child: _chequeReportRows.isEmpty
                 ? const Center(
                     child: Text(
@@ -3965,11 +3980,13 @@ class _ReportsScreenState extends State<ReportsScreen>
     final cardBg = isDark ? const Color(0xFF1E293B) : Colors.white;
     final borderColor =
         isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0);
-    return Container(
-      decoration: BoxDecoration(
-          color: cardBg,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: borderColor)),
+    return Material(
+      color: cardBg,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: BorderSide(color: borderColor),
+      ),
+      clipBehavior: Clip.antiAlias,
       child: _commissionReportRows.isEmpty
           ? const Center(
               child: Text('No commission agents registered yet.',

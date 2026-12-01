@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../widgets/app_toast.dart';
 import '../../models/models.dart';
 import '../../services/app_logger.dart';
 import '../../services/database_service.dart';
@@ -205,7 +206,7 @@ class KotTicketDialog extends StatelessWidget {
               label: Text(PosLocalization.tr('PRINT KOT TO KITCHEN'),
                   style: const TextStyle(fontWeight: FontWeight.bold)),
               onPressed: () async {
-                final messenger = ScaffoldMessenger.of(context);
+                final messenger = AppToast.of(context);
                 bool printed = false;
                 try {
                   printed = await ThermalPrinterService.printKotTicket(
@@ -992,8 +993,7 @@ class _SolarBundleDialogState extends State<SolarBundleDialog> {
 
                                       widget.onBundleSelected(cartItems);
                                       Navigator.pop(context);
-                                      ScaffoldMessenger.of(context)
-                                          .showSnackBar(
+                                      AppToast.of(context).showSnackBar(
                                         SnackBar(
                                           content: Text(
                                             'Loaded ${pkg['title']} BOM bundle into cart!',

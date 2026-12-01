@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../widgets/app_toast.dart';
 import 'package:intl/intl.dart';
 import '../../models/models.dart';
 import '../../services/auth_service.dart';
@@ -422,7 +423,7 @@ class _SalesOrdersScreenState extends State<SalesOrdersScreen> {
 
     final pendingItems = items.where((i) => i.remainingQuantity > 0).toList();
     if (pendingItems.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppToast.of(context).showSnackBar(
         SnackBar(
             content: Text(PosLocalization.tr(
                 'All items in this sales order are already invoiced.'))),
@@ -688,7 +689,7 @@ class _SalesOrdersScreenState extends State<SalesOrdersScreen> {
                           );
                           if (ctx.mounted) Navigator.pop(ctx);
                           if (mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
+                            AppToast.of(context).showSnackBar(
                               SnackBar(
                                 content: Text(
                                     'Generated Invoice ${inv.invoiceNo} from Sales Order ${order.invoiceNo}'),
@@ -700,7 +701,7 @@ class _SalesOrdersScreenState extends State<SalesOrdersScreen> {
                         } catch (e) {
                           setDlg(() => converting = false);
                           if (mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
+                            AppToast.of(context).showSnackBar(
                               SnackBar(
                                   content: Text('$e'),
                                   backgroundColor: Colors.red),
@@ -829,12 +830,13 @@ class _SalesOrdersScreenState extends State<SalesOrdersScreen> {
             ),
             const SizedBox(height: 16),
             Expanded(
-              child: Container(
-                decoration: BoxDecoration(
-                  color: cardBg,
+              child: Material(
+                color: cardBg,
+                shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: borderColor),
+                  side: BorderSide(color: borderColor),
                 ),
+                clipBehavior: Clip.antiAlias,
                 child: Column(
                   children: [
                     Expanded(

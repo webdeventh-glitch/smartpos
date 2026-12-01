@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
+import '../widgets/app_toast.dart';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 
@@ -365,7 +366,7 @@ class AppErrorHandler {
                 Clipboard.setData(
                     ClipboardData(text: '$title\n$message\n\n$details'));
                 if (ctx.mounted) {
-                  ScaffoldMessenger.of(ctx).showSnackBar(
+                  AppToast.of(ctx).showSnackBar(
                     const SnackBar(
                         content: Text('Error details copied to clipboard.')),
                   );

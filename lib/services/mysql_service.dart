@@ -292,7 +292,6 @@ class MySqlService {
         'message': 'MySQL Connection Failed: $errorMsg',
       };
     } finally {
-      DatabaseService.suppressSync = false;
       await _closeQuietly(conn, 'finally-cleanup');
     }
   }
@@ -422,7 +421,6 @@ class MySqlService {
         'message': 'MySQL Initialization Failed: $errorMsg',
       };
     } finally {
-      DatabaseService.suppressSync = false;
       await _closeQuietly(conn, 'finally-cleanup');
     }
   }
@@ -704,65 +702,93 @@ class MySqlService {
       }
       await conn.execute('USE `$activeDb`');
 
-      // Pull products
+      // Pull products (protecting local stock when pending local mutations exist
+      // or when this machine is the primary local server with an embedded MySQL mirror)
       try {
+        final pendingSyncCount = await localDb.getPendingSyncCount();
+        final isLocalPrimaryServer =
+            settings.isPrimaryServer && _isLoopbackHost(targetHost);
         final prodRes = await conn.execute("SELECT * FROM `products`");
         for (final row in prodRes.rows) {
           final m = row.assoc();
-          final sku = m['sku'] ?? '';
-          final barcode = m['barcode'] ?? '';
+          final sku = (m['sku'] ?? '').toString().trim();
+          final barcode = (m['barcode'] ?? '').toString().trim();
           if (sku.isEmpty && barcode.isEmpty) continue;
 
           final existing =
               await localDb.getProductByCode(sku.isNotEmpty ? sku : barcode);
-          final p = existing != null
-              ? existing.copyWith(
-                  sku: sku.isNotEmpty ? sku : existing.sku,
-                  barcode: barcode.isNotEmpty ? barcode : existing.barcode,
-                  name: m['name'] ?? existing.name,
-                  categoryName: m['category_name'] ?? existing.categoryName,
-                  brandName: m['brand_name'] ?? existing.brandName,
-                  unit: m['unit'] ?? existing.unit,
-                  purchasePrice:
-                      double.tryParse(m['purchase_price']?.toString() ?? '') ??
-                          existing.purchasePrice,
-                  sellingPrice:
-                      double.tryParse(m['selling_price']?.toString() ?? '') ??
-                          existing.sellingPrice,
-                  stockQuantity:
-                      double.tryParse(m['stock_quantity']?.toString() ?? '') ??
-                          existing.stockQuantity,
-                  alertQuantity:
-                      double.tryParse(m['alert_quantity']?.toString() ?? '') ??
-                          existing.alertQuantity,
-                  batchNumber: m['batch_number'] ?? existing.batchNumber,
-                  expiryDate: m['expiry_date'] ?? existing.expiryDate,
-                )
-              : Product(
-                  sku: sku,
-                  barcode: barcode,
-                  name: m['name'] ?? '',
-                  categoryName: m['category_name'] ?? 'General',
-                  brandName: m['brand_name'] ?? 'Standard',
-                  unit: m['unit'] ?? 'Pc',
-                  purchasePrice:
-                      double.tryParse(m['purchase_price']?.toString() ?? '0') ??
-                          0.0,
-                  sellingPrice:
-                      double.tryParse(m['selling_price']?.toString() ?? '0') ??
-                          0.0,
-                  stockQuantity:
-                      double.tryParse(m['stock_quantity']?.toString() ?? '0') ??
-                          0.0,
-                  alertQuantity:
-                      double.tryParse(m['alert_quantity']?.toString() ?? '5') ??
-                          5.0,
-                  batchNumber: m['batch_number'] ?? '',
-                  expiryDate: m['expiry_date'] ?? '',
-                );
           if (existing == null) {
+            final p = Product(
+              sku: sku,
+              barcode: barcode.isNotEmpty ? barcode : sku,
+              name: m['name'] ?? '',
+              categoryName: m['category_name'] ?? 'General',
+              brandName: m['brand_name'] ?? 'Standard',
+              unit: m['unit'] ?? 'Pc',
+              purchasePrice:
+                  double.tryParse(m['purchase_price']?.toString() ?? '0') ??
+                      0.0,
+              sellingPrice:
+                  double.tryParse(m['selling_price']?.toString() ?? '0') ?? 0.0,
+              stockQuantity:
+                  double.tryParse(m['stock_quantity']?.toString() ?? '0') ??
+                      0.0,
+              alertQuantity:
+                  double.tryParse(m['alert_quantity']?.toString() ?? '5') ??
+                      5.0,
+              batchNumber: m['batch_number'] ?? '',
+              expiryDate: m['expiry_date'] ?? '',
+            );
             await localDb.addProduct(p);
-          } else {
+          } else if (isLocalPrimaryServer) {
+            // On the primary local server, SQLite holds the full multi-branch &
+            // transactional ledger (purchases, product_locations, variations, batches).
+            // Never overwrite local stock/prices with stale MySQL mirror rows; instead
+            // reconcile MySQL to match local SQLite if drifted.
+            final remoteStock =
+                double.tryParse(m['stock_quantity']?.toString() ?? '') ??
+                    existing.stockQuantity;
+            final remotePurchase =
+                double.tryParse(m['purchase_price']?.toString() ?? '') ??
+                    existing.purchasePrice;
+            final remoteSelling =
+                double.tryParse(m['selling_price']?.toString() ?? '') ??
+                    existing.sellingPrice;
+            if ((remoteStock - existing.stockQuantity).abs() > 0.0001 ||
+                (remotePurchase - existing.purchasePrice).abs() > 0.009 ||
+                (remoteSelling - existing.sellingPrice).abs() > 0.009) {
+              await _applyPayloadToMySql(
+                conn,
+                'product',
+                existing.toMap(),
+                action: 'update',
+              );
+            }
+          } else if (pendingSyncCount == 0) {
+            // Secondary LAN / remote terminal with clean local outbox: accept
+            // authoritative server updates from MySQL.
+            final p = existing.copyWith(
+              sku: sku.isNotEmpty ? sku : existing.sku,
+              barcode: barcode.isNotEmpty ? barcode : existing.barcode,
+              name: m['name'] ?? existing.name,
+              categoryName: m['category_name'] ?? existing.categoryName,
+              brandName: m['brand_name'] ?? existing.brandName,
+              unit: m['unit'] ?? existing.unit,
+              purchasePrice:
+                  double.tryParse(m['purchase_price']?.toString() ?? '') ??
+                      existing.purchasePrice,
+              sellingPrice:
+                  double.tryParse(m['selling_price']?.toString() ?? '') ??
+                      existing.sellingPrice,
+              stockQuantity:
+                  double.tryParse(m['stock_quantity']?.toString() ?? '') ??
+                      existing.stockQuantity,
+              alertQuantity:
+                  double.tryParse(m['alert_quantity']?.toString() ?? '') ??
+                      existing.alertQuantity,
+              batchNumber: m['batch_number'] ?? existing.batchNumber,
+              expiryDate: m['expiry_date'] ?? existing.expiryDate,
+            );
             await localDb.updateProduct(p);
           }
         }
@@ -1091,10 +1117,17 @@ class MySqlService {
                 (saleData['sale_status'] ?? 'final') == 'final' &&
                 item['sku'] != null &&
                 (item['sku'] as String).isNotEmpty) {
+              final rawQty = (item['quantity'] as num?)?.toDouble() ?? 1.0;
+              final bonusQty =
+                  (item['bonus_quantity'] as num?)?.toDouble() ?? 0.0;
+              final unitMult =
+                  (item['unit_multiplier'] as num?)?.toDouble() ?? 1.0;
+              final baseQty =
+                  (rawQty + bonusQty) * (unitMult > 0 ? unitMult : 1.0);
               await conn.execute('''
                 UPDATE `products` SET `stock_quantity` = `stock_quantity` - :qty WHERE `sku` = :sku;
               ''', {
-                'qty': (item['quantity'] as num?)?.toDouble() ?? 1.0,
+                'qty': baseQty,
                 'sku': item['sku'],
               });
             }
@@ -1138,34 +1171,107 @@ class MySqlService {
       case 'purchase':
         final purchaseData =
             payload['purchase'] as Map<String, dynamic>? ?? payload;
-        final refNo = (purchaseData['ref_no'] ?? '').toString();
+        final refNo = (purchaseData['ref_no'] ?? payload['ref_no'] ?? '')
+            .toString()
+            .trim();
+        if (refNo.isEmpty) break;
         if (action == 'delete') {
-          if (refNo.isNotEmpty) {
-            await conn.execute(
-              'DELETE FROM `purchases` WHERE `ref_no` = :refNo',
-              {'refNo': refNo},
-            );
-          }
+          await conn.execute(
+            'DELETE FROM `purchases` WHERE `ref_no` = :refNo',
+            {'refNo': refNo},
+          );
           break;
         }
+        if (action == 'update_status') {
+          final nextStatus =
+              (purchaseData['status'] ?? payload['status'] ?? 'received')
+                  .toString()
+                  .trim()
+                  .toLowerCase();
+          await conn.execute('''
+            UPDATE `purchases`
+            SET `status` = :status, `updated_at` = NOW()
+            WHERE `ref_no` = :refNo;
+          ''', {
+            'status': nextStatus,
+            'refNo': refNo,
+          });
+          break;
+        }
+        final existingPurRes = await conn.execute(
+          'SELECT `id` FROM `purchases` WHERE `ref_no` = :refNo LIMIT 1',
+          {'refNo': refNo},
+        );
+        final purchaseAlreadyExisted = existingPurRes.rows.isNotEmpty;
+        final purchaseStatus = (purchaseData['status'] ?? 'received')
+            .toString()
+            .trim()
+            .toLowerCase();
         await conn.execute('''
           INSERT INTO `purchases` (
             `ref_no`, `supplier_name`, `status`, `payment_status`, `total_amount`, `paid_amount`, `notes`
           ) VALUES (
             :refNo, :suppName, :status, :payStatus, :total, :paid, :notes
           ) ON DUPLICATE KEY UPDATE
+            `status` = VALUES(`status`),
+            `payment_status` = VALUES(`payment_status`),
             `total_amount` = VALUES(`total_amount`),
             `paid_amount` = VALUES(`paid_amount`),
+            `notes` = VALUES(`notes`),
             `updated_at` = NOW();
         ''', {
           'refNo': refNo,
           'suppName': purchaseData['supplier_name'] ?? 'Supplier',
-          'status': purchaseData['status'] ?? 'received',
+          'status': purchaseStatus,
           'payStatus': purchaseData['payment_status'] ?? 'paid',
           'total': (purchaseData['total_amount'] as num?)?.toDouble() ?? 0.0,
           'paid': (purchaseData['paid_amount'] as num?)?.toDouble() ?? 0.0,
-          'notes': purchaseData['notes'] ?? '',
+          'notes': purchaseData['notes'] ?? purchaseData['note'] ?? '',
         });
+
+        // Apply initial received stock & price update to MySQL products once per PO
+        // (subsequent queued 'product' snapshots always enforce the exact authoritative values).
+        if (!purchaseAlreadyExisted &&
+            action == 'create' &&
+            purchaseStatus == 'received' &&
+            payload['items'] is List) {
+          for (final rawItem in (payload['items'] as List)) {
+            if (rawItem is! Map) continue;
+            final item = Map<String, dynamic>.from(rawItem);
+            final sku = (item['sku'] ?? '').toString().trim();
+            if (sku.isEmpty) continue;
+            final qty = (item['quantity'] as num?)?.toDouble() ?? 0.0;
+            final bonusQty =
+                (item['bonus_quantity'] as num?)?.toDouble() ?? 0.0;
+            final unitMult =
+                (item['unit_multiplier'] as num?)?.toDouble() ?? 1.0;
+            final safeMult = unitMult > 0 ? unitMult : 1.0;
+            final stockDelta = (qty + bonusQty) * safeMult;
+            final unitCost = (item['purchase_price'] as num?)?.toDouble() ??
+                (item['unit_cost'] as num?)?.toDouble();
+            final baseCost = unitCost != null
+                ? double.parse((unitCost / safeMult).toStringAsFixed(2))
+                : null;
+            final sellingPrice = (item['selling_price'] as num?)?.toDouble();
+            if (stockDelta > 0 || baseCost != null || sellingPrice != null) {
+              await conn.execute('''
+                UPDATE `products`
+                SET `stock_quantity` = `stock_quantity` + :delta,
+                    `purchase_price` = CASE WHEN :baseCost > 0 THEN :baseCost ELSE `purchase_price` END,
+                    `selling_price` = CASE WHEN :sellPrice > 0 THEN :sellPrice ELSE `selling_price` END,
+                    `updated_at` = NOW()
+                WHERE `sku` = :sku;
+              ''', {
+                'delta': stockDelta,
+                'baseCost': baseCost ?? 0.0,
+                'sellPrice': (sellingPrice != null && sellingPrice > 0)
+                    ? sellingPrice
+                    : 0.0,
+                'sku': sku,
+              });
+            }
+          }
+        }
         break;
 
       case 'expense':
@@ -1351,6 +1457,7 @@ class MySqlService {
   }) async {
     if (!settings.isMySql) return;
     MySQLConnection? conn;
+    final prevSuppress = DatabaseService.suppressSync;
     DatabaseService.suppressSync = true;
     try {
       final safeDbName = settings.dbName.trim().isNotEmpty
@@ -1530,7 +1637,7 @@ class MySqlService {
     } catch (e) {
       debugPrint('Failed to sync local catalog to MySQL: $e');
     } finally {
-      DatabaseService.suppressSync = false;
+      DatabaseService.suppressSync = prevSuppress;
       await _closeQuietly(conn, 'finally-cleanup');
     }
   }
@@ -1545,6 +1652,7 @@ class MySqlService {
     required String businessType,
   }) async {
     MySQLConnection? conn;
+    final prevSuppress = DatabaseService.suppressSync;
     try {
       final safeDbName =
           databaseName.trim().isEmpty ? 'smartpos' : databaseName.trim();
@@ -1629,7 +1737,7 @@ class MySqlService {
     } catch (e) {
       debugPrint('Failed to seed starter data to MySQL: $e');
     } finally {
-      DatabaseService.suppressSync = false;
+      DatabaseService.suppressSync = prevSuppress;
       await _closeQuietly(conn, 'finally-cleanup');
     }
   }
@@ -2336,6 +2444,7 @@ class MySqlService {
         `location_id` INT UNSIGNED DEFAULT 1,
         `purchase_price` DECIMAL(12,2) DEFAULT 0.00,
         `selling_price` DECIMAL(12,2) DEFAULT 0.00,
+        `quantity` DECIMAL(12,2) DEFAULT 1.00,
         `notes` TEXT NULL,
         `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         INDEX `idx_serial_prod` (`product_id`),

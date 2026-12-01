@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 import '../models/business_settings.dart';
 import 'i18n/i18n_extra.dart';
 
@@ -39,6 +40,19 @@ class PosLocalization {
 
   static void setActiveSettings(BusinessSettings? settings) {
     currentSettings = settings;
+    if (settingsNotifier.value == settings) return;
+    try {
+      final phase = SchedulerBinding.instance.schedulerPhase;
+      if (phase == SchedulerPhase.persistentCallbacks ||
+          phase == SchedulerPhase.midFrameMicrotasks) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          settingsNotifier.value = currentSettings;
+        });
+        return;
+      }
+    } catch (_) {
+      // SchedulerBinding is uninitialized in pure Dart unit tests.
+    }
     settingsNotifier.value = settings;
   }
 

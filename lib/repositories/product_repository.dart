@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import '../models/models.dart';
 import '../services/app_logger.dart';
+import '../services/database_service.dart';
 import '../services/product_image_service.dart';
 import 'base_repository.dart';
 
@@ -619,14 +620,28 @@ class ProductRepository extends BaseRepository {
       final pToSave = product.copyWith(sku: uniqueSku, barcode: uniqueBarcode);
       final prodId = await txn.insert('products', pToSave.toMap(),
           conflictAlgorithm: ConflictAlgorithm.replace);
+      final defaultLocId = await resolveDefaultLocationId(txn);
       await txn.rawInsert(
-        'INSERT OR REPLACE INTO product_locations (product_id, location_id, qty_available, updated_at) VALUES (?, 1, ?, ?)',
-        [prodId, pToSave.stockQuantity, DateTime.now().toIso8601String()],
+        'INSERT OR REPLACE INTO product_locations (product_id, location_id, qty_available, updated_at) VALUES (?, ?, ?, ?)',
+        [
+          prodId,
+          defaultLocId,
+          pToSave.stockQuantity,
+          DateTime.now().toIso8601String(),
+        ],
       );
       for (var v in variations) {
         await txn.insert('variations', v.toMap(prodId),
             conflictAlgorithm: ConflictAlgorithm.replace);
       }
+      await queueProductSnapshotsInTxn(txn, [prodId]);
+      return prodId;
+    }).then((prodId) {
+      notifySyncAndRealtime(
+        stockChanged: true,
+        source: 'product_create',
+        extra: {'productId': prodId},
+      );
       return prodId;
     });
   }
@@ -690,10 +705,11 @@ class ProductRepository extends BaseRepository {
           : 0.0;
       final stockDiff = product.stockQuantity - oldStock;
       if (stockDiff.abs() > 0.0001) {
+        final defaultLocId = await resolveDefaultLocationId(txn);
         await adjustLocationStock(
           txn,
           productId: prodId,
-          locationId: 1,
+          locationId: defaultLocId,
           delta: stockDiff,
         );
       }
@@ -754,13 +770,19 @@ class ProductRepository extends BaseRepository {
           whereArgs: [removedId, prodId],
         );
       }
+      await queueProductSnapshotsInTxn(txn, [prodId]);
     });
+    notifySyncAndRealtime(
+      stockChanged: true,
+      source: 'product_update',
+      extra: {'productId': prodId},
+    );
   }
 
   // Products
   Future<List<Product>> getProducts(
       {int? categoryId, int? brandId, String? search}) async {
-    final List<String> conditions = [];
+    final List<String> conditions = ['deleted_at IS NULL'];
     final List<dynamic> whereArgs = [];
 
     if (categoryId != null) {
@@ -794,7 +816,7 @@ class ProductRepository extends BaseRepository {
     String productType = 'all',
     bool featuredOnly = false,
   }) {
-    final conditions = <String>[];
+    final conditions = <String>['deleted_at IS NULL'];
     final args = <dynamic>[];
 
     if (categoryId != null) {
@@ -917,6 +939,7 @@ class ProductRepository extends BaseRepository {
         COALESCE(SUM(stock_quantity), 0.0) AS total_units,
         COALESCE(SUM(stock_quantity * selling_price), 0.0) AS selling_value
       FROM products
+      WHERE deleted_at IS NULL
     ''');
     final row = rows.first;
     return {
@@ -965,7 +988,8 @@ class ProductRepository extends BaseRepository {
 
     final rows = await db.query(
       'products',
-      where: 'sku = ? COLLATE NOCASE OR barcode = ? COLLATE NOCASE',
+      where:
+          'deleted_at IS NULL AND (sku = ? COLLATE NOCASE OR barcode = ? COLLATE NOCASE)',
       whereArgs: [clean, clean],
       limit: 1,
     );
@@ -983,7 +1007,7 @@ class ProductRepository extends BaseRepository {
       final v = ProductVariation.fromMap(varRows.first);
       final prodRows = await db.query(
         'products',
-        where: 'id = ?',
+        where: 'id = ? AND deleted_at IS NULL',
         whereArgs: [v.productId],
         limit: 1,
       );
@@ -997,7 +1021,8 @@ class ProductRepository extends BaseRepository {
   Future<Product?> getProductByCode(String code) async {
     final clean = code.trim();
     final rows = await db.query('products',
-        where: 'sku = ? COLLATE NOCASE OR barcode = ? COLLATE NOCASE',
+        where:
+            'deleted_at IS NULL AND (sku = ? COLLATE NOCASE OR barcode = ? COLLATE NOCASE)',
         whereArgs: [clean, clean],
         limit: 1);
     if (rows.isNotEmpty) return Product.fromMap(rows.first);
@@ -1008,7 +1033,9 @@ class ProductRepository extends BaseRepository {
     if (varRows.isNotEmpty) {
       final v = ProductVariation.fromMap(varRows.first);
       final prodRows = await db.query('products',
-          where: 'id = ?', whereArgs: [v.productId], limit: 1);
+          where: 'id = ? AND deleted_at IS NULL',
+          whereArgs: [v.productId],
+          limit: 1);
       if (prodRows.isNotEmpty) {
         final p = Product.fromMap(prodRows.first);
         return p.copyWith(
@@ -1051,22 +1078,30 @@ class ProductRepository extends BaseRepository {
     final pToSave = product.copyWith(sku: uniqueSku, barcode: uniqueBarcode);
     final id = await db.insert('products', pToSave.toMap(),
         conflictAlgorithm: ConflictAlgorithm.replace);
+    final defaultLocId = await resolveDefaultLocationId(db);
     await db.rawInsert(
-      'INSERT OR REPLACE INTO product_locations (product_id, location_id, qty_available, updated_at) VALUES (?, 1, ?, ?)',
-      [id, pToSave.stockQuantity, DateTime.now().toIso8601String()],
+      'INSERT OR REPLACE INTO product_locations (product_id, location_id, qty_available, updated_at) VALUES (?, ?, ?, ?)',
+      [
+        id,
+        defaultLocId,
+        pToSave.stockQuantity,
+        DateTime.now().toIso8601String(),
+      ],
     );
     final pMap = pToSave.toMap()..['id'] = id;
-    try {
-      await dbService.queueSyncItem(
-        entityType: 'product',
-        entityId: id.toString(),
-        action: 'create',
-        payload: pMap,
-      );
-      dbService.triggerAsyncMySqlSync();
-    } catch (e, st) {
-      AppLogger.warning('ProductRepository',
-          'Sync queue non-fatal notice (addProduct)', e, st);
+    if (!DatabaseService.suppressSync) {
+      try {
+        await dbService.queueSyncItem(
+          entityType: 'product',
+          entityId: id.toString(),
+          action: 'create',
+          payload: pMap,
+        );
+        dbService.triggerAsyncMySqlSync();
+      } catch (e, st) {
+        AppLogger.warning('ProductRepository',
+            'Sync queue non-fatal notice (addProduct)', e, st);
+      }
     }
     await recordActivity(
       action: 'created',
@@ -1087,8 +1122,8 @@ class ProductRepository extends BaseRepository {
   Future<Product?> getProduct(int id) => getProductById(id);
 
   Future<Product?> getProductById(int id) async {
-    final rows =
-        await db.query('products', where: 'id = ?', whereArgs: [id], limit: 1);
+    final rows = await db.query('products',
+        where: 'id = ? AND deleted_at IS NULL', whereArgs: [id], limit: 1);
     if (rows.isEmpty) return null;
     final vars = await getProductVariations(id);
     return Product.fromMap(rows.first, variations: vars);
@@ -1107,33 +1142,37 @@ class ProductRepository extends BaseRepository {
             (oldRows.first['stock_quantity'] as num?)?.toDouble() ?? 0.0;
         final stockDiff = product.stockQuantity - oldStock;
         if (stockDiff.abs() > 0.0001) {
+          final defaultLocId = await resolveDefaultLocationId(txn);
           await adjustLocationStock(
             txn,
             productId: product.id!,
-            locationId: 1,
+            locationId: defaultLocId,
             delta: stockDiff,
           );
-          await txn.insert('stock_adjustments', {
-            'ref_no':
-                'ADJ-EDIT-${product.id}-${DateTime.now().millisecondsSinceEpoch % 100000}',
-            'location_id': 1,
-            'location_name': 'Main Branch HQ',
-            'adjustment_type': stockDiff > 0 ? 'increase' : 'normal',
-            'total_amount': (stockDiff.abs() * product.purchasePrice),
-            'recovered_amount': 0.0,
-            'reason': 'Direct product catalog stock edit',
-            'date': DateTime.now().toIso8601String(),
-            'items_json': jsonEncode([
-              {
-                'product_id': product.id,
-                'product_name': product.name,
-                'sku': product.sku,
-                'quantity': stockDiff.abs(),
-                'unit_cost': product.purchasePrice,
-                'direction': stockDiff > 0 ? 'in' : 'out',
-              }
-            ]),
-          });
+          if (!DatabaseService.suppressSync) {
+            await txn.insert('stock_adjustments', {
+              'ref_no':
+                  'ADJ-EDIT-${product.id}-${DateTime.now().millisecondsSinceEpoch % 100000}',
+              'location_id': defaultLocId,
+              'location_name': 'Main Branch HQ',
+              'adjustment_type': stockDiff > 0 ? 'increase' : 'normal',
+              'total_amount': (stockDiff.abs() * product.purchasePrice),
+              'recovered_amount': 0.0,
+              'reason': 'Direct product catalog stock edit',
+              'date': DateTime.now().toIso8601String(),
+              'items_json': jsonEncode([
+                {
+                  'product_id': product.id,
+                  'product_name': product.name,
+                  'sku': product.sku,
+                  'quantity': stockDiff.abs(),
+                  'unit_price': product.purchasePrice,
+                  'unit_cost': product.purchasePrice,
+                  'direction': stockDiff > 0 ? 'in' : 'out',
+                }
+              ]),
+            });
+          }
         }
       }
       return await txn.update(
@@ -1144,17 +1183,19 @@ class ProductRepository extends BaseRepository {
         conflictAlgorithm: ConflictAlgorithm.abort,
       );
     });
-    try {
-      await dbService.queueSyncItem(
-        entityType: 'product',
-        entityId: (product.id ?? 0).toString(),
-        action: 'update',
-        payload: product.toMap(),
-      );
-      dbService.triggerAsyncMySqlSync();
-    } catch (e, st) {
-      AppLogger.warning('ProductRepository',
-          'Sync queue non-fatal notice (updateProduct)', e, st);
+    if (!DatabaseService.suppressSync) {
+      try {
+        await dbService.queueSyncItem(
+          entityType: 'product',
+          entityId: (product.id ?? 0).toString(),
+          action: 'update',
+          payload: product.toMap(),
+        );
+        dbService.triggerAsyncMySqlSync();
+      } catch (e, st) {
+        AppLogger.warning('ProductRepository',
+            'Sync queue non-fatal notice (updateProduct)', e, st);
+      }
     }
     await recordActivity(
       action: 'updated',
@@ -1184,7 +1225,7 @@ class ProductRepository extends BaseRepository {
     int otherCount = 0;
 
     final sRows = await db.rawQuery(
-      'SELECT COUNT(*) as cnt FROM sale_items WHERE product_id = ?',
+      'SELECT COUNT(*) as cnt FROM sale_items si JOIN sales s ON si.sale_id = s.id WHERE si.product_id = ? AND s.deleted_at IS NULL',
       [productId],
     );
     if (sRows.isNotEmpty) {
@@ -1195,7 +1236,7 @@ class ProductRepository extends BaseRepository {
     final pRows = await db.query(
       'purchases',
       columns: ['items_json'],
-      where: 'items_json LIKE ?',
+      where: 'deleted_at IS NULL AND items_json LIKE ?',
       whereArgs: ['%$productId%'],
     );
     for (final row in pRows) {
@@ -1260,45 +1301,57 @@ class ProductRepository extends BaseRepository {
     };
   }
 
-  Future<int> deleteProduct(int id, {bool force = false}) async {
+  Future<int> deleteProduct(int id,
+      {bool force = false, String? reason}) async {
     requirePermission('product.delete');
+    final oldRows = await db.query(
+      'products',
+      where: 'id = ? AND deleted_at IS NULL',
+      whereArgs: [id],
+      limit: 1,
+    );
+    if (oldRows.isEmpty) return 0;
+
     if (!force) {
       final usage = await checkProductTransactionUsage(id);
       if (usage['hasTransactions'] == true) {
         throw StateError(
             'Cannot delete product ID $id because it has linked transactions (${usage['salesCount']} sales, ${usage['purchasesCount']} purchases).');
       }
+      final manageStock = (oldRows.first['manage_stock'] as int? ?? 1) != 0;
+      final stockQty =
+          (oldRows.first['stock_quantity'] as num?)?.toDouble() ?? 0.0;
+      if (manageStock && stockQty > 0.0001) {
+        final name = (oldRows.first['name'] as String?) ?? 'Product #$id';
+        throw StateError(
+          'Cannot delete "$name" while it still has on-hand stock (${stockQty % 1 == 0 ? stockQty.toInt() : stockQty.toStringAsFixed(2)}). '
+          'Adjust or transfer stock to 0 first.',
+        );
+      }
     }
 
-    final oldRows =
-        await db.query('products', where: 'id = ?', whereArgs: [id], limit: 1);
     final res = await db.transaction((txn) async {
       await txn.delete('product_locations',
           where: 'product_id = ?', whereArgs: [id]);
-      await txn.delete('variations', where: 'product_id = ?', whereArgs: [id]);
       await txn.delete('product_bundles',
           where: 'parent_product_id = ?', whereArgs: [id]);
-      await txn.delete(
-        'stock_adjustments',
-        where: 'ref_no LIKE ?',
-        whereArgs: ['ADJ-EDIT-$id-%'],
-      );
-      return await txn.delete('products', where: 'id = ?', whereArgs: [id]);
+      return await softDeleteRow(txn, 'products', id, reason: reason);
     });
     await recordActivity(
       action: 'deleted',
       entityType: 'product',
       entityId: id,
-      oldValues: oldRows.isNotEmpty
-          ? {'name': oldRows.first['name'], 'sku': oldRows.first['sku']}
-          : null,
+      oldValues: {
+        'name': oldRows.first['name'],
+        'sku': oldRows.first['sku'],
+      },
     );
     return res;
   }
 
   Future<List<Product>> getLowStockProducts() async {
     final rows = await db.query('products',
-        where: 'stock_quantity <= alert_quantity',
+        where: 'deleted_at IS NULL AND stock_quantity <= alert_quantity',
         orderBy: 'stock_quantity ASC');
     return rows.map((e) => Product.fromMap(e)).toList();
   }
@@ -1579,6 +1632,7 @@ class ProductRepository extends BaseRepository {
     final whereClause = whereParts.isEmpty ? null : whereParts.join(' AND ');
 
     int updated = 0;
+    final updatedProductIds = <int>[];
     await db.transaction((txn) async {
       final rows = await txn.query(
         'products',
@@ -1614,6 +1668,7 @@ class ProductRepository extends BaseRepository {
           where: 'id = ?',
           whereArgs: [id],
         );
+        updatedProductIds.add(id);
 
         // Also update child variations so variable products stay consistent
         final varRows = await txn.query(
@@ -1652,7 +1707,11 @@ class ProductRepository extends BaseRepository {
 
         updated++;
       }
+      await queueProductSnapshotsInTxn(txn, updatedProductIds);
     });
+    if (updatedProductIds.isNotEmpty) {
+      notifySyncAndRealtime(source: 'bulk_price_update');
+    }
 
     await recordActivity(
       action: 'bulk_price_update',

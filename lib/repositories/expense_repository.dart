@@ -11,7 +11,11 @@ class ExpenseRepository extends BaseRepository {
   const ExpenseRepository([super.dbService]);
 
   Future<List<Expense>> getExpenses() async {
-    final rows = await db.query('expenses', orderBy: 'id DESC');
+    final rows = await db.query(
+      'expenses',
+      where: 'deleted_at IS NULL',
+      orderBy: 'id DESC',
+    );
     return rows.map((e) => Expense.fromMap(e)).toList();
   }
 
@@ -197,56 +201,64 @@ class ExpenseRepository extends BaseRepository {
     );
   }
 
-  Future<void> deleteExpense(int id) async {
-    requirePermission('expense.add');
+  Future<void> deleteExpense(int id, {String? reason}) async {
+    requirePermission('expense.delete',
+        anyOf: const ['expense.edit', 'expense.add']);
     Expense? deleted;
     await db.transaction((txn) async {
-      final rows =
-          await txn.query('expenses', where: 'id = ?', whereArgs: [id]);
-      if (rows.isNotEmpty) {
-        final origRegisterId = rows.first['cash_register_id'] as int?;
-        deleted = Expense.fromMap(rows.first);
-        await enforceFiscalLock(txn, deleted!.date);
-        final txns = await txn.query(
-          'payment_transactions',
-          where: 'transaction_type = ? AND (expense_id = ? OR parent_id = ?)',
-          whereArgs: ['expense', id, id],
-        );
-        if (txns.isNotEmpty) {
-          for (final pt in txns) {
-            final ptAmt = (pt['amount'] as num?)?.toDouble() ?? 0.0;
-            final ptMethod = (pt['payment_method'] as String? ?? 'cash');
-            final ptRegId = (pt['cash_register_id'] as int?) ?? origRegisterId;
-            final ptAccId = pt['account_id'] as int?;
-            final ptAccName = pt['account_name'] as String?;
-            if (Money.gt(ptAmt, 0.0)) {
-              await _applyCashAndAccountDelta(
-                txn,
-                paymentMethod: ptMethod,
-                amount: ptAmt,
-                isRefund: !deleted!.isRefund,
-                cashRegisterId: ptRegId,
-                preferredAccountId: ptAccId,
-                accountNameHint: ptAccName,
-              );
-            }
+      final rows = await txn.query(
+        'expenses',
+        where: 'id = ? AND deleted_at IS NULL',
+        whereArgs: [id],
+      );
+      if (rows.isEmpty) return;
+      final origRegisterId = rows.first['cash_register_id'] as int?;
+      deleted = Expense.fromMap(rows.first);
+      await enforceFiscalLock(txn, deleted!.date);
+      await enforceRegisterNotClosed(
+        txn,
+        origRegisterId,
+        entityLabel: 'expense "${deleted!.refNo}"',
+      );
+      final txns = await txn.query(
+        'payment_transactions',
+        where: 'transaction_type = ? AND (expense_id = ? OR parent_id = ?)',
+        whereArgs: ['expense', id, id],
+      );
+      if (txns.isNotEmpty) {
+        for (final pt in txns) {
+          final ptAmt = (pt['amount'] as num?)?.toDouble() ?? 0.0;
+          final ptMethod = (pt['payment_method'] as String? ?? 'cash');
+          final ptRegId = (pt['cash_register_id'] as int?) ?? origRegisterId;
+          final ptAccId = pt['account_id'] as int?;
+          final ptAccName = pt['account_name'] as String?;
+          if (Money.gt(ptAmt, 0.0)) {
+            await _applyCashAndAccountDelta(
+              txn,
+              paymentMethod: ptMethod,
+              amount: ptAmt,
+              isRefund: !deleted!.isRefund,
+              cashRegisterId: ptRegId,
+              preferredAccountId: ptAccId,
+              accountNameHint: ptAccName,
+            );
           }
-        } else if (Money.gt(deleted!.paidAmount, 0.0)) {
-          await _applyCashAndAccountDelta(
-            txn,
-            paymentMethod: deleted!.paymentMethod,
-            amount: deleted!.paidAmount,
-            isRefund: !deleted!.isRefund,
-            cashRegisterId: origRegisterId,
-          );
         }
+      } else if (Money.gt(deleted!.paidAmount, 0.0)) {
+        await _applyCashAndAccountDelta(
+          txn,
+          paymentMethod: deleted!.paymentMethod,
+          amount: deleted!.paidAmount,
+          isRefund: !deleted!.isRefund,
+          cashRegisterId: origRegisterId,
+        );
       }
       await txn.delete(
         'payment_transactions',
         where: 'transaction_type = ? AND (expense_id = ? OR parent_id = ?)',
         whereArgs: ['expense', id, id],
       );
-      await txn.delete('expenses', where: 'id = ?', whereArgs: [id]);
+      await softDeleteRow(txn, 'expenses', id, reason: reason);
     });
     await recordActivity(
       action: 'deleted',
@@ -354,7 +366,7 @@ class ExpenseRepository extends BaseRepository {
     final rows = await db.query(
       'expenses',
       where:
-          'COALESCE(is_recurring, 0) = 1 AND COALESCE(recurring_interval, 0) > 0',
+          'deleted_at IS NULL AND COALESCE(is_recurring, 0) = 1 AND COALESCE(recurring_interval, 0) > 0',
       orderBy: 'id ASC',
     );
     if (rows.isEmpty) return 0;

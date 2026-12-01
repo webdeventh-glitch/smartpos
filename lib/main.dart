@@ -116,6 +116,20 @@ class _DatabaseInitializerState extends State<_DatabaseInitializer> {
         AppLogger.info(
             'Bootstrap', 'Forced setup requested via debug launch argument.');
         await dbService.factoryResetForNewBusiness();
+        try {
+          await EmbeddedDatabaseService.stopServer();
+          final embeddedDir = EmbeddedDatabaseService.getEmbeddedDataDir();
+          if (embeddedDir.existsSync()) {
+            embeddedDir.deleteSync(recursive: true);
+          }
+        } catch (e, st) {
+          AppLogger.warning(
+            'Bootstrap',
+            'Could not wipe embedded MySQL data directory during debug reset.',
+            e,
+            st,
+          );
+        }
       } else {
         AppLogger.warning(
           'Bootstrap',
@@ -350,7 +364,8 @@ class _DatabaseInitializerState extends State<_DatabaseInitializer> {
             body: Center(
               child: Container(
                 padding: const EdgeInsets.all(24),
-                constraints: const BoxConstraints(maxWidth: 480),
+                constraints:
+                    const BoxConstraints(maxWidth: 520, maxHeight: 560),
                 decoration: BoxDecoration(
                   color: Colors.white,
                   borderRadius: BorderRadius.circular(16),
@@ -358,37 +373,40 @@ class _DatabaseInitializerState extends State<_DatabaseInitializer> {
                     BoxShadow(color: Colors.black12, blurRadius: 10),
                   ],
                 ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(Icons.error_outline,
-                        color: Colors.red, size: 48),
-                    const SizedBox(height: 16),
-                    const Text(
-                      'Failed to Initialize Database',
-                      style:
-                          TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-                    ),
-                    const SizedBox(height: 10),
-                    Text(
-                      '${snapshot.error}',
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(fontSize: 12, color: Colors.grey),
-                    ),
-                    const SizedBox(height: 20),
-                    ElevatedButton(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFF0038B8),
-                        foregroundColor: Colors.white,
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(Icons.error_outline,
+                          color: Colors.red, size: 48),
+                      const SizedBox(height: 16),
+                      const Text(
+                        'Failed to Initialize Database',
+                        style: TextStyle(
+                            fontSize: 18, fontWeight: FontWeight.bold),
                       ),
-                      onPressed: () {
-                        setState(() {
-                          _initFuture = _bootstrap();
-                        });
-                      },
-                      child: const Text('Retry Connection'),
-                    ),
-                  ],
+                      const SizedBox(height: 10),
+                      SelectableText(
+                        '${snapshot.error}',
+                        textAlign: TextAlign.center,
+                        style:
+                            const TextStyle(fontSize: 12, color: Colors.grey),
+                      ),
+                      const SizedBox(height: 20),
+                      ElevatedButton(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFF0038B8),
+                          foregroundColor: Colors.white,
+                        ),
+                        onPressed: () {
+                          setState(() {
+                            _initFuture = _bootstrap();
+                          });
+                        },
+                        child: const Text('Retry Connection'),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -433,11 +451,6 @@ class _DatabaseInitializerState extends State<_DatabaseInitializer> {
                     settings: settings,
                     onLoginSuccess: () {
                       // AuthService updates currentUserNotifier automatically
-                    },
-                    onReconfigureDatabase: () {
-                      setState(() {
-                        _initFuture = _bootstrap();
-                      });
                     },
                   );
                 }

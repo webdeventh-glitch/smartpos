@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import '../../widgets/app_toast.dart';
 import '../../models/models.dart';
 import '../../services/database_service.dart';
 import '../../services/auth_service.dart';
@@ -149,7 +150,7 @@ class _SalesListScreenState extends State<SalesListScreen> {
 
   void _resumeInPos(Sale s) async {
     if (_isEditWindowLocked(s)) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppToast.of(context).showSnackBar(
         SnackBar(
           content: Text(
             'Locked: Transaction edit limit (${widget.settings.transactionEditDays} days) expired for #${s.invoiceNo}.',
@@ -172,7 +173,7 @@ class _SalesListScreenState extends State<SalesListScreen> {
     final currentUser = AuthService.currentUser;
     if (currentUser != null &&
         !currentUser.hasPermission('quotation.convert')) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppToast.of(context).showSnackBar(
         const SnackBar(
           content: Text(
               'Permission denied: Your role cannot convert quotations to invoices.'),
@@ -284,7 +285,7 @@ class _SalesListScreenState extends State<SalesListScreen> {
                   ? null
                   : () async {
                       setDlgState(() => isConverting = true);
-                      final messenger = ScaffoldMessenger.of(context);
+                      final messenger = AppToast.of(context);
                       try {
                         final db = await DatabaseService.initialize();
                         final paidAmt =
@@ -331,7 +332,7 @@ class _SalesListScreenState extends State<SalesListScreen> {
   void _deleteSaleRecord(Sale s) async {
     final currentUser = AuthService.currentUser;
     if (currentUser != null && !currentUser.hasPermission('sale.delete')) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppToast.of(context).showSnackBar(
         const SnackBar(
           content: Text(
               'Access Denied: You do not have permission to delete sales invoices. Contact Super Admin.'),
@@ -342,7 +343,7 @@ class _SalesListScreenState extends State<SalesListScreen> {
     }
 
     if (_isEditWindowLocked(s)) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppToast.of(context).showSnackBar(
         SnackBar(
           content: Text(
             'Locked: Transaction edit limit (${widget.settings.transactionEditDays} days) expired for #${s.invoiceNo}.',
@@ -380,7 +381,7 @@ class _SalesListScreenState extends State<SalesListScreen> {
         await db.deleteSale(s.id!);
         _load();
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
+          AppToast.of(context).showSnackBar(
             SnackBar(
               content: Text(
                   '${s.saleStatus.toUpperCase()} #${s.invoiceNo} deleted successfully.'),
@@ -390,7 +391,7 @@ class _SalesListScreenState extends State<SalesListScreen> {
         }
       } catch (e) {
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
+          AppToast.of(context).showSnackBar(
             SnackBar(
                 content: Text('$e'), backgroundColor: const Color(0xFFEF4444)),
           );
@@ -452,7 +453,7 @@ class _SalesListScreenState extends State<SalesListScreen> {
       MessagingService.sendWhatsAppDirect(
           to: customerPhone, message: text, recipientName: s.customerName);
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppToast.of(context).showSnackBar(
           SnackBar(
               content: Text('Opening WhatsApp for ${s.customerName}...'),
               backgroundColor: const Color(0xFF25D366)),
@@ -505,7 +506,7 @@ class _SalesListScreenState extends State<SalesListScreen> {
                 MessagingService.sendWhatsAppDirect(
                     to: p, message: text, recipientName: s.customerName);
                 Navigator.pop(ctx);
-                ScaffoldMessenger.of(context).showSnackBar(
+                AppToast.of(context).showSnackBar(
                   SnackBar(
                       content:
                           Text('Opening WhatsApp for ${s.customerName}...'),
@@ -532,7 +533,7 @@ class _SalesListScreenState extends State<SalesListScreen> {
 
     if (!mounted) return;
     if (selectableCustomers.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppToast.of(context).showSnackBar(
         const SnackBar(
           content: Text(
               'No registered khata customers found. Please add a customer first in Contacts > Customers.'),
@@ -797,7 +798,7 @@ class _SalesListScreenState extends State<SalesListScreen> {
         contact: selectedCustomer!,
       );
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppToast.of(context).showSnackBar(
           SnackBar(
             content: Text(
                 'Successfully transferred invoice #${s.invoiceNo} to ${selectedCustomer!.name}\'s Khata ledger!'),
@@ -843,7 +844,7 @@ class _SalesListScreenState extends State<SalesListScreen> {
   }
 
   Future<void> _exportSalePdf(Sale s, {bool email = false}) async {
-    final messenger = ScaffoldMessenger.of(context);
+    final messenger = AppToast.of(context);
     final db = await DatabaseService.initialize();
     final items = await db.getSaleItems(s.id!);
     final fullSale = Sale.fromMap(s.toMap(), items: items);
@@ -915,7 +916,7 @@ class _SalesListScreenState extends State<SalesListScreen> {
       .replaceAll("'", '&#39;');
 
   Future<void> _exportSalesCsv({bool isExcel = false}) async {
-    final messenger = ScaffoldMessenger.of(context);
+    final messenger = AppToast.of(context);
     final allSales = await _fetchAllFilteredSalesForExport();
     if (allSales.isEmpty) {
       messenger.showSnackBar(const SnackBar(
@@ -960,7 +961,7 @@ class _SalesListScreenState extends State<SalesListScreen> {
   }
 
   Future<void> _exportSalesListPdf({bool previewPrint = false}) async {
-    final messenger = ScaffoldMessenger.of(context);
+    final messenger = AppToast.of(context);
     final allSales = await _fetchAllFilteredSalesForExport();
     if (allSales.isEmpty) {
       messenger.showSnackBar(const SnackBar(
@@ -1356,18 +1357,25 @@ class _SalesListScreenState extends State<SalesListScreen> {
                               ? const Color(0xFF334155)
                               : const Color(0xFFE2E8F0)),
                     ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        _tabButton('final', 'All Final Sales', _finalCount,
-                            Icons.receipt_long_rounded, isDark),
-                        const SizedBox(width: 4),
-                        _tabButton('draft', 'Drafts', _draftCount,
-                            Icons.edit_note_rounded, isDark),
-                        const SizedBox(width: 4),
-                        _tabButton('quotation', 'Quotations / Estimates',
-                            _quotationCount, Icons.assignment_outlined, isDark),
-                      ],
+                    child: SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          _tabButton('final', 'All Final Sales', _finalCount,
+                              Icons.receipt_long_rounded, isDark),
+                          const SizedBox(width: 4),
+                          _tabButton('draft', 'Drafts', _draftCount,
+                              Icons.edit_note_rounded, isDark),
+                          const SizedBox(width: 4),
+                          _tabButton(
+                              'quotation',
+                              'Quotations / Estimates',
+                              _quotationCount,
+                              Icons.assignment_outlined,
+                              isDark),
+                        ],
+                      ),
                     ),
                   ),
                   if (_activeTab == 'quotation')

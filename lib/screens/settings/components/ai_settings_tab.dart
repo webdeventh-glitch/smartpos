@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../widgets/app_toast.dart';
 import '../../../models/models.dart';
 import '../../../services/ai_assistant_service.dart';
 import '../../../services/database_service.dart';
@@ -321,7 +322,7 @@ class _AiSettingsTabState extends State<AiSettingsTab> {
                         label: const Text('Save AI Credentials',
                             style: TextStyle(fontWeight: FontWeight.bold)),
                         onPressed: () async {
-                          final messenger = ScaffoldMessenger.of(context);
+                          final messenger = AppToast.of(context);
                           final key = _aiApiKeyCtrl.text.trim();
                           final updated = _aiSettings.copyWith(apiKey: key);
                           final db = await DatabaseService.initialize();
@@ -349,7 +350,7 @@ class _AiSettingsTabState extends State<AiSettingsTab> {
                         onPressed: _isTestingAi
                             ? null
                             : () async {
-                                final messenger = ScaffoldMessenger.of(context);
+                                final messenger = AppToast.of(context);
                                 final key = _aiApiKeyCtrl.text.trim();
                                 if (key.isEmpty) {
                                   messenger.showSnackBar(

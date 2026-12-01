@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../widgets/app_toast.dart';
 import 'package:path/path.dart' as p;
 import '../../../models/models.dart';
 import '../../../services/embedded_database_service.dart';
@@ -203,7 +204,7 @@ class _EmbeddedServerCardState extends State<EmbeddedServerCard> {
                               settings: widget.settings),
                           style: const TextStyle(fontSize: 11.5)),
                       onPressed: () async {
-                        final messenger = ScaffoldMessenger.of(context);
+                        final messenger = AppToast.of(context);
                         setState(() => _isTogglingEmbedded = true);
                         final ok = await EmbeddedDatabaseService.startServer(
                             port: widget.embeddedServerPort);
@@ -344,7 +345,7 @@ class _EmbeddedServerCardState extends State<EmbeddedServerCard> {
                           fontSize: 11, fontWeight: FontWeight.bold),
                     ),
                     onPressed: () async {
-                      final messenger = ScaffoldMessenger.of(context);
+                      final messenger = AppToast.of(context);
                       final freePort =
                           await EmbeddedDatabaseService.findAvailablePort(
                               startPort: 3307);
@@ -380,7 +381,7 @@ class _EmbeddedServerCardState extends State<EmbeddedServerCard> {
                           fontSize: 11, fontWeight: FontWeight.bold),
                     ),
                     onPressed: () async {
-                      final messenger = ScaffoldMessenger.of(context);
+                      final messenger = AppToast.of(context);
                       final ok =
                           await EmbeddedDatabaseService.allowWindowsFirewall(
                               port: widget.embeddedServerPort);

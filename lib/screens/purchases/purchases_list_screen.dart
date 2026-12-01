@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import '../../widgets/app_toast.dart';
 import '../../models/models.dart';
 import '../../services/database_service.dart';
 import '../../services/auth_service.dart';
@@ -9,7 +10,7 @@ import '../../widgets/data_table_pagination_bar.dart';
 import '../../widgets/status_pill.dart';
 import '../../widgets/pay_due_dialog.dart';
 import 'add_purchase_screen.dart';
-import 'purchase_receipt_dialog.dart';
+import 'purchase_detail_screen.dart';
 import '../products/print_labels_screen.dart';
 import '../returns/purchase_return_screen.dart';
 import '../../services/localization_service.dart';
@@ -125,7 +126,7 @@ class _PurchasesListScreenState extends State<PurchasesListScreen> {
   Future<void> _deletePurchase(Purchase p) async {
     final currentUser = AuthService.currentUser;
     if (currentUser != null && !currentUser.hasPermission('purchase.delete')) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppToast.of(context).showSnackBar(
         SnackBar(
           content: Text(PosLocalization.tr(
               'Access Denied: You do not have permission to delete purchase invoices.')),
@@ -160,16 +161,28 @@ class _PurchasesListScreenState extends State<PurchasesListScreen> {
     );
 
     if (confirmed == true && p.id != null) {
-      final db = await DatabaseService.initialize();
-      final ok = await db.deletePurchase(p.id!);
-      if (ok) {
-        _load();
+      try {
+        final db = await DatabaseService.initialize();
+        final ok = await db.deletePurchase(p.id!);
+        if (ok) {
+          _load();
+          if (mounted) {
+            AppToast.of(context).showSnackBar(
+              SnackBar(
+                content: Text(
+                    'Purchase invoice ${p.refNo} deleted and stock reversed.'),
+                backgroundColor: const Color(0xFF10B981),
+              ),
+            );
+          }
+        }
+      } catch (e) {
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
+          AppToast.of(context).showSnackBar(
             SnackBar(
-              content: Text(
-                  'Purchase invoice ${p.refNo} deleted and stock reversed.'),
-              backgroundColor: const Color(0xFF10B981),
+              content: Text(e.toString().replaceFirst('Bad state: ', '')),
+              backgroundColor: const Color(0xFFEF4444),
+              duration: const Duration(seconds: 5),
             ),
           );
         }
@@ -180,7 +193,7 @@ class _PurchasesListScreenState extends State<PurchasesListScreen> {
   Future<void> _openUpdateStatusDialog(Purchase p) async {
     final currentUser = AuthService.currentUser;
     if (currentUser != null && !currentUser.hasPermission('purchase.edit')) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppToast.of(context).showSnackBar(
         SnackBar(
           content: Text(PosLocalization.tr(
               'Access Denied: You do not have permission to edit purchases.')),
@@ -329,16 +342,28 @@ class _PurchasesListScreenState extends State<PurchasesListScreen> {
     if (updated == true &&
         selectedStatus != p.status.toLowerCase() &&
         p.id != null) {
-      final db = await DatabaseService.initialize();
-      final success = await db.updatePurchaseStatus(p.id!, selectedStatus);
-      if (success) {
-        _load();
+      try {
+        final db = await DatabaseService.initialize();
+        final success = await db.updatePurchaseStatus(p.id!, selectedStatus);
+        if (success) {
+          _load();
+          if (mounted) {
+            AppToast.of(context).showSnackBar(
+              SnackBar(
+                content: Text(
+                    'Purchase ${p.refNo} status updated to ${selectedStatus.toUpperCase()}!'),
+                backgroundColor: const Color(0xFF10B981),
+              ),
+            );
+          }
+        }
+      } catch (e) {
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
+          AppToast.of(context).showSnackBar(
             SnackBar(
-              content: Text(
-                  'Purchase ${p.refNo} status updated to ${selectedStatus.toUpperCase()}!'),
-              backgroundColor: const Color(0xFF10B981),
+              content: Text(e.toString().replaceFirst('Bad state: ', '')),
+              backgroundColor: const Color(0xFFEF4444),
+              duration: const Duration(seconds: 5),
             ),
           );
         }
@@ -365,34 +390,40 @@ class _PurchasesListScreenState extends State<PurchasesListScreen> {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      PosLocalization.tr('Purchases & Restocking'),
-                      style: TextStyle(
-                        fontSize: 22,
-                        fontWeight: FontWeight.w900,
-                        color: isDark ? Colors.white : const Color(0xFF0F172A),
-                        letterSpacing: -0.3,
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        PosLocalization.tr('Purchases & Restocking'),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 22,
+                          fontWeight: FontWeight.w900,
+                          color:
+                              isDark ? Colors.white : const Color(0xFF0F172A),
+                          letterSpacing: -0.3,
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      PosLocalization.tr(
-                          'Manage incoming supplier shipments, purchase invoices, and vendor payables.'),
-                      style: TextStyle(
-                          fontSize: 13,
-                          color: isDark
-                              ? const Color(0xFF94A3B8)
-                              : Colors.grey.shade600),
-                    ),
-                  ],
+                      const SizedBox(height: 4),
+                      Text(
+                        PosLocalization.tr(
+                            'Manage incoming supplier shipments, purchase invoices, and vendor payables.'),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                            fontSize: 13,
+                            color: isDark
+                                ? const Color(0xFF94A3B8)
+                                : Colors.grey.shade600),
+                      ),
+                    ],
+                  ),
                 ),
-                ElevatedButton.icon(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF4F46E5),
-                    foregroundColor: Colors.white,
+                const SizedBox(width: 12),
+                FilledButton.icon(
+                  style: FilledButton.styleFrom(
                     padding: const EdgeInsets.symmetric(
                         horizontal: 18, vertical: 12),
                     shape: RoundedRectangleBorder(
@@ -1113,11 +1144,27 @@ class _PurchasesListScreenState extends State<PurchasesListScreen> {
         switch (action) {
           case 'view':
           case 'print':
-            showDialog(
-              context: context,
-              builder: (_) => PurchaseReceiptDialog(
-                purchase: p,
-                settings: widget.settings,
+            Navigator.of(context).push(
+              MaterialPageRoute(
+                builder: (_) => PurchaseDetailScreen(
+                  purchase: p,
+                  settings: widget.settings,
+                  onEdit: canEdit
+                      ? () {
+                          Navigator.of(context).push(
+                            MaterialPageRoute(
+                              builder: (_) => Scaffold(
+                                body: AddPurchaseScreen(
+                                  settings: widget.settings,
+                                  purchaseToEdit: p,
+                                  onPurchaseSaved: _load,
+                                ),
+                              ),
+                            ),
+                          );
+                        }
+                      : null,
+                ),
               ),
             );
             break;

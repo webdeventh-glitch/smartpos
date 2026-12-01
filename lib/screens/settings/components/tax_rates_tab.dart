@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../widgets/app_toast.dart';
 import '../../../models/models.dart';
 import '../../../services/database_service.dart';
 import '../../../widgets/smart_menu_dropdown.dart';
@@ -87,7 +88,7 @@ class _TaxRatesTabState extends State<TaxRatesTab> {
       await db.updateBusinessSettings(updated);
       widget.onSettingsUpdated(updated);
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppToast.of(context).showSnackBar(
           const SnackBar(
             content: Text('Settings saved successfully!'),
             backgroundColor: Color(0xFF10B981),
@@ -97,7 +98,7 @@ class _TaxRatesTabState extends State<TaxRatesTab> {
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppToast.of(context).showSnackBar(
           SnackBar(
             content: Text('Failed to save settings: $e'),
             backgroundColor: Colors.red,
@@ -330,7 +331,7 @@ class _TaxRatesTabState extends State<TaxRatesTab> {
                   if (nameCtrl.text.trim().isEmpty || selectedIds.isEmpty) {
                     return;
                   }
-                  final messenger = ScaffoldMessenger.of(context);
+                  final messenger = AppToast.of(context);
                   final group = TaxGroup(
                     id: existing?.id,
                     name: nameCtrl.text.trim(),
@@ -688,8 +689,7 @@ class _TaxRatesTabState extends State<TaxRatesTab> {
                                       widget.onTaxesChanged();
                                     } catch (e) {
                                       if (context.mounted) {
-                                        ScaffoldMessenger.of(context)
-                                            .showSnackBar(
+                                        AppToast.of(context).showSnackBar(
                                           SnackBar(
                                             content: Text('$e'),
                                             backgroundColor:
@@ -709,13 +709,17 @@ class _TaxRatesTabState extends State<TaxRatesTab> {
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          const Text(
-                            'Compound & Multi-Component Tax Groups',
-                            style: TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.bold,
+                          const Expanded(
+                            child: Text(
+                              'Compound & Multi-Component Tax Groups',
+                              style: TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.bold,
+                              ),
+                              overflow: TextOverflow.ellipsis,
                             ),
                           ),
+                          const SizedBox(width: 8),
                           Text(
                             '${widget.taxGroups.length} group(s)',
                             style: const TextStyle(

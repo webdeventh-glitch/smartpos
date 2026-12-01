@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
+import '../widgets/app_toast.dart';
 import '../models/models.dart';
 import '../services/localization_service.dart';
 import '../services/pdf_export_service.dart';
@@ -49,6 +50,40 @@ class _UniversalPrintPreviewDialogState
     return widget.htmlContent ?? '';
   }
 
+  String _getDisplayText() {
+    if (widget.plainTextContent.trim().isNotEmpty) {
+      return widget.plainTextContent;
+    }
+    final rawHtml = _getHtml(_selectedPaperSize);
+    if (rawHtml.trim().isEmpty) return '';
+    return _htmlToReadableText(rawHtml);
+  }
+
+  static String _htmlToReadableText(String html) {
+    var text = html
+        .replaceAll(
+            RegExp(r'<style[^>]*>[\s\S]*?</style>', caseSensitive: false), '')
+        .replaceAll(
+            RegExp(r'<script[^>]*>[\s\S]*?</script>', caseSensitive: false), '')
+        .replaceAll(RegExp(r'<br\s*/?>', caseSensitive: false), '\n')
+        .replaceAll(
+            RegExp(r'</(tr|p|div|h[1-6]|li)>', caseSensitive: false), '\n')
+        .replaceAll(RegExp(r'</(td|th)>', caseSensitive: false), '  |  ')
+        .replaceAll(RegExp(r'<[^>]+>'), '')
+        .replaceAll('&nbsp;', ' ')
+        .replaceAll('&amp;', '&')
+        .replaceAll('&lt;', '<')
+        .replaceAll('&gt;', '>')
+        .replaceAll('&quot;', '"')
+        .replaceAll('&#39;', "'");
+    final lines = text
+        .split('\n')
+        .map((l) => l.replaceAll(RegExp(r'\s*\|\s*$'), '').trim())
+        .where((l) => l.isNotEmpty)
+        .toList();
+    return lines.join('\n');
+  }
+
   Future<void> _handlePrint() async {
     setState(() => _isPrinting = true);
     final html = _getHtml(_selectedPaperSize);
@@ -65,7 +100,7 @@ class _UniversalPrintPreviewDialogState
     if (mounted) {
       setState(() => _isPrinting = false);
       if (res.printed) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppToast.of(context).showSnackBar(
           SnackBar(
             content: Row(
               children: [
@@ -84,7 +119,7 @@ class _UniversalPrintPreviewDialogState
           ),
         );
       } else if (res.error != null) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppToast.of(context).showSnackBar(
           SnackBar(
             content: Text('Print failed: ${res.error}'),
             backgroundColor: const Color(0xFFEF4444),
@@ -136,20 +171,26 @@ class _UniversalPrintPreviewDialogState
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Row(
-                      children: [
-                        const Icon(Icons.print_rounded,
-                            color: Colors.white, size: 20),
-                        const SizedBox(width: 8),
-                        Text(
-                          widget.title,
-                          style: const TextStyle(
-                              color: Colors.white,
-                              fontWeight: FontWeight.bold,
-                              fontSize: 14),
-                        ),
-                      ],
+                    Expanded(
+                      child: Row(
+                        children: [
+                          const Icon(Icons.print_rounded,
+                              color: Colors.white, size: 20),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              widget.title,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 14),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
+                    const SizedBox(width: 10),
                     Row(
                       children: [
                         // Paper Size Dropdown
@@ -213,7 +254,7 @@ class _UniversalPrintPreviewDialogState
                       ],
                     ),
                     child: SelectableText(
-                      widget.plainTextContent,
+                      _getDisplayText(),
                       style: const TextStyle(
                         fontFamily: 'monospace',
                         fontSize: 12,
@@ -245,74 +286,77 @@ class _UniversalPrintPreviewDialogState
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Row(
-                      children: [
-                        OutlinedButton.icon(
-                          style: OutlinedButton.styleFrom(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 14, vertical: 10),
-                            shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(8)),
-                          ),
-                          icon: const Icon(Icons.copy_rounded, size: 16),
-                          label: Text(PosLocalization.tr('Copy Text',
-                              settings: widget.settings)),
-                          onPressed: () => PrintService.copyToClipboard(
-                              widget.plainTextContent, context),
-                        ),
-                        const SizedBox(width: 8),
-                        OutlinedButton.icon(
-                          style: OutlinedButton.styleFrom(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 14, vertical: 10),
-                            shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(8)),
-                          ),
-                          icon: const Icon(Icons.save_alt_rounded, size: 16),
-                          label: Text(PosLocalization.tr('Save HTML',
-                              settings: widget.settings)),
-                          onPressed: () {
-                            final html = _getHtml(_selectedPaperSize);
-                            PrintService.saveHtmlToFile(
-                                html, 'smartpos_doc', context);
-                          },
-                        ),
-                        if (widget.pdfGenerator != null) ...[
-                          const SizedBox(width: 8),
+                    Expanded(
+                      child: Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
                           OutlinedButton.icon(
                             style: OutlinedButton.styleFrom(
-                              foregroundColor: const Color(0xFFDC2626),
-                              side: const BorderSide(color: Color(0xFFDC2626)),
                               padding: const EdgeInsets.symmetric(
                                   horizontal: 14, vertical: 10),
                               shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(8)),
                             ),
-                            icon: const Icon(Icons.picture_as_pdf_rounded,
-                                size: 16),
-                            label: Text(PosLocalization.tr('Export PDF',
+                            icon: const Icon(Icons.copy_rounded, size: 16),
+                            label: Text(PosLocalization.tr('Copy Text',
                                 settings: widget.settings)),
-                            onPressed: () async {
-                              final messenger = ScaffoldMessenger.of(context);
-                              final bytes = await widget
-                                  .pdfGenerator!(_selectedPaperSize);
-                              final file = await PdfExportService.savePdfFile(
-                                  bytes, widget.title);
-                              await PdfExportService.openPdfFile(file);
-                              messenger.showSnackBar(
-                                SnackBar(
-                                  content: Text(PosLocalization.trParams(
-                                      'PDF saved & opened: {path}',
-                                      {'path': file.path},
-                                      settings: widget.settings)),
-                                  backgroundColor: const Color(0xFF10B981),
-                                ),
-                              );
+                            onPressed: () => PrintService.copyToClipboard(
+                                _getDisplayText(), context),
+                          ),
+                          OutlinedButton.icon(
+                            style: OutlinedButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 14, vertical: 10),
+                              shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(8)),
+                            ),
+                            icon: const Icon(Icons.save_alt_rounded, size: 16),
+                            label: Text(PosLocalization.tr('Save HTML',
+                                settings: widget.settings)),
+                            onPressed: () {
+                              final html = _getHtml(_selectedPaperSize);
+                              PrintService.saveHtmlToFile(
+                                  html, 'smartpos_doc', context);
                             },
                           ),
+                          if (widget.pdfGenerator != null)
+                            OutlinedButton.icon(
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: const Color(0xFFDC2626),
+                                side:
+                                    const BorderSide(color: Color(0xFFDC2626)),
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 14, vertical: 10),
+                                shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(8)),
+                              ),
+                              icon: const Icon(Icons.picture_as_pdf_rounded,
+                                  size: 16),
+                              label: Text(PosLocalization.tr('Export PDF',
+                                  settings: widget.settings)),
+                              onPressed: () async {
+                                final messenger = AppToast.of(context);
+                                final bytes = await widget
+                                    .pdfGenerator!(_selectedPaperSize);
+                                final file = await PdfExportService.savePdfFile(
+                                    bytes, widget.title);
+                                await PdfExportService.openPdfFile(file);
+                                messenger.showSnackBar(
+                                  SnackBar(
+                                    content: Text(PosLocalization.trParams(
+                                        'PDF saved & opened: {path}',
+                                        {'path': file.path},
+                                        settings: widget.settings)),
+                                    backgroundColor: const Color(0xFF10B981),
+                                  ),
+                                );
+                              },
+                            ),
                         ],
-                      ],
+                      ),
                     ),
+                    const SizedBox(width: 10),
                     ElevatedButton.icon(
                       style: ElevatedButton.styleFrom(
                         backgroundColor: const Color(0xFF4F46E5),

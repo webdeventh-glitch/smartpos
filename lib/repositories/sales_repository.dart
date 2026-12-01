@@ -314,6 +314,7 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
       }
 
       if (enforceStock && sale.saleStatus == 'final') {
+        final safeLocId = sale.locationId > 0 ? sale.locationId : 1;
         for (final item in items) {
           if (item.product.id == null || item.quantity <= 0) continue;
           final baseReq = (item.quantity + item.bonusQuantity) *
@@ -329,8 +330,34 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
             final manageStock =
                 (prodRows.first['manage_stock'] as int? ?? 1) != 0;
             if (!manageStock) continue;
-            final avail =
+            final globalAvail =
                 (prodRows.first['stock_quantity'] as num?)?.toDouble() ?? 0.0;
+            double avail = globalAvail;
+            if (item.variationId != null) {
+              final varRows = await txn.query(
+                'variations',
+                columns: ['stock_quantity'],
+                where: 'id = ?',
+                whereArgs: [item.variationId],
+                limit: 1,
+              );
+              if (varRows.isNotEmpty) {
+                avail = (varRows.first['stock_quantity'] as num?)?.toDouble() ??
+                    0.0;
+              }
+            } else {
+              final locRows = await txn.query(
+                'product_locations',
+                columns: ['qty_available'],
+                where: 'product_id = ? AND location_id = ?',
+                whereArgs: [item.product.id, safeLocId],
+                limit: 1,
+              );
+              if (locRows.isNotEmpty) {
+                avail =
+                    (locRows.first['qty_available'] as num?)?.toDouble() ?? 0.0;
+              }
+            }
             if (baseReq > avail + 0.0001) {
               throw StateError(
                 'Insufficient stock for "${prodRows.first['name']}": available ${avail.toStringAsFixed(2)}, requested ${baseReq.toStringAsFixed(2)}.',
@@ -389,6 +416,7 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
       final totalPosSub = items
           .where((i) => i.quantity > 0 && i.subtotal > 0)
           .fold<double>(0.0, (s, i) => s + i.subtotal);
+      final affectedProductIds = <int>{};
       for (final item in items) {
         final unitCost = await _resolveUnitCostAtSale(
           txn,
@@ -429,6 +457,7 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
           if (bundleComponents.isNotEmpty) {
             for (final comp in bundleComponents) {
               final subProdId = comp['sub_product_id'] as int;
+              affectedProductIds.add(subProdId);
               final compQty = (comp['quantity'] as num?)?.toDouble() ?? 1.0;
               final compDeduction = baseDeduction * compQty;
               await adjustLocationStock(
@@ -444,6 +473,7 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
               );
             }
           } else {
+            affectedProductIds.add(item.product.id!);
             await adjustLocationStock(
               txn,
               productId: item.product.id!,
@@ -465,6 +495,8 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
               productId: item.product.id!,
               baseUnits: baseDeduction,
               saleId: saleId,
+              batchNumber: item.batchNumber,
+              locationId: sale.locationId,
             );
           }
         }
@@ -529,19 +561,18 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
         );
       }
 
-      // Queue for live MySQL sync
-      await txn.insert('sync_queue', {
-        'entity_type': 'sale',
-        'entity_id': saleId.toString(),
-        'action': 'create',
-        'payload_json': jsonEncode({
+      // Queue sale & updated product snapshots for live MySQL sync
+      await queueSyncItemInTxn(
+        txn,
+        entityType: 'sale',
+        entityId: saleId.toString(),
+        action: 'create',
+        payload: {
           'sale': {...saleMap, 'id': saleId},
           'items': items.map((i) => i.toMap(saleId)).toList(),
-        }),
-        'status': 'pending',
-        'retry_count': 0,
-        'created_at': nowStr,
-      });
+        },
+      );
+      await queueProductSnapshotsInTxn(txn, affectedProductIds);
 
       await recordActivity(
         action: 'created',
@@ -615,14 +646,15 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
             .toList(),
       );
     });
-    dbService.triggerAsyncMySqlSync();
-    if (createdSale.saleStatus == 'final') {
-      DatabaseService.onRealtimeEvent?.call('stock_changed', {
+    notifySyncAndRealtime(
+      stockChanged: createdSale.saleStatus == 'final',
+      source: 'sale_create',
+      extra: {
         'invoice_no': createdSale.invoiceNo,
         'location_id': sale.locationId,
         'product_ids': items.map((i) => i.product.id).whereType<int>().toList(),
-      });
-    }
+      },
+    );
     return createdSale;
   }
 
@@ -889,6 +921,7 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
       }
       final wasFinal = oldSale?.saleStatus == 'final';
       final isNowFinal = sale.saleStatus == 'final';
+      final affectedProductIds = <int>{};
 
       // If it was already final, restore old item stock, location stock, FEFO batches, loyalty, register buckets, and customer balance first
       if (wasFinal && oldSale != null) {
@@ -907,6 +940,7 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
             if (bundleComponents.isNotEmpty) {
               for (final comp in bundleComponents) {
                 final subProdId = comp['sub_product_id'] as int;
+                affectedProductIds.add(subProdId);
                 final compQty = (comp['quantity'] as num?)?.toDouble() ?? 1.0;
                 final compRestore = restoreQty * compQty;
                 await adjustLocationStock(
@@ -922,6 +956,7 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
                 );
               }
             } else {
+              affectedProductIds.add(item.productId!);
               await adjustLocationStock(
                 txn,
                 productId: item.productId!,
@@ -937,11 +972,42 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
             }
           }
         }
-        await txn.update(
-          'product_serials_batches',
-          {'status': 'in_stock', 'sale_id': null},
-          where: 'sale_id = ?',
-          whereArgs: [saleId],
+        // Restore serial rows (quantity = 1.0) linked to this sale
+        await txn.rawUpdate(
+          'UPDATE product_serials_batches '
+          'SET status = \'in_stock\', sale_id = NULL, quantity = 1.0 '
+          'WHERE sale_id = ? AND (COALESCE(serial_number_1, \'\') != \'\' OR COALESCE(serial_number_2, \'\') != \'\')',
+          [saleId],
+        );
+        // Restore batch quantities per old sale item
+        final oldSafeLoc = oldSale.locationId > 0 ? oldSale.locationId : 1;
+        for (final row in oldItems) {
+          final oldItem = SaleItem.fromMap(row);
+          if (oldItem.productId == null || oldItem.quantity <= 0) continue;
+          final restoreBatchQty = oldItem.quantity *
+              (oldItem.unitMultiplier > 0 ? oldItem.unitMultiplier : 1.0);
+          if (oldItem.batchNumber != null && oldItem.batchNumber!.isNotEmpty) {
+            await txn.rawUpdate(
+              'UPDATE product_serials_batches '
+              'SET status = \'in_stock\', sale_id = NULL, quantity = quantity + ? '
+              'WHERE id = (SELECT id FROM product_serials_batches '
+              'WHERE product_id = ? AND batch_number = ? AND location_id = ? '
+              'AND COALESCE(serial_number_1, \'\') = \'\' AND COALESCE(serial_number_2, \'\') = \'\' '
+              'ORDER BY id DESC LIMIT 1)',
+              [
+                restoreBatchQty,
+                oldItem.productId,
+                oldItem.batchNumber,
+                oldSafeLoc
+              ],
+            );
+          }
+        }
+        await txn.rawUpdate(
+          'UPDATE product_serials_batches '
+          'SET status = \'in_stock\', sale_id = NULL '
+          'WHERE sale_id = ?',
+          [saleId],
         );
         if (oldSale.customerId != null) {
           if (oldSale.dueAmount > 0) {
@@ -1118,6 +1184,7 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
           if (bundleComponents.isNotEmpty) {
             for (final comp in bundleComponents) {
               final subProdId = comp['sub_product_id'] as int;
+              affectedProductIds.add(subProdId);
               final compQty = (comp['quantity'] as num?)?.toDouble() ?? 1.0;
               final compDeduction = baseDeduction * compQty;
               await adjustLocationStock(
@@ -1133,6 +1200,7 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
               );
             }
           } else {
+            affectedProductIds.add(item.product.id!);
             await adjustLocationStock(
               txn,
               productId: item.product.id!,
@@ -1153,6 +1221,8 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
               productId: item.product.id!,
               baseUnits: baseDeduction,
               saleId: saleId,
+              batchNumber: item.batchNumber,
+              locationId: sale.locationId,
             );
           }
         }
@@ -1214,18 +1284,17 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
         );
       }
 
-      await txn.insert('sync_queue', {
-        'entity_type': 'sale',
-        'entity_id': saleId.toString(),
-        'action': 'update',
-        'payload_json': jsonEncode({
+      await queueSyncItemInTxn(
+        txn,
+        entityType: 'sale',
+        entityId: saleId.toString(),
+        action: 'update',
+        payload: {
           'sale': {...updateMap, 'id': saleId},
           'items': items.map((i) => i.toMap(saleId)).toList(),
-        }),
-        'status': 'pending',
-        'retry_count': 0,
-        'created_at': nowStr,
-      });
+        },
+      );
+      await queueProductSnapshotsInTxn(txn, affectedProductIds);
 
       await recordActivity(
         action: 'updated',
@@ -1250,22 +1319,49 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
 
       return Sale.fromMap({...updateMap, 'id': saleId}, items: savedItems);
     });
-    dbService.triggerAsyncMySqlSync();
+    notifySyncAndRealtime(
+      stockChanged: true,
+      source: 'sale_update',
+      extra: {'saleId': saleId},
+    );
     return updated;
   }
 
-  Future<void> deleteSale(int saleId) async {
+  Future<void> deleteSale(int saleId, {String? reason}) async {
     requirePermission('sale.delete');
+    bool wasFinalDeleted = false;
     await db.transaction((txn) async {
       final saleRows = await txn.query('sales',
-          where: 'id = ?', whereArgs: [saleId], limit: 1);
+          where: 'id = ? AND deleted_at IS NULL',
+          whereArgs: [saleId],
+          limit: 1);
       if (saleRows.isEmpty) return;
       final sale = Sale.fromMap(saleRows.first);
       await _assertWithinTransactionEditWindow(txn, sale);
       await enforceFiscalLock(txn, sale.createdAt);
+      if (sale.saleStatus == 'final') {
+        final retRows = await txn.rawQuery(
+          'SELECT COUNT(*) AS cnt FROM sale_returns WHERE sale_id = ?',
+          [saleId],
+        );
+        final retCount = (retRows.first['cnt'] as num?)?.toInt() ?? 0;
+        if (retCount > 0) {
+          throw StateError(
+            'Cannot delete sale invoice "${sale.invoiceNo}" because $retCount linked Sale Return(s) exist. '
+            'Voiding a returned invoice would double-restore stock and corrupt customer/cash ledgers.',
+          );
+        }
+        await enforceRegisterNotClosed(
+          txn,
+          sale.cashRegisterId,
+          entityLabel: 'sale invoice "${sale.invoiceNo}"',
+        );
+      }
+      final affectedProductIds = <int>{};
 
       // If sale was final, revert stock, FEFO batches, cash register tenders & customer balance
       if (sale.saleStatus == 'final') {
+        wasFinalDeleted = true;
         final itemRows = await txn
             .query('sale_items', where: 'sale_id = ?', whereArgs: [saleId]);
         for (final row in itemRows) {
@@ -1281,6 +1377,7 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
             if (bundleComponents.isNotEmpty) {
               for (final comp in bundleComponents) {
                 final subProdId = comp['sub_product_id'] as int;
+                affectedProductIds.add(subProdId);
                 final compQty = (comp['quantity'] as num?)?.toDouble() ?? 1.0;
                 final compRestore = qtyToRestore * compQty;
                 await adjustLocationStock(
@@ -1296,6 +1393,7 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
                 );
               }
             } else {
+              affectedProductIds.add(item.productId!);
               await adjustLocationStock(
                 txn,
                 productId: item.productId!,
@@ -1312,11 +1410,42 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
           }
         }
 
-        await txn.update(
-          'product_serials_batches',
-          {'status': 'in_stock', 'sale_id': null},
-          where: 'sale_id = ?',
-          whereArgs: [saleId],
+        // Restore serial rows (quantity = 1.0) linked to this sale
+        await txn.rawUpdate(
+          'UPDATE product_serials_batches '
+          'SET status = \'in_stock\', sale_id = NULL, quantity = 1.0 '
+          'WHERE sale_id = ? AND (COALESCE(serial_number_1, \'\') != \'\' OR COALESCE(serial_number_2, \'\') != \'\')',
+          [saleId],
+        );
+        // Restore batch quantities per deleted sale item
+        final delSafeLoc = sale.locationId > 0 ? sale.locationId : 1;
+        for (final row in itemRows) {
+          final delItem = SaleItem.fromMap(row);
+          if (delItem.productId == null || delItem.quantity <= 0) continue;
+          final restoreBatchQty = delItem.quantity *
+              (delItem.unitMultiplier > 0 ? delItem.unitMultiplier : 1.0);
+          if (delItem.batchNumber != null && delItem.batchNumber!.isNotEmpty) {
+            await txn.rawUpdate(
+              'UPDATE product_serials_batches '
+              'SET status = \'in_stock\', sale_id = NULL, quantity = quantity + ? '
+              'WHERE id = (SELECT id FROM product_serials_batches '
+              'WHERE product_id = ? AND batch_number = ? AND location_id = ? '
+              'AND COALESCE(serial_number_1, \'\') = \'\' AND COALESCE(serial_number_2, \'\') = \'\' '
+              'ORDER BY id DESC LIMIT 1)',
+              [
+                restoreBatchQty,
+                delItem.productId,
+                delItem.batchNumber,
+                delSafeLoc
+              ],
+            );
+          }
+        }
+        await txn.rawUpdate(
+          'UPDATE product_serials_batches '
+          'SET status = \'in_stock\', sale_id = NULL '
+          'WHERE sale_id = ?',
+          [saleId],
         );
 
         // Revert customer balance & loyalty points if applicable
@@ -1346,19 +1475,16 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
         );
       }
 
-      // Delete items & sale record
-      await txn.delete('sale_items', where: 'sale_id = ?', whereArgs: [saleId]);
-      await txn.delete('sales', where: 'id = ?', whereArgs: [saleId]);
-      await txn.insert('sync_queue', {
-        'entity_type': 'sale',
-        'entity_id': saleId.toString(),
-        'action': 'delete',
-        'payload_json':
-            jsonEncode({'id': saleId, 'invoice_no': sale.invoiceNo}),
-        'status': 'pending',
-        'retry_count': 0,
-        'created_at': DateTime.now().toIso8601String(),
-      });
+      // Soft-delete sale record (preserves sale_items & audit history while excluding from active queries)
+      await softDeleteRow(txn, 'sales', saleId, reason: reason);
+      await queueSyncItemInTxn(
+        txn,
+        entityType: 'sale',
+        entityId: saleId.toString(),
+        action: 'delete',
+        payload: {'id': saleId, 'invoice_no': sale.invoiceNo},
+      );
+      await queueProductSnapshotsInTxn(txn, affectedProductIds);
 
       await recordActivity(
         action: 'deleted',
@@ -1372,7 +1498,11 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
         txn: txn,
       );
     });
-    dbService.triggerAsyncMySqlSync();
+    notifySyncAndRealtime(
+      stockChanged: wasFinalDeleted,
+      source: 'sale_delete',
+      extra: {'saleId': saleId},
+    );
   }
 
   /// Queries quotations filtered optionally by conversion state (`all`, `pending`, `converted`).
@@ -1397,7 +1527,9 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
     }
     final rows = await db.query(
       'sales',
-      where: conditions.join(' AND '),
+      where: conditions.isNotEmpty
+          ? 'deleted_at IS NULL AND ${conditions.join(' AND ')}'
+          : 'deleted_at IS NULL',
       whereArgs: args,
       orderBy: 'id DESC',
     );
@@ -1418,7 +1550,9 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
     final createdInvoice = await db.transaction((txn) async {
       await enforceFiscalLock(txn, DateTime.now().toIso8601String());
       final quoteRows = await txn.query('sales',
-          where: 'id = ?', whereArgs: [quotationId], limit: 1);
+          where: 'id = ? AND deleted_at IS NULL',
+          whereArgs: [quotationId],
+          limit: 1);
       if (quoteRows.isEmpty) {
         throw StateError('Quotation #$quotationId not found.');
       }
@@ -1491,6 +1625,7 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
       }
       final saleId = await txn.insert('sales', saleMap);
       final savedItems = <SaleItem>[];
+      final affectedProductIds = <int>{};
 
       for (final item in items) {
         final newItem = SaleItem(
@@ -1537,6 +1672,7 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
           if (bundleComponents.isNotEmpty) {
             for (final comp in bundleComponents) {
               final subProdId = comp['sub_product_id'] as int;
+              affectedProductIds.add(subProdId);
               final compQty = (comp['quantity'] as num?)?.toDouble() ?? 1.0;
               final compDeduct = deductQty * compQty;
               await adjustLocationStock(
@@ -1552,6 +1688,7 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
               );
             }
           } else {
+            affectedProductIds.add(item.productId!);
             await adjustLocationStock(
               txn,
               productId: item.productId!,
@@ -1610,18 +1747,17 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
         whereArgs: [quotationId],
       );
 
-      await txn.insert('sync_queue', {
-        'entity_type': 'sale',
-        'entity_id': saleId.toString(),
-        'action': 'create',
-        'payload_json': jsonEncode({
+      await queueSyncItemInTxn(
+        txn,
+        entityType: 'sale',
+        entityId: saleId.toString(),
+        action: 'create',
+        payload: {
           'sale': {...saleMap, 'id': saleId},
           'items': savedItems.map((i) => i.toMap()).toList(),
-        }),
-        'status': 'pending',
-        'retry_count': 0,
-        'created_at': nowStr,
-      });
+        },
+      );
+      await queueProductSnapshotsInTxn(txn, affectedProductIds);
 
       await recordActivity(
         action: 'created',
@@ -1663,37 +1799,34 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
       );
     });
 
-    dbService.triggerAsyncMySqlSync();
+    notifySyncAndRealtime(
+      stockChanged: true,
+      source: 'quotation_convert',
+      extra: {'saleId': createdInvoice.id},
+    );
     return createdInvoice;
   }
 
   @override
   Future<List<Sale>> getSales(
       {String? status, String? search, int? limit, int? offset}) async {
-    String? where;
-    List<dynamic>? whereArgs;
+    String where = 'deleted_at IS NULL';
+    List<dynamic> whereArgs = [];
 
     if (status != null && status != 'all') {
-      where = 'sale_status = ?';
-      whereArgs = [status];
+      where = '$where AND sale_status = ?';
+      whereArgs.add(status);
     }
 
     if (search != null && search.isNotEmpty) {
-      const searchCond = '(invoice_no LIKE ? OR customer_name LIKE ?)';
-      final searchParams = ['%$search%', '%$search%'];
-      if (where != null) {
-        where = '$where AND $searchCond';
-        whereArgs!.addAll(searchParams);
-      } else {
-        where = searchCond;
-        whereArgs = searchParams;
-      }
+      where = '$where AND (invoice_no LIKE ? OR customer_name LIKE ?)';
+      whereArgs.addAll(['%$search%', '%$search%']);
     }
 
     final rows = await db.query(
       'sales',
       where: where,
-      whereArgs: whereArgs,
+      whereArgs: whereArgs.isNotEmpty ? whereArgs : null,
       orderBy: 'id DESC',
       limit: limit,
       offset: offset,
@@ -1721,7 +1854,7 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
   }) async {
     final safePage = page < 1 ? 1 : page;
     final safePageSize = pageSize < 1 ? 25 : pageSize;
-    final baseConditions = <String>[];
+    final baseConditions = <String>['deleted_at IS NULL'];
     final baseArgs = <dynamic>[];
 
     if (status != null && status.isNotEmpty) {
@@ -1806,6 +1939,7 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
         COALESCE(SUM(CASE WHEN sale_status = 'quotation' THEN 1 ELSE 0 END), 0) AS quotation_count,
         COALESCE(SUM(CASE WHEN sale_status = 'sales_order' THEN 1 ELSE 0 END), 0) AS sales_order_count
       FROM sales
+      WHERE deleted_at IS NULL
     ''');
     final r = rows.first;
     return {
@@ -1829,7 +1963,7 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
     final rows = await db.query(
       'sales',
       where:
-          "sale_status = 'sales_order' AND COALESCE(NULLIF(order_status, ''), 'ordered') != 'completed'",
+          "deleted_at IS NULL AND sale_status = 'sales_order' AND COALESCE(NULLIF(order_status, ''), 'ordered') != 'completed'",
       orderBy: 'id DESC',
     );
     final orders = rows.map((e) => Sale.fromMap(e)).toList();
@@ -1860,7 +1994,7 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
       await enforceFiscalLock(txn, DateTime.now().toIso8601String());
       final orderRows = await txn.query(
         'sales',
-        where: "id = ? AND sale_status = 'sales_order'",
+        where: "id = ? AND deleted_at IS NULL AND sale_status = 'sales_order'",
         whereArgs: [orderId],
         limit: 1,
       );
@@ -2026,6 +2160,7 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
       }
       final saleId = await txn.insert('sales', saleMap);
       final savedItems = <SaleItem>[];
+      final affectedProductIds = <int>{};
 
       for (final entry in itemsToInvoice) {
         final item = entry['sourceItem'] as SaleItem;
@@ -2087,6 +2222,7 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
           if (bundleComponents.isNotEmpty) {
             for (final comp in bundleComponents) {
               final subProdId = comp['sub_product_id'] as int;
+              affectedProductIds.add(subProdId);
               final compQty = (comp['quantity'] as num?)?.toDouble() ?? 1.0;
               final compDeduct = deductQty * compQty;
               await adjustLocationStock(
@@ -2102,6 +2238,7 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
               );
             }
           } else {
+            affectedProductIds.add(item.productId!);
             await adjustLocationStock(
               txn,
               productId: item.productId!,
@@ -2176,18 +2313,17 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
         );
       }
 
-      await txn.insert('sync_queue', {
-        'entity_type': 'sale',
-        'entity_id': saleId.toString(),
-        'action': 'create',
-        'payload_json': jsonEncode({
+      await queueSyncItemInTxn(
+        txn,
+        entityType: 'sale',
+        entityId: saleId.toString(),
+        action: 'create',
+        payload: {
           'sale': {...saleMap, 'id': saleId},
           'items': savedItems.map((i) => i.toMap()).toList(),
-        }),
-        'status': 'pending',
-        'retry_count': 0,
-        'created_at': nowStr,
-      });
+        },
+      );
+      await queueProductSnapshotsInTxn(txn, affectedProductIds);
 
       await recordActivity(
         action: 'converted',
@@ -2231,7 +2367,11 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
       );
     });
 
-    dbService.triggerAsyncMySqlSync();
+    notifySyncAndRealtime(
+      stockChanged: true,
+      source: 'sales_order_convert',
+      extra: {'saleId': createdInvoice.id},
+    );
     return createdInvoice;
   }
 
@@ -2709,6 +2849,7 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
         if (activeRegisterId != null) 'cash_register_id': activeRegisterId,
       };
       final id = await txn.insert('sale_returns', map);
+      final affectedProductIds = <int>{};
 
       for (final item in sr.items) {
         final itemMap = item.toMap();
@@ -2730,6 +2871,7 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
           if (bundleComponents.isNotEmpty) {
             for (final comp in bundleComponents) {
               final subProdId = comp['sub_product_id'] as int;
+              affectedProductIds.add(subProdId);
               final compQty = (comp['quantity'] as num?)?.toDouble() ?? 1.0;
               final compRestock = restockQty * compQty;
               await adjustLocationStock(
@@ -2745,6 +2887,7 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
               );
             }
           } else if (item.productId > 0) {
+            affectedProductIds.add(item.productId);
             await adjustLocationStock(
               txn,
               productId: item.productId,
@@ -2843,13 +2986,27 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
           'created_at': nowStr,
         });
       }
+      await queueSyncItemInTxn(
+        txn,
+        entityType: 'sale_return',
+        entityId: id.toString(),
+        action: 'create',
+        payload: {
+          'return': {...map, 'id': id}
+        },
+      );
+      await queueProductSnapshotsInTxn(txn, affectedProductIds);
       return id;
     });
-    DatabaseService.onRealtimeEvent?.call('stock_changed', {
-      'action': 'sale_return',
-      'location_id': locationId,
-      'product_ids': sr.items.map((i) => i.productId).toList(),
-    });
+    notifySyncAndRealtime(
+      stockChanged: true,
+      source: 'sale_return',
+      extra: {
+        'action': 'sale_return',
+        'location_id': locationId,
+        'product_ids': sr.items.map((i) => i.productId).toList(),
+      },
+    );
     return returnId;
   }
 
@@ -2858,6 +3015,8 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
     required int productId,
     required double baseUnits,
     required int saleId,
+    String? batchNumber,
+    int? locationId,
   }) async {
     if (baseUnits <= 0) return;
     final bsMethodRows = await txn.query(
@@ -2874,23 +3033,45 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
     final batchOrderBy = acctMethod == 'LIFO'
         ? 'id DESC'
         : "CASE WHEN COALESCE(expiry_date, '') = '' THEN '9999-12-31' ELSE expiry_date END ASC, id ASC";
+    final clauses = <String>[
+      "product_id = ?",
+      "status = 'in_stock'",
+      'quantity > 0'
+    ];
+    final args = <Object?>[productId];
+    if (batchNumber != null && batchNumber.trim().isNotEmpty) {
+      clauses.add('batch_number = ?');
+      args.add(batchNumber.trim());
+    }
+    if (locationId != null && locationId > 0) {
+      clauses.add('location_id = ?');
+      args.add(locationId);
+    }
     final batchRows = await txn.query(
       'product_serials_batches',
-      where: "product_id = ? AND status = 'in_stock'",
-      whereArgs: [productId],
+      where: clauses.join(' AND '),
+      whereArgs: args,
       orderBy: batchOrderBy,
     );
     if (batchRows.isEmpty) return;
-    int remainingUnits = baseUnits.ceil();
+    double remainingUnits = baseUnits;
     for (final b in batchRows) {
       if (remainingUnits <= 0) break;
+      final available = (b['quantity'] as num?)?.toDouble() ?? 0.0;
+      if (available <= 0) continue;
+      final taken = available < remainingUnits ? available : remainingUnits;
+      final leftover = available - taken;
       await txn.update(
         'product_serials_batches',
-        {'status': 'sold', 'sale_id': saleId},
+        {
+          'quantity': leftover,
+          'status': leftover <= 0.00001 ? 'sold' : 'in_stock',
+          if (leftover <= 0.00001) 'sale_id': saleId,
+        },
         where: 'id = ?',
         whereArgs: [b['id']],
       );
-      remainingUnits--;
+      remainingUnits -= taken;
     }
   }
 }

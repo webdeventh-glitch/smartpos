@@ -69,6 +69,18 @@ class DatabaseSchema {
     ''');
   }
 
+  static Future<bool> _hasMigration(DatabaseExecutor db, int version) async {
+    if (!await _tableExists(db, 'schema_migrations')) return false;
+    final rows = await db.query(
+      'schema_migrations',
+      columns: ['version'],
+      where: 'version = ?',
+      whereArgs: [version],
+      limit: 1,
+    );
+    return rows.isNotEmpty;
+  }
+
   static Future<void> _recordMigration(
       DatabaseExecutor db, int version, String name) async {
     await ensureMigrationTable(db);
@@ -252,6 +264,538 @@ class DatabaseSchema {
         db,
         22,
         'product_wise_secondary_units_and_20_base_24_secondary_catalog',
+      );
+    }
+    if (fromVersion < 23 && toVersion >= 23) {
+      await _applyV20Phase2RetailUpgrades(db);
+      await _applyV21AuditGapClosure(db);
+      await _applyV22ProductWiseUnitsAndBaseCatalog(db);
+      await ensureWalkInCustomerExists(db);
+      await _recordMigration(
+        db,
+        23,
+        'idempotent_reconcile_v20_to_v22_columns_and_tables',
+      );
+    }
+    if (fromVersion < 24 && toVersion >= 24) {
+      final hadQuantityColumn = await _tableExists(
+            db,
+            'product_serials_batches',
+          ) &&
+          await _columnExists(db, 'product_serials_batches', 'quantity');
+      await _addColumnIfMissing(
+          db, 'product_serials_batches', 'quantity', 'REAL DEFAULT 1.0');
+      if (!hadQuantityColumn &&
+          await _tableExists(db, 'product_serials_batches') &&
+          await _tableExists(db, 'purchases')) {
+        await db.execute(r'''
+          UPDATE product_serials_batches
+          SET quantity = COALESCE((
+            SELECT CAST(json_extract(
+              json_each.value, '$.quantity') AS REAL)
+            FROM purchases, json_each(purchases.items_json)
+            WHERE purchases.id = product_serials_batches.purchase_id
+              AND json_valid(purchases.items_json) = 1
+              AND CAST(json_extract(json_each.value, '$.product_id') AS INTEGER) = product_serials_batches.product_id
+              AND COALESCE(json_extract(json_each.value, '$.batch_number'), '') = product_serials_batches.batch_number
+            LIMIT 1
+          ), 1.0)
+          WHERE COALESCE(serial_number_1, '') = ''
+            AND COALESCE(serial_number_2, '') = ''
+            AND COALESCE(batch_number, '') != ''
+        ''');
+      }
+      await _recordMigration(db, 24, 'batch_stock_quantity');
+    }
+    if (fromVersion < 25 && toVersion >= 25) {
+      await _applyV25ReconcileMySqlSyncClobberedStock(db);
+      await _recordMigration(
+        db,
+        25,
+        'reconcile_mysql_sync_clobbered_stock_and_product_locations',
+      );
+    }
+    if (fromVersion < 26 && toVersion >= 26) {
+      for (final table in const [
+        'purchases',
+        'sales',
+        'expenses',
+        'users',
+        'contacts',
+        'products',
+      ]) {
+        if (await _tableExists(db, table)) {
+          await _addColumnIfMissing(db, table, 'deleted_at', 'TEXT');
+          await _addColumnIfMissing(db, table, 'deleted_by', 'TEXT');
+          await _addColumnIfMissing(db, table, 'delete_reason', 'TEXT');
+          await _ensureIndex(
+              db, 'idx_${table}_deleted_at', table, 'deleted_at');
+        }
+      }
+      await _recordMigration(
+        db,
+        26,
+        'soft_delete_audit_columns_across_core_tables',
+      );
+    }
+  }
+
+  /// One-time idempotent repair for databases affected by the legacy MySQL pull bug
+  /// where `MySqlService.pullDataFromMySql` overwrote local purchase-received stock
+  /// back to stale MySQL values (creating unlogged `ADJ-EDIT-` stock adjustments and
+  /// leaving received purchase items at 0 stock in POS).
+  static Future<void> _applyV25ReconcileMySqlSyncClobberedStock(
+      DatabaseExecutor db) async {
+    if (await _hasMigration(db, 25)) return;
+    if (!await _tableExists(db, 'products')) return;
+
+    int defaultLocId = 1;
+    if (await _tableExists(db, 'business_locations')) {
+      final loc1 = await db.query(
+        'business_locations',
+        columns: ['id'],
+        where: 'id = 1',
+        limit: 1,
+      );
+      if (loc1.isEmpty) {
+        final firstLoc = await db.query(
+          'business_locations',
+          columns: ['id'],
+          orderBy: 'id ASC',
+          limit: 1,
+        );
+        if (firstLoc.isNotEmpty) {
+          final parsed = (firstLoc.first['id'] as num?)?.toInt();
+          if (parsed != null && parsed > 0) defaultLocId = parsed;
+        }
+      }
+    }
+
+    Future<int?> resolveProdId(Map<String, dynamic> item) async {
+      final rawId = item['product_id'];
+      final int? pid = rawId is int
+          ? rawId
+          : (rawId is num
+              ? rawId.toInt()
+              : int.tryParse(rawId?.toString() ?? ''));
+      if (pid != null) {
+        final rows = await db.query(
+          'products',
+          columns: ['id'],
+          where: 'id = ?',
+          whereArgs: [pid],
+          limit: 1,
+        );
+        if (rows.isNotEmpty) return pid;
+      }
+      final sku = (item['sku'] ?? '').toString().trim();
+      if (sku.isNotEmpty) {
+        final rows = await db.query(
+          'products',
+          columns: ['id'],
+          where: 'sku = ? COLLATE NOCASE OR barcode = ? COLLATE NOCASE',
+          whereArgs: [sku, sku],
+          limit: 1,
+        );
+        if (rows.isNotEmpty) return (rows.first['id'] as num?)?.toInt();
+      }
+      final name = (item['product_name'] ?? '').toString().trim();
+      if (name.isNotEmpty) {
+        final rows = await db.query(
+          'products',
+          columns: ['id'],
+          where: 'name = ? COLLATE NOCASE',
+          whereArgs: [name],
+          limit: 1,
+        );
+        if (rows.isNotEmpty) return (rows.first['id'] as num?)?.toInt();
+      }
+      return null;
+    }
+
+    final receivedByProduct = <int, double>{};
+    final receivedByProductLoc = <int, Map<int, double>>{};
+    final latestCostByProduct = <int, double>{};
+    final latestSellByProduct = <int, double>{};
+
+    if (await _tableExists(db, 'purchases')) {
+      final hasIsPo = await _columnExists(db, 'purchases', 'is_purchase_order');
+      final purchaseRows = await db.query(
+        'purchases',
+        where: hasIsPo
+            ? "COALESCE(is_purchase_order, 0) = 0 AND LOWER(TRIM(status)) = 'received'"
+            : "LOWER(TRIM(status)) = 'received'",
+        orderBy: 'id ASC',
+      );
+      for (final pr in purchaseRows) {
+        final rawLoc = (pr['location_id'] as num?)?.toInt() ?? defaultLocId;
+        final purLocId = rawLoc > 0 ? rawLoc : defaultLocId;
+        final itemsStr = (pr['items_json'] as String?) ?? '[]';
+        if (itemsStr.isEmpty || itemsStr == '[]') continue;
+        List<dynamic> decoded;
+        try {
+          final parsed = jsonDecode(itemsStr);
+          if (parsed is! List) continue;
+          decoded = parsed;
+        } catch (_) {
+          continue;
+        }
+        for (final rawItem in decoded) {
+          if (rawItem is! Map) continue;
+          final item = Map<String, dynamic>.from(rawItem);
+          final pid = await resolveProdId(item);
+          if (pid == null) continue;
+          final qty = (item['quantity'] as num?)?.toDouble() ?? 0.0;
+          final bonus = (item['bonus_quantity'] as num?)?.toDouble() ?? 0.0;
+          final mult = (item['unit_multiplier'] as num?)?.toDouble() ?? 1.0;
+          final safeMult = mult > 0 ? mult : 1.0;
+          final delta = (qty + bonus) * safeMult;
+          if (delta > 0) {
+            receivedByProduct[pid] = (receivedByProduct[pid] ?? 0.0) + delta;
+            final locMap = receivedByProductLoc.putIfAbsent(pid, () => {});
+            locMap[purLocId] = (locMap[purLocId] ?? 0.0) + delta;
+          }
+          final rawCost = (item['purchase_price'] as num?)?.toDouble() ??
+              (item['unit_cost'] as num?)?.toDouble();
+          if (rawCost != null && rawCost > 0) {
+            latestCostByProduct[pid] =
+                double.parse((rawCost / safeMult).toStringAsFixed(2));
+          }
+          final sell = (item['selling_price'] as num?)?.toDouble();
+          if (sell != null && sell > 0) {
+            latestSellByProduct[pid] = double.parse(sell.toStringAsFixed(2));
+          }
+        }
+      }
+    }
+
+    final hasProductLocations = await _tableExists(db, 'product_locations');
+    final hasActivityLog = await _tableExists(db, 'activity_log');
+    final healedProductIds = <int>{};
+    final nowStr = DateTime.now().toIso8601String();
+
+    Future<void> addLocStock(int pid, int locId, double delta) async {
+      if (!hasProductLocations) return;
+      final existing = await db.query(
+        'product_locations',
+        columns: ['qty_available'],
+        where: 'product_id = ? AND location_id = ?',
+        whereArgs: [pid, locId],
+        limit: 1,
+      );
+      if (existing.isEmpty) {
+        await db.insert('product_locations', {
+          'product_id': pid,
+          'location_id': locId,
+          'qty_available': delta,
+          'updated_at': nowStr,
+        });
+      } else {
+        await db.rawUpdate(
+          'UPDATE product_locations SET qty_available = qty_available + ?, updated_at = ? WHERE product_id = ? AND location_id = ?',
+          [delta, nowStr, pid, locId],
+        );
+      }
+    }
+
+    // Phase A: Reverse unlogged sync-generated ADJ-EDIT-* stock wipes
+    if (await _tableExists(db, 'stock_adjustments')) {
+      final editAdjRows = await db.query(
+        'stock_adjustments',
+        where:
+            "ref_no LIKE 'ADJ-EDIT-%' AND reason = 'Direct product catalog stock edit' AND adjustment_type = 'normal'",
+        orderBy: 'id ASC',
+      );
+      for (final adj in editAdjRows) {
+        final adjId = (adj['id'] as num?)?.toInt();
+        if (adjId == null) continue;
+        final itemsStr = (adj['items_json'] as String?) ?? '[]';
+        List<dynamic> decoded;
+        try {
+          final parsed = jsonDecode(itemsStr);
+          if (parsed is! List || parsed.length != 1) continue;
+          decoded = parsed;
+        } catch (_) {
+          continue;
+        }
+        final firstRaw = decoded.first;
+        if (firstRaw is! Map) continue;
+        final item = Map<String, dynamic>.from(firstRaw);
+        if ((item['direction'] ?? '').toString().toLowerCase() != 'out') {
+          continue;
+        }
+        final pid = (item['product_id'] as num?)?.toInt();
+        final qty = (item['quantity'] as num?)?.toDouble() ?? 0.0;
+        if (pid == null || qty <= 0) continue;
+        if ((receivedByProduct[pid] ?? 0.0) <= 0) continue;
+
+        // If the user explicitly edited this product in UI, activity_log has a matching update entry
+        bool wasUserEdit = false;
+        if (hasActivityLog) {
+          final adjDt = DateTime.tryParse((adj['date'] as String?) ?? '');
+          final actRows = await db.query(
+            'activity_log',
+            columns: ['created_at'],
+            where:
+                "entity_type = 'product' AND action = 'updated' AND entity_id = ?",
+            whereArgs: [pid],
+          );
+          for (final a in actRows) {
+            final actDt = DateTime.tryParse((a['created_at'] as String?) ?? '');
+            if (adjDt != null &&
+                actDt != null &&
+                adjDt.difference(actDt).inSeconds.abs() <= 120) {
+              wasUserEdit = true;
+              break;
+            }
+          }
+        }
+        if (wasUserEdit) continue;
+
+        final adjLocRaw = (adj['location_id'] as num?)?.toInt() ?? defaultLocId;
+        final adjLocId = adjLocRaw > 0 ? adjLocRaw : defaultLocId;
+        await db
+            .delete('stock_adjustments', where: 'id = ?', whereArgs: [adjId]);
+        await addLocStock(pid, adjLocId, qty);
+        await db.rawUpdate(
+          'UPDATE products SET stock_quantity = stock_quantity + ? WHERE id = ?',
+          [qty, pid],
+        );
+
+        final latestCost = latestCostByProduct[pid];
+        final latestSell = latestSellByProduct[pid];
+        if (latestCost != null && latestCost > 0) {
+          await db.rawUpdate(
+            'UPDATE products SET purchase_price = ? WHERE id = ?',
+            [latestCost, pid],
+          );
+        }
+        if (latestSell != null && latestSell > 0) {
+          await db.rawUpdate(
+            'UPDATE products SET selling_price = ? WHERE id = ?',
+            [latestSell, pid],
+          );
+        }
+        healedProductIds.add(pid);
+        AppLogger.info(
+          'DatabaseMigration',
+          'v25 healed sync-clobbered stock (+$qty) for product #$pid from bogus $adjId',
+        );
+      }
+    }
+
+    // Phase B: Restore received purchase stock for products still stuck at <= 0 with zero outgoing movements
+    final hasSales =
+        await _tableExists(db, 'sales') && await _tableExists(db, 'sale_items');
+    final hasPurchaseReturns = await _tableExists(db, 'purchase_return_items');
+    final hasStockAdj = await _tableExists(db, 'stock_adjustments');
+    final hasStockTransfers = await _tableExists(db, 'stock_transfers');
+
+    for (final entry in receivedByProduct.entries) {
+      final pid = entry.key;
+      final receivedTotal = entry.value;
+      if (healedProductIds.contains(pid) || receivedTotal <= 0) continue;
+
+      final prodRows = await db.query(
+        'products',
+        columns: ['stock_quantity', 'manage_stock'],
+        where: 'id = ?',
+        whereArgs: [pid],
+        limit: 1,
+      );
+      if (prodRows.isEmpty) continue;
+      final manageStock = (prodRows.first['manage_stock'] as int? ?? 1) != 0;
+      final curStock =
+          (prodRows.first['stock_quantity'] as num?)?.toDouble() ?? 0.0;
+      if (!manageStock || curStock > 0.0001) continue;
+
+      bool hasOutgoingMovement = false;
+      if (hasSales) {
+        final sRows = await db.rawQuery(
+          "SELECT COUNT(*) AS cnt FROM sale_items si JOIN sales s ON si.sale_id = s.id WHERE si.product_id = ? AND s.sale_status = 'final'",
+          [pid],
+        );
+        if (((sRows.first['cnt'] as num?)?.toInt() ?? 0) > 0) {
+          hasOutgoingMovement = true;
+        }
+      }
+      if (!hasOutgoingMovement && hasPurchaseReturns) {
+        final prRows = await db.rawQuery(
+          'SELECT COUNT(*) AS cnt FROM purchase_return_items WHERE product_id = ?',
+          [pid],
+        );
+        if (((prRows.first['cnt'] as num?)?.toInt() ?? 0) > 0) {
+          hasOutgoingMovement = true;
+        }
+      }
+      if (!hasOutgoingMovement && hasStockAdj) {
+        final adjRows = await db.query(
+          'stock_adjustments',
+          columns: ['items_json'],
+          where: 'items_json LIKE ?',
+          whereArgs: ['%$pid%'],
+        );
+        for (final r in adjRows) {
+          try {
+            final parsed = jsonDecode((r['items_json'] as String?) ?? '[]');
+            if (parsed is List &&
+                parsed.any((e) =>
+                    e is Map && (e['product_id'] as num?)?.toInt() == pid)) {
+              hasOutgoingMovement = true;
+              break;
+            }
+          } catch (_) {}
+        }
+      }
+      if (!hasOutgoingMovement && hasStockTransfers) {
+        final trRows = await db.query(
+          'stock_transfers',
+          columns: ['items_json'],
+          where: 'items_json LIKE ?',
+          whereArgs: ['%$pid%'],
+        );
+        for (final r in trRows) {
+          try {
+            final parsed = jsonDecode((r['items_json'] as String?) ?? '[]');
+            if (parsed is List &&
+                parsed.any((e) =>
+                    e is Map && (e['product_id'] as num?)?.toInt() == pid)) {
+              hasOutgoingMovement = true;
+              break;
+            }
+          } catch (_) {}
+        }
+      }
+
+      if (hasOutgoingMovement) continue;
+
+      final locMap = receivedByProductLoc[pid] ?? {defaultLocId: receivedTotal};
+      if (hasProductLocations) {
+        for (final locEntry in locMap.entries) {
+          await db.rawInsert(
+            'INSERT OR REPLACE INTO product_locations (product_id, location_id, qty_available, updated_at) VALUES (?, ?, ?, ?)',
+            [pid, locEntry.key, locEntry.value, nowStr],
+          );
+        }
+      }
+      final latestCost = latestCostByProduct[pid];
+      final latestSell = latestSellByProduct[pid];
+      await db.update(
+        'products',
+        {
+          'stock_quantity': receivedTotal,
+          if (latestCost != null && latestCost > 0)
+            'purchase_price': latestCost,
+          if (latestSell != null && latestSell > 0) 'selling_price': latestSell,
+        },
+        where: 'id = ?',
+        whereArgs: [pid],
+      );
+      healedProductIds.add(pid);
+      AppLogger.info(
+        'DatabaseMigration',
+        'v25 restored unapplied received purchase stock ($receivedTotal) for product #$pid',
+      );
+    }
+
+    // Phase C: Reconcile drift between products.stock_quantity and product_locations
+    if (hasProductLocations) {
+      final allProducts = await db.query(
+        'products',
+        columns: ['id', 'stock_quantity', 'manage_stock'],
+      );
+      for (final p in allProducts) {
+        final pid = (p['id'] as num?)?.toInt();
+        if (pid == null) continue;
+        final manageStock = (p['manage_stock'] as int? ?? 1) != 0;
+        if (!manageStock) continue;
+        final globalQty = (p['stock_quantity'] as num?)?.toDouble() ?? 0.0;
+        final locRows = await db.query(
+          'product_locations',
+          columns: ['location_id', 'qty_available'],
+          where: 'product_id = ?',
+          whereArgs: [pid],
+        );
+        final locSum = locRows.fold<double>(
+          0.0,
+          (sum, r) => sum + ((r['qty_available'] as num?)?.toDouble() ?? 0.0),
+        );
+        if (globalQty > 0.0001 && (locRows.isEmpty || locSum <= 0.0001)) {
+          await db.rawInsert(
+            'INSERT OR REPLACE INTO product_locations (product_id, location_id, qty_available, updated_at) VALUES (?, ?, ?, ?)',
+            [pid, defaultLocId, globalQty, nowStr],
+          );
+        } else if (globalQty <= 0.0001 && locSum > 0.0001) {
+          await db.update(
+            'products',
+            {'stock_quantity': locSum},
+            where: 'id = ?',
+            whereArgs: [pid],
+          );
+          healedProductIds.add(pid);
+        }
+      }
+    }
+
+    // Phase D: Supersede stale echoed pending sync items and enqueue healed product snapshots
+    if (healedProductIds.isNotEmpty && await _tableExists(db, 'sync_queue')) {
+      for (final pid in healedProductIds) {
+        await db.update(
+          'sync_queue',
+          {'status': 'synced', 'synced_at': nowStr},
+          where:
+              "entity_type = 'product' AND entity_id = ? AND status = 'pending'",
+          whereArgs: [pid.toString()],
+        );
+        final freshRows = await db.query(
+          'products',
+          where: 'id = ?',
+          whereArgs: [pid],
+          limit: 1,
+        );
+        if (freshRows.isNotEmpty) {
+          await db.insert('sync_queue', {
+            'entity_type': 'product',
+            'entity_id': pid.toString(),
+            'action': 'update',
+            'payload_json': jsonEncode(freshRows.first),
+            'status': 'pending',
+            'retry_count': 0,
+            'created_at': nowStr,
+          });
+        }
+      }
+    }
+  }
+
+  /// Ensures the default 'Walk-in Customer' record always exists in `contacts`.
+  static Future<void> ensureWalkInCustomerExists(DatabaseExecutor db) async {
+    if (!await _tableExists(db, 'contacts')) return;
+    final existing = await db.rawQuery(
+      '''
+      SELECT id FROM contacts
+      WHERE type = 'customer'
+        AND (is_default_walk_in = 1 OR LOWER(TRIM(name)) IN ('walk-in customer', 'walk in customer'))
+      LIMIT 1
+      ''',
+    );
+    if (existing.isEmpty) {
+      await db.insert('contacts', {
+        'type': 'customer',
+        'name': 'Walk-in Customer',
+        'business_name': '',
+        'phone': 'N/A',
+        'email': '',
+        'address': 'Local counter',
+        'balance': 0.0,
+        'credit_limit': 0.0,
+        'is_default_walk_in': 1,
+      });
+    } else {
+      final id = existing.first['id'];
+      await db.execute(
+        'UPDATE contacts SET is_default_walk_in = 1 WHERE id = ?',
+        [id],
       );
     }
   }
@@ -2382,6 +2926,7 @@ class DatabaseSchema {
         location_id INTEGER DEFAULT 1,
         purchase_price REAL DEFAULT 0.0,
         selling_price REAL DEFAULT 0.0,
+        quantity REAL DEFAULT 1.0,
         notes TEXT,
         created_at TEXT NOT NULL
       );
@@ -3884,6 +4429,7 @@ class DatabaseSchema {
         location_id INTEGER DEFAULT 1,
         purchase_price REAL DEFAULT 0.0,
         selling_price REAL DEFAULT 0.0,
+        quantity REAL DEFAULT 1.0,
         notes TEXT,
         created_at TEXT NOT NULL
       )

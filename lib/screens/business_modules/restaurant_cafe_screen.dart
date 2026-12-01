@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../widgets/app_toast.dart';
 import '../../models/models.dart';
 import '../../services/app_logger.dart';
 import '../../services/database_service.dart';
@@ -677,8 +678,7 @@ class _RestaurantCafeScreenState extends State<RestaurantCafeScreen>
                                               ),
                                               onPressed: () async {
                                                 final messenger =
-                                                    ScaffoldMessenger.of(
-                                                        context);
+                                                    AppToast.of(context);
                                                 bool printed = false;
                                                 try {
                                                   final orderPrice =
@@ -1279,7 +1279,7 @@ class _RestaurantCafeScreenState extends State<RestaurantCafeScreen>
     final total =
         ((t['order_total'] ?? t['orderTotal'] ?? 0.0) as num).toDouble();
     if (total <= 0) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppToast.of(context).showSnackBar(
         SnackBar(
             content: Text(PosLocalization.tr(
                 'No active bill to split on this table.',
@@ -1545,7 +1545,7 @@ class _RestaurantCafeScreenState extends State<RestaurantCafeScreen>
                   if (ctx.mounted) Navigator.pop(ctx);
                   await _loadData();
                   if (mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
+                    AppToast.of(context).showSnackBar(
                       SnackBar(
                         content: Text(remaining <= 0.01
                             ? PosLocalization.trParams(
@@ -1705,7 +1705,7 @@ class _RestaurantCafeScreenState extends State<RestaurantCafeScreen>
                   if (ctx.mounted) Navigator.pop(ctx);
                   await _loadData();
                   if (mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
+                    AppToast.of(context).showSnackBar(
                       SnackBar(
                         content: Text(PosLocalization.trParams(
                             'Kitchen modifiers updated for {table}!',

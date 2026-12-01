@@ -10,7 +10,11 @@ class AuthRepository extends BaseRepository {
 
   // ===================== USERS & AUTH =====================
   Future<List<User>> getUsers() async {
-    final rows = await db.query('users', orderBy: 'id ASC');
+    final rows = await db.query(
+      'users',
+      where: 'deleted_at IS NULL',
+      orderBy: 'id ASC',
+    );
     return rows.map((r) => User.fromMap(r)).toList();
   }
 
@@ -118,7 +122,7 @@ class AuthRepository extends BaseRepository {
             user.status.trim().toLowerCase() == 'active';
         if (wasActiveSuperAdmin && !remainsActiveSuperAdmin) {
           final countRes = await db.rawQuery(
-            "SELECT COUNT(*) AS cnt FROM users WHERE LOWER(role) IN ('superadmin', 'owner') AND LOWER(status) = 'active' AND id != ?",
+            "SELECT COUNT(*) AS cnt FROM users WHERE deleted_at IS NULL AND LOWER(role) IN ('superadmin', 'owner') AND LOWER(status) = 'active' AND id != ?",
             [user.id],
           );
           final otherActiveSuperAdmins =
@@ -146,40 +150,56 @@ class AuthRepository extends BaseRepository {
     }
   }
 
-  Future<void> deleteUser(int id) async {
+  Future<void> deleteUser(int id, {String? reason}) async {
+    requirePermission('user.manage');
     final actor = AuthService.currentUser;
     if (actor != null && actor.id == id) {
       throw StateError('Cannot delete the currently logged-in user.');
     }
 
-    final existingRows =
-        await db.query('users', where: 'id = ?', whereArgs: [id], limit: 1);
-    if (existingRows.isNotEmpty) {
-      final target = User.fromMap(existingRows.first);
-      if (actor != null &&
-          !actor.isSuperAdmin &&
-          _isPrivilegedRole(target.role)) {
-        throw StateError(
-            'Only SuperAdmin can delete Admin or SuperAdmin accounts.');
-      }
-      if (_isSuperAdminRole(target.role)) {
-        final countRes = await db.rawQuery(
-          "SELECT COUNT(*) AS cnt FROM users WHERE LOWER(role) IN ('superadmin', 'owner') AND LOWER(status) = 'active' AND id != ?",
-          [id],
-        );
-        final otherActiveSuperAdmins =
-            (countRes.first['cnt'] as num?)?.toInt() ?? 0;
-        if (otherActiveSuperAdmins == 0) {
-          throw StateError('Cannot delete the last active SuperAdmin account.');
-        }
+    final existingRows = await db.query(
+      'users',
+      where: 'id = ? AND deleted_at IS NULL',
+      whereArgs: [id],
+      limit: 1,
+    );
+    if (existingRows.isEmpty) return;
+    final target = User.fromMap(existingRows.first);
+    if (actor != null &&
+        !actor.isSuperAdmin &&
+        _isPrivilegedRole(target.role)) {
+      throw StateError(
+          'Only SuperAdmin can delete Admin or SuperAdmin accounts.');
+    }
+    if (_isSuperAdminRole(target.role)) {
+      final countRes = await db.rawQuery(
+        "SELECT COUNT(*) AS cnt FROM users WHERE deleted_at IS NULL AND LOWER(role) IN ('superadmin', 'owner') AND LOWER(status) = 'active' AND id != ?",
+        [id],
+      );
+      final otherActiveSuperAdmins =
+          (countRes.first['cnt'] as num?)?.toInt() ?? 0;
+      if (otherActiveSuperAdmins == 0) {
+        throw StateError('Cannot delete the last active SuperAdmin account.');
       }
     }
 
-    await db.delete('users', where: 'id = ?', whereArgs: [id]);
+    // Soft-delete & deactivate user so historical invoices, registers & audit logs stay attributable
+    await softDeleteRow(
+      db,
+      'users',
+      id,
+      reason: reason,
+      extraUpdates: const {'status': 'inactive'},
+    );
     await recordActivity(
       action: 'deleted',
       entityType: 'user',
       entityId: id,
+      oldValues: {
+        'username': target.username,
+        'name': target.name,
+        'role': target.role,
+      },
     );
   }
 
@@ -353,7 +373,7 @@ class AuthRepository extends BaseRepository {
     }
     final roleName = (rows.first['name'] as String? ?? '').trim().toLowerCase();
     final assignedRes = await db.rawQuery(
-      'SELECT COUNT(*) AS cnt FROM users WHERE role_id = ? OR LOWER(role) = ?',
+      'SELECT COUNT(*) AS cnt FROM users WHERE deleted_at IS NULL AND (role_id = ? OR LOWER(role) = ?)',
       [roleId, roleName],
     );
     final assignedCount = (assignedRes.first['cnt'] as num?)?.toInt() ?? 0;

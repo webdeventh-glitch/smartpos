@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../widgets/app_toast.dart';
 import 'package:intl/intl.dart';
 import '../../../models/models.dart';
 import '../../../services/database_service.dart';
@@ -226,7 +227,7 @@ class PosVariationPharmaDialogs {
             onPressed: () {
               if (docNameCtrl.text.trim().isEmpty ||
                   patientNameCtrl.text.trim().isEmpty) {
-                ScaffoldMessenger.of(context).showSnackBar(
+                AppToast.of(context).showSnackBar(
                   const SnackBar(
                     content: Text('Doctor Name and Patient Name are required!'),
                     backgroundColor: Colors.red,
@@ -507,7 +508,7 @@ class PosVariationPharmaDialogs {
                     overflow: TextOverflow.ellipsis,
                   ),
                   Text(
-                    'Select Variation â€¢ SKU: ${product.sku}',
+                    'Select Variation • SKU: ${product.sku}',
                     style: TextStyle(
                       fontSize: 12,
                       color: isDark
@@ -535,7 +536,7 @@ class PosVariationPharmaDialogs {
                   borderRadius: BorderRadius.circular(10),
                   onTap: () {
                     if (outOfStock) {
-                      ScaffoldMessenger.of(ctx).showSnackBar(
+                      AppToast.of(ctx).showSnackBar(
                         SnackBar(
                           content: Text(
                               '${product.name} (${v.name}) is OUT OF STOCK!'),
@@ -585,7 +586,7 @@ class PosVariationPharmaDialogs {
                               ),
                               const SizedBox(height: 3),
                               Text(
-                                'SKU: ${v.subSku} â€¢ Stock: ${v.stockQuantity % 1 == 0 ? v.stockQuantity.toInt() : v.stockQuantity.toStringAsFixed(1)}',
+                                'SKU: ${v.subSku} • Stock: ${v.stockQuantity % 1 == 0 ? v.stockQuantity.toInt() : v.stockQuantity.toStringAsFixed(1)}',
                                 style: TextStyle(
                                   fontSize: 12,
                                   fontWeight: FontWeight.w600,
@@ -673,7 +674,7 @@ class PosVariationPharmaDialogs {
                     ),
                   ),
                   Text(
-                    '${product.name} â€¢ First-Expiry-First-Out',
+                    '${product.name} • First-Expiry-First-Out',
                     style: TextStyle(
                       fontSize: 12,
                       color: isDark
@@ -708,7 +709,7 @@ class PosVariationPharmaDialogs {
                   borderRadius: BorderRadius.circular(10),
                   onTap: () {
                     if (isExpired) {
-                      ScaffoldMessenger.of(ctx).showSnackBar(
+                      AppToast.of(ctx).showSnackBar(
                         SnackBar(
                           content: Text(
                               'Warning: Batch ${b.batchNumber} is EXPIRED (${b.expiryDate})!'),

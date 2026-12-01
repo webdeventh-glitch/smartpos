@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../widgets/app_toast.dart';
 import 'package:flutter/services.dart';
 import '../../models/models.dart';
 import '../../services/database_service.dart';
@@ -104,7 +105,7 @@ class _QulopLockoutScreenState extends State<QulopLockoutScreen> {
             : PosLocalization.trParams(
                 '{days} days', {'days': '${verification.remainingDays}'},
                 settings: widget.settings);
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppToast.of(context).showSnackBar(
           SnackBar(
             content: Row(
               children: [
