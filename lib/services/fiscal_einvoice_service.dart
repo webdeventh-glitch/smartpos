@@ -156,6 +156,7 @@ class FiscalEInvoiceService {
 
   /// Returns compliance header text for receipt printout.
   static String? getComplianceReceiptHeader(BusinessSettings settings) {
+    if (!settings.enableTax) return null;
     final mode = resolveMode(settings);
     switch (mode) {
       case FiscalComplianceMode.zatca:
@@ -172,6 +173,7 @@ class FiscalEInvoiceService {
     required Sale sale,
     required BusinessSettings settings,
   }) {
+    if (!settings.enableTax) return const [];
     final mode = resolveMode(settings);
     final lines = <String>[];
     final timestamp = DateTime.tryParse(sale.createdAt) ?? DateTime.now();

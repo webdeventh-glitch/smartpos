@@ -450,7 +450,7 @@ class ReceiptPreviewPanel extends StatelessWidget {
         ),
         _previewTotalRow('Subtotal:', '$currency 1,850.00'),
         _previewTotalRow('Discount:', '-$currency 50.00'),
-        if (showTaxBreakdownOnReceipt)
+        if (settings.enableTax && showTaxBreakdownOnReceipt)
           _previewTotalRow('Tax (GST 5%):', '$currency 92.50'),
         const Text(
           '============================================',
@@ -543,9 +543,8 @@ class ReceiptPreviewPanel extends StatelessWidget {
     String address,
     String currency,
   ) {
-    final heading = invoiceHeading.trim().isNotEmpty
-        ? invoiceHeading.trim().toUpperCase()
-        : 'TAX INVOICE';
+    final heading =
+        settings.resolveInvoiceHeading(invoiceHeading).toUpperCase();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [

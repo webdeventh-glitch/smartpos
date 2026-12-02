@@ -160,6 +160,31 @@ void main() {
           String.fromCharCodes(bytes80.where((b) => b >= 32 && b < 127));
       expect(ascii80, contains('INV-2026-001'));
       expect(ascii80, isNot(contains('NTN/Tax:')));
+      expect(ascii80, isNot(contains('TAX INVOICE')));
+    });
+
+    test('resolveInvoiceHeading and A4 bill strip TAX when tax is disabled',
+        () {
+      final disabled = BusinessSettings(
+        businessName: 'Al-Madina Pharmacy',
+        enableTax: false,
+        invoiceHeading: 'TAX INVOICE',
+        taxNumber: 'NTN-99999',
+        showTaxBreakdownOnReceipt: true,
+      );
+      expect(disabled.resolveInvoiceHeading(), 'INVOICE');
+      expect(disabled.resolveInvoiceHeading('TAX INVOICE'), 'INVOICE');
+      expect(disabled.resolveInvoiceHeading('SALES RECEIPT'), 'SALES RECEIPT');
+
+      final a4Html = PrintService.generateA4AgencyInvoiceHtml(
+        sale: sampleSale(taxAmount: 50.0),
+        settings: disabled,
+      );
+      expect(a4Html, isNot(contains('TAX INVOICE')));
+      expect(a4Html, isNot(contains('NTN/GST')));
+      expect(a4Html, isNot(contains('RATE+GST')));
+      expect(a4Html, isNot(contains('Tax Amount:')));
+      expect(a4Html, isNot(contains('Tax: Exempt')));
     });
   });
 }

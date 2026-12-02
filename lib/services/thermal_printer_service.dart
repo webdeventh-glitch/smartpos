@@ -544,9 +544,7 @@ class ThermalPrinterService {
     final heading = sale.isQuotation
         ? 'QUOTATION / ESTIMATE'
         : (complianceHeader ??
-            (activeLayout.invoiceHeading.isNotEmpty
-                ? activeLayout.invoiceHeading
-                : 'SALES RECEIPT'));
+            settings.resolveInvoiceHeading(activeLayout.invoiceHeading));
     await _emitLine(
       bytes,
       generator,

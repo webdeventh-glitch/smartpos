@@ -361,9 +361,7 @@ class PdfExportService {
         : (compHeader != null
             ? _safeText(compHeader)
             : _safeText(
-                activeLayout.invoiceHeading.isNotEmpty
-                    ? activeLayout.invoiceHeading
-                    : 'TAX INVOICE',
+                settings.resolveInvoiceHeading(activeLayout.invoiceHeading),
               ));
 
     pw.Widget buildHeader() {
@@ -419,7 +417,8 @@ class PdfExportService {
                               settings.email.isNotEmpty)
                             pw.Text(_safeText('Email: ${settings.email}'),
                                 style: pw.TextStyle(fontSize: baseFont - 1)),
-                          if (activeLayout.showTaxNumber &&
+                          if (settings.enableTax &&
+                              activeLayout.showTaxNumber &&
                               settings.taxNumber.isNotEmpty)
                             pw.Text(
                                 _safeText(
@@ -710,7 +709,7 @@ class PdfExportService {
                     if (sale.discount > 0)
                       totalLine(activeLayout.discountLabel,
                           '-$cur ${sale.discount.toStringAsFixed(2)}'),
-                    if (sale.taxAmount > 0) ...[
+                    if (settings.enableTax && sale.taxAmount > 0) ...[
                       for (final entry in sale.taxBreakdownMap.entries)
                         totalLine(entry.key,
                             '+$cur ${entry.value.toStringAsFixed(2)}'),

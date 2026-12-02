@@ -969,7 +969,7 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
       <h1 style="margin: 0; font-size: 24px; color: #4f46e5;">${_escape(settings.businessName.toUpperCase())}</h1>
       <div style="font-size: 13px; color: #475569;">${_escape(settings.branchName)} &bull; ${_escape(settings.address)}</div>
       <div style="font-size: 13px; color: #475569;">Contact: ${_escape(settings.phone)} | Email: ${_escape(settings.email)}</div>
-      ${settings.taxNumber.isNotEmpty ? '<div style="font-size: 12px; font-weight: bold;">NTN / Tax ID: ${_escape(settings.taxNumber)}</div>' : ''}
+      ${settings.enableTax && settings.taxNumber.isNotEmpty ? '<div style="font-size: 12px; font-weight: bold;">NTN / Tax ID: ${_escape(settings.taxNumber)}</div>' : ''}
     </div>
     <div style="text-align: right;">
       <div style="font-size: 22px; font-weight: 900; color: #0f172a; letter-spacing: 1px;">COMMERCIAL QUOTATION</div>
@@ -1008,7 +1008,7 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
         <td class="text-right bold">$cur${effectiveQuotation.subtotal.toStringAsFixed(2)}</td>
       </tr>
       ${effectiveQuotation.discount > 0 ? '<tr><td>Discount:</td><td class="text-right bold" style="color:#dc2626;">-$cur${effectiveQuotation.discount.toStringAsFixed(2)}</td></tr>' : ''}
-      ${effectiveQuotation.taxAmount > 0 ? '<tr><td>Estimated Taxes:</td><td class="text-right bold">+$cur${effectiveQuotation.taxAmount.toStringAsFixed(2)}</td></tr>' : ''}
+      ${settings.enableTax && effectiveQuotation.taxAmount > 0 ? '<tr><td>Estimated Taxes:</td><td class="text-right bold">+$cur${effectiveQuotation.taxAmount.toStringAsFixed(2)}</td></tr>' : ''}
       <tr style="font-size: 16px; font-weight: 900; border-top: 2px solid #0f172a;">
         <td style="padding: 8px 0;">NET QUOTED TOTAL:</td>
         <td class="text-right" style="padding: 8px 0; color: #4f46e5;">$cur${effectiveQuotation.totalAmount.toStringAsFixed(2)}</td>
@@ -1748,7 +1748,7 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
     <!-- Header -->
     <div class="biz-header">
       <div class="biz-title">${_escape(settings.businessName.toUpperCase())}</div>
-      <div class="biz-sub">${_escape(((!settings.isTaxEnabled || !settings.showTaxBreakdownOnReceipt) && settings.invoiceHeading.trim().toLowerCase() == 'tax invoice') ? 'INVOICE' : settings.invoiceHeading.toUpperCase())} &bull; ${_escape(settings.branchName.toUpperCase())}</div>
+      <div class="biz-sub">${_escape(settings.resolveInvoiceHeading().toUpperCase())} &bull; ${_escape(settings.branchName.toUpperCase())}</div>
       <div class="biz-meta">${_escape(settings.address)}</div>
       ${settings.phone.isNotEmpty ? '<div class="biz-cell">CELL NO: ${_escape(settings.phone)}${settings.isTaxEnabled && settings.showTaxBreakdownOnReceipt && settings.taxNumber.isNotEmpty ? ' &bull; NTN/GST: ${_escape(settings.taxNumber)}' : ''}</div>' : ''}
     </div>
@@ -1791,7 +1791,7 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
     <!-- Subtotals Row -->
     <div class="subtotals-bar">
       <div>
-        ${((settings.isTaxEnabled && settings.showTaxBreakdownOnReceipt) || sale.taxAmount > 0) ? (sale.taxAmount > 0 ? (sale.taxBreakdownMap.isNotEmpty ? 'Tax Breakdown: ${sale.taxBreakdownMap.entries.map((e) => '${_escape(e.key)} ($cur${e.value.toStringAsFixed(2)})').join(' + ')} = <b>$cur${sale.taxAmount.toStringAsFixed(2)}</b>' : (settings.isPharmacy ? 'Advance Tax Under Section(236H)= 0.50% &nbsp;&nbsp;&nbsp; $cur${sale.taxAmount.toStringAsFixed(2)}' : 'Tax Amount: $cur${sale.taxAmount.toStringAsFixed(2)}')) : 'Tax: Exempt (0.00%)') : ''}${sale.discount > 0 ? ' &nbsp;|&nbsp; Discount: -$cur${sale.discount.toStringAsFixed(2)}' : ''}${sale.shipping > 0 ? ' &nbsp;|&nbsp; Shipping: +$cur${sale.shipping.toStringAsFixed(2)}' : ''}
+        ${(settings.enableTax && ((settings.isTaxEnabled && settings.showTaxBreakdownOnReceipt) || sale.taxAmount > 0)) ? (sale.taxAmount > 0 ? (sale.taxBreakdownMap.isNotEmpty ? 'Tax Breakdown: ${sale.taxBreakdownMap.entries.map((e) => '${_escape(e.key)} ($cur${e.value.toStringAsFixed(2)})').join(' + ')} = <b>$cur${sale.taxAmount.toStringAsFixed(2)}</b>' : (settings.isPharmacy ? 'Advance Tax Under Section(236H)= 0.50% &nbsp;&nbsp;&nbsp; $cur${sale.taxAmount.toStringAsFixed(2)}' : 'Tax Amount: $cur${sale.taxAmount.toStringAsFixed(2)}')) : 'Tax: Exempt (0.00%)') : ''}${sale.discount > 0 ? ' &nbsp;|&nbsp; Discount: -$cur${sale.discount.toStringAsFixed(2)}' : ''}${sale.shipping > 0 ? ' &nbsp;|&nbsp; Shipping: +$cur${sale.shipping.toStringAsFixed(2)}' : ''}
       </div>
       <div>
         TOTAL : <span style="font-size: 13px; font-weight: 900;">$cur${sale.totalAmount.toStringAsFixed(2)}</span>

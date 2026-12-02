@@ -258,6 +258,20 @@ class BusinessSettings {
           taxInclusivePricing ||
           fiscalComplianceMode != 'none');
 
+  /// Resolves the bill/invoice heading while stripping "TAX" when tax is disabled.
+  String resolveInvoiceHeading([String? layoutHeading]) {
+    final raw = (layoutHeading != null && layoutHeading.trim().isNotEmpty)
+        ? layoutHeading.trim()
+        : invoiceHeading.trim();
+    if (!enableTax) {
+      if (raw.isEmpty || raw.toLowerCase().contains('tax')) {
+        return 'INVOICE';
+      }
+      return raw;
+    }
+    return raw.isNotEmpty ? raw : 'TAX INVOICE';
+  }
+
   String get effectiveLoginBanner {
     if (loginBannerPath.trim().isNotEmpty) {
       return loginBannerPath.trim();
