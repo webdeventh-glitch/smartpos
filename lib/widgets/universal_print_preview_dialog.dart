@@ -40,7 +40,14 @@ class _UniversalPrintPreviewDialogState
   @override
   void initState() {
     super.initState();
-    _selectedPaperSize = widget.defaultPaperSize;
+    final norm = widget.defaultPaperSize.trim().toLowerCase();
+    if (norm == '58mm') {
+      _selectedPaperSize = '58mm';
+    } else if (norm.startsWith('a4')) {
+      _selectedPaperSize = 'a4';
+    } else {
+      _selectedPaperSize = '80mm';
+    }
   }
 
   String _getHtml(String paperSize) {

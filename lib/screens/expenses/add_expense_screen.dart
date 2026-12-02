@@ -8,6 +8,7 @@ import '../../services/database_service.dart';
 import '../../services/localization_service.dart';
 import '../../services/regional_data_service.dart';
 import '../../utils/currency_formatter.dart';
+import '../../utils/input_validators.dart';
 import '../../widgets/searchable_select_dialog.dart';
 import '../../widgets/smart_menu_dropdown.dart';
 
@@ -254,6 +255,7 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
         content: TextField(
           controller: ctrl,
           autofocus: true,
+          inputFormatters: InputValidators.titleCaseFormatters,
           decoration: const InputDecoration(
             labelText: 'Category Name',
             border: OutlineInputBorder(),
@@ -266,7 +268,7 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
                   PosLocalization.tr('Cancel', settings: widget.settings))),
           ElevatedButton(
             onPressed: () {
-              final v = ctrl.text.trim();
+              final v = InputValidators.toTitleCase(ctrl.text);
               if (v.isNotEmpty) Navigator.pop(ctx, v);
             },
             child: Text(PosLocalization.tr('Add', settings: widget.settings)),
@@ -320,10 +322,10 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
       final exp = Expense(
         id: widget.expenseToEdit?.id,
         locationId: _locationId,
-        title: _titleCtrl.text.trim(),
-        paymentTo: _paymentToCtrl.text.trim(),
+        title: InputValidators.toTitleCase(_titleCtrl.text),
+        paymentTo: InputValidators.toTitleCase(_paymentToCtrl.text),
         category: _selectedCategory,
-        subCategory: _subCategoryCtrl.text.trim(),
+        subCategory: InputValidators.toTitleCase(_subCategoryCtrl.text),
         amount: total,
         paidAmount: paid,
         refNo: ref,
@@ -417,6 +419,7 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
                   constraints: const BoxConstraints(maxWidth: 1180),
                   child: Form(
                     key: _formKey,
+                    autovalidateMode: AutovalidateMode.onUserInteraction,
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
@@ -446,17 +449,26 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
                                   },
                                 ),
                                 _fieldBlock(
-                                  'Expense Title:',
+                                  'Expense Title:*',
                                   TextFormField(
                                     controller: _titleCtrl,
+                                    inputFormatters:
+                                        InputValidators.titleCaseFormatters,
                                     decoration: _inputDeco(isDark,
                                         hint: 'Expense Title (e.g. Rent)'),
+                                    validator: (v) =>
+                                        InputValidators.personOrTitleName(
+                                      v,
+                                      label: 'Expense Title',
+                                    ),
                                   ),
                                 ),
                                 _fieldBlock(
                                   'Payment To:',
                                   TextFormField(
                                     controller: _paymentToCtrl,
+                                    inputFormatters:
+                                        InputValidators.titleCaseFormatters,
                                     decoration: _inputDeco(isDark,
                                         hint: 'Payment To (e.g. Owner)'),
                                   ),
@@ -483,6 +495,8 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
                                   'Sub category:',
                                   TextFormField(
                                     controller: _subCategoryCtrl,
+                                    inputFormatters:
+                                        InputValidators.titleCaseFormatters,
                                     decoration: _inputDeco(isDark,
                                         hint: 'None / Sub category'),
                                   ),

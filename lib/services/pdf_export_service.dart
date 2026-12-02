@@ -59,25 +59,29 @@ class PdfExportService {
         '$winDir\\Fonts\\arialbd.ttf',
         '$winDir\\Fonts\\segoeuib.ttf',
       ];
-      for (final path in regularCandidates) {
-        try {
-          final f = File(path);
-          if (f.existsSync()) {
-            final bytes = f.readAsBytesSync();
-            _cachedRegularFont = pw.Font.ttf(ByteData.sublistView(bytes));
-            break;
-          }
-        } catch (_) {}
+      if (_cachedRegularFont == null) {
+        for (final path in regularCandidates) {
+          try {
+            final f = File(path);
+            if (f.existsSync()) {
+              final bytes = f.readAsBytesSync();
+              _cachedRegularFont = pw.Font.ttf(ByteData.sublistView(bytes));
+              break;
+            }
+          } catch (_) {}
+        }
       }
-      for (final path in boldCandidates) {
-        try {
-          final f = File(path);
-          if (f.existsSync()) {
-            final bytes = f.readAsBytesSync();
-            _cachedBoldFont = pw.Font.ttf(ByteData.sublistView(bytes));
-            break;
-          }
-        } catch (_) {}
+      if (_cachedBoldFont == null) {
+        for (final path in boldCandidates) {
+          try {
+            final f = File(path);
+            if (f.existsSync()) {
+              final bytes = f.readAsBytesSync();
+              _cachedBoldFont = pw.Font.ttf(ByteData.sublistView(bytes));
+              break;
+            }
+          } catch (_) {}
+        }
       }
     }
     if (_cachedRegularFont == null) return null;

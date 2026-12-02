@@ -278,7 +278,7 @@ class _AddProductDialogState extends State<AddProductDialog> {
       final existing = widget.productToEdit;
       final product = Product(
         id: existing?.id,
-        name: _nameController.text.trim(),
+        name: InputValidators.toTitleCase(_nameController.text),
         sku: _skuController.text.trim(),
         barcode: _barcodeController.text.trim().isEmpty
             ? _skuController.text.trim()
@@ -463,6 +463,7 @@ class _AddProductDialogState extends State<AddProductDialog> {
               ? const Center(child: CircularProgressIndicator())
               : Form(
                   key: _formKey,
+                  autovalidateMode: AutovalidateMode.onUserInteraction,
                   child: SingleChildScrollView(
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
@@ -515,15 +516,17 @@ class _AddProductDialogState extends State<AddProductDialog> {
                         // Name
                         TextFormField(
                           controller: _nameController,
+                          inputFormatters: InputValidators.titleCaseFormatters,
                           decoration: InputDecoration(
                             labelText: PosLocalization.tr('Product Name *'),
                             hintText: PosLocalization.tr(
                                 'e.g. Wireless Ergonomic Mouse'),
                             isDense: true,
                           ),
-                          validator: (v) => v == null || v.trim().isEmpty
-                              ? 'Product name is required'
-                              : null,
+                          validator: (v) => InputValidators.personOrTitleName(
+                            v,
+                            label: 'Product Name',
+                          ),
                         ),
                         const SizedBox(height: 14),
 

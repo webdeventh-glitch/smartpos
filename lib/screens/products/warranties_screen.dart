@@ -6,6 +6,7 @@ import '../../navigation/app_routes.dart';
 import '../../services/auth_service.dart';
 import '../../services/database_service.dart';
 import '../../services/localization_service.dart';
+import '../../utils/input_validators.dart';
 import '../../widgets/data_table_pagination_bar.dart';
 import '../../widgets/smart_menu_dropdown.dart';
 
@@ -125,6 +126,7 @@ class _WarrantiesScreenState extends State<WarrantiesScreen> {
                     const SizedBox(height: 6),
                     TextField(
                       controller: nameCtrl,
+                      inputFormatters: InputValidators.titleCaseFormatters,
                       style: TextStyle(
                           fontSize: 13,
                           color:
@@ -235,14 +237,27 @@ class _WarrantiesScreenState extends State<WarrantiesScreen> {
                                 borderRadius: BorderRadius.circular(8)),
                           ),
                           onPressed: () async {
-                            final name = nameCtrl.text.trim();
+                            final name =
+                                InputValidators.toTitleCase(nameCtrl.text);
                             final dur = int.tryParse(durCtrl.text.trim()) ?? 0;
-                            if (name.isEmpty) {
+                            final nameErr = InputValidators.personOrTitleName(
+                              name,
+                              label: 'Warranty Name',
+                            );
+                            if (nameErr != null) {
+                              AppToast.of(context).showSnackBar(
+                                SnackBar(content: Text(nameErr)),
+                              );
+                              return;
+                            }
+                            if (dur <= 0) {
                               AppToast.of(context).showSnackBar(
                                 SnackBar(
-                                    content: Text(PosLocalization.tr(
-                                        'Please enter warranty name',
-                                        settings: widget.settings))),
+                                  content: Text(PosLocalization.tr(
+                                    'Duration must be greater than 0',
+                                    settings: widget.settings,
+                                  )),
+                                ),
                               );
                               return;
                             }

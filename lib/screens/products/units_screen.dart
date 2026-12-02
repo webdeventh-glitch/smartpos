@@ -6,6 +6,7 @@ import '../../navigation/app_routes.dart';
 import '../../services/auth_service.dart';
 import '../../services/database_service.dart';
 import '../../services/database_schema.dart';
+import '../../utils/input_validators.dart';
 import '../../widgets/data_table_pagination_bar.dart';
 import '../../widgets/smart_menu_dropdown.dart';
 import '../../services/localization_service.dart';
@@ -194,6 +195,7 @@ class _UnitsScreenState extends State<UnitsScreen> {
                       const SizedBox(height: 6),
                       TextField(
                         controller: nameCtrl,
+                        inputFormatters: InputValidators.titleCaseFormatters,
                         onChanged: (_) => setDlgState(() {
                           nameError = null;
                           generalError = null;
@@ -219,6 +221,8 @@ class _UnitsScreenState extends State<UnitsScreen> {
                                 const SizedBox(height: 6),
                                 TextField(
                                   controller: shortCtrl,
+                                  inputFormatters:
+                                      InputValidators.titleCaseFormatters,
                                   onChanged: (_) => setDlgState(() {
                                     shortError = null;
                                     generalError = null;

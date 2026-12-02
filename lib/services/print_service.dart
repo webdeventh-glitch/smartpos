@@ -96,9 +96,12 @@ class PrintService {
     return out;
   }
 
-  static String _prepareHtmlForHeadlessPdf(String html) {
+  static String _prepareHtmlForHeadlessPdf(
+    String html, {
+    BusinessSettings? settings,
+  }) {
     // Strip auto-invoking window.print() scripts so headless PDF export never stalls.
-    var cleaned = applyRtlHtmlDirection(html).replaceAll(
+    var cleaned = applyRtlHtmlDirection(html, settings: settings).replaceAll(
       RegExp(
         r'<script[^>]*>[\s\S]*?window\.print\s*\(\s*\)[\s\S]*?</script>',
         caseSensitive: false,
@@ -119,6 +122,7 @@ class PrintService {
   static Future<Uint8List?> htmlToPdfBytes(
     String htmlContent, {
     String title = 'Document',
+    BusinessSettings? settings,
   }) async {
     final exe = _findHeadlessBrowserExecutable();
     if (exe == null) return null;
@@ -132,7 +136,9 @@ class PrintService {
     final userDataDir = Directory('${tempDir.path}\\smartpos_edge_pdf_$stamp');
 
     try {
-      await htmlFile.writeAsString(_prepareHtmlForHeadlessPdf(htmlContent));
+      await htmlFile.writeAsString(
+        _prepareHtmlForHeadlessPdf(htmlContent, settings: settings),
+      );
       final uri = Uri.file(htmlFile.path).toString();
       final result = await Process.run(
         exe,
@@ -227,9 +233,9 @@ for (\$i = 0; \$i -lt \$pageCount; \$i++) {
   }
   \$stream = New-Object Windows.Storage.Streams.InMemoryRandomAccessStream
   \$opts = New-Object Windows.Data.Pdf.PdfPageRenderOptions
-  \$dpiScale = 1.75
-  \$opts.DestinationWidth = [uint32]([Math]::Max(600, [int][Math]::Round(\$page.Size.Width * \$dpiScale)))
-  \$opts.DestinationHeight = [uint32]([Math]::Max(600, [int][Math]::Round(\$page.Size.Height * \$dpiScale)))
+  \$dpiScale = 2.0
+  \$opts.DestinationWidth = [uint32]([Math]::Max(1, [int][Math]::Round(\$page.Size.Width * \$dpiScale)))
+  \$opts.DestinationHeight = [uint32]([Math]::Max(1, [int][Math]::Round(\$page.Size.Height * \$dpiScale)))
   AwaitAct (\$page.RenderToStreamAsync(\$stream, \$opts))
   \$stream.Seek(0) | Out-Null
   \$netStream = [System.IO.WindowsRuntimeStreamExtensions]::AsStreamForRead(\$stream)
@@ -272,7 +278,7 @@ for (\$i = 0; \$i -lt \$pageCount; \$i++) {
           '-File',
           psFile.path,
         ],
-      );
+      ).timeout(const Duration(seconds: 30));
       if (res.exitCode != 0) {
         throw Exception('${res.stderr}'.trim());
       }
@@ -382,6 +388,9 @@ if (\$null -ne \$landscapeOverride) {
 if (\$printerOverride.Length -gt 0) {
   \$printDoc.PrinterSettings.PrinterName = \$printerOverride
 }
+if (${showDialogPrompt ? '\$false' : '\$true'} -and (-not \$printDoc.PrinterSettings.IsValid)) {
+  throw ('Selected printer "' + \$printDoc.PrinterSettings.PrinterName + '" is not available or invalid.')
+}
 if (${copies.clamp(1, 99)} -gt 1) {
   \$printDoc.PrinterSettings.Copies = [int16]${copies.clamp(1, 99)}
 }
@@ -435,8 +444,8 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
   \$stream = New-Object Windows.Storage.Streams.InMemoryRandomAccessStream
   \$opts = New-Object Windows.Data.Pdf.PdfPageRenderOptions
   \$dpiScale = 3.125
-  \$opts.DestinationWidth = [uint32]([Math]::Max(900, [int][Math]::Round(\$page.Size.Width * \$dpiScale)))
-  \$opts.DestinationHeight = [uint32]([Math]::Max(900, [int][Math]::Round(\$page.Size.Height * \$dpiScale)))
+  \$opts.DestinationWidth = [uint32]([Math]::Max(1, [int][Math]::Round(\$page.Size.Width * \$dpiScale)))
+  \$opts.DestinationHeight = [uint32]([Math]::Max(1, [int][Math]::Round(\$page.Size.Height * \$dpiScale)))
   AwaitAct (\$page.RenderToStreamAsync(\$stream, \$opts))
   \$stream.Seek(0) | Out-Null
   \$netStream = [System.IO.WindowsRuntimeStreamExtensions]::AsStreamForRead(\$stream)
@@ -469,7 +478,7 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
     try {
       await pdfFile.writeAsBytes(pdfBytes, flush: true);
       await psFile.writeAsString(script, flush: true);
-      final res = await Process.run(
+      final procFuture = Process.run(
         'powershell.exe',
         [
           '-STA',
@@ -482,6 +491,9 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
           psFile.path,
         ],
       );
+      final res = showDialogPrompt
+          ? await procFuture
+          : await procFuture.timeout(const Duration(seconds: 45));
       if (res.exitCode == 0) {
         return const PrintDispatchResult(printed: true);
       }
@@ -537,7 +549,11 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
         }
         Uint8List? pdfBytes;
         if (htmlContent.trim().isNotEmpty) {
-          pdfBytes = await htmlToPdfBytes(htmlContent, title: cleanTitle);
+          pdfBytes = await htmlToPdfBytes(
+            htmlContent,
+            title: cleanTitle,
+            settings: settings,
+          );
         }
         if ((pdfBytes == null || pdfBytes.isEmpty) && pdfFallback != null) {
           pdfBytes = await pdfFallback();
@@ -668,8 +684,11 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
       );
     }
     final is58mm = paperSize == '58mm';
-    final pageSizeCss = is58mm ? '58mm auto' : '80mm auto';
-    final maxWidthCss = is58mm ? '48mm' : '72mm';
+    final estimatedHeightMm =
+        (115 + ((sale.items?.length ?? 0) * 14)).clamp(120, 297);
+    final pageSizeCss =
+        is58mm ? '58mm ${estimatedHeightMm}mm' : '80mm ${estimatedHeightMm}mm';
+    final maxWidthCss = is58mm ? '52mm' : '74mm';
     final fontSizeCss = is58mm ? '10px' : '12px';
 
     final itemsHtml = StringBuffer();
@@ -706,7 +725,7 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
   <style>
     @page {
       size: $pageSizeCss;
-      margin: 4mm;
+      margin: 2mm;
     }
     body {
       font-family: 'Segoe UI', Tahoma, Helvetica, Arial, sans-serif;
@@ -755,7 +774,7 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
       ${settings.receiptHeaderTagline.isNotEmpty ? '<div class="subtitle">${_escape(settings.receiptHeaderTagline)}</div>' : ''}
       <div style="font-size: 11px;">${_escape(settings.branchName)} &bull; ${_escape(settings.address)}</div>
       ${settings.phone.isNotEmpty ? '<div style="font-size: 11px;">Ph: ${_escape(settings.phone)}</div>' : ''}
-      ${settings.taxNumber.isNotEmpty ? '<div style="font-size: 11px; font-weight: bold;">NTN / GST: ${_escape(settings.taxNumber)}</div>' : ''}
+      ${settings.enableTax && settings.taxNumber.isNotEmpty ? '<div style="font-size: 11px; font-weight: bold;">NTN / GST: ${_escape(settings.taxNumber)}</div>' : ''}
     </div>
 
     ${settings.receiptHeaderNote.isNotEmpty ? '<div class="text-center" style="font-size: 11px; font-style: italic; margin-top: 4px;">${_escape(settings.receiptHeaderNote)}</div>' : ''}
@@ -826,7 +845,7 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
         <td class="text-right bold">+$cur${sale.shipping.toStringAsFixed(2)}</td>
       </tr>
       ''' : ''}
-      ${settings.showTaxBreakdownOnReceipt && sale.taxAmount > 0 ? '''
+      ${settings.enableTax && settings.showTaxBreakdownOnReceipt && sale.taxAmount > 0 ? '''
       ${sale.taxBreakdownMap.entries.map((e) => '''
       <tr>
         <td style="color:#475569; padding-left:8px;">${_escape(e.key)}:</td>

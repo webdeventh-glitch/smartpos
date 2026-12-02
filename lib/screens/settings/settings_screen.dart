@@ -12,6 +12,7 @@ import '../../services/regional_data_service.dart';
 import '../../services/currency_rate_service.dart';
 import '../../services/pos_sound_service.dart';
 import '../../services/localization_service.dart';
+import '../../utils/input_validators.dart';
 import '../../widgets/barcode_type_badge.dart';
 import '../../widgets/smart_menu_dropdown.dart';
 import 'components/ai_settings_tab.dart';
@@ -410,8 +411,8 @@ class _SettingsScreenState extends State<SettingsScreen>
     }
     return _receiptCtrl.applyTo(widget.settings.copyWith(
       enabledModules: syncedModules.join(','),
-      businessName: _bizNameCtrl.text.trim(),
-      branchName: _branchCtrl.text.trim(),
+      businessName: InputValidators.toTitleCase(_bizNameCtrl.text),
+      branchName: InputValidators.toTitleCase(_branchCtrl.text),
       currencySymbol: _currencySymCtrl.text.trim(),
       currencyCode: _currencyCodeCtrl.text.trim(),
       enableTax: _enableTax,
@@ -487,6 +488,20 @@ class _SettingsScreenState extends State<SettingsScreen>
         AppToast.of(context).showSnackBar(
           const SnackBar(
             content: Text('Business Name cannot be empty.'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+      return;
+    }
+    final phoneErr = InputValidators.phone(_phoneCtrl.text);
+    final emailErr = InputValidators.email(_emailCtrl.text);
+    final contactErr = phoneErr ?? emailErr;
+    if (contactErr != null) {
+      if (mounted) {
+        AppToast.of(context).showSnackBar(
+          SnackBar(
+            content: Text(contactErr),
             backgroundColor: Colors.red,
           ),
         );

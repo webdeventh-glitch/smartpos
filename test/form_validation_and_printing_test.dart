@@ -1,0 +1,165 @@
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:desktop_starter/models/models.dart';
+import 'package:desktop_starter/services/print_service.dart';
+import 'package:desktop_starter/services/thermal_printer_service.dart';
+import 'package:desktop_starter/utils/input_validators.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  group('Form Validation & Automatic Word Case (Title Case)', () {
+    test('InputValidators.phone blocks short/incomplete numbers like 03143',
+        () {
+      expect(InputValidators.phone(''), isNull); // optional by default
+      expect(InputValidators.phone('', required: true), isNotNull);
+      expect(InputValidators.phone('0314'), isNotNull);
+      expect(InputValidators.phone('03143'), isNotNull);
+      expect(InputValidators.phone('123456789'), isNotNull);
+      expect(InputValidators.phone('03001234567'), isNull);
+      expect(InputValidators.phone('+92 300 1234567'), isNull);
+      expect(InputValidators.phone('0300-1234567'), isNull);
+      expect(InputValidators.phone('1234567890123456'), isNotNull); // > 15
+    });
+
+    test('InputValidators.toTitleCase formats names & titles cleanly', () {
+      expect(InputValidators.toTitleCase('haji akbar'), 'Haji Akbar');
+      expect(
+        InputValidators.toTitleCase('al-madina medicos'),
+        'Al-Madina Medicos',
+      );
+      expect(InputValidators.toTitleCase('vip wholesale'), 'Vip Wholesale');
+      expect(InputValidators.toTitleCase('VIP wholesale'), 'VIP Wholesale');
+      expect(
+        InputValidators.toTitleCase('wireless mouse'),
+        'Wireless Mouse',
+      );
+      // Urdu / Arabic script stays untouched
+      expect(InputValidators.toTitleCase('حاجی اکبر'), 'حاجی اکبر');
+    });
+
+    test('InputValidators.titleCaseFormatter capitalizes words while typing',
+        () {
+      final formatter = InputValidators.titleCaseFormatter;
+      const oldVal = TextEditingValue(text: 'haji a');
+      const newVal = TextEditingValue(
+        text: 'haji akbar',
+        selection: TextSelection.collapsed(offset: 10),
+      );
+      final formatted = formatter.formatEditUpdate(oldVal, newVal);
+      expect(formatted.text, 'Haji Akbar');
+      expect(formatted.selection.baseOffset, 10);
+    });
+
+    test('InputValidators.personOrTitleName requires valid letters', () {
+      expect(InputValidators.personOrTitleName(''), isNotNull);
+      expect(InputValidators.personOrTitleName('A'), isNotNull);
+      expect(InputValidators.personOrTitleName('12345'), isNotNull);
+      expect(InputValidators.personOrTitleName('Haji Akbar'), isNull);
+      expect(InputValidators.personOrTitleName('حاجی اکبر'), isNull);
+    });
+  });
+
+  group('Thermal & Normal Printing Verification', () {
+    Sale sampleSale({double taxAmount = 0.0}) => Sale(
+          id: 1,
+          invoiceNo: 'INV-2026-001',
+          customerName: 'Haji Akbar',
+          cashierName: 'Admin',
+          paymentMethod: 'cash',
+          paymentStatus: 'paid',
+          subtotal: 1000.0,
+          discount: 50.0,
+          taxAmount: taxAmount,
+          totalAmount: 950.0 + taxAmount,
+          paidAmount: 1000.0,
+          createdAt: '2026-12-02 10:30:00',
+          items: [
+            SaleItem(
+              saleId: 1,
+              productId: 1,
+              productName: 'Paracetamol 500mg',
+              sku: 'MED-1001',
+              quantity: 2,
+              unitPrice: 500.0,
+              subtotal: 1000.0,
+            ),
+          ],
+        );
+
+    test(
+        '58mm & 80mm thermal HTML uses explicit mm height and respects enableTax',
+        () {
+      final settingsNoTax = BusinessSettings(
+        businessName: 'Al-Madina Pharmacy',
+        branchName: 'Main Branch',
+        enableTax: false,
+        taxNumber: 'NTN-99999',
+        showTaxBreakdownOnReceipt: true,
+      );
+      final html58 = PrintService.generateSaleInvoiceHtml(
+        sale: sampleSale(taxAmount: 50.0),
+        settings: settingsNoTax,
+        paperSizeOverride: '58mm',
+      );
+      expect(html58, contains('size: 58mm '));
+      expect(html58, isNot(contains('58mm auto')));
+      expect(html58, isNot(contains('NTN / GST:')));
+      expect(html58, isNot(contains('Taxes / GST Total:')));
+
+      final html80 = PrintService.generateSaleInvoiceHtml(
+        sale: sampleSale(taxAmount: 50.0),
+        settings: settingsNoTax.copyWith(enableTax: true),
+        paperSizeOverride: '80mm',
+      );
+      expect(html80, contains('size: 80mm '));
+      expect(html80, isNot(contains('80mm auto')));
+      expect(html80, contains('NTN / GST:'));
+      expect(html80, contains('Taxes / GST Total:'));
+    });
+
+    test('RTL direction is injected for Urdu receipts', () {
+      final urduSettings = BusinessSettings(
+        businessName: 'المدینہ سٹور',
+        primaryLanguage: 'ur',
+      );
+      final rawHtml = PrintService.generateSaleInvoiceHtml(
+        sale: sampleSale(),
+        settings: urduSettings,
+        paperSizeOverride: '80mm',
+      );
+      final rtlHtml = PrintService.applyRtlHtmlDirection(
+        rawHtml,
+        settings: urduSettings,
+      );
+      expect(rtlHtml, contains('dir="rtl"'));
+      expect(rtlHtml, contains('direction:rtl'));
+    });
+
+    test('ThermalPrinterService builds valid 58mm & 80mm ESC/POS bytes',
+        () async {
+      final settings = BusinessSettings(
+        businessName: 'Al-Madina Pharmacy',
+        branchName: 'Main Branch',
+        enableTax: false,
+        taxNumber: 'NTN-99999',
+      );
+      final bytes58 = await ThermalPrinterService.buildSaleReceiptBytes(
+        sale: sampleSale(taxAmount: 0.0),
+        settings: settings,
+        paperWidth: '58mm',
+      );
+      final bytes80 = await ThermalPrinterService.buildSaleReceiptBytes(
+        sale: sampleSale(taxAmount: 0.0),
+        settings: settings,
+        paperWidth: '80mm',
+      );
+      expect(bytes58, isNotEmpty);
+      expect(bytes80, isNotEmpty);
+      final ascii80 =
+          String.fromCharCodes(bytes80.where((b) => b >= 32 && b < 127));
+      expect(ascii80, contains('INV-2026-001'));
+      expect(ascii80, isNot(contains('NTN/Tax:')));
+    });
+  });
+}

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../../widgets/app_toast.dart';
 import '../../../models/models.dart';
 import '../../../services/database_service.dart';
+import '../../../utils/input_validators.dart';
 
 /// Business locations and branches management tab (Tab 1 in SettingsScreen).
 class LocationsTab extends StatelessWidget {
@@ -294,6 +295,7 @@ class LocationsTab extends StatelessWidget {
                         flex: 2,
                         child: TextField(
                           controller: nameCtrl,
+                          inputFormatters: InputValidators.titleCaseFormatters,
                           decoration: const InputDecoration(
                             labelText: 'Location / Branch Name *',
                             isDense: true,
@@ -321,6 +323,7 @@ class LocationsTab extends StatelessWidget {
                       Expanded(
                         child: TextField(
                           controller: landmarkCtrl,
+                          inputFormatters: InputValidators.titleCaseFormatters,
                           decoration: const InputDecoration(
                             labelText: 'Landmark / Area / Street',
                             isDense: true,
@@ -332,6 +335,7 @@ class LocationsTab extends StatelessWidget {
                       Expanded(
                         child: TextField(
                           controller: cityCtrl,
+                          inputFormatters: InputValidators.titleCaseFormatters,
                           decoration: const InputDecoration(
                             labelText: 'City *',
                             isDense: true,
@@ -384,8 +388,11 @@ class LocationsTab extends StatelessWidget {
                       Expanded(
                         child: TextField(
                           controller: mobileCtrl,
+                          keyboardType: TextInputType.phone,
+                          inputFormatters: InputValidators.phoneFormatters,
                           decoration: const InputDecoration(
                             labelText: 'Contact Mobile / Phone',
+                            hintText: '0300 1234567 / +92 3...',
                             isDense: true,
                             border: OutlineInputBorder(),
                           ),
@@ -395,6 +402,8 @@ class LocationsTab extends StatelessWidget {
                       Expanded(
                         child: TextField(
                           controller: emailCtrl,
+                          keyboardType: TextInputType.emailAddress,
+                          inputFormatters: InputValidators.emailFormatters,
                           decoration: const InputDecoration(
                             labelText: 'Email Address',
                             isDense: true,
@@ -461,16 +470,27 @@ class LocationsTab extends StatelessWidget {
                 foregroundColor: Colors.white,
               ),
               onPressed: () async {
-                final name = nameCtrl.text.trim();
-                if (name.isEmpty) {
+                final name = InputValidators.toTitleCase(nameCtrl.text);
+                final nameErr = InputValidators.personOrTitleName(
+                  name,
+                  label: 'Location / Branch Name',
+                );
+                final phoneErr = InputValidators.phone(mobileCtrl.text);
+                final emailErr = InputValidators.email(emailCtrl.text);
+                final firstErr = nameErr ?? phoneErr ?? emailErr;
+                if (firstErr != null) {
                   AppToast.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('Please enter location/branch name'),
+                    SnackBar(
+                      content: Text(firstErr),
                       backgroundColor: Colors.red,
                     ),
                   );
                   return;
                 }
+                final landmark = InputValidators.toTitleCase(landmarkCtrl.text);
+                final city = InputValidators.toTitleCase(cityCtrl.text);
+                final state = InputValidators.toTitleCase(stateCtrl.text);
+                final country = InputValidators.toTitleCase(countryCtrl.text);
                 final db = await DatabaseService.initialize();
                 if (isEdit) {
                   final updated = existing.copyWith(
@@ -478,10 +498,10 @@ class LocationsTab extends StatelessWidget {
                     locationId: locIdCtrl.text.trim().isEmpty
                         ? existing.locationId
                         : locIdCtrl.text.trim(),
-                    landmark: landmarkCtrl.text.trim(),
-                    city: cityCtrl.text.trim(),
-                    state: stateCtrl.text.trim(),
-                    country: countryCtrl.text.trim(),
+                    landmark: landmark,
+                    city: city,
+                    state: state,
+                    country: country,
                     zipCode: zipCtrl.text.trim(),
                     mobile: mobileCtrl.text.trim(),
                     email: emailCtrl.text.trim(),
@@ -497,10 +517,10 @@ class LocationsTab extends StatelessWidget {
                     locationId: locIdCtrl.text.trim().isEmpty
                         ? 'BL0001'
                         : locIdCtrl.text.trim(),
-                    landmark: landmarkCtrl.text.trim(),
-                    city: cityCtrl.text.trim(),
-                    state: stateCtrl.text.trim(),
-                    country: countryCtrl.text.trim(),
+                    landmark: landmark,
+                    city: city,
+                    state: state,
+                    country: country,
                     zipCode: zipCtrl.text.trim(),
                     mobile: mobileCtrl.text.trim(),
                     email: emailCtrl.text.trim(),

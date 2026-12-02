@@ -162,6 +162,7 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
               TextField(
                 controller: nameCtrl,
                 autofocus: true,
+                inputFormatters: InputValidators.titleCaseFormatters,
                 style: TextStyle(
                     fontSize: 13,
                     color: isDark ? Colors.white : const Color(0xFF0F172A)),
@@ -183,6 +184,7 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
               _fieldLabel('Company / Business Name *', isDark: isDark),
               TextField(
                 controller: bizCtrl,
+                inputFormatters: InputValidators.titleCaseFormatters,
                 style: TextStyle(
                     fontSize: 13,
                     color: isDark ? Colors.white : const Color(0xFF0F172A)),
@@ -211,6 +213,7 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
                         TextField(
                           controller: phoneCtrl,
                           keyboardType: TextInputType.phone,
+                          inputFormatters: InputValidators.phoneFormatters,
                           style: TextStyle(
                               fontSize: 13,
                               color: isDark
@@ -322,25 +325,33 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
                           borderRadius: BorderRadius.circular(8)),
                     ),
                     onPressed: () async {
-                      final name = nameCtrl.text.trim();
-                      final company = bizCtrl.text.trim();
+                      final name =
+                          InputValidators.toTitleCase(nameCtrl.text.trim());
+                      final company =
+                          InputValidators.toTitleCase(bizCtrl.text.trim());
                       final phone = phoneCtrl.text.trim();
                       final email = emailCtrl.text.trim();
-                      if (name.isEmpty) {
+                      final nameErr = InputValidators.personOrTitleName(
+                        name,
+                        label: 'Supplier Name',
+                      );
+                      if (nameErr != null) {
                         AppToast.of(context).showSnackBar(
                           SnackBar(
-                            content: Text(PosLocalization.tr(
-                                'Supplier name is required.')),
+                            content: Text(nameErr),
                             backgroundColor: const Color(0xFFEA580C),
                           ),
                         );
                         return;
                       }
-                      if (company.isEmpty) {
+                      final compErr = InputValidators.personOrTitleName(
+                        company,
+                        label: 'Company / Business Name',
+                      );
+                      if (compErr != null) {
                         AppToast.of(context).showSnackBar(
                           SnackBar(
-                            content: Text(PosLocalization.tr(
-                                'Company / Business Name is required.')),
+                            content: Text(compErr),
                             backgroundColor: const Color(0xFFEA580C),
                           ),
                         );
@@ -374,7 +385,8 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
                           businessName: company,
                           phone: phone,
                           email: email,
-                          address: addrCtrl.text.trim(),
+                          address:
+                              InputValidators.toTitleCase(addrCtrl.text.trim()),
                         ));
                         if (ctx.mounted) {
                           Navigator.pop(ctx);

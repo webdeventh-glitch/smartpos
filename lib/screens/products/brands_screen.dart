@@ -6,6 +6,7 @@ import '../../navigation/app_routes.dart';
 import '../../services/auth_service.dart';
 import '../../services/database_service.dart';
 import '../../services/localization_service.dart';
+import '../../utils/input_validators.dart';
 import '../../widgets/data_table_pagination_bar.dart';
 
 class BrandsScreen extends StatefulWidget {
@@ -129,6 +130,7 @@ class _BrandsScreenState extends State<BrandsScreen> {
                   const SizedBox(height: 6),
                   TextField(
                     controller: nameCtrl,
+                    inputFormatters: InputValidators.titleCaseFormatters,
                     style: TextStyle(
                         fontSize: 13,
                         color: isDark ? Colors.white : const Color(0xFF0F172A)),
@@ -180,13 +182,15 @@ class _BrandsScreenState extends State<BrandsScreen> {
                               borderRadius: BorderRadius.circular(8)),
                         ),
                         onPressed: () async {
-                          final name = nameCtrl.text.trim();
-                          if (name.isEmpty) {
+                          final name =
+                              InputValidators.toTitleCase(nameCtrl.text);
+                          final nameErr = InputValidators.personOrTitleName(
+                            name,
+                            label: 'Brand Name',
+                          );
+                          if (nameErr != null) {
                             AppToast.of(context).showSnackBar(
-                              SnackBar(
-                                  content: Text(PosLocalization.tr(
-                                      'Please enter brand name',
-                                      settings: widget.settings))),
+                              SnackBar(content: Text(nameErr)),
                             );
                             return;
                           }

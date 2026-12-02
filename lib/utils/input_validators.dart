@@ -38,6 +38,54 @@ class InputValidators {
   static final TextInputFormatter usernameFormatter =
       FilteringTextInputFormatter.allow(RegExp(r'[A-Za-z0-9_.\-]'));
 
+  /// Converts English/Latin words to Title Case (Word Case) while preserving
+  /// uppercase acronyms (e.g. `VIP`, `PKR`) and leaving Urdu/Arabic untouched.
+  static String toTitleCase(String input) {
+    if (input.isEmpty) return input;
+    final buf = StringBuffer();
+    bool capitalizeNext = true;
+    for (int i = 0; i < input.length; i++) {
+      final ch = input[i];
+      final code = ch.codeUnitAt(0);
+      final isLowerAscii = code >= 97 && code <= 122;
+      final isUpperAscii = code >= 65 && code <= 90;
+      if (isLowerAscii || isUpperAscii) {
+        if (capitalizeNext) {
+          buf.write(ch.toUpperCase());
+          capitalizeNext = false;
+        } else {
+          buf.write(ch);
+        }
+      } else {
+        buf.write(ch);
+        if (ch == ' ' ||
+            ch == '-' ||
+            ch == '/' ||
+            ch == '(' ||
+            ch == '.' ||
+            ch == '\t') {
+          capitalizeNext = true;
+        }
+      }
+    }
+    return buf.toString();
+  }
+
+  /// Live input formatter that automatically formats Names & Titles in Word Case.
+  static final TextInputFormatter titleCaseFormatter =
+      TextInputFormatter.withFunction((oldValue, newValue) {
+    final formatted = toTitleCase(newValue.text);
+    if (formatted == newValue.text) return newValue;
+    return newValue.copyWith(
+      text: formatted,
+      selection: newValue.selection,
+      composing: TextRange.empty,
+    );
+  });
+
+  static List<TextInputFormatter> get titleCaseFormatters =>
+      [titleCaseFormatter];
+
   static List<TextInputFormatter> get decimalFormatters => [decimalFormatter];
 
   static List<TextInputFormatter> get integerFormatters => [integerFormatter];
@@ -204,10 +252,42 @@ class InputValidators {
     return null;
   }
 
-  /// Validates a phone / mobile number (digits only with optional + - spaces; 7-15 digits).
+  /// Validates a person, customer, supplier, product, or title name.
+  /// Enforces minimum length and requires at least one letter (Latin or Urdu/Arabic).
+  static String? personOrTitleName(
+    String? val, {
+    bool required = true,
+    String label = 'Name',
+    int minLength = 2,
+  }) {
+    final trimmed = val?.trim() ?? '';
+    if (trimmed.isEmpty) {
+      return required
+          ? PosLocalization.trParams(
+              '{label} is required', {'label': PosLocalization.tr(label)})
+          : null;
+    }
+    if (trimmed.length < minLength) {
+      return PosLocalization.trParams(
+        '{label} must be at least {min} characters',
+        {'label': PosLocalization.tr(label), 'min': '$minLength'},
+      );
+    }
+    if (!RegExp(r'[\p{L}]', unicode: true).hasMatch(trimmed)) {
+      return PosLocalization.trParams(
+        '{label} must contain letters',
+        {'label': PosLocalization.tr(label)},
+      );
+    }
+    return null;
+  }
+
+  /// Validates a phone / mobile number (digits only with optional + - spaces; 10-15 digits by default).
   static String? phone(
     String? val, {
     bool required = false,
+    int minDigits = 10,
+    int maxDigits = 15,
   }) {
     final trimmed = val?.trim() ?? '';
     if (trimmed.isEmpty) {
@@ -218,8 +298,11 @@ class InputValidators {
           'Phone number can only contain digits and + - ( )');
     }
     final digits = trimmed.replaceAll(RegExp(r'\D'), '');
-    if (digits.length < 7 || digits.length > 15) {
-      return PosLocalization.tr('Enter a valid phone number (7-15 digits)');
+    if (digits.length < minDigits || digits.length > maxDigits) {
+      return PosLocalization.trParams(
+        'Enter a valid phone number ({min}-{max} digits)',
+        {'min': '$minDigits', 'max': '$maxDigits'},
+      );
     }
     return null;
   }

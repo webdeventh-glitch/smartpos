@@ -5,6 +5,7 @@ import '../../services/app_logger.dart';
 import '../../services/auth_service.dart';
 import '../../services/database_service.dart';
 import '../../services/localization_service.dart';
+import '../../utils/input_validators.dart';
 import '../../widgets/smart_menu_dropdown.dart';
 
 class UserManagementScreen extends StatefulWidget {
@@ -135,6 +136,7 @@ class _UserManagementScreenState extends State<UserManagementScreen>
                 children: [
                   TextField(
                     controller: nameCtrl,
+                    inputFormatters: InputValidators.titleCaseFormatters,
                     decoration: const InputDecoration(
                         labelText: 'Full Name * (e.g. Ali Raza)',
                         isDense: true,
@@ -146,6 +148,7 @@ class _UserManagementScreenState extends State<UserManagementScreen>
                       Expanded(
                         child: TextField(
                           controller: usernameCtrl,
+                          inputFormatters: InputValidators.usernameFormatters,
                           decoration: const InputDecoration(
                               labelText: 'Username (Login ID) *',
                               isDense: true,
@@ -302,21 +305,52 @@ class _UserManagementScreenState extends State<UserManagementScreen>
                     borderRadius: BorderRadius.circular(8)),
               ),
               onPressed: () async {
-                final name = nameCtrl.text.trim();
+                final name = InputValidators.toTitleCase(nameCtrl.text.trim());
                 final username = usernameCtrl.text.trim();
                 final pass = passwordCtrl.text.trim();
+                final email = emailCtrl.text.trim();
+                final phone = phoneCtrl.text.trim();
 
-                if (name.isEmpty || username.isEmpty || pass.isEmpty) {
+                final nameErr = InputValidators.personOrTitleName(
+                  name,
+                  label: 'Full Name',
+                );
+                if (nameErr != null) {
                   AppToast.of(context).showSnackBar(
-                    const SnackBar(
-                        content:
-                            Text('Please enter name, username, and password!'),
-                        backgroundColor: Colors.red),
+                    SnackBar(
+                        content: Text(nameErr), backgroundColor: Colors.red),
+                  );
+                  return;
+                }
+                final userErr = InputValidators.username(username);
+                if (userErr != null) {
+                  AppToast.of(context).showSnackBar(
+                    SnackBar(
+                        content: Text(userErr), backgroundColor: Colors.red),
+                  );
+                  return;
+                }
+                final phoneErr = InputValidators.phone(phone);
+                if (phoneErr != null) {
+                  AppToast.of(context).showSnackBar(
+                    SnackBar(
+                        content: Text(phoneErr), backgroundColor: Colors.red),
+                  );
+                  return;
+                }
+                final emailErr = InputValidators.email(email);
+                if (emailErr != null) {
+                  AppToast.of(context).showSnackBar(
+                    SnackBar(
+                        content: Text(emailErr), backgroundColor: Colors.red),
                   );
                   return;
                 }
 
-                final strengthErr = AuthService.validatePasswordStrength(pass);
+                final strengthErr = AuthService.validatePasswordStrength(
+                  pass,
+                  username: username,
+                );
                 if (strengthErr != null) {
                   AppToast.of(context).showSnackBar(
                     SnackBar(
@@ -634,12 +668,32 @@ class _UserManagementScreenState extends State<UserManagementScreen>
                     borderRadius: BorderRadius.circular(8)),
               ),
               onPressed: () async {
-                final cleanName = nameCtrl.text.trim();
-                if (cleanName.isEmpty) {
+                final cleanName =
+                    InputValidators.toTitleCase(nameCtrl.text.trim());
+                final nameErr = InputValidators.personOrTitleName(
+                  cleanName,
+                  label: 'Full Name',
+                );
+                if (nameErr != null) {
                   AppToast.of(context).showSnackBar(
-                    const SnackBar(
-                        content: Text('Full Name cannot be empty.'),
-                        backgroundColor: Colors.red),
+                    SnackBar(
+                        content: Text(nameErr), backgroundColor: Colors.red),
+                  );
+                  return;
+                }
+                final phoneErr = InputValidators.phone(phoneCtrl.text.trim());
+                if (phoneErr != null) {
+                  AppToast.of(context).showSnackBar(
+                    SnackBar(
+                        content: Text(phoneErr), backgroundColor: Colors.red),
+                  );
+                  return;
+                }
+                final emailErr = InputValidators.email(emailCtrl.text.trim());
+                if (emailErr != null) {
+                  AppToast.of(context).showSnackBar(
+                    SnackBar(
+                        content: Text(emailErr), backgroundColor: Colors.red),
                   );
                   return;
                 }

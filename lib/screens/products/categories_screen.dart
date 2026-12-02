@@ -5,6 +5,7 @@ import '../../models/models.dart';
 import '../../navigation/app_routes.dart';
 import '../../services/auth_service.dart';
 import '../../services/database_service.dart';
+import '../../utils/input_validators.dart';
 import '../../widgets/data_table_pagination_bar.dart';
 import '../../widgets/searchable_select_dialog.dart';
 import '../../services/localization_service.dart';
@@ -127,6 +128,7 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
                     const SizedBox(height: 6),
                     TextField(
                       controller: nameCtrl,
+                      inputFormatters: InputValidators.titleCaseFormatters,
                       style: TextStyle(
                           fontSize: 13,
                           color:
@@ -227,14 +229,20 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
                                 borderRadius: BorderRadius.circular(8)),
                           ),
                           onPressed: () async {
-                            final name = nameCtrl.text.trim();
+                            final name =
+                                InputValidators.toTitleCase(nameCtrl.text);
                             final code = codeCtrl.text.trim().toUpperCase();
+                            final nameErr = InputValidators.personOrTitleName(
+                              name,
+                              label: 'Category Name',
+                            );
 
-                            if (name.isEmpty || code.isEmpty) {
+                            if (nameErr != null || code.isEmpty) {
                               AppToast.of(context).showSnackBar(
                                 SnackBar(
-                                    content: Text(PosLocalization.tr(
-                                        'Please enter category name and code'))),
+                                    content: Text(nameErr ??
+                                        PosLocalization.tr(
+                                            'Please enter category code'))),
                               );
                               return;
                             }

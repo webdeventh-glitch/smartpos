@@ -63,6 +63,7 @@ class _NativePrintDialogState extends State<NativePrintDialog> {
   @override
   void initState() {
     super.initState();
+    _copies = (widget.settings?.invoicePrintCopies ?? 1).clamp(1, 5);
     _preparePreview();
   }
 
@@ -79,6 +80,7 @@ class _NativePrintDialogState extends State<NativePrintDialog> {
         pdfBytes = await PrintService.htmlToPdfBytes(
           widget.htmlContent,
           title: cleanTitle,
+          settings: widget.settings,
         );
       }
       if ((pdfBytes == null || pdfBytes.isEmpty) &&
@@ -100,9 +102,14 @@ class _NativePrintDialogState extends State<NativePrintDialog> {
       if (!mounted) return;
       setState(() {
         _bundle = bundle;
-        _selectedPrinter = bundle.defaultPrinter ??
-            (bundle.printers.isNotEmpty ? bundle.printers.first : null);
+        _selectedPrinter = bundle.printers.contains(bundle.defaultPrinter)
+            ? bundle.defaultPrinter
+            : (bundle.printers.isNotEmpty ? bundle.printers.first : null);
         _landscape = bundle.defaultLandscape;
+        if (bundle.printers.isEmpty) {
+          _loadError =
+              'No Windows printers detected. Please install a printer or use PDF Export.';
+        }
         _loading = false;
       });
     } catch (e) {

@@ -517,7 +517,9 @@ class ThermalPrinterService {
         ),
       );
     }
-    if (activeLayout.showTaxNumber && settings.taxNumber.trim().isNotEmpty) {
+    if (settings.enableTax &&
+        activeLayout.showTaxNumber &&
+        settings.taxNumber.trim().isNotEmpty) {
       bytes.addAll(
         generator.text(
           _asciiSafe('NTN/Tax: ${settings.taxNumber}'),
@@ -648,8 +650,21 @@ class ThermalPrinterService {
 
     bytes.addAll(generator.hr(ch: '-', len: chars));
 
-    void addSummaryLine(String label, String value,
-        {bool bold = false, bool large = false}) {
+    Future<void> addSummaryLine(String label, String value,
+        {bool bold = false, bool large = false}) async {
+      if (containsUnicodeScript(label) || containsUnicodeScript(value)) {
+        await _emitLine(
+          bytes,
+          generator,
+          '$label: $value',
+          is58: is58,
+          styles: PosStyles(
+            bold: bold,
+            height: large ? PosTextSize.size2 : PosTextSize.size1,
+          ),
+        );
+        return;
+      }
       bytes.addAll(
         generator.row([
           PosColumn(
@@ -673,29 +688,30 @@ class ThermalPrinterService {
       );
     }
 
-    addSummaryLine(
+    await addSummaryLine(
         activeLayout.subTotalLabel, '$cur ${sale.subtotal.toStringAsFixed(2)}');
     if (sale.discount > 0) {
-      addSummaryLine(activeLayout.discountLabel,
+      await addSummaryLine(activeLayout.discountLabel,
           '-$cur ${sale.discount.toStringAsFixed(2)}');
     }
-    if (sale.taxAmount > 0) {
+    if (settings.enableTax && sale.taxAmount > 0) {
       if (settings.showTaxBreakdownOnReceipt &&
           sale.taxBreakdownMap.isNotEmpty) {
         for (final entry in sale.taxBreakdownMap.entries) {
-          addSummaryLine(entry.key, '+$cur ${entry.value.toStringAsFixed(2)}');
+          await addSummaryLine(
+              entry.key, '+$cur ${entry.value.toStringAsFixed(2)}');
         }
       }
-      addSummaryLine(
+      await addSummaryLine(
           activeLayout.taxLabel, '+$cur ${sale.taxAmount.toStringAsFixed(2)}');
     }
     if (sale.shipping > 0) {
-      addSummaryLine(
+      await addSummaryLine(
           'Shipping / Delivery', '+$cur ${sale.shipping.toStringAsFixed(2)}');
     }
 
     bytes.addAll(generator.hr(ch: '=', len: chars));
-    addSummaryLine(
+    await addSummaryLine(
       activeLayout.totalLabel.toUpperCase(),
       '$cur ${sale.totalAmount.toStringAsFixed(2)}',
       bold: true,
@@ -703,22 +719,24 @@ class ThermalPrinterService {
     );
     bytes.addAll(generator.hr(ch: '-', len: chars));
 
-    addSummaryLine('Paid', '$cur ${sale.paidAmount.toStringAsFixed(2)}');
+    await addSummaryLine('Paid', '$cur ${sale.paidAmount.toStringAsFixed(2)}');
     if (tenderedAmount > 0) {
-      addSummaryLine('Tendered', '$cur ${tenderedAmount.toStringAsFixed(2)}');
+      await addSummaryLine(
+          'Tendered', '$cur ${tenderedAmount.toStringAsFixed(2)}');
     }
     if (changeReturn > 0) {
-      addSummaryLine(
+      await addSummaryLine(
           'Change Return', '$cur ${changeReturn.toStringAsFixed(2)}');
     }
     if (sale.dueAmount > 0) {
-      addSummaryLine('Balance Due', '$cur ${sale.dueAmount.toStringAsFixed(2)}',
+      await addSummaryLine(
+          'Balance Due', '$cur ${sale.dueAmount.toStringAsFixed(2)}',
           bold: true);
     }
     if (activeLayout.showCustomerBalance &&
         customerPreviousBalance != null &&
         customerPreviousBalance > 0) {
-      addSummaryLine(
+      await addSummaryLine(
         'Customer Khata Bal',
         '$cur ${customerPreviousBalance.toStringAsFixed(2)}',
       );
@@ -976,38 +994,54 @@ class ThermalPrinterService {
     if (host.isEmpty) {
       throw ArgumentError('Thermal printer IP address is empty.');
     }
+    final safePort =
+        (printer.port >= 1 && printer.port <= 65535) ? printer.port : 9100;
     final socket = await Socket.connect(
       host,
-      printer.port,
+      safePort,
       timeout: const Duration(seconds: 4),
     );
     try {
       socket.add(bytes);
       await socket.flush();
     } finally {
-      await socket.close();
+      try {
+        await socket.close();
+      } catch (_) {
+        socket.destroy();
+      }
     }
   }
 
   /// Returns default Windows printer name via `winspool.drv`, or empty string if unavailable.
   static String getDefaultWindowsPrinterName() {
     if (!Platform.isWindows) return '';
-    return using((arena) {
-      final winspool = ffi.DynamicLibrary.open('winspool.drv');
-      final getDefault = winspool
-          .lookupFunction<_GetDefaultPrinterNative, _GetDefaultPrinterDart>(
-        'GetDefaultPrinterW',
+    try {
+      return using((arena) {
+        final winspool = ffi.DynamicLibrary.open('winspool.drv');
+        final getDefault = winspool
+            .lookupFunction<_GetDefaultPrinterNative, _GetDefaultPrinterDart>(
+          'GetDefaultPrinterW',
+        );
+        final sizePtr = arena<ffi.Uint32>();
+        sizePtr.value = 0;
+        getDefault(ffi.nullptr.cast<Utf16>(), sizePtr);
+        final needed = sizePtr.value;
+        if (needed <= 1) return '';
+        final buf = arena<ffi.Uint16>(needed).cast<Utf16>();
+        final ok = getDefault(buf, sizePtr);
+        if (ok == 0) return '';
+        return buf.toDartString();
+      });
+    } catch (e, st) {
+      AppLogger.warning(
+        'ThermalPrinterService',
+        'Unable to query default Windows printer',
+        e,
+        st,
       );
-      final sizePtr = arena<ffi.Uint32>();
-      sizePtr.value = 0;
-      getDefault(ffi.nullptr.cast<Utf16>(), sizePtr);
-      final needed = sizePtr.value;
-      if (needed <= 1) return '';
-      final buf = arena<ffi.Uint16>(needed).cast<Utf16>();
-      final ok = getDefault(buf, sizePtr);
-      if (ok == 0) return '';
-      return buf.toDartString();
-    });
+      return '';
+    }
   }
 
   static Future<void> _sendToWindowsRawPrinter(
@@ -1018,6 +1052,7 @@ class ThermalPrinterService {
       throw UnsupportedError(
           'Windows RAW printer spooling is only supported on Windows.');
     }
+    if (bytes.isEmpty) return;
     final printerName = configuredName.trim().isNotEmpty
         ? configuredName.trim()
         : getDefaultWindowsPrinterName();

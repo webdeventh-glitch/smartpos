@@ -11,6 +11,7 @@ import '../pos/quick_customer_dialog.dart';
 import 'contact_ledger_screen.dart';
 import 'payment_reminder_dialog.dart';
 import '../../services/print_service.dart';
+import '../../utils/input_validators.dart';
 import '../../widgets/data_table_pagination_bar.dart';
 import '../../widgets/record_contact_payment_dialog.dart';
 import '../../widgets/searchable_select_dialog.dart';
@@ -143,6 +144,7 @@ class _CustomersScreenState extends State<CustomersScreen> {
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDlgState) {
           Future<void> openGroupForm([CustomerGroup? existing]) async {
+            final groupFormKey = GlobalKey<FormState>();
             final nameCtrl = TextEditingController(text: existing?.name ?? '');
             final amountCtrl = TextEditingController(
               text: existing != null ? existing.amount.toString() : '-10.0',
@@ -167,69 +169,95 @@ class _CustomersScreenState extends State<CustomersScreen> {
                         : 'Edit Customer Group'),
                     content: SizedBox(
                       width: 380,
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          TextField(
-                            controller: nameCtrl,
-                            decoration: InputDecoration(
-                              labelText: PosLocalization.tr(
-                                  'Group Name (e.g. Wholesale, VIP) *'),
-                              isDense: true,
-                            ),
-                          ),
-                          const SizedBox(height: 12),
-                          SmartMenuDropdown<String>(
-                            value: calcType,
-                            items: [
-                              'percentage',
-                              if (priceGroups.isNotEmpty) 'selling_price_group',
-                            ],
-                            decoration: InputDecoration(
-                              labelText:
-                                  PosLocalization.tr('Price Calculation Type'),
-                              isDense: true,
-                            ),
-                            labelBuilder: (val) => PosLocalization.tr(
-                              val == 'selling_price_group'
-                                  ? 'Selling Price Group'
-                                  : 'Percentage (% Discount / Markup)',
-                            ),
-                            onChanged: (v) => setFormState(() => calcType = v),
-                          ),
-                          const SizedBox(height: 12),
-                          if (calcType == 'percentage')
-                            TextField(
-                              controller: amountCtrl,
-                              keyboardType:
-                                  const TextInputType.numberWithOptions(
-                                      signed: true, decimal: true),
+                      child: Form(
+                        key: groupFormKey,
+                        autovalidateMode: AutovalidateMode.onUserInteraction,
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            TextFormField(
+                              controller: nameCtrl,
+                              inputFormatters:
+                                  InputValidators.titleCaseFormatters,
                               decoration: InputDecoration(
                                 labelText: PosLocalization.tr(
-                                    'Price Adjustment % (-10 = 10% off, +5 = 5% markup)'),
+                                    'Group Name (e.g. Wholesale, VIP) *'),
                                 isDense: true,
                               ),
-                            )
-                          else
-                            SearchableDropdownField<SellingPriceGroup>(
-                              label: PosLocalization.tr(
-                                  'Linked Selling Price Group'),
-                              selectedItem: selectedPriceGroupId == null
-                                  ? null
-                                  : priceGroups
-                                      .where(
-                                          (pg) => pg.id == selectedPriceGroupId)
-                                      .firstOrNull,
-                              items: priceGroups,
-                              labelBuilder: (pg) => pg.name,
-                              placeholder: 'Select Price Group...',
-                              searchHint: 'Search price group...',
-                              prefixIcon: Icons.sell_outlined,
-                              height: 40,
-                              onChanged: (v) => setFormState(
-                                  () => selectedPriceGroupId = v?.id),
+                              validator: (v) =>
+                                  InputValidators.personOrTitleName(
+                                v,
+                                label: 'Group Name',
+                              ),
                             ),
-                        ],
+                            const SizedBox(height: 12),
+                            SmartMenuDropdown<String>(
+                              value: calcType,
+                              items: [
+                                'percentage',
+                                if (priceGroups.isNotEmpty)
+                                  'selling_price_group',
+                              ],
+                              decoration: InputDecoration(
+                                labelText: PosLocalization.tr(
+                                    'Price Calculation Type'),
+                                isDense: true,
+                              ),
+                              labelBuilder: (val) => PosLocalization.tr(
+                                val == 'selling_price_group'
+                                    ? 'Selling Price Group'
+                                    : 'Percentage (% Discount / Markup)',
+                              ),
+                              onChanged: (v) =>
+                                  setFormState(() => calcType = v),
+                            ),
+                            const SizedBox(height: 12),
+                            if (calcType == 'percentage')
+                              TextFormField(
+                                controller: amountCtrl,
+                                keyboardType:
+                                    const TextInputType.numberWithOptions(
+                                        signed: true, decimal: true),
+                                decoration: InputDecoration(
+                                  labelText: PosLocalization.tr(
+                                      'Price Adjustment % (-10 = 10% off, +5 = 5% markup)'),
+                                  isDense: true,
+                                ),
+                                validator: (v) {
+                                  final parsed =
+                                      double.tryParse((v ?? '').trim());
+                                  if (parsed == null) {
+                                    return PosLocalization.tr(
+                                        'Enter a valid percentage');
+                                  }
+                                  if (parsed < -100 || parsed > 1000) {
+                                    return PosLocalization.tr(
+                                        'Percentage must be between -100% and 1000%');
+                                  }
+                                  return null;
+                                },
+                              )
+                            else
+                              SearchableDropdownField<SellingPriceGroup>(
+                                label: PosLocalization.tr(
+                                    'Linked Selling Price Group'),
+                                selectedItem: selectedPriceGroupId == null
+                                    ? null
+                                    : priceGroups
+                                        .where((pg) =>
+                                            pg.id == selectedPriceGroupId)
+                                        .firstOrNull,
+                                items: priceGroups,
+                                labelBuilder: (pg) => pg.name,
+                                placeholder: 'Select Price Group...',
+                                searchHint: 'Search price group...',
+                                prefixIcon: Icons.sell_outlined,
+                                height: 40,
+                                onChanged: (v) => setFormState(
+                                    () => selectedPriceGroupId = v?.id),
+                              ),
+                          ],
+                        ),
                       ),
                     ),
                     actions: [
@@ -243,13 +271,13 @@ class _CustomersScreenState extends State<CustomersScreen> {
                           foregroundColor: Colors.white,
                         ),
                         onPressed: () async {
-                          if (nameCtrl.text.trim().isEmpty) return;
+                          if (!groupFormKey.currentState!.validate()) return;
                           final pct = calcType == 'percentage'
                               ? (double.tryParse(amountCtrl.text.trim()) ?? 0.0)
                               : 0.0;
                           final next = CustomerGroup(
                             id: existing?.id,
-                            name: nameCtrl.text.trim(),
+                            name: InputValidators.toTitleCase(nameCtrl.text),
                             amount: pct,
                             priceCalculationType: calcType,
                             sellingPriceGroupId:
@@ -266,7 +294,9 @@ class _CustomersScreenState extends State<CustomersScreen> {
                           if (ctx.mounted) {
                             setDlgState(() => groups = refreshed);
                           }
-                          if (formCtx.mounted) Navigator.pop(formCtx);
+                          if (formCtx.mounted) {
+                            Navigator.pop(formCtx);
+                          }
                           _load();
                         },
                         child: Text(PosLocalization.tr('Save Group')),

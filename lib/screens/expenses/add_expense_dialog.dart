@@ -6,6 +6,7 @@ import '../../models/models.dart';
 import '../../services/database_service.dart';
 import '../../services/localization_service.dart';
 import '../../utils/currency_formatter.dart';
+import '../../utils/input_validators.dart';
 import '../../widgets/searchable_select_dialog.dart';
 import 'add_expense_screen.dart';
 
@@ -101,6 +102,7 @@ class _AddExpenseDialogState extends State<AddExpenseDialog> {
         content: TextField(
           controller: ctrl,
           autofocus: true,
+          inputFormatters: InputValidators.titleCaseFormatters,
           decoration: const InputDecoration(
             labelText: 'Category Name',
             border: OutlineInputBorder(),
@@ -113,7 +115,7 @@ class _AddExpenseDialogState extends State<AddExpenseDialog> {
                   PosLocalization.tr('Cancel', settings: widget.settings))),
           ElevatedButton(
             onPressed: () {
-              final v = ctrl.text.trim();
+              final v = InputValidators.toTitleCase(ctrl.text);
               if (v.isNotEmpty) Navigator.pop(ctx, v);
             },
             child: Text(PosLocalization.tr('Add', settings: widget.settings)),
@@ -175,8 +177,8 @@ class _AddExpenseDialogState extends State<AddExpenseDialog> {
 
       await db.addExpense(
         Expense(
-          title: _titleCtrl.text.trim(),
-          paymentTo: _paymentToCtrl.text.trim(),
+          title: InputValidators.toTitleCase(_titleCtrl.text),
+          paymentTo: InputValidators.toTitleCase(_paymentToCtrl.text),
           category: _selectedCategory,
           amount: amount,
           paidAmount: paid,
@@ -265,6 +267,7 @@ class _AddExpenseDialogState extends State<AddExpenseDialog> {
         ),
         child: Form(
           key: _formKey,
+          autovalidateMode: AutovalidateMode.onUserInteraction,
           child: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -347,7 +350,7 @@ class _AddExpenseDialogState extends State<AddExpenseDialog> {
                         children: [
                           Expanded(
                             child: _textField(
-                              label: 'Expense Title',
+                              label: 'Expense Title *',
                               ctrl: _titleCtrl,
                               hint: 'e.g. Tea, Rent, Bill',
                               isDark: isDark,
@@ -355,6 +358,13 @@ class _AddExpenseDialogState extends State<AddExpenseDialog> {
                               inputBorder: inputBorder,
                               textPrimary: textPrimary,
                               textSecondary: textSecondary,
+                              inputFormatters:
+                                  InputValidators.titleCaseFormatters,
+                              validator: (v) =>
+                                  InputValidators.personOrTitleName(
+                                v,
+                                label: 'Expense Title',
+                              ),
                             ),
                           ),
                           const SizedBox(width: 12),
@@ -368,6 +378,8 @@ class _AddExpenseDialogState extends State<AddExpenseDialog> {
                               inputBorder: inputBorder,
                               textPrimary: textPrimary,
                               textSecondary: textSecondary,
+                              inputFormatters:
+                                  InputValidators.titleCaseFormatters,
                             ),
                           ),
                         ],
@@ -413,6 +425,11 @@ class _AddExpenseDialogState extends State<AddExpenseDialog> {
                                     FilteringTextInputFormatter.allow(
                                         RegExp(r'^\d*\.?\d{0,2}')),
                                   ],
+                                  validator: (v) =>
+                                      InputValidators.positiveMoney(
+                                    v,
+                                    label: 'Total Amount',
+                                  ),
                                   onChanged: (val) {
                                     if (!_paidEditedManually) {
                                       _paidCtrl.text = val;
@@ -609,6 +626,8 @@ class _AddExpenseDialogState extends State<AddExpenseDialog> {
     required Color textPrimary,
     required Color textSecondary,
     int maxLines = 1,
+    List<TextInputFormatter>? inputFormatters,
+    String? Function(String?)? validator,
   }) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -622,6 +641,8 @@ class _AddExpenseDialogState extends State<AddExpenseDialog> {
         TextFormField(
           controller: ctrl,
           maxLines: maxLines,
+          inputFormatters: inputFormatters,
+          validator: validator,
           style: TextStyle(fontSize: 13, color: textPrimary),
           decoration:
               _deco(inputBg: inputBg, inputBorder: inputBorder, hint: hint),

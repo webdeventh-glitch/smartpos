@@ -5,6 +5,7 @@ import '../../models/models.dart';
 import '../../services/database_service.dart';
 import 'account_statement_dialog.dart';
 import '../../services/localization_service.dart';
+import '../../utils/input_validators.dart';
 import '../../widgets/searchable_select_dialog.dart';
 import '../../widgets/smart_menu_dropdown.dart';
 
@@ -162,6 +163,7 @@ class _PaymentAccountsScreenState extends State<PaymentAccountsScreen>
                         _fieldLabel('Account Name', isRequired: true),
                         TextField(
                           controller: nameCtrl,
+                          inputFormatters: InputValidators.titleCaseFormatters,
                           style: const TextStyle(
                               fontSize: 13, fontWeight: FontWeight.w600),
                           decoration: InputDecoration(
@@ -240,6 +242,7 @@ class _PaymentAccountsScreenState extends State<PaymentAccountsScreen>
                           controller: balCtrl,
                           keyboardType: const TextInputType.numberWithOptions(
                               decimal: true),
+                          inputFormatters: InputValidators.decimalFormatters,
                           style: const TextStyle(
                               fontSize: 14, fontWeight: FontWeight.bold),
                           decoration: InputDecoration(
@@ -331,8 +334,28 @@ class _PaymentAccountsScreenState extends State<PaymentAccountsScreen>
                           onPressed: isSubmitting
                               ? null
                               : () async {
-                                  final name = nameCtrl.text.trim();
-                                  if (name.isEmpty) return;
+                                  final name = InputValidators.toTitleCase(
+                                      nameCtrl.text);
+                                  final nameErr =
+                                      InputValidators.personOrTitleName(
+                                    name,
+                                    label: 'Account Name',
+                                  );
+                                  final balErr =
+                                      InputValidators.nonNegativeDecimal(
+                                    balCtrl.text,
+                                    label: 'Opening Balance',
+                                  );
+                                  final firstErr = nameErr ?? balErr;
+                                  if (firstErr != null) {
+                                    AppToast.of(context).showSnackBar(
+                                      SnackBar(
+                                        content: Text(firstErr),
+                                        backgroundColor: Colors.red,
+                                      ),
+                                    );
+                                    return;
+                                  }
                                   setDlgState(() => isSubmitting = true);
                                   try {
                                     final bal =

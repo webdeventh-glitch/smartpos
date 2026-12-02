@@ -1876,12 +1876,15 @@ class _AddProductScreenState extends State<AddProductScreen> {
                                     TextFormField(
                                       controller: _nameCtrl,
                                       focusNode: _nameFocusNode,
+                                      inputFormatters:
+                                          InputValidators.titleCaseFormatters,
                                       decoration: _inputDecor(
                                           'e.g. Pepsi 500ml, Panadol 500mg, Cotton T-Shirt'),
-                                      validator: (val) => val == null ||
-                                              val.trim().isEmpty
-                                          ? '${PosLocalization.tr("Product Name", settings: widget.settings)} required'
-                                          : null,
+                                      validator: (val) =>
+                                          InputValidators.personOrTitleName(
+                                        val,
+                                        label: 'Product Name',
+                                      ),
                                     ),
                                   ],
                                 ),
@@ -1947,12 +1950,15 @@ class _AddProductScreenState extends State<AddProductScreen> {
                                   TextFormField(
                                     controller: _nameCtrl,
                                     focusNode: _nameFocusNode,
+                                    inputFormatters:
+                                        InputValidators.titleCaseFormatters,
                                     decoration: _inputDecor(
                                         'e.g. Pepsi 500ml, Panadol 500mg'),
-                                    validator: (val) => val == null ||
-                                            val.trim().isEmpty
-                                        ? '${PosLocalization.tr("Product Name", settings: widget.settings)} required'
-                                        : null,
+                                    validator: (val) =>
+                                        InputValidators.personOrTitleName(
+                                      val,
+                                      label: 'Product Name',
+                                    ),
                                   ),
                                 ],
                               ),
