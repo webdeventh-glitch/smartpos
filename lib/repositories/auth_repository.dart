@@ -86,7 +86,24 @@ class AuthRepository extends BaseRepository {
 
   Future<void> updateUser(User user) async {
     requirePermission('user.manage');
+    final cleanUsername = user.username.trim();
+    if (cleanUsername.isEmpty) {
+      throw ArgumentError('Username cannot be empty.');
+    }
+    if (user.name.trim().isEmpty) {
+      throw ArgumentError('Full name cannot be empty.');
+    }
     if (user.id != null) {
+      final dupRows = await db.query(
+        'users',
+        columns: ['id'],
+        where: 'LOWER(username) = ? AND id != ? AND deleted_at IS NULL',
+        whereArgs: [cleanUsername.toLowerCase(), user.id],
+        limit: 1,
+      );
+      if (dupRows.isNotEmpty) {
+        throw StateError('Username "$cleanUsername" already exists.');
+      }
       final existingRows = await db.query(
         'users',
         where: 'id = ?',

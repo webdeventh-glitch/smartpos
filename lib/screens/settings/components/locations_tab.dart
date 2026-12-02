@@ -551,20 +551,31 @@ class LocationsTab extends StatelessWidget {
         return;
       }
     }
-    final db = await DatabaseService.initialize();
-    final updated = loc.copyWith(isActive: !loc.isActive);
-    await db.updateBusinessLocation(updated);
-    onLocationsChanged();
-    if (context.mounted) {
-      AppToast.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'Location "${loc.name}" is now ${updated.isActive ? "Active" : "Inactive"}.',
+    try {
+      final db = await DatabaseService.initialize();
+      final updated = loc.copyWith(isActive: !loc.isActive);
+      await db.updateBusinessLocation(updated);
+      onLocationsChanged();
+      if (context.mounted) {
+        AppToast.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Location "${loc.name}" is now ${updated.isActive ? "Active" : "Inactive"}.',
+            ),
+            backgroundColor:
+                updated.isActive ? const Color(0xFF10B981) : Colors.orange,
           ),
-          backgroundColor:
-              updated.isActive ? const Color(0xFF10B981) : Colors.orange,
-        ),
-      );
+        );
+      }
+    } catch (e) {
+      if (context.mounted) {
+        AppToast.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Failed to update location: $e'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
     }
   }
 
@@ -608,16 +619,27 @@ class LocationsTab extends StatelessWidget {
     );
 
     if (confirmed == true && loc.id != null) {
-      final db = await DatabaseService.initialize();
-      await db.deleteBusinessLocation(loc.id!);
-      onLocationsChanged();
-      if (context.mounted) {
-        AppToast.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Location "${loc.name}" deleted.'),
-            backgroundColor: const Color(0xFF10B981),
-          ),
-        );
+      try {
+        final db = await DatabaseService.initialize();
+        await db.deleteBusinessLocation(loc.id!);
+        onLocationsChanged();
+        if (context.mounted) {
+          AppToast.of(context).showSnackBar(
+            SnackBar(
+              content: Text('Location "${loc.name}" deleted.'),
+              backgroundColor: const Color(0xFF10B981),
+            ),
+          );
+        }
+      } catch (e) {
+        if (context.mounted) {
+          AppToast.of(context).showSnackBar(
+            SnackBar(
+              content: Text('Cannot delete location: $e'),
+              backgroundColor: Colors.red,
+            ),
+          );
+        }
       }
     }
   }

@@ -634,10 +634,21 @@ class _UserManagementScreenState extends State<UserManagementScreen>
                     borderRadius: BorderRadius.circular(8)),
               ),
               onPressed: () async {
+                final cleanName = nameCtrl.text.trim();
+                if (cleanName.isEmpty) {
+                  AppToast.of(context).showSnackBar(
+                    const SnackBar(
+                        content: Text('Full Name cannot be empty.'),
+                        backgroundColor: Colors.red),
+                  );
+                  return;
+                }
                 final resetPassText = newPassCtrl.text.trim();
                 if (resetPassText.isNotEmpty) {
-                  final strengthErr =
-                      AuthService.validatePasswordStrength(resetPassText);
+                  final strengthErr = AuthService.validatePasswordStrength(
+                    resetPassText,
+                    username: user.username,
+                  );
                   if (strengthErr != null) {
                     AppToast.of(context).showSnackBar(
                       SnackBar(
@@ -704,7 +715,12 @@ class _UserManagementScreenState extends State<UserManagementScreen>
           ],
         ),
       ),
-    );
+    ).whenComplete(() {
+      nameCtrl.dispose();
+      emailCtrl.dispose();
+      phoneCtrl.dispose();
+      newPassCtrl.dispose();
+    });
   }
 
   // =========================================================================

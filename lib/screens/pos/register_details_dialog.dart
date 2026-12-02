@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../models/models.dart';
+import '../../widgets/app_toast.dart';
 import '../../services/app_logger.dart';
 import '../../services/auth_service.dart';
 import '../../services/database_service.dart';
@@ -196,7 +197,26 @@ class _RegisterDetailsDialogState extends State<RegisterDetailsDialog> {
                       : () async {
                           final amt =
                               double.tryParse(amtCtrl.text.trim()) ?? 0.0;
-                          if (amt <= 0) return;
+                          final reason = reasonCtrl.text.trim();
+                          if (amt <= 0) {
+                            AppToast.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text('Amount must be greater than 0.'),
+                                backgroundColor: Colors.red,
+                              ),
+                            );
+                            return;
+                          }
+                          if (!isCashIn && reason.isEmpty) {
+                            AppToast.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text(
+                                    'Reason / Safe Drop reference is required.'),
+                                backgroundColor: Colors.red,
+                              ),
+                            );
+                            return;
+                          }
                           setDlgState(() => isSubmitting = true);
                           try {
                             final db = await DatabaseService.initialize();
@@ -204,11 +224,21 @@ class _RegisterDetailsDialogState extends State<RegisterDetailsDialog> {
                               registerId: _register!.id,
                               type: type,
                               amount: amt,
-                              reason: reasonCtrl.text.trim(),
+                              reason: reason,
                               createdBy: AuthService.currentUser?.name ??
                                   _register!.cashierName,
                             );
                             if (ctx.mounted) Navigator.pop(ctx, true);
+                          } catch (e) {
+                            if (ctx.mounted) {
+                              AppToast.of(ctx).showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                      'Failed to record cash movement: $e'),
+                                  backgroundColor: Colors.red,
+                                ),
+                              );
+                            }
                           } finally {
                             if (ctx.mounted) {
                               setDlgState(() => isSubmitting = false);
@@ -233,10 +263,23 @@ class _RegisterDetailsDialogState extends State<RegisterDetailsDialog> {
 
   Future<void> _closeRegister() async {
     if (_register == null || _isClosing) return;
+    final rawClosing = _closingCashController.text.trim();
+    final parsedClosing = double.tryParse(rawClosing);
+    if ((widget.settings.blindRegisterClosing && rawClosing.isEmpty) ||
+        (rawClosing.isNotEmpty &&
+            (parsedClosing == null || parsedClosing < 0))) {
+      AppToast.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+              'Please enter a valid counted cash amount (>= 0) before closing the register.'),
+          backgroundColor: Colors.red,
+        ),
+      );
+      return;
+    }
     setState(() => _isClosing = true);
     try {
-      final closingAmount =
-          double.tryParse(_closingCashController.text.trim()) ?? 0.0;
+      final closingAmount = parsedClosing ?? 0.0;
       final closeNote = _closeNoteController.text.trim();
       final denomCounts = <int, int>{};
       for (final entry in _denomControllers.entries) {
@@ -269,6 +312,15 @@ class _RegisterDetailsDialogState extends State<RegisterDetailsDialog> {
             ),
           );
         }
+      }
+    } catch (e) {
+      if (mounted) {
+        AppToast.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Failed to close register: $e'),
+            backgroundColor: Colors.red,
+          ),
+        );
       }
     } finally {
       if (mounted) setState(() => _isClosing = false);

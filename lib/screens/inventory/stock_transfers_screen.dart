@@ -582,6 +582,13 @@ class _StockTransfersScreenState extends State<StockTransfersScreen>
                                 toLoc == null ||
                                 selectedProduct == null ||
                                 qty <= 0) {
+                              AppToast.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text(
+                                      'Select valid source, destination, product, and quantity > 0.'),
+                                  backgroundColor: Colors.red,
+                                ),
+                              );
                               return;
                             }
                             if (fromLoc!.id == toLoc!.id) {
@@ -655,18 +662,30 @@ class _StockTransfersScreenState extends State<StockTransfersScreen>
                                   items.map((e) => e.toMap()).toList()),
                             );
 
-                            await db.createStockTransfer(transfer);
-                            if (ctx.mounted) Navigator.pop(ctx);
-                            _loadData();
+                            try {
+                              await db.createStockTransfer(transfer);
+                              if (ctx.mounted) Navigator.pop(ctx);
+                              _loadData();
 
-                            if (mounted) {
-                              AppToast.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Text(
-                                      'Stock transfer ${transfer.refNo} saved successfully!'),
-                                  backgroundColor: const Color(0xFF10B981),
-                                ),
-                              );
+                              if (mounted) {
+                                AppToast.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text(
+                                        'Stock transfer ${transfer.refNo} saved successfully!'),
+                                    backgroundColor: const Color(0xFF10B981),
+                                  ),
+                                );
+                              }
+                            } catch (e) {
+                              if (mounted) {
+                                AppToast.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text(
+                                        'Failed to save stock transfer: $e'),
+                                    backgroundColor: Colors.red,
+                                  ),
+                                );
+                              }
                             }
                           },
                         ),
@@ -679,7 +698,13 @@ class _StockTransfersScreenState extends State<StockTransfersScreen>
           );
         },
       ),
-    );
+    ).whenComplete(() {
+      refCtrl.dispose();
+      shippingCtrl.dispose();
+      noteCtrl.dispose();
+      qtyCtrl.dispose();
+      unitPriceCtrl.dispose();
+    });
   }
 
   Future<void> _showAddAdjustmentDialog() async {

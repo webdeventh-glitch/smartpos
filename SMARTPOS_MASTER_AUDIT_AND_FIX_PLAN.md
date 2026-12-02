@@ -125,7 +125,7 @@
 
 ---
 
-## Phase 4: App-Wide Validation & Error-Handling Sweep
+## Phase 4: App-Wide Validation & Error-Handling Sweep ✅ Completed
 
 1. **Localize & Standardize `InputValidators`** — [input_validators.dart](file:///d:/MEGASync/Coding/flutter/pos/lib/utils/input_validators.dart): Route all validation messages through `PosLocalization.tr()` and add helpers for percentage (`0–100`), positive money, non-negative stock, phone/email, IP:port, and date ranges (`start <= end`).
 2. **Roll out strict validation across all core & module forms**:

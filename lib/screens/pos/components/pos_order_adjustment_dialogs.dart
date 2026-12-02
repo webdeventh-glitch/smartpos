@@ -634,6 +634,27 @@ class PosOrderAdjustmentDialogs {
                 onPressed: () {
                   final parsed = double.tryParse(controller.text.trim()) ?? 0.0;
 
+                  if (parsed < 0) {
+                    AppToast.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('Discount cannot be negative.'),
+                        backgroundColor: Colors.red,
+                      ),
+                    );
+                    return;
+                  }
+
+                  if (tempType == 'percentage' && parsed > 100) {
+                    AppToast.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text(
+                            'Percentage discount must be between 0% and 100%.'),
+                        backgroundColor: Colors.red,
+                      ),
+                    );
+                    return;
+                  }
+
                   if (tempType == 'percentage' && parsed > maxDiscPercent) {
                     AppToast.of(context).showSnackBar(
                       SnackBar(
@@ -1183,6 +1204,25 @@ class PosOrderAdjustmentDialogs {
                       const SnackBar(
                           content: Text(
                               'Permission Denied: Discounts are disabled for this account.'),
+                          backgroundColor: Colors.red),
+                    );
+                    return;
+                  }
+
+                  if (newDisc < 0) {
+                    AppToast.of(context).showSnackBar(
+                      const SnackBar(
+                          content: Text('Discount cannot be negative.'),
+                          backgroundColor: Colors.red),
+                    );
+                    return;
+                  }
+
+                  if (lineDiscType == 'percentage' && newDisc > 100) {
+                    AppToast.of(context).showSnackBar(
+                      const SnackBar(
+                          content: Text(
+                              'Percentage discount must be between 0% and 100%.'),
                           backgroundColor: Colors.red),
                     );
                     return;

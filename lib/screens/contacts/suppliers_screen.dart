@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../widgets/app_toast.dart';
 import '../../models/models.dart';
 import '../../services/database_service.dart';
+import '../../utils/input_validators.dart';
 import '../../widgets/record_contact_payment_dialog.dart';
 import 'contact_ledger_screen.dart';
 import '../../services/localization_service.dart';
@@ -322,6 +323,9 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
                     ),
                     onPressed: () async {
                       final name = nameCtrl.text.trim();
+                      final company = bizCtrl.text.trim();
+                      final phone = phoneCtrl.text.trim();
+                      final email = emailCtrl.text.trim();
                       if (name.isEmpty) {
                         AppToast.of(context).showSnackBar(
                           SnackBar(
@@ -332,28 +336,69 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
                         );
                         return;
                       }
-                      final db = await DatabaseService.initialize();
-                      await db.addContact(Contact(
-                        type: 'supplier',
-                        name: name,
-                        businessName: bizCtrl.text.trim(),
-                        phone: phoneCtrl.text.trim(),
-                        email: emailCtrl.text.trim(),
-                        address: addrCtrl.text.trim(),
-                      ));
-                      if (ctx.mounted) {
-                        Navigator.pop(ctx);
-                      }
-                      if (mounted) {
+                      if (company.isEmpty) {
                         AppToast.of(context).showSnackBar(
                           SnackBar(
-                            content:
-                                Text('Supplier "$name" added successfully!'),
-                            backgroundColor: const Color(0xFF059669),
+                            content: Text(PosLocalization.tr(
+                                'Company / Business Name is required.')),
+                            backgroundColor: const Color(0xFFEA580C),
                           ),
                         );
+                        return;
                       }
-                      _load();
+                      final phoneErr = InputValidators.phone(phone);
+                      if (phoneErr != null) {
+                        AppToast.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(phoneErr),
+                            backgroundColor: Colors.red,
+                          ),
+                        );
+                        return;
+                      }
+                      final emailErr = InputValidators.email(email);
+                      if (emailErr != null) {
+                        AppToast.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(emailErr),
+                            backgroundColor: Colors.red,
+                          ),
+                        );
+                        return;
+                      }
+                      try {
+                        final db = await DatabaseService.initialize();
+                        await db.addContact(Contact(
+                          type: 'supplier',
+                          name: name,
+                          businessName: company,
+                          phone: phone,
+                          email: email,
+                          address: addrCtrl.text.trim(),
+                        ));
+                        if (ctx.mounted) {
+                          Navigator.pop(ctx);
+                        }
+                        if (mounted) {
+                          AppToast.of(context).showSnackBar(
+                            SnackBar(
+                              content:
+                                  Text('Supplier "$name" added successfully!'),
+                              backgroundColor: const Color(0xFF059669),
+                            ),
+                          );
+                        }
+                        _load();
+                      } catch (e) {
+                        if (mounted) {
+                          AppToast.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text('Failed to save supplier: $e'),
+                              backgroundColor: Colors.red,
+                            ),
+                          );
+                        }
+                      }
                     },
                     child: Text(PosLocalization.tr('Save Supplier'),
                         style: const TextStyle(
@@ -365,7 +410,13 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
           ),
         ),
       ),
-    );
+    ).whenComplete(() {
+      nameCtrl.dispose();
+      bizCtrl.dispose();
+      phoneCtrl.dispose();
+      emailCtrl.dispose();
+      addrCtrl.dispose();
+    });
   }
 
   Future<void> _openPaySupplierDialog(Contact supplier) async {

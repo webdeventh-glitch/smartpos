@@ -1455,12 +1455,21 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
     }
 
     final invalidCostItem = _lineItems.cast<_PurchaseLineItem?>().firstWhere(
-          (it) => it!.netUnitCost < 0,
+          (it) =>
+              it!.unitCostBeforeDiscount < 0 ||
+              it.discountPercent < 0 ||
+              it.discountPercent > 100,
           orElse: () => null,
         );
     if (invalidCostItem != null) {
       setState(() => _generalError =
-          'Invalid purchase cost for "${invalidCostItem.product.name}". Cost cannot be negative.');
+          'Invalid purchase cost or discount for "${invalidCostItem.product.name}". Cost must be >= 0 and discount must be 0–100%.');
+      return;
+    }
+
+    if (_shippingCharges < 0 || _additionalExpenses < 0) {
+      setState(() => _generalError =
+          'Shipping charges and additional expenses cannot be negative.');
       return;
     }
 

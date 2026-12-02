@@ -1052,15 +1052,23 @@ class ProductRepository extends BaseRepository {
     return null;
   }
 
-  Future<int> addProduct(Product product) async {
+  Future<int> addProduct(
+    Product product, {
+    bool allowAutoSuffix = false,
+  }) async {
     requirePermission('product.create', anyOf: const ['product.import']);
     String uniqueSku = product.sku.trim();
     if (uniqueSku.isEmpty) {
       uniqueSku = 'PRD-${DateTime.now().millisecondsSinceEpoch % 1000000}';
     }
     final existingSku = await db.query('products',
-        where: 'sku = ? COLLATE NOCASE', whereArgs: [uniqueSku], limit: 1);
+        where: 'sku = ? COLLATE NOCASE AND deleted_at IS NULL',
+        whereArgs: [uniqueSku],
+        limit: 1);
     if (existingSku.isNotEmpty) {
+      if (!allowAutoSuffix) {
+        throw StateError('A product with SKU "$uniqueSku" already exists.');
+      }
       uniqueSku = '$uniqueSku-${Random().nextInt(900) + 100}';
     }
 
@@ -1069,16 +1077,20 @@ class ProductRepository extends BaseRepository {
       uniqueBarcode = uniqueSku;
     }
     final existingBarcode = await db.query('products',
-        where: 'barcode = ? COLLATE NOCASE',
+        where: 'barcode = ? COLLATE NOCASE AND deleted_at IS NULL',
         whereArgs: [uniqueBarcode],
         limit: 1);
     if (existingBarcode.isNotEmpty) {
+      if (!allowAutoSuffix) {
+        throw StateError(
+            'A product with Barcode "$uniqueBarcode" already exists.');
+      }
       uniqueBarcode = '$uniqueBarcode-${Random().nextInt(900) + 100}';
     }
 
     final pToSave = product.copyWith(sku: uniqueSku, barcode: uniqueBarcode);
     final id = await db.insert('products', pToSave.toMap(),
-        conflictAlgorithm: ConflictAlgorithm.replace);
+        conflictAlgorithm: ConflictAlgorithm.abort);
     final defaultLocId = await resolveDefaultLocationId(db);
     await db.rawInsert(
       'INSERT OR REPLACE INTO product_locations (product_id, location_id, qty_available, updated_at) VALUES (?, ?, ?, ?)',

@@ -238,17 +238,41 @@ class AuthService {
     return diff == 0;
   }
 
+  static const Set<String> _blockedWeakPasswords = {
+    'password',
+    'password1',
+    'password123',
+    '12345678',
+    '123456789',
+    '1234567890',
+    'admin123',
+    'admin1234',
+    'qwerty123',
+    'welcome1',
+    'smartpos1',
+    'smartpos123',
+    'abcd1234',
+    'pass1234',
+  };
+
   /// Validates password strength for user creation & forced password rotation.
-  static String? validatePasswordStrength(String password,
-      {String? oldPassword}) {
+  static String? validatePasswordStrength(
+    String password, {
+    String? oldPassword,
+    String? username,
+  }) {
     final p = password.trim();
     if (p.length < 8) {
       return 'Password must be at least 8 characters long.';
     }
-    if (p.toLowerCase() == 'password' ||
-        p.toLowerCase() == '12345678' ||
-        p.toLowerCase() == 'admin123') {
+    final lower = p.toLowerCase();
+    if (_blockedWeakPasswords.contains(lower)) {
       return 'Please choose a stronger password (common defaults are not allowed).';
+    }
+    if (username != null &&
+        username.trim().length >= 3 &&
+        lower.contains(username.trim().toLowerCase())) {
+      return 'Password cannot contain your username.';
     }
     if (!RegExp(r'[A-Za-z]').hasMatch(p) || !RegExp(r'[0-9]').hasMatch(p)) {
       return 'Password must contain at least one letter and one number.';

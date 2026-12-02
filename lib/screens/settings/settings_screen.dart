@@ -415,8 +415,11 @@ class _SettingsScreenState extends State<SettingsScreen>
       currencySymbol: _currencySymCtrl.text.trim(),
       currencyCode: _currencyCodeCtrl.text.trim(),
       enableTax: _enableTax,
-      defaultTaxRate:
-          _enableTax ? (double.tryParse(_taxCtrl.text.trim()) ?? 5.0) : 0.0,
+      defaultTaxRate: _enableTax
+          ? (double.tryParse(_taxCtrl.text.trim()) ?? 5.0)
+              .clamp(0.0, 100.0)
+              .toDouble()
+          : 0.0,
       showTaxBreakdownOnReceipt:
           _enableTax ? _receiptCtrl.showTaxBreakdownOnReceipt : false,
       taxInclusivePricing: _enableTax ? _taxInclusivePricing : false,
@@ -440,8 +443,10 @@ class _SettingsScreenState extends State<SettingsScreen>
           int.tryParse(_transactionEditDaysCtrl.text.trim()) ?? 30,
       dateFormat: _dateFormat,
       timeFormat: _timeFormat,
-      currencyPrecision: int.tryParse(_currencyPrecisionCtrl.text.trim()) ?? 2,
-      quantityPrecision: int.tryParse(_quantityPrecisionCtrl.text.trim()) ?? 2,
+      currencyPrecision:
+          (int.tryParse(_currencyPrecisionCtrl.text.trim()) ?? 2).clamp(0, 4),
+      quantityPrecision:
+          (int.tryParse(_quantityPrecisionCtrl.text.trim()) ?? 2).clamp(0, 4),
       defaultProfitPercent:
           double.tryParse(_defaultProfitPercentCtrl.text.trim()) ?? 25.0,
       startDate: _startDateCtrl.text.trim(),
@@ -482,6 +487,51 @@ class _SettingsScreenState extends State<SettingsScreen>
         AppToast.of(context).showSnackBar(
           const SnackBar(
             content: Text('Business Name cannot be empty.'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+      return;
+    }
+    if (_enableTax) {
+      final parsedTax = double.tryParse(_taxCtrl.text.trim());
+      if (parsedTax == null || parsedTax < 0 || parsedTax > 100) {
+        if (mounted) {
+          AppToast.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Default Tax Rate must be between 0% and 100%.'),
+              backgroundColor: Colors.red,
+            ),
+          );
+        }
+        return;
+      }
+    }
+    final curPrec = int.tryParse(_currencyPrecisionCtrl.text.trim());
+    final qtyPrec = int.tryParse(_quantityPrecisionCtrl.text.trim());
+    if (curPrec == null ||
+        curPrec < 0 ||
+        curPrec > 4 ||
+        qtyPrec == null ||
+        qtyPrec < 0 ||
+        qtyPrec > 4) {
+      if (mounted) {
+        AppToast.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+                'Currency and Quantity precision must be between 0 and 4.'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+      return;
+    }
+    final lockText = _fiscalLockDateCtrl.text.trim();
+    if (lockText.isNotEmpty && DateTime.tryParse(lockText) == null) {
+      if (mounted) {
+        AppToast.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Fiscal Lock Date must be in YYYY-MM-DD format.'),
             backgroundColor: Colors.red,
           ),
         );
