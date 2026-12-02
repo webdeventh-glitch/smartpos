@@ -102,7 +102,7 @@
 
 ---
 
-## Phase 3: Settings Persistence, Backup/Update & Windows Installer Fixes
+## Phase 3: Settings Persistence, Backup/Update & Windows Installer Fixes ✅ Completed
 
 1. **Persist Dark/Light ThemeMode** — [theme_service.dart](file:///d:/MEGASync/Coding/flutter/pos/lib/services/theme_service.dart#L17-L19), [business_settings.dart](file:///d:/MEGASync/Coding/flutter/pos/lib/models/business_settings.dart), [main.dart](file:///d:/MEGASync/Coding/flutter/pos/lib/main.dart): Save `themeMode` in `business_settings` (or local prefs) and load it on startup.
 2. **Sync all 118 `business_settings` columns to MySQL** — [mysql_service.dart](file:///d:/MEGASync/Coding/flutter/pos/lib/services/mysql_service.dart): Add the 78 missing columns so SQLite and MySQL have 100% schema parity.

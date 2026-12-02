@@ -2,7 +2,9 @@
 ; Automatically compiles the complete professional Windows Installation Wizard
 
 #define MyAppName "Smart POS Enterprise"
+#ifndef MyAppVersion
 #define MyAppVersion "1.1.1"
+#endif
 #define MyAppPublisher "Webdeventh"
 #define MyAppURL "https://webpixels.net"
 #define MyAppExeName "SmartPOS.exe"
@@ -20,7 +22,7 @@ DefaultDirName={autopf}\Smart POS Enterprise
 DefaultGroupName=Smart POS Enterprise
 AllowNoIcons=yes
 OutputDir=..\installer_output
-OutputBaseFilename=SmartPOS_Enterprise_Setup_v1.1.1
+OutputBaseFilename=SmartPOS_Enterprise_Setup_v{#MyAppVersion}
 SetupIconFile=..\windows\runner\resources\app_icon.ico
 WizardImageFile=wizard_image.bmp
 WizardSmallImageFile=wizard_small_image.bmp
@@ -39,6 +41,7 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
+Name: "firewall"; Description: "Configure Windows Firewall for LAN multi-counter access (Administrator installs)"; Flags: unchecked; GroupDescription: "Network Options:"; Check: IsAdminInstallMode
 Name: "cleaninstall"; Description: "Fresh installation (Clear existing database and launch First-Time Setup Wizard)"; Flags: unchecked dontinheritcheck; GroupDescription: "Setup Options:"
 
 [Files]
@@ -47,16 +50,15 @@ Source: "..\build\windows\x64\runner\Release\*"; DestDir: "{app}"; Flags: ignore
 
 [Icons]
 Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\{#MyAppExeName}"
-Name: "{group}\Run Setup Wizard"; Filename: "{app}\{#MyAppExeName}"; Parameters: "--setup"; IconFilename: "{app}\{#MyAppExeName}"
 Name: "{group}\{cm:UninstallProgram,{#MyAppName}}"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon; IconFilename: "{app}\{#MyAppExeName}"
 
 [Run]
-Filename: "netsh.exe"; Parameters: "advfirewall firewall add rule name=""Smart POS LAN Access"" dir=in action=allow protocol=TCP localport=3307,8080 profile=any"; Flags: runhidden; StatusMsg: "Configuring Windows Firewall for local network multi-counter access..."
+Filename: "netsh.exe"; Parameters: "advfirewall firewall add rule name=""Smart POS LAN Access"" dir=in action=allow protocol=TCP localport=3307,8080 profile=any"; Tasks: firewall; Flags: runhidden; StatusMsg: "Configuring Windows Firewall for local network multi-counter access..."; Check: IsAdminInstallMode
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#MyAppName}}"; Flags: nowait postinstall skipifsilent
 
 [UninstallRun]
-Filename: "netsh.exe"; Parameters: "advfirewall firewall delete rule name=""Smart POS LAN Access"""; Flags: runhidden; RunOnceId: "DelFirewallRule"
+Filename: "netsh.exe"; Parameters: "advfirewall firewall delete rule name=""Smart POS LAN Access"""; Flags: runhidden; RunOnceId: "DelFirewallRule"; Check: IsAdminInstallMode
 
 [Code]
 procedure CurStepChanged(CurStep: TSetupStep);

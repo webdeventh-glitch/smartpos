@@ -28,7 +28,10 @@ class TaxRatesTab extends StatefulWidget {
   State<TaxRatesTab> createState() => _TaxRatesTabState();
 }
 
-class _TaxRatesTabState extends State<TaxRatesTab> {
+class _TaxRatesTabState extends State<TaxRatesTab>
+    with AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => true;
   late String _fiscalComplianceMode;
   late TextEditingController _fbrPosIdCtrl;
   late TextEditingController _zatcaVatCtrl;
@@ -369,6 +372,7 @@ class _TaxRatesTabState extends State<TaxRatesTab> {
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final taxEnabled = widget.settings.isTaxEnabled;
     return Padding(

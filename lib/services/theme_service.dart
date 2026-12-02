@@ -1,3 +1,5 @@
+import 'dart:convert';
+import 'dart:io';
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import '../theme/app_theme_tokens.dart';
@@ -7,15 +9,79 @@ class ThemeService {
       ValueNotifier(ThemeMode.light);
   static final ValueNotifier<bool> touchFriendlyNotifier = ValueNotifier(false);
 
+  @visibleForTesting
+  static String? prefsFilePathOverride;
+
   static bool get isDark => themeModeNotifier.value == ThemeMode.dark;
   static bool get isTouchFriendly => touchFriendlyNotifier.value;
 
+  static File? _resolvePrefsFile() {
+    try {
+      if (prefsFilePathOverride != null && prefsFilePathOverride!.isNotEmpty) {
+        return File(prefsFilePathOverride!);
+      }
+      if (Platform.environment.containsKey('FLUTTER_TEST')) {
+        return null;
+      }
+      final base = Platform.environment['LOCALAPPDATA'] ??
+          Platform.environment['APPDATA'] ??
+          Platform.environment['HOME'];
+      if (base == null || base.trim().isEmpty) return null;
+      final dir = Directory('$base${Platform.pathSeparator}SmartPOS');
+      if (!dir.existsSync()) dir.createSync(recursive: true);
+      return File('${dir.path}${Platform.pathSeparator}ui_prefs.json');
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Loads persisted theme mode synchronously on startup to prevent light-mode flash.
+  static void loadSavedTheme() {
+    try {
+      final f = _resolvePrefsFile();
+      if (f == null || !f.existsSync()) return;
+      final raw = jsonDecode(f.readAsStringSync());
+      if (raw is Map<String, dynamic>) {
+        final modeStr =
+            (raw['themeMode'] as String? ?? '').trim().toLowerCase();
+        if (modeStr == 'dark') {
+          themeModeNotifier.value = ThemeMode.dark;
+        } else if (modeStr == 'light') {
+          themeModeNotifier.value = ThemeMode.light;
+        } else if (modeStr == 'system') {
+          themeModeNotifier.value = ThemeMode.system;
+        }
+      }
+    } catch (_) {
+      // Ignore corrupt preference file and keep default light theme.
+    }
+  }
+
+  static void _persistThemeMode(ThemeMode mode) {
+    try {
+      final f = _resolvePrefsFile();
+      if (f == null) return;
+      final modeStr = switch (mode) {
+        ThemeMode.dark => 'dark',
+        ThemeMode.system => 'system',
+        ThemeMode.light => 'light',
+      };
+      f.writeAsStringSync(
+        jsonEncode({'themeMode': modeStr}),
+        flush: true,
+      );
+    } catch (_) {
+      // Non-fatal: in-memory theme switch still applies.
+    }
+  }
+
   static void toggleTheme() {
-    themeModeNotifier.value = isDark ? ThemeMode.light : ThemeMode.dark;
+    setMode(isDark ? ThemeMode.light : ThemeMode.dark);
   }
 
   static void setMode(ThemeMode mode) {
     themeModeNotifier.value = mode;
+    _persistThemeMode(mode);
   }
 
   static void setTouchFriendly(bool enabled) {

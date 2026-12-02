@@ -23,7 +23,10 @@ class LicenseManagementTab extends StatefulWidget {
   State<LicenseManagementTab> createState() => _LicenseManagementTabState();
 }
 
-class _LicenseManagementTabState extends State<LicenseManagementTab> {
+class _LicenseManagementTabState extends State<LicenseManagementTab>
+    with AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => true;
   late TextEditingController _purchaseKeyCtrl;
   String _hostHwId = 'Detecting...';
   String _hostMac = 'Detecting...';
@@ -148,6 +151,7 @@ class _LicenseManagementTabState extends State<LicenseManagementTab> {
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return SingleChildScrollView(

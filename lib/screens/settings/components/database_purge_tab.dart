@@ -25,7 +25,10 @@ class DatabasePurgeTab extends StatefulWidget {
   State<DatabasePurgeTab> createState() => _DatabasePurgeTabState();
 }
 
-class _DatabasePurgeTabState extends State<DatabasePurgeTab> {
+class _DatabasePurgeTabState extends State<DatabasePurgeTab>
+    with AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => true;
   // Primary Central Database Engine (Admin Choice)
   String _primaryDbType = 'mysql';
   late TextEditingController _dbHostCtrl;
@@ -631,6 +634,7 @@ class _DatabasePurgeTabState extends State<DatabasePurgeTab> {
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     final isDark = Theme.of(context).brightness == Brightness.dark;
     return SingleChildScrollView(
       padding: const EdgeInsets.all(24),

@@ -163,7 +163,7 @@ class _CloudSyncScreenState extends State<CloudSyncScreen> {
     final db = await DatabaseService.initialize();
     await db.updateBusinessSettings(updated);
 
-    if (_syncMode == 'hybrid') {
+    if (_syncMode == 'hybrid' || _syncMode == 'online') {
       CloudSyncService.startPeriodicSync(updated);
     } else {
       CloudSyncService.stopPeriodicSync();

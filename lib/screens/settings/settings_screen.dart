@@ -16,6 +16,7 @@ import '../../widgets/barcode_type_badge.dart';
 import '../../widgets/smart_menu_dropdown.dart';
 import 'components/ai_settings_tab.dart';
 import 'components/bill_customization_tab.dart';
+import 'components/database_purge_tab.dart';
 import 'components/invoice_schemes_tab.dart';
 import 'components/license_management_tab.dart';
 import 'components/locations_tab.dart';
@@ -57,6 +58,11 @@ class _SettingsScreenState extends State<SettingsScreen>
   late TextEditingController _transactionEditDaysCtrl;
   late TextEditingController _currencyPrecisionCtrl;
   late TextEditingController _quantityPrecisionCtrl;
+  late TextEditingController _taxNumberCtrl;
+  late TextEditingController _fiscalLockDateCtrl;
+  bool _taxInclusivePricing = false;
+  bool _blindRegisterClosing = false;
+  late final bool _showDbMaintenanceTab;
 
   String _businessType = 'universal';
   String _currencyPlacement = 'before';
@@ -105,7 +111,11 @@ class _SettingsScreenState extends State<SettingsScreen>
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 8, vsync: this);
+    final currentUser = AuthService.currentUser;
+    _showDbMaintenanceTab =
+        currentUser == null || currentUser.isSuperAdmin || currentUser.isAdmin;
+    _tabController =
+        TabController(length: _showDbMaintenanceTab ? 9 : 8, vsync: this);
     final s = widget.settings;
     _bizNameCtrl = TextEditingController(text: s.businessName);
     _branchCtrl = TextEditingController(text: s.branchName);
@@ -129,6 +139,10 @@ class _SettingsScreenState extends State<SettingsScreen>
         TextEditingController(text: s.currencyPrecision.toString());
     _quantityPrecisionCtrl =
         TextEditingController(text: s.quantityPrecision.toString());
+    _taxNumberCtrl = TextEditingController(text: s.taxNumber);
+    _fiscalLockDateCtrl = TextEditingController(text: s.fiscalLockDate);
+    _taxInclusivePricing = s.taxInclusivePricing;
+    _blindRegisterClosing = s.blindRegisterClosing;
     _currencyPlacement = s.currencyPlacement;
     _timeZone = s.timeZone;
     _logoPath = s.logoPath;
@@ -218,6 +232,10 @@ class _SettingsScreenState extends State<SettingsScreen>
       _enableBankTransfer = s.enableBankTransfer;
       _enableCreditSale = s.enableCreditSale;
       _enableChequePayment = s.enableChequePayment;
+      _taxNumberCtrl.text = s.taxNumber;
+      _fiscalLockDateCtrl.text = s.fiscalLockDate;
+      _taxInclusivePricing = s.taxInclusivePricing;
+      _blindRegisterClosing = s.blindRegisterClosing;
     }
   }
 
@@ -240,6 +258,8 @@ class _SettingsScreenState extends State<SettingsScreen>
     _transactionEditDaysCtrl.dispose();
     _currencyPrecisionCtrl.dispose();
     _quantityPrecisionCtrl.dispose();
+    _taxNumberCtrl.dispose();
+    _fiscalLockDateCtrl.dispose();
     _receiptCtrl.dispose();
     super.dispose();
   }
@@ -399,8 +419,10 @@ class _SettingsScreenState extends State<SettingsScreen>
           _enableTax ? (double.tryParse(_taxCtrl.text.trim()) ?? 5.0) : 0.0,
       showTaxBreakdownOnReceipt:
           _enableTax ? _receiptCtrl.showTaxBreakdownOnReceipt : false,
-      taxInclusivePricing:
-          _enableTax ? widget.settings.taxInclusivePricing : false,
+      taxInclusivePricing: _enableTax ? _taxInclusivePricing : false,
+      blindRegisterClosing: _blindRegisterClosing,
+      taxNumber: _taxNumberCtrl.text.trim(),
+      fiscalLockDate: _fiscalLockDateCtrl.text.trim(),
       phone: _phoneCtrl.text.trim(),
       email: _emailCtrl.text.trim(),
       address: _addressCtrl.text.trim(),
@@ -514,8 +536,8 @@ class _SettingsScreenState extends State<SettingsScreen>
             _ratesList = result.rates;
             _lastRatesSync = result.timestamp;
           });
-          // Also persist immediately
-          final updated = widget.settings.copyWith(
+          // Also persist immediately using full snapshot so unsaved edits are preserved
+          final updated = _buildFullSettingsSnapshot().copyWith(
             exchangeRatesJson: CurrencyRateService.encodeRatesJson(_ratesList),
             lastRatesSync: _lastRatesSync,
           );
@@ -665,29 +687,33 @@ class _SettingsScreenState extends State<SettingsScreen>
             indicatorWeight: 3,
             labelStyle:
                 const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
-            tabs: const [
-              Tab(
+            tabs: [
+              const Tab(
                   icon: Icon(Icons.storefront, size: 18),
                   text: 'Store & Business Profile'),
-              Tab(
+              const Tab(
                   icon: Icon(Icons.location_city, size: 18),
                   text: 'Business Locations'),
-              Tab(icon: Icon(Icons.percent, size: 18), text: 'Tax Rates'),
-              Tab(
+              const Tab(icon: Icon(Icons.percent, size: 18), text: 'Tax Rates'),
+              const Tab(
                   icon: Icon(Icons.receipt_long, size: 18),
                   text: 'Invoice Schemes & Layouts'),
-              Tab(
+              const Tab(
                   icon: Icon(Icons.vpn_key_rounded, size: 18),
                   text: 'License & Activation'),
-              Tab(
+              const Tab(
                   icon: Icon(Icons.system_update_alt_rounded, size: 18),
                   text: 'Software Update & Backup'),
-              Tab(
+              const Tab(
                   icon: Icon(Icons.print_rounded, size: 18),
                   text: 'Bill Customization & Printing'),
-              Tab(
+              const Tab(
                   icon: Icon(Icons.auto_awesome_rounded, size: 18),
                   text: 'AI Business Advisor'),
+              if (_showDbMaintenanceTab)
+                const Tab(
+                    icon: Icon(Icons.storage_rounded, size: 18),
+                    text: 'Database & Maintenance'),
             ],
           ),
         ),
@@ -1029,8 +1055,10 @@ class _SettingsScreenState extends State<SettingsScreen>
                                           setState(
                                               () => _touchFriendlyMode = val);
                                           ThemeService.setTouchFriendly(val);
-                                          final updated = widget.settings
-                                              .copyWith(touchFriendlyMode: val);
+                                          final updated =
+                                              _buildFullSettingsSnapshot()
+                                                  .copyWith(
+                                                      touchFriendlyMode: val);
                                           final db = await DatabaseService
                                               .initialize();
                                           await db
@@ -1069,8 +1097,9 @@ class _SettingsScreenState extends State<SettingsScreen>
                                     onChanged: (val) async {
                                       setState(() =>
                                           _receiptCtrl.enablePosSounds = val);
-                                      final updated = widget.settings
-                                          .copyWith(enablePosSounds: val);
+                                      final updated =
+                                          _buildFullSettingsSnapshot()
+                                              .copyWith(enablePosSounds: val);
                                       final db =
                                           await DatabaseService.initialize();
                                       await db.updateBusinessSettings(updated);
@@ -2569,6 +2598,71 @@ class _SettingsScreenState extends State<SettingsScreen>
                         ),
                         const SizedBox(height: 22),
 
+                        // Fiscal, Tax Registration & Register Closing Controls
+                        const Text('Fiscal Compliance & Register Controls',
+                            style: TextStyle(
+                                fontWeight: FontWeight.bold, fontSize: 16)),
+                        const SizedBox(height: 12),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: TextFormField(
+                                controller: _taxNumberCtrl,
+                                decoration: const InputDecoration(
+                                  labelText: 'Tax Registration / NTN / STRN',
+                                  hintText: 'e.g. NTN-1234567-8',
+                                  isDense: true,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 16),
+                            Expanded(
+                              child: TextFormField(
+                                controller: _fiscalLockDateCtrl,
+                                decoration: const InputDecoration(
+                                  labelText: 'Fiscal Lock Date (YYYY-MM-DD)',
+                                  hintText: 'Leave blank to unlock',
+                                  isDense: true,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        SwitchListTile(
+                          contentPadding: EdgeInsets.zero,
+                          value: _enableTax && _taxInclusivePricing,
+                          onChanged: _enableTax
+                              ? (val) =>
+                                  setState(() => _taxInclusivePricing = val)
+                              : null,
+                          title: const Text(
+                            'Tax-Inclusive Product Pricing',
+                            style: TextStyle(
+                                fontWeight: FontWeight.w600, fontSize: 13.5),
+                          ),
+                          subtitle: const Text(
+                            'Treat product selling prices as already including tax',
+                            style: TextStyle(fontSize: 11.5),
+                          ),
+                        ),
+                        SwitchListTile(
+                          contentPadding: EdgeInsets.zero,
+                          value: _blindRegisterClosing,
+                          onChanged: (val) =>
+                              setState(() => _blindRegisterClosing = val),
+                          title: const Text(
+                            'Blind Cash Register Closing',
+                            style: TextStyle(
+                                fontWeight: FontWeight.w600, fontSize: 13.5),
+                          ),
+                          subtitle: const Text(
+                            'Hide expected cash balance until cashier submits counted cash',
+                            style: TextStyle(fontSize: 11.5),
+                          ),
+                        ),
+                        const SizedBox(height: 18),
+
                         _buildPosTerminalTogglesCard(isDark),
                         const SizedBox(height: 24),
 
@@ -2652,6 +2746,13 @@ class _SettingsScreenState extends State<SettingsScreen>
 
             // Tab 8: AI Business Advisor (BYO Gemini / OpenAI)
             AiSettingsTab(settings: widget.settings),
+
+            // Tab 9 (Admin-only): Database Engine, Embedded Server & Maintenance
+            if (_showDbMaintenanceTab)
+              DatabasePurgeTab(
+                settings: widget.settings,
+                onSettingsUpdated: widget.onSettingsUpdated,
+              ),
           ],
         ),
       ),
@@ -2797,8 +2898,8 @@ class _SettingsScreenState extends State<SettingsScreen>
                             final idx = _ratesList
                                 .indexWhere((r) => r.code == rate.code);
                             if (idx != -1) {
-                              _ratesList[idx] =
-                                  _ratesList[idx].copyWith(customRate: null);
+                              _ratesList[idx] = _ratesList[idx]
+                                  .copyWith(clearCustomRate: true);
                             }
                           });
                         },

@@ -19,13 +19,24 @@ $ReleaseDir = Join-Path $ProjectRoot "build\windows\x64\runner\Release"
 $DistDir = Join-Path $ProjectRoot "dist"
 $IssFile = Join-Path $PSScriptRoot "smartpos_setup.iss"
 
+# Read version dynamically from pubspec.yaml (e.g. version: 1.1.1+3 -> 1.1.1)
+$PubspecPath = Join-Path $ProjectRoot "pubspec.yaml"
+$AppVersion = "1.1.1"
+if (Test-Path $PubspecPath) {
+    $verLine = Select-String -Path $PubspecPath -Pattern '^\s*version:\s*([0-9]+\.[0-9]+\.[0-9]+)' | Select-Object -First 1
+    if ($verLine) {
+        $AppVersion = $verLine.Matches[0].Groups[1].Value
+    }
+}
+
 Write-Host "==========================================================" -ForegroundColor Cyan
-Write-Host "       Smart POS System - Release Packaging Pipeline      " -ForegroundColor Cyan
+Write-Host "   Smart POS System v$AppVersion - Release Packaging Pipeline" -ForegroundColor Cyan
 Write-Host "==========================================================" -ForegroundColor Cyan
 
 # 1. Compile or verify Release directory
 $StarterExe = Join-Path $ReleaseDir "desktop_starter.exe"
 $PosExe = Join-Path $ReleaseDir "pos.exe"
+$SmartPosExe = Join-Path $ReleaseDir "SmartPOS.exe"
 
 if (-not $SkipBuild) {
     Write-Host "[1/3] Building fresh Flutter Windows Release binary..." -ForegroundColor Yellow
@@ -36,20 +47,18 @@ if (-not $SkipBuild) {
     Write-Host "[1/3] Skipping Flutter build (-SkipBuild specified)..." -ForegroundColor Yellow
 }
 
+# Produce a single canonical SmartPOS.exe binary (avoid bundling 3 duplicate .exe copies)
 if (Test-Path $StarterExe) {
     $now = Get-Date
-    (Get-Item $StarterExe).LastWriteTime = $now
-
-    Copy-Item $StarterExe $PosExe -Force
-    (Get-Item $PosExe).LastWriteTime = $now
-
-    $SmartPosExe = Join-Path $ReleaseDir "SmartPOS.exe"
-    Copy-Item $StarterExe $SmartPosExe -Force
+    Move-Item -Path $StarterExe -Destination $SmartPosExe -Force
     (Get-Item $SmartPosExe).LastWriteTime = $now
-
-    $RootSmartPos = Join-Path $ProjectRoot "SmartPOS.exe"
-    Copy-Item $StarterExe $RootSmartPos -Force
-    (Get-Item $RootSmartPos).LastWriteTime = $now
+}
+if (Test-Path $PosExe) {
+    Remove-Item $PosExe -Force
+}
+if (-not (Test-Path $SmartPosExe)) {
+    Write-Error "Expected release binary not found at $SmartPosExe"
+    exit 1
 }
 
 # Compile and ensure SmartPicker.exe is present in Release & Runner
@@ -80,6 +89,10 @@ if (-not (Test-Path (Join-Path $EmbeddedEngineDir "bin\mysqld.exe"))) {
     if (Test-Path $SetupEmbeddedScript) {
         Write-Host "       Invoking Embedded Database Setup Script..." -ForegroundColor Cyan
         & powershell -ExecutionPolicy Bypass -File $SetupEmbeddedScript
+        if ($LASTEXITCODE -ne 0) {
+            Write-Error "Embedded database setup failed with exit code $LASTEXITCODE"
+            exit $LASTEXITCODE
+        }
     }
 }
 
@@ -96,13 +109,13 @@ $LauncherContent = @"
 @echo off
 title Smart POS System
 cd /d "%~dp0"
-start "" "%~dp0pos.exe"
+start "" "%~dp0SmartPOS.exe"
 exit
 "@
 Set-Content -Path $LauncherPath -Value $LauncherContent -Encoding ASCII
 
 # 4. Create Standalone Portable Zip
-$ZipPath = Join-Path $DistDir "SmartPOS_Portable_v1.1.1.zip"
+$ZipPath = Join-Path $DistDir "SmartPOS_Portable_v$AppVersion.zip"
 Write-Host "[2/3] Creating Portable Distribution Zip: $ZipPath..." -ForegroundColor Yellow
 if (Test-Path $ZipPath) {
     Remove-Item $ZipPath -Force
@@ -135,27 +148,28 @@ foreach ($path in $IsccPaths) {
     }
 }
 
+$SetupFilename = "SmartPOS_Enterprise_Setup_v$AppVersion.exe"
 if ($IsccExe) {
     Write-Host "       Found Inno Setup at: $IsccExe" -ForegroundColor Cyan
-    Write-Host "       Compiling Windows Installer (SmartPOS_Enterprise_Setup_v1.1.1.exe)..." -ForegroundColor Yellow
+    Write-Host "       Compiling Windows Installer ($SetupFilename)..." -ForegroundColor Yellow
     $TempOut = "$env:TEMP\smartpos_installer"
     if (-not (Test-Path $TempOut)) {
         New-Item -ItemType Directory -Path $TempOut -Force | Out-Null
     }
-    & $IsccExe "/O$TempOut" $IssFile
+    & $IsccExe "/DMyAppVersion=$AppVersion" "/O$TempOut" $IssFile
     if ($LASTEXITCODE -ne 0) {
         Write-Error "Inno Setup compiler failed with exit code $LASTEXITCODE"
         exit $LASTEXITCODE
     }
-    $TempSetupExe = Join-Path $TempOut "SmartPOS_Enterprise_Setup_v1.1.1.exe"
+    $TempSetupExe = Join-Path $TempOut $SetupFilename
     $InstallerOutputDir = Join-Path $ProjectRoot "installer_output"
     if (-not (Test-Path $InstallerOutputDir)) {
         New-Item -ItemType Directory -Path $InstallerOutputDir -Force | Out-Null
     }
     if (Test-Path $TempSetupExe) {
-        $DestSetup = Join-Path $InstallerOutputDir "SmartPOS_Enterprise_Setup_v1.1.1.exe"
+        $DestSetup = Join-Path $InstallerOutputDir $SetupFilename
         Copy-Item $TempSetupExe $DestSetup -Force
-        Copy-Item $TempSetupExe (Join-Path $DistDir "SmartPOS_Enterprise_Setup_v1.1.1.exe") -Force
+        Copy-Item $TempSetupExe (Join-Path $DistDir $SetupFilename) -Force
         $SetupSizeMB = [math]::Round((Get-Item $DestSetup).Length / 1MB, 2)
         Write-Host "       Installer successfully generated! ($SetupSizeMB MB)" -ForegroundColor Green
     } else {

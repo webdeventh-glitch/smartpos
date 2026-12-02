@@ -27,9 +27,21 @@ if (-not (Test-Path $ReleaseDir)) {
     New-Item -ItemType Directory -Path $ReleaseDir -Force | Out-Null
 }
 
-# 1. Check if local Laragon MySQL is available
-$LaragonMysqlDir = "C:\laragon\bin\mysql\mysql-8.0.30-winx64"
-if ((Test-Path $LaragonMysqlDir) -and (-not $ForceDownload)) {
+# 1. Check if local Laragon MySQL is available (auto-discover across common drives)
+$LaragonMysqlDir = $null
+foreach ($drive in @("C", "D", "E")) {
+    $parent = "${drive}:\laragon\bin\mysql"
+    if (Test-Path $parent) {
+        $match = Get-ChildItem -Path $parent -Directory -ErrorAction SilentlyContinue |
+            Where-Object { Test-Path (Join-Path $_.FullName "bin\mysqld.exe") } |
+            Select-Object -First 1
+        if ($match) {
+            $LaragonMysqlDir = $match.FullName
+            break
+        }
+    }
+}
+if ($LaragonMysqlDir -and (-not $ForceDownload)) {
     Write-Host "[1/2] Found local Laragon MySQL at: $LaragonMysqlDir" -ForegroundColor Green
     Write-Host "[2/2] Copying essential engine binaries to: $EngineDir..." -ForegroundColor Yellow
 
@@ -42,8 +54,8 @@ if ((Test-Path $LaragonMysqlDir) -and (-not $ForceDownload)) {
         New-Item -ItemType Directory -Path $BinDest -Force | Out-Null
     }
 
-    # Copy essential binaries
-    $EssentialBins = @("mysqld.exe", "mysqladmin.exe", "mysql.exe")
+    # Copy essential binaries (including mysqldump.exe for SQL backup/restore)
+    $EssentialBins = @("mysqld.exe", "mysqladmin.exe", "mysql.exe", "mysqldump.exe")
     foreach ($bin in $EssentialBins) {
         $src = Join-Path $LaragonMysqlDir "bin\$bin"
         if (Test-Path $src) {
@@ -71,7 +83,6 @@ if ((Test-Path $LaragonMysqlDir) -and (-not $ForceDownload)) {
     # Copy share / errmsg if present
     $ShareSrc = Join-Path $LaragonMysqlDir "share"
     if (Test-Path $ShareSrc) {
-        $ShareDest = Join-Path $EngineDir "share"
         Copy-Item -Path $ShareSrc -Destination $EngineDir -Recurse -Force
         Write-Host "       Copied: share/ (error messages & charsets)" -ForegroundColor Gray
     }
@@ -80,5 +91,5 @@ if ((Test-Path $LaragonMysqlDir) -and (-not $ForceDownload)) {
     exit 0
 }
 
-Write-Host "Preparing MariaDB portable engine..." -ForegroundColor Yellow
-# Fallback instructions or download logic if needed
+Write-Error "Embedded MySQL/MariaDB binaries not found! Install Laragon MySQL or place mysqld.exe under build\windows\x64\runner\Release\engine\mysql\bin before packaging."
+exit 1

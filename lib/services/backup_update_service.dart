@@ -13,6 +13,7 @@ import 'database_encryption_service.dart';
 import 'database_service.dart';
 import 'embedded_database_service.dart';
 import 'localization_service.dart';
+import 'mysql_service.dart';
 import 'qulop_service.dart';
 
 /// Enterprise Software Update & Encrypted Database Backup Center Service
@@ -131,7 +132,23 @@ class BackupUpdateService {
       return null;
     }
     try {
+      // Flush WAL frames into the main DB file before snapshotting
+      final openDb = DatabaseService.instanceOrNull;
+      if (openDb != null &&
+          openDb.db.isOpen &&
+          openDb.dbFilePath != null &&
+          path.equals(openDb.dbFilePath!, dbPath)) {
+        try {
+          await openDb.db.rawQuery('PRAGMA wal_checkpoint(TRUNCATE);');
+        } catch (e, st) {
+          AppLogger.warning('BackupUpdateService',
+              'WAL checkpoint before pre-migration backup skipped', e, st);
+        }
+      }
       final dir = targetDir ?? await getBackupDirectory();
+      if (!dir.existsSync()) {
+        dir.createSync(recursive: true);
+      }
       final now = DateTime.now();
       final stamp =
           '${now.year}${now.month.toString().padLeft(2, '0')}${now.day.toString().padLeft(2, '0')}_'
@@ -245,6 +262,12 @@ class BackupUpdateService {
 
   /// Active SQLite Database path matching DatabaseService
   String getActiveDatabasePath() {
+    final openPath = DatabaseService.instanceOrNull?.dbFilePath;
+    if (openPath != null &&
+        openPath.isNotEmpty &&
+        openPath != inMemoryDatabasePath) {
+      return openPath;
+    }
     final base = _getBaseDir();
     return path.join(base, 'SmartPOS', 'smart_pos.db');
   }
@@ -454,6 +477,7 @@ class BackupUpdateService {
       '$targetPath.restore_stage_${DateTime.now().microsecondsSinceEpoch}.tmp',
     );
     final preRestoreBak = File('$targetPath.pre_restore.bak');
+    bool liveDbSwapped = false;
 
     try {
       // 1. Decrypt/copy into isolated staging file FIRST (live DB remains untouched!)
@@ -491,6 +515,7 @@ class BackupUpdateService {
         await activeDbFile.copy(preRestoreBak.path);
       }
       await stageFile.copy(activeDbFile.path);
+      liveDbSwapped = true;
       if (stageFile.existsSync()) {
         await stageFile.delete();
       }
@@ -504,6 +529,11 @@ class BackupUpdateService {
       await AuthService.logout(
         reason: 'Database was restored from backup. Please sign in again.',
       );
+      if (preRestoreBak.existsSync()) {
+        try {
+          await preRestoreBak.delete();
+        } catch (_) {}
+      }
       AppLogger.info(
           'BackupUpdateService', 'Restored database from $backupFilePath');
       return true;
@@ -513,10 +543,116 @@ class BackupUpdateService {
           await stageFile.delete();
         } catch (_) {}
       }
+      // Automatic rollback if live DB was already swapped before failure
+      if (liveDbSwapped && preRestoreBak.existsSync()) {
+        try {
+          await DatabaseService.closeOpenInstanceIfPathMatches(targetPath);
+          await preRestoreBak.copy(activeDbFile.path);
+          await DatabaseService.initialize(customPath: activeDbFile.path);
+          AppLogger.warning(
+            'BackupUpdateService',
+            'Automatically rolled back live database from pre_restore.bak after failed restore.',
+          );
+        } catch (rbErr, rbSt) {
+          AppLogger.critical(
+            'BackupUpdateService',
+            'Rollback from pre_restore.bak failed',
+            rbErr,
+            rbSt,
+          );
+        }
+      }
       AppLogger.error('BackupUpdateService',
           'Failed restoring backup $backupFilePath', e, st);
       return false;
     }
+  }
+
+  String? _resolveMySqlCliTool(String toolName) {
+    final exeName = Platform.isWindows ? '$toolName.exe' : toolName;
+    final engineExe = EmbeddedDatabaseService.findEngineExecutable();
+    if (engineExe != null) {
+      final candidate = File(path.join(path.dirname(engineExe), exeName));
+      if (candidate.existsSync()) return candidate.path;
+    }
+    return exeName;
+  }
+
+  /// Creates a SQL dump backup when `primaryDbType == 'mysql'` using `mysqldump`.
+  Future<File> createMySqlSqlBackup(
+    BusinessSettings settings, {
+    Directory? targetDir,
+  }) async {
+    final safeDbName = MySqlService.sanitizeDbIdentifier(settings.dbName);
+    final backupDir = targetDir ?? await getBackupDirectory();
+    if (!backupDir.existsSync()) backupDir.createSync(recursive: true);
+    final now = DateTime.now();
+    final stamp =
+        '${now.year}${now.month.toString().padLeft(2, '0')}${now.day.toString().padLeft(2, '0')}_'
+        '${now.hour.toString().padLeft(2, '0')}${now.minute.toString().padLeft(2, '0')}${now.second.toString().padLeft(2, '0')}';
+    final dest = File(
+        path.join(backupDir.path, 'smartpos_mysql_${safeDbName}_$stamp.sql'));
+
+    final tool = _resolveMySqlCliTool('mysqldump')!;
+    final args = <String>[
+      '-h',
+      MySqlService.normalizeHost(settings.dbHost),
+      '-P',
+      '${settings.dbPort > 0 ? settings.dbPort : 3307}',
+      '-u',
+      settings.dbUser.isNotEmpty ? settings.dbUser : 'root',
+      '--single-transaction',
+      '--routines',
+      '--triggers',
+      safeDbName,
+    ];
+    final env = <String, String>{
+      if (settings.dbPassword.isNotEmpty) 'MYSQL_PWD': settings.dbPassword,
+    };
+    final res = await Process.run(tool, args, environment: env);
+    if (res.exitCode != 0) {
+      throw StateError(
+          'mysqldump failed (exit ${res.exitCode}): ${res.stderr}');
+    }
+    await dest.writeAsString(res.stdout.toString(), flush: true);
+    AppLogger.info(
+        'BackupUpdateService', 'MySQL SQL backup saved: ${dest.path}');
+    return dest;
+  }
+
+  /// Restores a `.sql` backup into MySQL when `primaryDbType == 'mysql'`.
+  Future<bool> restoreMySqlSqlBackup(
+    BusinessSettings settings,
+    String sqlFilePath,
+  ) async {
+    final sqlFile = File(sqlFilePath);
+    if (!sqlFile.existsSync()) return false;
+    final safeDbName = MySqlService.sanitizeDbIdentifier(settings.dbName);
+    final tool = _resolveMySqlCliTool('mysql')!;
+    final args = <String>[
+      '-h',
+      MySqlService.normalizeHost(settings.dbHost),
+      '-P',
+      '${settings.dbPort > 0 ? settings.dbPort : 3307}',
+      '-u',
+      settings.dbUser.isNotEmpty ? settings.dbUser : 'root',
+      safeDbName,
+    ];
+    final env = <String, String>{
+      if (settings.dbPassword.isNotEmpty) 'MYSQL_PWD': settings.dbPassword,
+    };
+    final proc = await Process.start(tool, args, environment: env);
+    await proc.stdin.addStream(sqlFile.openRead());
+    await proc.stdin.close();
+    final exitCode = await proc.exitCode;
+    if (exitCode != 0) {
+      final err = await utf8.decodeStream(proc.stderr);
+      AppLogger.error(
+          'BackupUpdateService', 'MySQL restore failed (exit $exitCode): $err');
+      return false;
+    }
+    AppLogger.info('BackupUpdateService', 'MySQL restored from $sqlFilePath');
+    return true;
   }
 
   /// Checks license eligibility and fetches real `version.json` manifest from vendor's update URL.

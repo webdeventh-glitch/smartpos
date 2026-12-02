@@ -70,8 +70,9 @@ void main() {
             home: ValueListenableBuilder<User?>(
               valueListenable: userNotifier,
               builder: (context, user, _) {
-                if (user == null)
+                if (user == null) {
                   return const Scaffold(body: Text('Logged out'));
+                }
                 return _ChildCallingSetActiveSettings(settings: settings);
               },
             ),

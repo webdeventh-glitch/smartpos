@@ -28,6 +28,7 @@ void main([List<String> args = const []]) {
   _appLaunchArgs = args;
   _handledLaunchResetArg = false;
   WidgetsFlutterBinding.ensureInitialized();
+  ThemeService.loadSavedTheme();
 
   FlutterError.onError = (FlutterErrorDetails details) {
     AppLogger.critical(

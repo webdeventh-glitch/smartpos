@@ -82,7 +82,9 @@ class ReceiptSettingsController extends ChangeNotifier {
     showTotalInWords = s.showTotalInWords;
     enablePosSounds = s.enablePosSounds;
     primaryLanguage = s.primaryLanguage.isNotEmpty ? s.primaryLanguage : 'en';
-    totalInWordsLanguage = primaryLanguage;
+    totalInWordsLanguage = s.totalInWordsLanguage.isNotEmpty
+        ? s.totalInWordsLanguage
+        : primaryLanguage;
     enableSecondaryLanguage =
         s.isSecondaryLanguageAllowed ? s.enableSecondaryLanguage : false;
     secondaryLanguage =
@@ -93,15 +95,10 @@ class ReceiptSettingsController extends ChangeNotifier {
 
   void syncFrom(BusinessSettings s) {
     _assignFieldsFrom(s);
-    taglineCtrl.text = s.receiptHeaderTagline.isNotEmpty
-        ? s.receiptHeaderTagline
-        : 'Wholesale & Retail Distributor';
-    noteCtrl.text = s.receiptHeaderNote.isNotEmpty
-        ? s.receiptHeaderNote
-        : 'Welcome to our store!';
-    returnPolicyCtrl.text = s.receiptReturnPolicy.isNotEmpty
-        ? s.receiptReturnPolicy
-        : 'Goods once sold can only be exchanged within 7 days with original receipt.';
+    taglineCtrl.text = s.receiptHeaderTagline;
+    noteCtrl.text = s.receiptHeaderNote;
+    returnPolicyCtrl.text = s.receiptReturnPolicy;
+    invoiceHeadingCtrl.text = s.invoiceHeading;
     notifyListeners();
   }
 

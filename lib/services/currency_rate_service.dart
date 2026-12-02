@@ -40,6 +40,7 @@ class CurrencyRate {
     String? country,
     double? liveRate,
     double? customRate,
+    bool clearCustomRate = false,
     bool? isEnabled,
   }) {
     return CurrencyRate(
@@ -48,7 +49,7 @@ class CurrencyRate {
       name: name ?? this.name,
       country: country ?? this.country,
       liveRate: liveRate ?? this.liveRate,
-      customRate: customRate ?? this.customRate,
+      customRate: clearCustomRate ? null : (customRate ?? this.customRate),
       isEnabled: isEnabled ?? this.isEnabled,
     );
   }

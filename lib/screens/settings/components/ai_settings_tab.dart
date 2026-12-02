@@ -19,7 +19,10 @@ class AiSettingsTab extends StatefulWidget {
   State<AiSettingsTab> createState() => _AiSettingsTabState();
 }
 
-class _AiSettingsTabState extends State<AiSettingsTab> {
+class _AiSettingsTabState extends State<AiSettingsTab>
+    with AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => true;
   AiSettings _aiSettings = AiSettings();
   final TextEditingController _aiApiKeyCtrl = TextEditingController();
   bool _obscureAiKey = true;
@@ -49,6 +52,7 @@ class _AiSettingsTabState extends State<AiSettingsTab> {
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return SingleChildScrollView(

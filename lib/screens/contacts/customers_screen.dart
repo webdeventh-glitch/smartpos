@@ -263,8 +263,9 @@ class _CustomersScreenState extends State<CustomersScreen> {
                             await db.addCustomerGroup(next);
                           }
                           final refreshed = await db.getCustomerGroups();
-                          if (ctx.mounted)
+                          if (ctx.mounted) {
                             setDlgState(() => groups = refreshed);
+                          }
                           if (formCtx.mounted) Navigator.pop(formCtx);
                           _load();
                         },

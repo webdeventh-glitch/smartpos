@@ -8,6 +8,7 @@ import '../../../services/database_encryption_service.dart';
 import '../../../services/database_service.dart';
 import '../../../services/local_api_service.dart';
 import '../../../services/localization_service.dart';
+import '../../../services/regional_data_service.dart';
 import '../../../widgets/smart_menu_dropdown.dart';
 import '../../../widgets/system_logs_dialog.dart';
 import 'settings_ui_cards.dart';
@@ -29,7 +30,10 @@ class SoftwareUpdateBackupTab extends StatefulWidget {
       _SoftwareUpdateBackupTabState();
 }
 
-class _SoftwareUpdateBackupTabState extends State<SoftwareUpdateBackupTab> {
+class _SoftwareUpdateBackupTabState extends State<SoftwareUpdateBackupTab>
+    with AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => true;
   final TextEditingController _encPassphraseCtrl = TextEditingController();
   final TextEditingController _offlinePkgCtrl = TextEditingController();
   final TextEditingController _updateFeedUrlCtrl = TextEditingController();
@@ -100,15 +104,62 @@ class _SoftwareUpdateBackupTabState extends State<SoftwareUpdateBackupTab> {
   }
 
   Future<void> _createInstantBackup() async {
+    final passCtrl = TextEditingController();
+    final proceed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Create Encrypted Backup'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Optional: Enter a portable passphrase if you want to restore this backup on another PC. Leave blank to use this PC\'s local vault key.',
+              style: TextStyle(fontSize: 12.5),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: passCtrl,
+              obscureText: true,
+              decoration: const InputDecoration(
+                labelText: 'Portable Backup Passphrase (Optional)',
+                border: OutlineInputBorder(),
+                isDense: true,
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Create Backup'),
+          ),
+        ],
+      ),
+    );
+    final enteredPass = passCtrl.text.trim();
+    passCtrl.dispose();
+    if (proceed != true || !mounted) return;
+
     setState(() => _isCreatingBackup = true);
     try {
-      final file = await BackupUpdateService.instance.createBackup();
+      final file = await BackupUpdateService.instance.createBackup(
+        passphrase: enteredPass.isNotEmpty ? enteredPass : null,
+      );
       await _loadBackups();
       if (mounted) {
         AppToast.of(context).showSnackBar(
           SnackBar(
             backgroundColor: const Color(0xFF10B981),
-            content: Text('Instant database backup saved:\n${file.path}'),
+            content: Text(
+              enteredPass.isNotEmpty
+                  ? 'Portable passphrase-encrypted backup saved:\n${file.path}'
+                  : 'Instant database backup saved:\n${file.path}',
+            ),
           ),
         );
       }
@@ -402,6 +453,7 @@ class _SoftwareUpdateBackupTabState extends State<SoftwareUpdateBackupTab> {
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final serverRunning = LocalApiService.instance.isRunning;
     final serverPort = LocalApiService.instance.port;
@@ -946,6 +998,24 @@ class _SoftwareUpdateBackupTabState extends State<SoftwareUpdateBackupTab> {
                                 labelText: 'Package File Path',
                                 prefixIcon: const Icon(Icons.folder_zip_rounded,
                                     size: 18),
+                                suffixIcon: IconButton(
+                                  tooltip: 'Browse Update Package',
+                                  icon: const Icon(Icons.folder_open_rounded,
+                                      size: 18),
+                                  onPressed: () async {
+                                    final picked =
+                                        await NativeFileHelper.pickCustomFile(
+                                      title:
+                                          'Select Offline Update Package (.pkg / .zip)',
+                                      filter:
+                                          'Update Packages (*.pkg;*.zip)|*.pkg;*.zip|All Files (*.*)|*.*',
+                                    );
+                                    if (picked != null && mounted) {
+                                      setState(
+                                          () => _offlinePkgCtrl.text = picked);
+                                    }
+                                  },
+                                ),
                                 border: OutlineInputBorder(
                                     borderRadius: BorderRadius.circular(8)),
                                 contentPadding: const EdgeInsets.symmetric(
@@ -1165,8 +1235,13 @@ class _SoftwareUpdateBackupTabState extends State<SoftwareUpdateBackupTab> {
                                                     _backupRetentionCtrl.text
                                                         .trim()) ??
                                                 10;
+                                            final db = await DatabaseService
+                                                .initialize();
+                                            // Re-read latest settings from DB so we never overwrite a newer lastAutoBackupAt
+                                            final latestSettings =
+                                                await db.getBusinessSettings();
                                             final updated =
-                                                widget.settings.copyWith(
+                                                latestSettings.copyWith(
                                               autoBackupEnabled:
                                                   _autoBackupEnabled,
                                               backupFrequency: _backupFrequency,
@@ -1175,19 +1250,22 @@ class _SoftwareUpdateBackupTabState extends State<SoftwareUpdateBackupTab> {
                                               backupRetentionCount:
                                                   keep > 0 ? keep : 10,
                                             );
-                                            final db = await DatabaseService
-                                                .initialize();
                                             await db.updateBusinessSettings(
                                                 updated);
+                                            BusinessSettings finalSettings =
+                                                updated;
                                             if (updated.autoBackupEnabled) {
                                               await BackupUpdateService.instance
                                                   .runScheduledBackupIfDue(
                                                 settings: updated,
                                                 db: db,
                                               );
+                                              finalSettings = await db
+                                                  .getBusinessSettings();
                                               await _loadBackups();
                                             }
-                                            widget.onSettingsUpdated(updated);
+                                            widget.onSettingsUpdated(
+                                                finalSettings);
                                             if (mounted) {
                                               messenger.showSnackBar(
                                                 const SnackBar(

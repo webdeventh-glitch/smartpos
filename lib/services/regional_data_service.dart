@@ -1591,6 +1591,14 @@ if (\$dialog.ShowDialog(\$form) -eq [System.Windows.Forms.DialogResult]::OK) {
     return Uint8List.fromList(img.encodePng(resized, level: 6));
   }
 
+  /// Opens native Windows file dialog for arbitrary file types (e.g. `.pkg`, `.zip`, `.csv`).
+  static Future<String?> pickCustomFile({
+    required String title,
+    required String filter,
+  }) async {
+    return _runNativeDialog(title: title, filter: filter);
+  }
+
   /// Opens native Windows file dialog to pick an image file
   static Future<String?> pickBusinessLogo() async {
     try {

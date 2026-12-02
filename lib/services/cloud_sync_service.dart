@@ -610,7 +610,7 @@ class CloudSyncService {
   /// Setup auto-sync recurring timer (always reads latest DB settings on each tick)
   static void startPeriodicSync(BusinessSettings settings) {
     _autoSyncTimer?.cancel();
-    if (!settings.isHybridSync || settings.syncAutoIntervalMinutes <= 0) return;
+    if (settings.isOfflineOnly || settings.syncAutoIntervalMinutes <= 0) return;
 
     _autoSyncTimer = Timer.periodic(
       Duration(minutes: settings.syncAutoIntervalMinutes),
@@ -619,7 +619,7 @@ class CloudSyncService {
           final db = DatabaseService.instanceOrNull;
           if (db == null || !db.db.isOpen) return;
           final freshSettings = await db.getBusinessSettings();
-          if (!freshSettings.isHybridSync) {
+          if (freshSettings.isOfflineOnly) {
             stopPeriodicSync();
             return;
           }

@@ -32,13 +32,39 @@ class EmbeddedServerCard extends StatefulWidget {
 
 class _EmbeddedServerCardState extends State<EmbeddedServerCard> {
   bool _isTogglingEmbedded = false;
+  bool _hasEngine = false;
+  late TextEditingController _portCtrl;
+
+  @override
+  void initState() {
+    super.initState();
+    _hasEngine = EmbeddedDatabaseService.findEngineExecutable() != null;
+    _portCtrl = TextEditingController(text: '${widget.embeddedServerPort}');
+  }
+
+  @override
+  void didUpdateWidget(covariant EmbeddedServerCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.embeddedServerPort != widget.embeddedServerPort) {
+      final newText = '${widget.embeddedServerPort}';
+      if (_portCtrl.text.trim() != newText) {
+        _portCtrl.text = newText;
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _portCtrl.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final borderColor =
         isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0);
-    final hasEngine = EmbeddedDatabaseService.findEngineExecutable() != null;
+    final hasEngine = _hasEngine;
     final enginePath = EmbeddedDatabaseService.detectedEngine.value;
 
     return ValueListenableBuilder<bool>(
@@ -309,8 +335,7 @@ class _EmbeddedServerCardState extends State<EmbeddedServerCard> {
                     width: 85,
                     height: 32,
                     child: TextFormField(
-                      key: ValueKey(widget.embeddedServerPort),
-                      initialValue: widget.embeddedServerPort.toString(),
+                      controller: _portCtrl,
                       keyboardType: TextInputType.number,
                       decoration: InputDecoration(
                         isDense: true,
