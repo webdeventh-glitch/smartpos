@@ -40,7 +40,7 @@ class _AboutDeveloperDialogState extends State<AboutDeveloperDialog> {
   static const String whatsappOnlyRaw = '923201166949';
   static const String emailAddress = 'webdeventh@gmail.com';
   static const String appVersion =
-      'v1.1.1 (Release 2026.11.23 - Enterprise Stable)';
+      'v1.2.0 (Release 2026.12.02 - Enterprise Stable)';
 
   @override
   void initState() {

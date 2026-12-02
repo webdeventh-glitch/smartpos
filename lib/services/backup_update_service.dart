@@ -18,7 +18,7 @@ import 'qulop_service.dart';
 
 /// Enterprise Software Update & Encrypted Database Backup Center Service
 class BackupUpdateService {
-  static const String currentAppVersion = '1.1.1';
+  static const String currentAppVersion = '1.2.0';
   static const int currentBuildNumber = 3;
 
   static BackupUpdateService? _instance;

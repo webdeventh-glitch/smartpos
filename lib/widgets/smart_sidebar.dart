@@ -1335,7 +1335,7 @@ class _SmartSidebarState extends State<SmartSidebar> {
                                           size: 10, color: Color(0xFF4F46E5)),
                                       SizedBox(width: 3),
                                       Text(
-                                        'v1.1',
+                                        'v1.2',
                                         style: TextStyle(
                                           fontSize: 9.5,
                                           fontWeight: FontWeight.bold,

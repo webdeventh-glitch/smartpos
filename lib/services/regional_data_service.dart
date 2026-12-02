@@ -1423,6 +1423,17 @@ class NativeFileHelper {
           ffi.Int32 Function(ffi.IntPtr, ffi.Uint32, ffi.IntPtr, ffi.IntPtr),
           int Function(int, int, int, int)>('PostMessageW');
 
+      final setForeground = user32.lookupFunction<
+          ffi.Int32 Function(ffi.IntPtr),
+          int Function(int)>('SetForegroundWindow');
+      final findWindowEx = user32.lookupFunction<
+          ffi.IntPtr Function(
+              ffi.IntPtr, ffi.IntPtr, ffi.Pointer<Utf16>, ffi.Pointer<Utf16>),
+          int Function(int, int, ffi.Pointer<Utf16>,
+              ffi.Pointer<Utf16>)>('FindWindowExW');
+      final setFocus = user32.lookupFunction<ffi.IntPtr Function(ffi.IntPtr),
+          int Function(int)>('SetFocus');
+
       // Prefer our explicit Flutter top-level runner window over an arbitrary HWND.
       int targetRoot = 0;
       final clsPtr = 'FLUTTER_RUNNER_WIN32_WINDOW'.toNativeUtf16();
@@ -1437,10 +1448,25 @@ class NativeFileHelper {
       }
       if (targetRoot == 0) return;
 
-      // Queue WM_APP + 101 (0x8065) asynchronously so FlutterWindow::MessageHandler
-      // restores foreground activation & FLUTTERVIEW focus cleanly on the next
-      // message loop tick without re-entering WndProc inside a Dart FFI call.
+      // Restore Win32 foreground activation + child FLUTTERVIEW keyboard focus
+      // AND queue WM_APP + 101 (0x8065) so TextFields remain immediately editable.
+      setForeground(targetRoot);
+      final viewClsPtr = 'FLUTTERVIEW'.toNativeUtf16();
+      try {
+        final flutterView =
+            findWindowEx(targetRoot, 0, viewClsPtr, ffi.nullptr);
+        if (flutterView != 0) {
+          setFocus(flutterView);
+        } else {
+          setFocus(targetRoot);
+        }
+      } finally {
+        calloc.free(viewClsPtr);
+      }
       postMessage(targetRoot, 0x8000 + 101, 0, 0);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        FocusManager.instance.primaryFocus?.unfocus();
+      });
     } catch (_) {}
   }
 

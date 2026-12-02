@@ -1800,6 +1800,7 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
   // ================= STEP 2: Business Profile & Industry Presets =================
   Future<void> _pickAndCacheLogo() async {
     if (_isPickingLogo) return;
+    FocusManager.instance.primaryFocus?.unfocus();
     setState(() => _isPickingLogo = true);
     try {
       final picked = await NativeFileHelper.pickBusinessLogo();
@@ -1816,6 +1817,11 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
     } finally {
       if (mounted) {
         setState(() => _isPickingLogo = false);
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) {
+            FocusManager.instance.primaryFocus?.unfocus();
+          }
+        });
       }
     }
   }

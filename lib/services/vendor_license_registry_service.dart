@@ -38,7 +38,7 @@ class VendorLicenseRecord {
     required this.nextRenewalDate,
     this.allowUpdates = true,
     required this.licenseKey,
-    this.appVersionIssued = '1.1.1+3',
+    this.appVersionIssued = '1.2.0+4',
   });
 
   VendorLicenseRecord copyWith({
@@ -127,7 +127,7 @@ class VendorLicenseRecord {
       nextRenewalDate: (map['next_renewal_date'] ?? '').toString(),
       allowUpdates: map['allow_updates'] != false,
       licenseKey: (map['license_key'] ?? '').toString(),
-      appVersionIssued: (map['app_version_issued'] ?? '1.1.1+3').toString(),
+      appVersionIssued: (map['app_version_issued'] ?? '1.2.0+4').toString(),
     );
   }
 }
