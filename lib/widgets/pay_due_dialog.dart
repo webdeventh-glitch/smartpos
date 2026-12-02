@@ -91,6 +91,39 @@ class _PayDueDialogState extends State<PayDueDialog> {
   double get _enteredAmount =>
       InputValidators.parseAmount(_amountController.text);
   bool get _isOverpayment => _enteredAmount > (widget.dueAmount + 0.005);
+  bool get _isOutgoing =>
+      widget.type == DuePaymentType.purchase ||
+      widget.type == DuePaymentType.contactSupplier;
+
+  List<PaymentAccount> get _filteredAccounts {
+    if (_paymentAccounts.isEmpty) return const [];
+    final isCash = _paymentMethod == 'cash';
+    final filtered = _paymentAccounts
+        .where((a) => isCash
+            ? a.accountType.toLowerCase() == 'cash'
+            : a.accountType.toLowerCase() != 'cash')
+        .toList();
+    return filtered.isNotEmpty ? filtered : _paymentAccounts;
+  }
+
+  PaymentAccount? get _selectedAccount =>
+      _filteredAccounts.where((a) => a.name == _accountName).firstOrNull;
+
+  bool get _isInsufficientBalance {
+    if (!_isOutgoing || _paymentMethod == 'cheque') return false;
+    final acc = _selectedAccount;
+    if (acc == null) return false;
+    return _enteredAmount > (acc.currentBalance + 0.005);
+  }
+
+  void _syncAccountForMethod(String method) {
+    _paymentMethod = method;
+    final list = _filteredAccounts;
+    if (list.isNotEmpty && !list.any((a) => a.name == _accountName)) {
+      _accountName = list.first.name;
+    }
+  }
+
   double get _remainingAfterPayment {
     final rem = widget.dueAmount - _enteredAmount;
     return rem > 0 ? rem : 0.0;
@@ -502,7 +535,7 @@ class _PayDueDialogState extends State<PayDueDialog> {
                                 settings: widget.settings),
                           },
                           onChanged: (val) =>
-                              setState(() => _paymentMethod = val),
+                              setState(() => _syncAccountForMethod(val)),
                         ),
                       ],
                     ),
@@ -513,7 +546,14 @@ class _PayDueDialogState extends State<PayDueDialog> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          PosLocalization.tr('RECEIVING ACCOUNT',
+                          PosLocalization.tr(
+                              _isOutgoing
+                                  ? (_paymentMethod == 'cash'
+                                      ? 'CASH DRAWER ACCOUNT'
+                                      : 'PAYING BANK ACCOUNT')
+                                  : (_paymentMethod == 'cash'
+                                      ? 'CASH DRAWER ACCOUNT'
+                                      : 'RECEIVING BANK ACCOUNT'),
                               settings: widget.settings),
                           style: TextStyle(
                             fontSize: 11,
@@ -525,9 +565,14 @@ class _PayDueDialogState extends State<PayDueDialog> {
                         ),
                         const SizedBox(height: 6),
                         SmartMenuDropdown<String>(
-                          value: _accountName,
-                          items: _paymentAccounts.isNotEmpty
-                              ? _paymentAccounts.map((a) => a.name).toList()
+                          value: _filteredAccounts
+                                  .any((a) => a.name == _accountName)
+                              ? _accountName
+                              : (_filteredAccounts.isNotEmpty
+                                  ? _filteredAccounts.first.name
+                                  : _accountName),
+                          items: _filteredAccounts.isNotEmpty
+                              ? _filteredAccounts.map((a) => a.name).toList()
                               : const [
                                   'Cash Register',
                                   'Main Bank Account',
@@ -559,6 +604,36 @@ class _PayDueDialogState extends State<PayDueDialog> {
                   ),
                 ],
               ),
+              if (_isInsufficientBalance && _selectedAccount != null) ...[
+                const SizedBox(height: 10),
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFEF4444).withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(
+                        color: const Color(0xFFEF4444).withValues(alpha: 0.45)),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.account_balance_wallet_outlined,
+                          color: Color(0xFFEF4444), size: 17),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'Insufficient balance in "${_selectedAccount!.name}"! Available: ${CurrencyFormatter.exact(_selectedAccount!.currentBalance, currency: currency, settings: widget.settings)}. Deposit funds or switch account.',
+                          style: const TextStyle(
+                            color: Color(0xFFEF4444),
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
               const SizedBox(height: 14),
 
               // Reference No & Note
@@ -673,10 +748,12 @@ class _PayDueDialogState extends State<PayDueDialog> {
                               settings: widget.settings),
                       style: const TextStyle(fontWeight: FontWeight.bold),
                     ),
-                    onPressed:
-                        (_submitting || _enteredAmount <= 0 || _isOverpayment)
-                            ? null
-                            : _submitPayment,
+                    onPressed: (_submitting ||
+                            _enteredAmount <= 0 ||
+                            _isOverpayment ||
+                            _isInsufficientBalance)
+                        ? null
+                        : _submitPayment,
                   ),
                 ],
               ),

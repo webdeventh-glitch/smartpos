@@ -1,11 +1,16 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 import '../../widgets/app_toast.dart';
+import '../../widgets/searchable_select_dialog.dart';
+import '../../widgets/smart_menu_dropdown.dart';
 import '../../models/models.dart';
 import '../../navigation/app_routes.dart';
 import '../../services/auth_service.dart';
 import '../../services/database_service.dart';
 import '../../services/localization_service.dart';
 import '../../utils/currency_formatter.dart';
+import '../../utils/input_validators.dart';
 
 class InventoryAuditScreen extends StatefulWidget {
   final BusinessSettings settings;
@@ -205,6 +210,23 @@ class _InventoryAuditScreenState extends State<InventoryAuditScreen>
                           if (mounted) _barcodeFocusNode.requestFocus();
                         });
                       },
+                    ),
+                    const SizedBox(width: 10),
+                    OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: const Color(0xFFDC2626),
+                        side: const BorderSide(color: Color(0xFFDC2626)),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 14, vertical: 12),
+                        shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(8)),
+                      ),
+                      icon: const Icon(Icons.broken_image_outlined, size: 18),
+                      label: Text(
+                          PosLocalization.tr('Record Damage / Loss',
+                              settings: widget.settings),
+                          style: const TextStyle(fontWeight: FontWeight.bold)),
+                      onPressed: _openRecordDamageLossDialog,
                     ),
                     const SizedBox(width: 10),
                     ElevatedButton.icon(
@@ -1046,6 +1068,239 @@ class _InventoryAuditScreenState extends State<InventoryAuditScreen>
               fontWeight: FontWeight.bold,
               color: Color(0xFF059669))),
     );
+  }
+
+  Future<void> _openRecordDamageLossDialog() async {
+    final inStock = _allProducts.where((p) => p.stockQuantity > 0).toList();
+    if (inStock.isEmpty) {
+      AppToast.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('No in-stock products available to write off.'),
+          backgroundColor: Colors.orange,
+        ),
+      );
+      return;
+    }
+
+    Product? selected = inStock.first;
+    final qtyCtrl = TextEditingController(text: '1');
+    final noteCtrl = TextEditingController();
+    String reason = 'Damaged / Broken';
+    bool saving = false;
+    const reasons = [
+      'Damaged / Broken',
+      'Expired',
+      'Spoiled / Leaked',
+      'Transit Damage',
+      'Theft / Shrinkage',
+      'Other Loss',
+    ];
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final currency = widget.settings.currencySymbol;
+
+    try {
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => StatefulBuilder(
+          builder: (ctx, setDlg) {
+            final qty = InputValidators.parseAmount(qtyCtrl.text);
+            final maxQty = selected?.stockQuantity ?? 0.0;
+            final costLoss = qty * (selected?.purchasePrice ?? 0.0);
+            final invalidQty = qty <= 0 || qty > maxQty;
+
+            return AlertDialog(
+              backgroundColor: isDark ? const Color(0xFF1E293B) : Colors.white,
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14)),
+              title: Row(
+                children: [
+                  const Icon(Icons.report_problem_rounded,
+                      color: Color(0xFFDC2626), size: 22),
+                  const SizedBox(width: 10),
+                  Text(
+                    PosLocalization.tr('Record Stock Damage / Loss',
+                        settings: widget.settings),
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w800,
+                      color: isDark ? Colors.white : const Color(0xFF0F172A),
+                    ),
+                  ),
+                ],
+              ),
+              content: SizedBox(
+                width: 480,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    SearchableDropdownField<Product>(
+                      label: 'Product *',
+                      selectedItem: selected,
+                      items: inStock,
+                      labelBuilder: (p) =>
+                          '${p.name} (Stock: ${CurrencyFormatter.count(p.stockQuantity.toInt())} ${p.unit})',
+                      placeholder: 'Select Product...',
+                      searchHint: 'Search product by name or SKU...',
+                      prefixIcon: Icons.inventory_2_outlined,
+                      onChanged: (p) => setDlg(() => selected = p),
+                    ),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: qtyCtrl,
+                            keyboardType: const TextInputType.numberWithOptions(
+                                decimal: true),
+                            inputFormatters: InputValidators.decimalFormatters,
+                            onChanged: (_) => setDlg(() {}),
+                            decoration: InputDecoration(
+                              labelText:
+                                  'Lost Qty * (Max: ${CurrencyFormatter.count(maxQty.toInt())})',
+                              isDense: true,
+                              border: const OutlineInputBorder(),
+                              errorText: qty > maxQty
+                                  ? 'Exceeds available stock'
+                                  : null,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: SmartMenuDropdown<String>(
+                            value: reason,
+                            items: reasons,
+                            labelBuilder: (r) => r,
+                            decoration: const InputDecoration(
+                              labelText: 'Loss Reason *',
+                              isDense: true,
+                              border: OutlineInputBorder(),
+                            ),
+                            onChanged: (v) => setDlg(() => reason = v),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: noteCtrl,
+                      maxLines: 2,
+                      decoration: const InputDecoration(
+                        labelText: 'Details / Remarks (Optional)',
+                        hintText: 'e.g. Broken during unloading, expired batch',
+                        isDense: true,
+                        border: OutlineInputBorder(),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFEF4444).withValues(alpha: 0.1),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(
+                            color: const Color(0xFFEF4444)
+                                .withValues(alpha: 0.35)),
+                      ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          const Text(
+                            'Estimated Cost Loss:',
+                            style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.bold,
+                                color: Color(0xFFEF4444)),
+                          ),
+                          Text(
+                            CurrencyFormatter.exact(costLoss,
+                                currency: currency),
+                            style: const TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w900,
+                                color: Color(0xFFEF4444)),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: saving ? null : () => Navigator.pop(ctx),
+                  child: const Text('Cancel'),
+                ),
+                ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFFDC2626),
+                    foregroundColor: Colors.white,
+                  ),
+                  icon: const Icon(Icons.check_rounded, size: 17),
+                  label: Text(
+                      saving ? 'Recording...' : 'Record Loss & Update Stock'),
+                  onPressed: (saving || selected == null || invalidQty)
+                      ? null
+                      : () async {
+                          setDlg(() => saving = true);
+                          try {
+                            final db = await DatabaseService.initialize();
+                            final prod = selected!;
+                            final refNo = await db.generateNextAdjustmentRef();
+                            final item = StockAdjustmentItem(
+                              productId: prod.id!,
+                              productName: prod.name,
+                              sku: prod.sku,
+                              quantity: qty,
+                              unitPrice: prod.purchasePrice,
+                            );
+                            final fullReason = noteCtrl.text.trim().isNotEmpty
+                                ? '$reason — ${noteCtrl.text.trim()}'
+                                : reason;
+                            await db.createStockAdjustment(StockAdjustment(
+                              refNo: refNo,
+                              locationName: widget.settings.branchName,
+                              adjustmentType: 'abnormal',
+                              totalAmount: costLoss,
+                              reason: fullReason,
+                              date: DateFormat('yyyy-MM-dd HH:mm:ss')
+                                  .format(DateTime.now()),
+                              itemsJson: jsonEncode([item.toMap()]),
+                            ));
+                            if (ctx.mounted) Navigator.pop(ctx);
+                            await _loadInventoryData();
+                            if (mounted) {
+                              AppToast.of(context).showSnackBar(
+                                SnackBar(
+                                  backgroundColor: const Color(0xFF10B981),
+                                  content: Text(
+                                    'Stock loss recorded ($refNo): ${CurrencyFormatter.count(qty.toInt())} ${prod.unit} of "${prod.name}" deducted ($fullReason).',
+                                  ),
+                                ),
+                              );
+                            }
+                          } catch (e) {
+                            setDlg(() => saving = false);
+                            if (mounted) {
+                              AppToast.of(context).showSnackBar(
+                                SnackBar(
+                                    content: Text('Error: $e'),
+                                    backgroundColor: Colors.red),
+                              );
+                            }
+                          }
+                        },
+                ),
+              ],
+            );
+          },
+        ),
+      );
+    } finally {
+      qtyCtrl.dispose();
+      noteCtrl.dispose();
+    }
   }
 
   Widget _metricCard({

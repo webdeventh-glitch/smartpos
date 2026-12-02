@@ -5,6 +5,7 @@ import '../core/money.dart';
 import '../services/app_logger.dart';
 import '../services/auth_service.dart';
 import '../services/database_service.dart';
+import '../utils/currency_formatter.dart';
 
 /// Shared base class for all SQLite domain repositories.
 ///
@@ -354,6 +355,22 @@ abstract class BaseRepository {
 
     final cleanHint = (accountNameHint ?? '').trim();
     if (cleanHint.isNotEmpty) {
+      final typeFilter = m == 'cash'
+          ? "AND LOWER(account_type) = 'cash'"
+          : "AND LOWER(account_type) != 'cash'";
+      final byNameTyped = await txn.query(
+        'payment_accounts',
+        columns: ['id', 'name'],
+        where: 'LOWER(TRIM(name)) = LOWER(TRIM(?)) $typeFilter',
+        whereArgs: [cleanHint],
+        limit: 1,
+      );
+      if (byNameTyped.isNotEmpty) {
+        return (
+          byNameTyped.first['id'] as int?,
+          (byNameTyped.first['name'] as String?) ?? cleanHint,
+        );
+      }
       final byName = await txn.query(
         'payment_accounts',
         columns: ['id', 'name'],
@@ -410,6 +427,37 @@ abstract class BaseRepository {
     return (null, cleanHint.isNotEmpty ? cleanHint : 'Main Bank Account');
   }
 
+  /// When `true` (default in production), prevents any cash drawer or bank
+  /// account from dropping below zero during outgoing payments or transfers.
+  static bool enforceAccountBalanceGuard = true;
+
+  /// Verifies that payment account [accountId] has at least [requiredAmount].
+  Future<void> assertSufficientAccountBalance(
+    DatabaseExecutor txn, {
+    required int accountId,
+    required String accountName,
+    required double requiredAmount,
+  }) async {
+    if (!enforceAccountBalanceGuard || Money.toPaisa(requiredAmount) <= 0) {
+      return;
+    }
+    final rows = await txn.query(
+      'payment_accounts',
+      columns: ['current_balance'],
+      where: 'id = ?',
+      whereArgs: [accountId],
+      limit: 1,
+    );
+    if (rows.isEmpty) return;
+    final currentBal =
+        (rows.first['current_balance'] as num?)?.toDouble() ?? 0.0;
+    if (Money.toPaisa(currentBal) < Money.toPaisa(requiredAmount)) {
+      throw StateError(
+        'Insufficient balance in "$accountName"! Available: ${CurrencyFormatter.exact(currentBal)}, Required: ${CurrencyFormatter.exact(requiredAmount)}. Please deposit funds or choose another account.',
+      );
+    }
+  }
+
   /// Resolves the payment account for [paymentMethod] and atomically applies
   /// [delta] to `payment_accounts.current_balance` (skipping pending cheques
   /// and credit/credit_note methods).
@@ -435,6 +483,14 @@ abstract class BaseRepository {
         Money.toPaisa(delta) != 0 &&
         !isCredit &&
         !(skipBalanceMutationForCheque && isCheque)) {
+      if (delta < 0) {
+        await assertSufficientAccountBalance(
+          txn,
+          accountId: resolved.$1!,
+          accountName: resolved.$2,
+          requiredAmount: Money.round2(-delta),
+        );
+      }
       await txn.rawUpdate(
         'UPDATE payment_accounts SET current_balance = current_balance + ? WHERE id = ?',
         [Money.round2(delta), resolved.$1],

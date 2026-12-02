@@ -1,8 +1,14 @@
+import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:path/path.dart' as p;
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:desktop_starter/models/models.dart';
+import 'package:desktop_starter/services/database_encryption_service.dart';
+import 'package:desktop_starter/services/database_service.dart';
 import 'package:desktop_starter/services/print_service.dart';
 import 'package:desktop_starter/services/thermal_printer_service.dart';
+import 'package:desktop_starter/services/windows_credential_store.dart';
 import 'package:desktop_starter/utils/currency_formatter.dart';
 import 'package:desktop_starter/utils/input_validators.dart';
 
@@ -234,6 +240,82 @@ void main() {
       expect(r2.text, '12,420,000.50');
       expect(InputValidators.parseAmount(r2.text), 12420000.5);
       expect(InputValidators.formatEditableAmount(12420000.0), '12,420,000.00');
+    });
+  });
+
+  group('Account Balance Guard & Cashier RBAC', () {
+    test(
+        'blocks paying 120,000 when Cash Drawer only has 90,000 and allows 50,000',
+        () async {
+      sqfliteFfiInit();
+      WindowsCredentialStore.useInMemoryForTest = true;
+      WindowsCredentialStore.clearTestStore();
+      DatabaseEncryptionService.clearKeyCache();
+      final tmp = Directory.systemTemp.createTempSync('smartpos_bal_guard_');
+      final db = await DatabaseService.initialize(
+        customPath: p.join(tmp.path, 'guard.db'),
+      );
+      try {
+        final accounts = await db.getPaymentAccounts();
+        final cashAcc = accounts.firstWhere(
+          (a) => a.accountType.toLowerCase() == 'cash',
+        );
+        // Deposit 90,000 into Cash Drawer
+        await db.depositToAccount(
+          accountId: cashAcc.id!,
+          amount: 90000.0,
+          note: 'Opening Cash Capital',
+        );
+
+        // Attempting to pay 120,000 expense from 90,000 cash drawer MUST fail!
+        await expectLater(
+          db.addExpense(
+            Expense(
+              title: 'Generator Purchase',
+              category: 'Equipment',
+              amount: 120000.0,
+              paidAmount: 120000.0,
+              date: '2026-12-02 12:00:00',
+              paymentMethod: 'cash',
+              refNo: 'EXP-GUARD-1',
+            ),
+            accountName: cashAcc.name,
+          ),
+          throwsA(isA<StateError>()),
+        );
+
+        // Paying 50,000 succeeds and leaves exactly 40,000
+        await db.addExpense(
+          Expense(
+            title: 'Shop Rent',
+            category: 'Store Rent',
+            amount: 50000.0,
+            paidAmount: 50000.0,
+            date: '2026-12-02 12:05:00',
+            paymentMethod: 'cash',
+            refNo: 'EXP-GUARD-2',
+          ),
+          accountName: cashAcc.name,
+        );
+        final updatedAccounts = await db.getPaymentAccounts();
+        final updatedCash = updatedAccounts.firstWhere(
+          (a) => a.id == cashAcc.id,
+        );
+        expect(updatedCash.currentBalance, closeTo(40000.0, 0.01));
+      } finally {
+        if (db.db.isOpen) await db.db.close();
+        if (tmp.existsSync()) tmp.deleteSync(recursive: true);
+      }
+    });
+
+    test('Cashier role hides reports, accounts, and cost prices', () {
+      final cashierPerms =
+          PermissionCatalog.defaultPermissionsForRole('cashier');
+      expect(cashierPerms, isNot(contains('report.view')));
+      expect(cashierPerms, isNot(contains('account.manage')));
+      expect(cashierPerms, isNot(contains('accounting.view')));
+      expect(cashierPerms, isNot(contains('purchase.view')));
+      expect(cashierPerms, isNot(contains('product.view_cost')));
     });
   });
 }

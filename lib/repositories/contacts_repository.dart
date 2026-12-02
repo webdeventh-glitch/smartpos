@@ -407,6 +407,14 @@ class ContactsRepository extends BaseRepository implements IContactsRepository {
           if (dbName.isNotEmpty) resolvedAccountName = dbName;
           if (!isCheque && resolvedAccountId != null) {
             final delta = isReceive ? amount : -amount;
+            if (delta < 0) {
+              await assertSufficientAccountBalance(
+                txn,
+                accountId: resolvedAccountId,
+                accountName: resolvedAccountName,
+                requiredAmount: amount,
+              );
+            }
             await txn.rawUpdate(
               'UPDATE payment_accounts SET current_balance = current_balance + ? WHERE id = ?',
               [delta, resolvedAccountId],

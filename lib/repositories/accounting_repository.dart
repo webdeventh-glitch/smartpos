@@ -975,6 +975,12 @@ class AccountingRepository extends BaseRepository {
     requirePermission('account.manage');
     return await db.transaction((txn) async {
       await enforceFiscalLock(txn, transfer.date);
+      await assertSufficientAccountBalance(
+        txn,
+        accountId: transfer.fromAccountId,
+        accountName: transfer.fromAccountName,
+        requiredAmount: transfer.amount,
+      );
       final transferId =
           await txn.insert('account_transfers', transfer.toMap());
 
