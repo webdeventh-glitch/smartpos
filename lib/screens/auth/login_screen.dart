@@ -55,33 +55,11 @@ class _LoginScreenState extends State<LoginScreen> {
         setState(() {
           _isAuthenticating = true;
           _loginStatusMessage = PosLocalization.tr(
-              'Verifying security credentials...',
-              settings: widget.settings);
-          _loginProgress = 0.35;
-        });
-
-        await Future.delayed(const Duration(milliseconds: 800));
-        if (!mounted) return;
-        setState(() {
-          _loginStatusMessage = PosLocalization.tr(
-              'Initializing POS Engine & Data Cache...',
-              settings: widget.settings);
-          _loginProgress = 0.75;
-        });
-
-        await Future.delayed(const Duration(milliseconds: 900));
-        if (!mounted) return;
-        setState(() {
-          _loginStatusMessage = PosLocalization.tr(
               'Access Granted! Launching Smart POS...',
               settings: widget.settings);
           _loginProgress = 1.0;
         });
-
-        await Future.delayed(const Duration(milliseconds: 600));
-        if (mounted) {
-          widget.onLoginSuccess();
-        }
+        widget.onLoginSuccess();
       } else {
         if (mounted) {
           setState(() {

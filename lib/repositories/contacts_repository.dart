@@ -339,7 +339,9 @@ class ContactsRepository extends BaseRepository implements IContactsRepository {
     String chequeDueDate = '',
   }) async {
     requirePermission('contact.khata_payment');
+    final nowStr = DateTime.now().toIso8601String();
     await db.transaction((txn) async {
+      await enforceFiscalLock(txn, nowStr);
       final rows = await txn.query('contacts',
           where: 'id = ?', whereArgs: [contactId], limit: 1);
       if (rows.isEmpty) throw Exception('Contact #$contactId not found');
@@ -351,7 +353,6 @@ class ContactsRepository extends BaseRepository implements IContactsRepository {
         [amount, contactId],
       );
 
-      final nowStr = DateTime.now().toIso8601String();
       final actualRef = refNo.isNotEmpty
           ? refNo
           : 'REC-${DateTime.now().millisecondsSinceEpoch}';
@@ -461,7 +462,12 @@ class ContactsRepository extends BaseRepository implements IContactsRepository {
 
   @override
   Future<int> addContactPayment(ContactPayment payment) async {
+    requirePermission('contact.khata_payment');
     return await db.transaction((txn) async {
+      final effectiveDate = payment.date.isNotEmpty
+          ? payment.date
+          : DateTime.now().toIso8601String();
+      await enforceFiscalLock(txn, effectiveDate);
       final paymentId = await txn.insert('contact_payments', payment.toMap());
 
       // Deduct paid amount from contact's outstanding due balance
@@ -622,14 +628,30 @@ class ContactsRepository extends BaseRepository implements IContactsRepository {
   }
 
   Future<int> deletePaymentTransaction(int id) async {
-    return await db
-        .delete('payment_transactions', where: 'id = ?', whereArgs: [id]);
+    requirePermission('contact.khata_payment', anyOf: const ['account.manage']);
+    return await db.transaction((txn) async {
+      final rows = await txn.query('payment_transactions',
+          columns: ['transaction_date'],
+          where: 'id = ?',
+          whereArgs: [id],
+          limit: 1);
+      if (rows.isNotEmpty) {
+        final txnDate = (rows.first['transaction_date'] as String?) ?? '';
+        if (txnDate.isNotEmpty) {
+          await enforceFiscalLock(txn, txnDate);
+        }
+      }
+      return await txn
+          .delete('payment_transactions', where: 'id = ?', whereArgs: [id]);
+    });
   }
 
   // ===================== CONTACT LEDGER & WALK-IN HELPERS =====================
 
   @override
   Future<void> updateContactBalance(int contactId, double deltaAmount) async {
+    requirePermission('contact.khata_payment',
+        anyOf: const ['customer.manage', 'supplier.manage', 'pos.sell']);
     await db.rawUpdate('''
       UPDATE contacts 
       SET balance = balance + ? 
@@ -639,6 +661,7 @@ class ContactsRepository extends BaseRepository implements IContactsRepository {
 
   Future<void> updateContactLoyaltyPoints(
       int contactId, double deltaPoints) async {
+    requirePermission('customer.manage', anyOf: const ['pos.sell']);
     await db.rawUpdate('''
       UPDATE contacts 
       SET loyalty_points = MAX(0.0, COALESCE(loyalty_points, 0.0) + ?) 
@@ -679,6 +702,7 @@ class ContactsRepository extends BaseRepository implements IContactsRepository {
 
   @override
   Future<int> addCustomerGroup(CustomerGroup group) async {
+    requirePermission('customer.manage');
     final map = Map<String, dynamic>.from(group.toMap())..remove('id');
     final id = await db.insert('customer_groups', map);
     await recordActivity(
@@ -696,6 +720,7 @@ class ContactsRepository extends BaseRepository implements IContactsRepository {
 
   @override
   Future<int> updateCustomerGroup(CustomerGroup group) async {
+    requirePermission('customer.manage');
     if (group.id == null) return 0;
     final existing = await getCustomerGroupById(group.id!);
     final map = Map<String, dynamic>.from(group.toMap())..remove('id');
@@ -727,6 +752,7 @@ class ContactsRepository extends BaseRepository implements IContactsRepository {
 
   @override
   Future<int> deleteCustomerGroup(int id) async {
+    requirePermission('customer.manage');
     final existing = await getCustomerGroupById(id);
     final count = await db.transaction((txn) async {
       await txn.rawUpdate(
@@ -754,6 +780,7 @@ class ContactsRepository extends BaseRepository implements IContactsRepository {
 
   @override
   Future<void> assignCustomerToGroup(int contactId, int? groupId) async {
+    requirePermission('customer.manage');
     final existing = await getContactById(contactId);
     await db.update(
       'contacts',

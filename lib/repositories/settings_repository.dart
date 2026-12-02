@@ -1,6 +1,7 @@
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import '../models/models.dart';
 import '../services/database_encryption_service.dart';
+import '../services/qulop_service.dart';
 import 'base_repository.dart';
 
 /// Manages business settings, locations, tax rates, invoice schemes, SMS gateways, and AI settings.
@@ -22,6 +23,12 @@ class SettingsRepository extends BaseRepository {
         (map['sync_api_key'] as String).isNotEmpty) {
       map['sync_api_key'] = await DatabaseEncryptionService.decryptString(
           map['sync_api_key'] as String);
+    }
+    if (map['whatsapp_cloud_token'] is String &&
+        (map['whatsapp_cloud_token'] as String).isNotEmpty) {
+      map['whatsapp_cloud_token'] =
+          await DatabaseEncryptionService.decryptString(
+              map['whatsapp_cloud_token'] as String);
     }
     return BusinessSettings.fromMap(map);
   }
@@ -56,6 +63,11 @@ class SettingsRepository extends BaseRepository {
     if (rawSyncKey.isNotEmpty) {
       map['sync_api_key'] =
           await DatabaseEncryptionService.encryptString(rawSyncKey);
+    }
+    final rawWhatsappToken = (map['whatsapp_cloud_token'] as String? ?? '');
+    if (rawWhatsappToken.isNotEmpty) {
+      map['whatsapp_cloud_token'] =
+          await DatabaseEncryptionService.encryptString(rawWhatsappToken);
     }
     final targetId = settings.id != 0 ? settings.id : current.id;
     map['id'] = targetId;
@@ -92,11 +104,21 @@ class SettingsRepository extends BaseRepository {
     required String purchaseKey,
     String? hardwareId,
   }) async {
+    final cleanKey = QulopService.sanitizeKeyInput(purchaseKey);
+    final cleanHwId = (hardwareId ?? '').trim();
+    final verification = await QulopService.verifyQulopKey(
+      cleanKey,
+      hostMacOverride: cleanHwId.isNotEmpty ? cleanHwId : null,
+    );
+    if (!verification.isValid) {
+      throw StateError(
+        'License activation rejected: ${verification.message}',
+      );
+    }
     final current = await getBusinessSettings();
     final targetId = current.id != 0 ? current.id : 1;
-    final cleanHwId = (hardwareId ?? '').trim();
     final updates = <String, dynamic>{
-      'purchase_key': purchaseKey.trim(),
+      'purchase_key': cleanKey,
       'is_configured': 1,
       if (cleanHwId.startsWith('HWID-')) 'hardware_id': cleanHwId,
     };
@@ -230,6 +252,7 @@ class SettingsRepository extends BaseRepository {
   }
 
   Future<int> addTaxRate(TaxRate taxRate) async {
+    requirePermission('settings.manage');
     final map = taxRate.toMap();
     final id = await db.insert('tax_rates', map);
     await recordActivity(
@@ -242,6 +265,7 @@ class SettingsRepository extends BaseRepository {
   }
 
   Future<void> deleteTaxRate(int id) async {
+    requirePermission('settings.manage');
     final groups = await getTaxGroups();
     for (final group in groups) {
       if (group.subTaxIds.contains(id)) {
@@ -275,6 +299,7 @@ class SettingsRepository extends BaseRepository {
   }
 
   Future<int> addTaxGroup(TaxGroup group) async {
+    requirePermission('settings.manage');
     final rates = await getTaxRates();
     final effective = group.subTaxIds.isNotEmpty
         ? group.computeEffectiveRate(rates)
@@ -297,6 +322,7 @@ class SettingsRepository extends BaseRepository {
   }
 
   Future<void> updateTaxGroup(TaxGroup group) async {
+    requirePermission('settings.manage');
     if (group.id == null) return;
     final rates = await getTaxRates();
     final effective = group.subTaxIds.isNotEmpty
@@ -321,6 +347,7 @@ class SettingsRepository extends BaseRepository {
   }
 
   Future<void> deleteTaxGroup(int id) async {
+    requirePermission('settings.manage');
     final prodRef = await db.rawQuery(
       'SELECT COUNT(*) as c FROM products WHERE tax_group_id = ?',
       [id],
@@ -590,6 +617,7 @@ class SettingsRepository extends BaseRepository {
   }
 
   Future<int> savePrinter(ThermalPrinterConfig printer) async {
+    requirePermission('settings.manage');
     final int savedId = await db.transaction((txn) async {
       if (printer.isDefault) {
         await txn.update('receipt_printers', {'is_default': 0});
@@ -620,6 +648,7 @@ class SettingsRepository extends BaseRepository {
   }
 
   Future<void> setDefaultPrinter(int id) async {
+    requirePermission('settings.manage');
     await db.transaction((txn) async {
       await txn.update('receipt_printers', {'is_default': 0});
       await txn.update(
@@ -638,6 +667,7 @@ class SettingsRepository extends BaseRepository {
   }
 
   Future<void> deletePrinter(int id) async {
+    requirePermission('settings.manage');
     await db.delete('receipt_printers', where: 'id = ?', whereArgs: [id]);
     await recordActivity(
       action: 'deleted',
@@ -668,6 +698,7 @@ class SettingsRepository extends BaseRepository {
   }
 
   Future<int> saveInvoiceLayout(InvoiceLayout layout) async {
+    requirePermission('settings.manage');
     final int savedId = await db.transaction((txn) async {
       if (layout.isDefault) {
         await txn.update('invoice_layouts', {'is_default': 0});
@@ -698,6 +729,7 @@ class SettingsRepository extends BaseRepository {
   }
 
   Future<void> setDefaultInvoiceLayout(int id) async {
+    requirePermission('settings.manage');
     await db.transaction((txn) async {
       await txn.update('invoice_layouts', {'is_default': 0});
       await txn.update(
@@ -716,6 +748,7 @@ class SettingsRepository extends BaseRepository {
   }
 
   Future<void> deleteInvoiceLayout(int id) async {
+    requirePermission('settings.manage');
     await db.delete('invoice_layouts', where: 'id = ?', whereArgs: [id]);
     await recordActivity(
       action: 'deleted',

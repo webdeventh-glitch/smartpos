@@ -98,7 +98,7 @@ class ExpenseRepository extends BaseRepository {
   }
 
   Future<void> updateExpense(Expense expense, {String? paidOn}) async {
-    requirePermission('expense.add');
+    requirePermission('expense.edit', anyOf: const ['expense.add']);
     if (expense.id == null) return;
     await db.transaction((txn) async {
       await enforceFiscalLock(txn, expense.date);

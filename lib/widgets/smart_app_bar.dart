@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../widgets/app_toast.dart';
 import 'package:intl/intl.dart';
 import '../models/models.dart';
+import '../navigation/app_routes.dart';
 import '../services/auth_service.dart';
 import '../services/database_service.dart';
 import '../services/localization_service.dart';
@@ -75,19 +76,25 @@ class _SmartAppBarState extends State<SmartAppBar> {
     final lowStock = await db.getLowStockProducts();
     final expiring = await db.getExpiringProducts(monthsAhead: 6);
     if (mounted) {
+      final activeLocs = locs.where((l) => l.isActive).toList();
+      final baseLocs = activeLocs.isNotEmpty ? activeLocs : locs;
+      final scopedLocs = AuthService.filterAccessibleLocations(
+          AuthService.currentUser, baseLocs);
+      String? forcedLocation;
       setState(() {
         _activeRegister = reg;
-        _locations = locs.where((l) => l.isActive).toList();
-        if (_locations.isEmpty && locs.isNotEmpty) {
-          _locations = locs;
-        }
+        _locations = scopedLocs;
         _alertProducts = lowStock;
         _expiringProducts = expiring;
         if (_locations.isNotEmpty &&
             !_locations.any((l) => l.name == _currentLocation)) {
           _currentLocation = _locations.first.name;
+          forcedLocation = _currentLocation;
         }
       });
+      if (forcedLocation != null && widget.onLocationChanged != null) {
+        widget.onLocationChanged!(forcedLocation!);
+      }
     }
   }
 
@@ -421,6 +428,7 @@ class _SmartAppBarState extends State<SmartAppBar> {
           final isCompact = constraints.maxWidth < 1450;
           final isNarrow = constraints.maxWidth < 1120;
           final showSyncLabel = constraints.maxWidth >= 1490;
+          final user = AuthService.currentUser;
 
           return Row(
             children: [
@@ -572,81 +580,136 @@ class _SmartAppBarState extends State<SmartAppBar> {
                         if (_locations.isNotEmpty)
                           Padding(
                             padding: const EdgeInsets.only(right: 8),
-                            child: SmartPopupMenu<String>(
-                              tooltip: PosLocalization.tr(
-                                  'Switch Active Branch',
-                                  settings: widget.settings),
-                              minWidth: 190,
-                              onSelected: (locName) {
-                                setState(() => _currentLocation = locName);
-                                if (widget.onLocationChanged != null) {
-                                  widget.onLocationChanged!(locName);
-                                }
-                                AppToast.of(context).showSnackBar(
-                                  SnackBar(
-                                    content: Text(PosLocalization.trParams(
-                                      'Switched active branch to {branch}',
-                                      {'branch': locName},
-                                      settings: widget.settings,
-                                    )),
-                                    duration: const Duration(seconds: 1),
-                                    backgroundColor: const Color(0xFF1E293B),
-                                    behavior: SnackBarBehavior.floating,
-                                  ),
-                                );
-                              },
-                              items: _locations
-                                  .map(
-                                    (loc) => SmartPopupMenuItem<String>(
-                                      value: loc.name,
-                                      icon: loc.name == _currentLocation
-                                          ? Icons.check_circle_rounded
-                                          : Icons.store_outlined,
-                                      label: loc.name,
-                                      isSelected: loc.name == _currentLocation,
-                                    ),
-                                  )
-                                  .toList(),
-                              child: Container(
-                                height: 34,
-                                padding:
-                                    const EdgeInsets.symmetric(horizontal: 10),
-                                decoration: BoxDecoration(
-                                  color: isDark
-                                      ? const Color(0xFF0F172A)
-                                      : const Color(0xFFF8FAFC),
-                                  borderRadius: BorderRadius.circular(8),
-                                  border: Border.all(
-                                      color: isDark
-                                          ? const Color(0xFF334155)
-                                          : const Color(0xFFE2E8F0)),
-                                ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    const Icon(Icons.location_on_outlined,
-                                        color: Color(0xFF4F46E5), size: 14),
-                                    const SizedBox(width: 6),
-                                    Text(
-                                      _currentLocation,
-                                      style: TextStyle(
+                            child: (AuthService.canSwitchBranches(user) &&
+                                    _locations.length > 1)
+                                ? SmartPopupMenu<String>(
+                                    tooltip: PosLocalization.tr(
+                                        'Switch Active Branch',
+                                        settings: widget.settings),
+                                    minWidth: 190,
+                                    onSelected: (locName) {
+                                      setState(
+                                          () => _currentLocation = locName);
+                                      if (widget.onLocationChanged != null) {
+                                        widget.onLocationChanged!(locName);
+                                      }
+                                      AppToast.of(context).showSnackBar(
+                                        SnackBar(
+                                          content:
+                                              Text(PosLocalization.trParams(
+                                            'Switched active branch to {branch}',
+                                            {'branch': locName},
+                                            settings: widget.settings,
+                                          )),
+                                          duration: const Duration(seconds: 1),
+                                          backgroundColor:
+                                              const Color(0xFF1E293B),
+                                          behavior: SnackBarBehavior.floating,
+                                        ),
+                                      );
+                                    },
+                                    items: _locations
+                                        .map(
+                                          (loc) => SmartPopupMenuItem<String>(
+                                            value: loc.name,
+                                            icon: loc.name == _currentLocation
+                                                ? Icons.check_circle_rounded
+                                                : Icons.store_outlined,
+                                            label: loc.name,
+                                            isSelected:
+                                                loc.name == _currentLocation,
+                                          ),
+                                        )
+                                        .toList(),
+                                    child: Container(
+                                      height: 34,
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 10),
+                                      decoration: BoxDecoration(
                                         color: isDark
-                                            ? Colors.white
-                                            : const Color(0xFF1E293B),
-                                        fontWeight: FontWeight.w600,
-                                        fontSize: 12,
+                                            ? const Color(0xFF0F172A)
+                                            : const Color(0xFFF8FAFC),
+                                        borderRadius: BorderRadius.circular(8),
+                                        border: Border.all(
+                                            color: isDark
+                                                ? const Color(0xFF334155)
+                                                : const Color(0xFFE2E8F0)),
+                                      ),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          const Icon(Icons.location_on_outlined,
+                                              color: Color(0xFF4F46E5),
+                                              size: 14),
+                                          const SizedBox(width: 6),
+                                          Text(
+                                            _currentLocation,
+                                            style: TextStyle(
+                                              color: isDark
+                                                  ? Colors.white
+                                                  : const Color(0xFF1E293B),
+                                              fontWeight: FontWeight.w600,
+                                              fontSize: 12,
+                                            ),
+                                          ),
+                                          const SizedBox(width: 4),
+                                          Icon(Icons.keyboard_arrow_down,
+                                              color: isDark
+                                                  ? const Color(0xFF94A3B8)
+                                                  : const Color(0xFF64748B),
+                                              size: 16),
+                                        ],
                                       ),
                                     ),
-                                    const SizedBox(width: 4),
-                                    Icon(Icons.keyboard_arrow_down,
+                                  )
+                                : Tooltip(
+                                    message: PosLocalization.tr(
+                                        'Assigned Branch',
+                                        settings: widget.settings),
+                                    child: Container(
+                                      height: 34,
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 10),
+                                      decoration: BoxDecoration(
                                         color: isDark
-                                            ? const Color(0xFF94A3B8)
-                                            : const Color(0xFF64748B),
-                                        size: 16),
-                                  ],
-                                ),
-                              ),
-                            ),
+                                            ? const Color(0xFF0F172A)
+                                            : const Color(0xFFF8FAFC),
+                                        borderRadius: BorderRadius.circular(8),
+                                        border: Border.all(
+                                            color: isDark
+                                                ? const Color(0xFF334155)
+                                                : const Color(0xFFE2E8F0)),
+                                      ),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          const Icon(Icons.location_on_outlined,
+                                              color: Color(0xFF4F46E5),
+                                              size: 14),
+                                          const SizedBox(width: 6),
+                                          Text(
+                                            _currentLocation,
+                                            style: TextStyle(
+                                              color: isDark
+                                                  ? Colors.white
+                                                  : const Color(0xFF1E293B),
+                                              fontWeight: FontWeight.w600,
+                                              fontSize: 12,
+                                            ),
+                                          ),
+                                          if (!AuthService.canSwitchBranches(
+                                              user)) ...[
+                                            const SizedBox(width: 4),
+                                            Icon(Icons.lock_outline_rounded,
+                                                color: isDark
+                                                    ? const Color(0xFF94A3B8)
+                                                    : const Color(0xFF64748B),
+                                                size: 13),
+                                          ],
+                                        ],
+                                      ),
+                                    ),
+                                  ),
                           ),
 
                         // Global Quick Search (Ctrl+K) Pill
@@ -724,71 +787,78 @@ class _SmartAppBarState extends State<SmartAppBar> {
                           ),
 
                         // Cash Register Drawer Status Pill
-                        InkWell(
-                          onTap: () async {
-                            widget.onOpenRegisterDetails();
-                            await _loadRegisterAndLocations();
-                          },
-                          borderRadius: BorderRadius.circular(8),
-                          child: Container(
-                            height: 36,
-                            padding: const EdgeInsets.symmetric(horizontal: 10),
-                            margin: const EdgeInsets.only(right: 8),
-                            decoration: BoxDecoration(
-                              color: isRegisterOpen
-                                  ? (isDark
-                                      ? const Color(0xFF064E3B)
-                                          .withValues(alpha: 0.35)
-                                      : const Color(0xFFF0FDF4))
-                                  : (isDark
-                                      ? const Color(0xFF78350F)
-                                          .withValues(alpha: 0.35)
-                                      : const Color(0xFFFEF3C7)),
-                              borderRadius: BorderRadius.circular(8),
-                              border: Border.all(
+                        if (RoutePermissions.canAccess(
+                              user,
+                              AppRoute.posTerminal,
+                              settings: widget.settings,
+                            ) ||
+                            RoutePermissions.hasPerm(user, 'pos.register'))
+                          InkWell(
+                            onTap: () async {
+                              widget.onOpenRegisterDetails();
+                              await _loadRegisterAndLocations();
+                            },
+                            borderRadius: BorderRadius.circular(8),
+                            child: Container(
+                              height: 36,
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 10),
+                              margin: const EdgeInsets.only(right: 8),
+                              decoration: BoxDecoration(
                                 color: isRegisterOpen
                                     ? (isDark
-                                        ? const Color(0xFF059669)
-                                        : const Color(0xFFBBF7D0))
+                                        ? const Color(0xFF064E3B)
+                                            .withValues(alpha: 0.35)
+                                        : const Color(0xFFF0FDF4))
                                     : (isDark
-                                        ? const Color(0xFFD97706)
-                                        : const Color(0xFFFDE68A)),
+                                        ? const Color(0xFF78350F)
+                                            .withValues(alpha: 0.35)
+                                        : const Color(0xFFFEF3C7)),
+                                borderRadius: BorderRadius.circular(8),
+                                border: Border.all(
+                                  color: isRegisterOpen
+                                      ? (isDark
+                                          ? const Color(0xFF059669)
+                                          : const Color(0xFFBBF7D0))
+                                      : (isDark
+                                          ? const Color(0xFFD97706)
+                                          : const Color(0xFFFDE68A)),
+                                ),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    isRegisterOpen
+                                        ? Icons.savings_outlined
+                                        : Icons.lock_clock_outlined,
+                                    color: isRegisterOpen
+                                        ? const Color(0xFF10B981)
+                                        : const Color(0xFFD97706),
+                                    size: 15,
+                                  ),
+                                  const SizedBox(width: 5),
+                                  Text(
+                                    isRegisterOpen
+                                        ? '${PosLocalization.tr('Cash', settings: widget.settings)}: ${CurrencyFormatter.exact(inHand, currency: '$currency ')}'
+                                        : PosLocalization.tr('Register Closed',
+                                            settings: widget.settings),
+                                    style: TextStyle(
+                                      color: isRegisterOpen
+                                          ? (isDark
+                                              ? const Color(0xFF34D399)
+                                              : const Color(0xFF15803D))
+                                          : (isDark
+                                              ? const Color(0xFFFBBF24)
+                                              : const Color(0xFFB45309)),
+                                      fontWeight: FontWeight.w700,
+                                      fontSize: 12,
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(
-                                  isRegisterOpen
-                                      ? Icons.savings_outlined
-                                      : Icons.lock_clock_outlined,
-                                  color: isRegisterOpen
-                                      ? const Color(0xFF10B981)
-                                      : const Color(0xFFD97706),
-                                  size: 15,
-                                ),
-                                const SizedBox(width: 5),
-                                Text(
-                                  isRegisterOpen
-                                      ? '${PosLocalization.tr('Cash', settings: widget.settings)}: ${CurrencyFormatter.exact(inHand, currency: '$currency ')}'
-                                      : PosLocalization.tr('Register Closed',
-                                          settings: widget.settings),
-                                  style: TextStyle(
-                                    color: isRegisterOpen
-                                        ? (isDark
-                                            ? const Color(0xFF34D399)
-                                            : const Color(0xFF15803D))
-                                        : (isDark
-                                            ? const Color(0xFFFBBF24)
-                                            : const Color(0xFFB45309)),
-                                    fontWeight: FontWeight.w700,
-                                    fontSize: 12,
-                                  ),
-                                ),
-                              ],
-                            ),
                           ),
-                        ),
 
                         // Date & Time Pill (adapts to screen width)
                         if (!isCompact)
@@ -1129,83 +1199,88 @@ class _SmartAppBarState extends State<SmartAppBar> {
                         ),
 
                         // Prominent POS Button
-                        Padding(
-                          padding: const EdgeInsets.only(right: 12),
-                          child: Material(
-                            color: Colors.transparent,
-                            child: InkWell(
-                              onTap: widget.onOpenPos,
-                              borderRadius: BorderRadius.circular(8),
-                              child: Container(
-                                height: 38,
-                                padding:
-                                    const EdgeInsets.symmetric(horizontal: 16),
-                                decoration: BoxDecoration(
-                                  gradient: const LinearGradient(
-                                    colors: [
-                                      Color(0xFF4F46E5),
-                                      Color(0xFF4338CA)
+                        if (RoutePermissions.canAccess(
+                          user,
+                          AppRoute.posTerminal,
+                          settings: widget.settings,
+                        ))
+                          Padding(
+                            padding: const EdgeInsets.only(right: 12),
+                            child: Material(
+                              color: Colors.transparent,
+                              child: InkWell(
+                                onTap: widget.onOpenPos,
+                                borderRadius: BorderRadius.circular(8),
+                                child: Container(
+                                  height: 38,
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 16),
+                                  decoration: BoxDecoration(
+                                    gradient: const LinearGradient(
+                                      colors: [
+                                        Color(0xFF4F46E5),
+                                        Color(0xFF4338CA)
+                                      ],
+                                    ),
+                                    borderRadius: BorderRadius.circular(8),
+                                    boxShadow: const [
+                                      BoxShadow(
+                                        color: Color(0x334F46E5),
+                                        blurRadius: 6,
+                                        offset: Offset(0, 2),
+                                      ),
                                     ],
                                   ),
-                                  borderRadius: BorderRadius.circular(8),
-                                  boxShadow: const [
-                                    BoxShadow(
-                                      color: Color(0x334F46E5),
-                                      blurRadius: 6,
-                                      offset: Offset(0, 2),
-                                    ),
-                                  ],
-                                ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Icon(
-                                      widget.settings.isRestaurant
-                                          ? Icons.table_restaurant_rounded
-                                          : widget.settings.isRepair
-                                              ? Icons.build_circle_outlined
-                                              : widget.settings.isHotel
-                                                  ? Icons.hotel_rounded
-                                                  : widget.settings.isGym
-                                                      ? Icons
-                                                          .fitness_center_rounded
-                                                      : Icons.bolt_rounded,
-                                      color: Colors.amber,
-                                      size: 17,
-                                    ),
-                                    const SizedBox(width: 6),
-                                    Text(
-                                      widget.settings.isRestaurant
-                                          ? 'Tables (POS)'
-                                          : widget.settings.isRepair
-                                              ? 'Jobs (POS)'
-                                              : widget.settings.isHotel
-                                                  ? 'Rooms (POS)'
-                                                  : widget.settings.isGym
-                                                      ? 'Gym (POS)'
-                                                      : 'POS',
-                                      style: const TextStyle(
-                                        color: Colors.white,
-                                        fontWeight: FontWeight.w700,
-                                        fontSize: 13,
-                                        letterSpacing: 0.2,
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        widget.settings.isRestaurant
+                                            ? Icons.table_restaurant_rounded
+                                            : widget.settings.isRepair
+                                                ? Icons.build_circle_outlined
+                                                : widget.settings.isHotel
+                                                    ? Icons.hotel_rounded
+                                                    : widget.settings.isGym
+                                                        ? Icons
+                                                            .fitness_center_rounded
+                                                        : Icons.bolt_rounded,
+                                        color: Colors.amber,
+                                        size: 17,
                                       ),
-                                    ),
-                                    const SizedBox(width: 6),
-                                    const Text(
-                                      'F1',
-                                      style: TextStyle(
-                                        color: Colors.white60,
-                                        fontWeight: FontWeight.w600,
-                                        fontSize: 11,
+                                      const SizedBox(width: 6),
+                                      Text(
+                                        widget.settings.isRestaurant
+                                            ? 'Tables (POS)'
+                                            : widget.settings.isRepair
+                                                ? 'Jobs (POS)'
+                                                : widget.settings.isHotel
+                                                    ? 'Rooms (POS)'
+                                                    : widget.settings.isGym
+                                                        ? 'Gym (POS)'
+                                                        : 'POS',
+                                        style: const TextStyle(
+                                          color: Colors.white,
+                                          fontWeight: FontWeight.w700,
+                                          fontSize: 13,
+                                          letterSpacing: 0.2,
+                                        ),
                                       ),
-                                    ),
-                                  ],
+                                      const SizedBox(width: 6),
+                                      const Text(
+                                        'F1',
+                                        style: TextStyle(
+                                          color: Colors.white60,
+                                          fontWeight: FontWeight.w600,
+                                          fontSize: 11,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
                                 ),
                               ),
                             ),
                           ),
-                        ),
 
                         // Dynamic Profile Pill & Logout Menu
                         ValueListenableBuilder<User?>(
@@ -1303,17 +1378,18 @@ class _SmartAppBarState extends State<SmartAppBar> {
                                               spacing: 6,
                                               runSpacing: 6,
                                               children: [
-                                                'sale.create',
+                                                'pos.sell',
                                                 'sale.delete',
-                                                'quotation.manage',
-                                                'quotation.convert',
-                                                'purchase.manage',
+                                                'product.create',
+                                                'purchase.create',
+                                                'expense.add',
+                                                'report.view',
+                                                'user.manage',
                                                 'settings.manage',
                                               ]
                                                   .where((perm) =>
-                                                      user?.hasPermission(
-                                                          perm) ??
-                                                      true)
+                                                      user != null &&
+                                                      user.hasPermission(perm))
                                                   .map((perm) => Chip(
                                                         visualDensity:
                                                             VisualDensity
@@ -1330,15 +1406,20 @@ class _SmartAppBarState extends State<SmartAppBar> {
                                         ),
                                       ),
                                       actions: [
-                                        TextButton(
-                                          onPressed: () {
-                                            Navigator.pop(ctx);
-                                            widget.onOpenSettings?.call();
-                                          },
-                                          child: Text(PosLocalization.tr(
-                                              'Business Settings',
-                                              settings: widget.settings)),
-                                        ),
+                                        if (RoutePermissions.canAccess(
+                                          user,
+                                          AppRoute.settings,
+                                          settings: widget.settings,
+                                        ))
+                                          TextButton(
+                                            onPressed: () {
+                                              Navigator.pop(ctx);
+                                              widget.onOpenSettings?.call();
+                                            },
+                                            child: Text(PosLocalization.tr(
+                                                'Business Settings',
+                                                settings: widget.settings)),
+                                          ),
                                         ElevatedButton(
                                           onPressed: () => Navigator.pop(ctx),
                                           child: Text(PosLocalization.tr(

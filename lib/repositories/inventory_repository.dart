@@ -255,6 +255,7 @@ class InventoryRepository extends BaseRepository
           where: 'id = ?', whereArgs: [transferId], limit: 1);
       if (rows.isEmpty) return false;
       final transfer = StockTransfer.fromMap(rows.first);
+      await enforceFiscalLock(txn, transfer.date);
       final oldStatus = transfer.status;
       if (oldStatus == newStatus) return true;
 
@@ -378,12 +379,14 @@ class InventoryRepository extends BaseRepository
   }
 
   Future<int> deleteStockTransfer(int id) async {
+    requirePermission('inventory.transfer');
     final deleted = await db.transaction((txn) async {
       final rows = await txn.query('stock_transfers',
           where: 'id = ?', whereArgs: [id], limit: 1);
       final affectedProductIds = <int>{};
       if (rows.isNotEmpty) {
         final transfer = StockTransfer.fromMap(rows.first);
+        await enforceFiscalLock(txn, transfer.date);
         if (transfer.status == 'completed' || transfer.status == 'in_transit') {
           for (final item in transfer.getItems()) {
             affectedProductIds.add(item.productId);
@@ -569,6 +572,7 @@ class InventoryRepository extends BaseRepository
     final safeLocId = locationId > 0 ? locationId : 1;
     final nowStr = DateFormat('yyyy-MM-dd HH:mm:ss').format(DateTime.now());
     final summary = await db.transaction((txn) async {
+      await enforceFiscalLock(txn, nowStr);
       final shrinkageItems = <StockAdjustmentItem>[];
       final surplusItems = <StockAdjustmentItem>[];
       final affectedProductIds = <int>{};
@@ -727,6 +731,8 @@ class InventoryRepository extends BaseRepository
   // ===================== SERIAL NUMBERS & BATCHES (IMEI / EXPIRY FIFO) =====================
 
   Future<int> addProductSerialBatch(ProductSerialBatch item) async {
+    requirePermission('product.edit',
+        anyOf: const ['inventory.adjust', 'purchase.create', 'pos.sell']);
     return await db.insert('product_serials_batches', item.toMap());
   }
 
@@ -777,6 +783,8 @@ class InventoryRepository extends BaseRepository
 
   Future<void> updateProductSerialStatus(int id, String status,
       {int? saleId, int? purchaseId}) async {
+    requirePermission('product.edit',
+        anyOf: const ['inventory.adjust', 'purchase.create', 'pos.sell']);
     final updates = <String, dynamic>{'status': status};
     if (saleId != null) updates['sale_id'] = saleId;
     if (purchaseId != null) updates['purchase_id'] = purchaseId;
@@ -785,6 +793,8 @@ class InventoryRepository extends BaseRepository
   }
 
   Future<int> deleteProductSerialBatch(int id) async {
+    requirePermission('product.edit',
+        anyOf: const ['inventory.adjust', 'purchase.create']);
     return await db
         .delete('product_serials_batches', where: 'id = ?', whereArgs: [id]);
   }
@@ -792,6 +802,7 @@ class InventoryRepository extends BaseRepository
   // ===================== PRODUCT BUNDLES & SYSTEM PACKAGES (SOLAR BOM) =====================
 
   Future<int> addProductBundleItem(ProductBundleItem item) async {
+    requirePermission('product.edit', anyOf: const ['product.create']);
     return await db.insert('product_bundles', item.toMap());
   }
 
@@ -808,6 +819,7 @@ class InventoryRepository extends BaseRepository
 
   Future<void> saveBundleItems(
       int parentProductId, List<ProductBundleItem> items) async {
+    requirePermission('product.edit', anyOf: const ['product.create']);
     await db.transaction((txn) async {
       await txn.delete('product_bundles',
           where: 'parent_product_id = ?', whereArgs: [parentProductId]);
@@ -818,6 +830,7 @@ class InventoryRepository extends BaseRepository
   }
 
   Future<int> deleteBundleItem(int id) async {
+    requirePermission('product.edit', anyOf: const ['product.create']);
     return await db.delete('product_bundles', where: 'id = ?', whereArgs: [id]);
   }
 }

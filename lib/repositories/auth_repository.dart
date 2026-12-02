@@ -29,6 +29,7 @@ class AuthRepository extends BaseRepository {
   }
 
   Future<int> addUser(User user, {bool replaceExisting = false}) async {
+    requirePermission('user.manage');
     final cleanUsername = user.username.trim();
     if (cleanUsername.isEmpty) {
       throw ArgumentError('Username cannot be empty.');
@@ -84,6 +85,7 @@ class AuthRepository extends BaseRepository {
   }
 
   Future<void> updateUser(User user) async {
+    requirePermission('user.manage');
     if (user.id != null) {
       final existingRows = await db.query(
         'users',
@@ -251,7 +253,7 @@ class AuthRepository extends BaseRepository {
   }
 
   Future<int> saveRole(AppRole role) async {
-    requirePermission('role.manage', anyOf: const ['user.manage']);
+    requirePermission('role.manage');
     final id = await db.transaction((txn) async {
       int roleId;
       final normalizedName =
@@ -339,7 +341,7 @@ class AuthRepository extends BaseRepository {
 
   Future<void> setRolePermissions(
       int roleId, List<String> permissionKeys) async {
-    requirePermission('role.manage', anyOf: const ['user.manage']);
+    requirePermission('role.manage');
     await db.transaction((txn) async {
       await txn.delete('role_permissions',
           where: 'role_id = ?', whereArgs: [roleId]);
@@ -360,11 +362,7 @@ class AuthRepository extends BaseRepository {
   }
 
   Future<bool> deleteRole(int roleId) async {
-    final actor = AuthService.currentUser;
-    if (actor != null && !actor.hasPermission('role.manage')) {
-      throw StateError(
-          'Permission denied: "role.manage" is required to delete roles.');
-    }
+    requirePermission('role.manage');
     final rows =
         await db.query('roles', where: 'id = ?', whereArgs: [roleId], limit: 1);
     if (rows.isEmpty) return false;

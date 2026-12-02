@@ -626,29 +626,34 @@ class _SmartSidebarState extends State<SmartSidebar> {
             if (canPrintLabels &&
                 _isModEnabled(BusinessSettings.modulePrintLabels))
               _subItem(title: 'Print Labels', route: AppRoute.printLabels),
-            if (_isModEnabled(BusinessSettings.moduleVariations))
+            if (canRoute(AppRoute.variationTemplates) &&
+                _isModEnabled(BusinessSettings.moduleVariations))
               _subItem(title: 'Variations', route: AppRoute.variationTemplates),
-            if (canAddProduct &&
+            if (canRoute(AppRoute.importProducts) &&
                 _isModEnabled(BusinessSettings.modulePrintLabels))
               _subItem(
                   title: 'Import Products', route: AppRoute.importProducts),
-            if (canSettings &&
+            if (canRoute(AppRoute.sellingPriceGroups) &&
                 _isModEnabled(BusinessSettings.moduleWholesaleTools))
               _subItem(
                   title: 'Price Groups', route: AppRoute.sellingPriceGroups),
-            if ((canSettings || canAddProduct) &&
+            if (canRoute(AppRoute.discountRules) &&
                 _isModEnabled(BusinessSettings.moduleWholesaleTools))
               _subItem(title: 'Discount Rules', route: AppRoute.discountRules),
-            _subItem(title: 'Units', route: AppRoute.units),
-            _subItem(title: 'Categories', route: AppRoute.categories),
-            _subItem(title: 'Brands', route: AppRoute.brands),
-            _subItem(title: 'Warranties', route: AppRoute.warranties),
+            if (canRoute(AppRoute.units))
+              _subItem(title: 'Units', route: AppRoute.units),
+            if (canRoute(AppRoute.categories))
+              _subItem(title: 'Categories', route: AppRoute.categories),
+            if (canRoute(AppRoute.brands))
+              _subItem(title: 'Brands', route: AppRoute.brands),
+            if (canRoute(AppRoute.warranties))
+              _subItem(title: 'Warranties', route: AppRoute.warranties),
           ],
         ],
       ],
 
       // Stock Transfers
-      if (canInventory &&
+      if (canRoute(AppRoute.stockTransfers) &&
           _isModEnabled(BusinessSettings.moduleStockTransfers)) ...[
         _navItem(
           icon: Icons.local_shipping_outlined,
@@ -668,7 +673,8 @@ class _SmartSidebarState extends State<SmartSidebar> {
       ],
 
       // Stock Adjustment
-      if (canInventory && _isModEnabled(BusinessSettings.moduleStockAudit)) ...[
+      if (canRoute(AppRoute.stockAdjustments) &&
+          _isModEnabled(BusinessSettings.moduleStockAudit)) ...[
         _navItem(
           icon: Icons.tune_outlined,
           title: 'Stock Adjustment',
@@ -706,9 +712,11 @@ class _SmartSidebarState extends State<SmartSidebar> {
         ),
         if (!_renderCompact && _sellExpanded) ...[
           if (canSales) _subItem(title: 'All Sales', route: AppRoute.salesList),
-          if (canSales && _isModEnabled(BusinessSettings.moduleWholesaleTools))
+          if (canRoute(AppRoute.salesOrders) &&
+              _isModEnabled(BusinessSettings.moduleWholesaleTools))
             _subItem(title: 'Sales Orders', route: AppRoute.salesOrders),
-          if (canSales && _isModEnabled(BusinessSettings.moduleWholesaleTools))
+          if (canRoute(AppRoute.commissionAgents) &&
+              _isModEnabled(BusinessSettings.moduleWholesaleTools))
             _subItem(
                 title: 'Commission Agents', route: AppRoute.commissionAgents),
           if (canPos)
@@ -733,12 +741,15 @@ class _SmartSidebarState extends State<SmartSidebar> {
           onTapDirect: () => widget.onSelect(AppRoute.purchasesList),
         ),
         if (!_renderCompact && _purchasesExpanded) ...[
-          _subItem(title: 'Purchases List', route: AppRoute.purchasesList),
-          if (_isModEnabled(BusinessSettings.moduleWholesaleTools))
+          if (canRoute(AppRoute.purchasesList))
+            _subItem(title: 'Purchases List', route: AppRoute.purchasesList),
+          if (canRoute(AppRoute.purchaseOrders) &&
+              _isModEnabled(BusinessSettings.moduleWholesaleTools))
             _subItem(title: 'Purchase Orders', route: AppRoute.purchaseOrders),
           if (canAddPurchase)
             _subItem(title: 'Add Purchase', route: AppRoute.addPurchase),
-          if (canAddPurchase && _isModEnabled(BusinessSettings.moduleReturns))
+          if (canRoute(AppRoute.purchaseReturn) &&
+              _isModEnabled(BusinessSettings.moduleReturns))
             _subItem(title: 'Purchase Return', route: AppRoute.purchaseReturn),
         ],
       ],

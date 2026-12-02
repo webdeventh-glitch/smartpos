@@ -54,12 +54,15 @@ class MySqlService {
     String columnDef,
   ) async {
     try {
+      final safeTable = sanitizeDbIdentifier(table);
+      final safeCol = sanitizeDbIdentifier(column);
       final cols =
-          await conn.execute("SHOW COLUMNS FROM `$table` LIKE '$column'");
+          await conn.execute("SHOW COLUMNS FROM `$safeTable` LIKE '$safeCol'");
       if (cols.rows.isEmpty) {
-        await conn
-            .execute("ALTER TABLE `$table` ADD COLUMN `$column` $columnDef");
-        AppLogger.info('MySqlService', 'Added MySQL column $table.$column');
+        await conn.execute(
+            "ALTER TABLE `$safeTable` ADD COLUMN `$safeCol` $columnDef");
+        AppLogger.info(
+            'MySqlService', 'Added MySQL column $safeTable.$safeCol');
       }
     } catch (e, st) {
       AppLogger.warning(
@@ -582,7 +585,8 @@ class MySqlService {
           activeDb = alias;
         }
       }
-      await conn.execute('USE `$activeDb`');
+      final safeActiveDb = sanitizeDbIdentifier(activeDb);
+      await conn.execute('USE `$safeActiveDb`');
       connectionStatus.value = 'Connected ($activeDb)';
 
       // Auto-flush pending sync queue
@@ -637,7 +641,8 @@ class MySqlService {
         }
       }
 
-      await conn.execute('USE `$activeDb`');
+      final safeActiveDb = sanitizeDbIdentifier(activeDb);
+      await conn.execute('USE `$safeActiveDb`');
 
       // Check if business_settings table exists
       final res = await conn.execute("SHOW TABLES LIKE 'business_settings'");
@@ -700,7 +705,8 @@ class MySqlService {
           activeDb = alias;
         }
       }
-      await conn.execute('USE `$activeDb`');
+      final safeActiveDb = sanitizeDbIdentifier(activeDb);
+      await conn.execute('USE `$safeActiveDb`');
 
       // Pull products (protecting local stock when pending local mutations exist
       // or when this machine is the primary local server with an embedded MySQL mirror)

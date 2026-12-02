@@ -159,6 +159,78 @@ class QulopService {
   static final ValueNotifier<QulopStatus?> qulopNotifier =
       ValueNotifier<QulopStatus?>(null);
 
+  /// Clock provider (overridable in tests for deterministic rollback verification).
+  static DateTime Function() nowProvider = DateTime.now;
+
+  static DateTime? _lastSeenAt;
+  static bool _lastSeenLoaded = false;
+
+  @visibleForTesting
+  static String? lastSeenStoragePathOverride;
+
+  @visibleForTesting
+  static void resetClockGuardForTest({DateTime? seedLastSeenAt}) {
+    _lastSeenAt = seedLastSeenAt;
+    _lastSeenLoaded = seedLastSeenAt != null;
+    nowProvider = DateTime.now;
+  }
+
+  static File? _resolveLastSeenFile() {
+    try {
+      if (lastSeenStoragePathOverride != null &&
+          lastSeenStoragePathOverride!.isNotEmpty) {
+        return File(lastSeenStoragePathOverride!);
+      }
+      if (Platform.environment.containsKey('FLUTTER_TEST')) {
+        return null;
+      }
+      final base = Platform.environment['LOCALAPPDATA'] ??
+          Platform.environment['APPDATA'] ??
+          Platform.environment['HOME'];
+      if (base == null || base.trim().isEmpty) return null;
+      final dir = Directory('$base${Platform.pathSeparator}SmartPOS');
+      if (!dir.existsSync()) dir.createSync(recursive: true);
+      return File('${dir.path}${Platform.pathSeparator}.qulop_clock');
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static DateTime? _readLastSeenAt() {
+    if (_lastSeenLoaded) return _lastSeenAt;
+    _lastSeenLoaded = true;
+    try {
+      final f = _resolveLastSeenFile();
+      if (f != null && f.existsSync()) {
+        final raw = f.readAsStringSync().trim();
+        final parsed = DateTime.tryParse(raw);
+        if (parsed != null) {
+          _lastSeenAt = parsed;
+        }
+      }
+    } catch (e, st) {
+      AppLogger.warning(
+          'QulopService', 'Could not read monotonic last_seen_at file', e, st);
+    }
+    return _lastSeenAt;
+  }
+
+  static void _advanceLastSeenAt(DateTime now) {
+    final prev = _readLastSeenAt();
+    if (prev != null && !now.isAfter(prev)) return;
+    _lastSeenAt = now;
+    _lastSeenLoaded = true;
+    try {
+      final f = _resolveLastSeenFile();
+      if (f != null) {
+        f.writeAsStringSync(now.toUtc().toIso8601String(), flush: true);
+      }
+    } catch (e, st) {
+      AppLogger.warning('QulopService',
+          'Could not persist monotonic last_seen_at file', e, st);
+    }
+  }
+
   /// Backward compatibility notifier
   static ValueNotifier<QulopStatus?> get licenseNotifier => qulopNotifier;
 
@@ -431,10 +503,11 @@ class QulopService {
   }
 
   /// Ensures [BusinessSettings.isModuleEnabled] checks active license entitlements live.
+  /// Fails closed when no verified license/trial status has been established.
   static void syncLicenseFeatureGate() {
     BusinessSettings.licenseFeatureGate = (moduleKey) {
       final status = qulopNotifier.value;
-      if (status == null) return true;
+      if (status == null) return false;
       return status.isFeatureLicensed(moduleKey);
     };
   }
@@ -792,10 +865,24 @@ class QulopService {
       }
     }
 
-    final now = DateTime.now();
+    final now = nowProvider();
     final today = DateTime(now.year, now.month, now.day);
 
-    // Anti-Clock Rollback: Check if system clock was moved before license issue date
+    // Anti-Clock Rollback: Check against monotonic last_seen_at watermark and license issue date
+    final lastSeen = _readLastSeenAt();
+    if (lastSeen != null &&
+        detectClockRollback(now, lastKnownActiveDate: lastSeen)) {
+      return QulopStatus(
+        isValid: false,
+        tier: QulopTier.invalid,
+        tierLabel: 'Clock Rollback Detected',
+        message:
+            'System clock has been set backward earlier than last recorded activity (${lastSeen.toIso8601String().split('T').first}). Please correct your system clock.',
+        clientName: clientName,
+        targetMac: targetMac,
+        issueDate: DateTime.tryParse(issueStr),
+      );
+    }
     final issueDate = DateTime.tryParse(issueStr);
     if (issueDate != null &&
         detectClockRollback(now, lastKnownActiveDate: issueDate)) {
@@ -852,6 +939,7 @@ class QulopService {
         qulopTier = QulopTier.yearly;
     }
 
+    _advanceLastSeenAt(now);
     return QulopStatus(
       isValid: true,
       tier: qulopTier,
@@ -901,9 +989,26 @@ class QulopService {
       trialStart = DateTime.now();
     }
 
-    // Anti-Clock Rollback: Check if system clock was rolled back before trial start date
+    // Anti-Clock Rollback: Check against both monotonic last_seen_at and trialStartDate
+    final now = nowProvider();
+    final lastSeen = _readLastSeenAt();
+    if (lastSeen != null &&
+        detectClockRollback(now, lastKnownActiveDate: lastSeen)) {
+      final status = QulopStatus(
+        isValid: false,
+        tier: QulopTier.invalid,
+        tierLabel: 'Clock Rollback Detected',
+        message:
+            'System clock has been set backward earlier than last recorded activity. Please correct your system clock to continue.',
+        clientName: settings.businessName,
+        targetMac: currentMac,
+        issueDate: trialStart,
+      );
+      qulopNotifier.value = status;
+      return status;
+    }
     if (settings.trialStartDate.trim().isNotEmpty &&
-        detectClockRollback(DateTime.now(), lastKnownActiveDate: trialStart)) {
+        detectClockRollback(now, lastKnownActiveDate: trialStart)) {
       final status = QulopStatus(
         isValid: false,
         tier: QulopTier.invalid,
@@ -919,7 +1024,6 @@ class QulopService {
     }
 
     final trialExpiry = trialStart.add(const Duration(days: 30));
-    final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
     final expiryDay =
         DateTime(trialExpiry.year, trialExpiry.month, trialExpiry.day);
@@ -943,6 +1047,7 @@ class QulopService {
       return status;
     }
 
+    _advanceLastSeenAt(now);
     final status = QulopStatus(
       isValid: true,
       tier: QulopTier.trial,

@@ -7,7 +7,6 @@ import '../repositories/base_repository.dart';
 import 'app_logger.dart';
 import 'database_service.dart';
 import 'lan_realtime_service.dart';
-import 'qulop_service.dart';
 
 /// Lightweight embedded REST + WebSocket API service inside Smart POS Desktop.
 /// Enables Secondary LAN Counters (Salesman Counters -> Main Payment Counter)
@@ -172,6 +171,7 @@ class LocalApiService {
     HttpRequest request,
     String configuredKey, {
     bool requireNonEmptyKey = false,
+    bool allowQueryToken = false,
   }) {
     if (configuredKey.isEmpty) {
       if (requireNonEmptyKey) return false;
@@ -181,7 +181,8 @@ class LocalApiService {
     final authHeader =
         request.headers.value(HttpHeaders.authorizationHeader) ?? '';
     final xApiKey = request.headers.value('x-api-key') ?? '';
-    final queryToken = request.uri.queryParameters['token'] ?? '';
+    final queryToken =
+        allowQueryToken ? (request.uri.queryParameters['token'] ?? '') : '';
     final provided = authHeader.toLowerCase().startsWith('bearer ')
         ? authHeader.substring(7).trim()
         : (xApiKey.trim().isNotEmpty ? xApiKey.trim() : queryToken.trim());
@@ -236,7 +237,7 @@ class LocalApiService {
     HttpRequest request,
     String configuredKey,
   ) async {
-    if (!_isAuthorized(request, configuredKey)) {
+    if (!_isAuthorized(request, configuredKey, allowQueryToken: true)) {
       request.response.statusCode = HttpStatus.unauthorized;
       request.response
           .write(jsonEncode({'success': false, 'error': 'Unauthorized'}));
@@ -302,7 +303,6 @@ class LocalApiService {
 
       // Route: GET /health (intentionally unauthenticated health probe)
       if (method == 'GET' && normalizedPath == '/health') {
-        final hwid = await QulopService.getHardwareId();
         await _sendJson(response, HttpStatus.ok, {
           'status': 'ok',
           'app': 'Smart POS',
@@ -311,7 +311,6 @@ class LocalApiService {
               ? DateTime.now().difference(_startedAt!).inSeconds
               : 0,
           'ws_clients': _wsClients.length,
-          'hardware_id': hwid,
           'server_time': DateTime.now().toIso8601String(),
         });
         return;
@@ -696,12 +695,9 @@ class LocalApiService {
         final customerName = data['customer_name'] as String? ?? 'Mobile Order';
         final customerId = data['customer_id'] as int?;
         final locationId = (data['location_id'] as num?)?.toInt() ?? 1;
-        final total = (data['total_amount'] as num?)?.toDouble() ?? 0.0;
-        final subtotal = (data['subtotal'] as num?)?.toDouble() ?? total;
-        final discount = (data['discount'] as num?)?.toDouble() ?? 0.0;
-        final taxAmount = (data['tax_amount'] as num?)?.toDouble() ?? 0.0;
-        final shipping = (data['shipping'] as num?)?.toDouble() ?? 0.0;
-        final paid = (data['paid_amount'] as num?)?.toDouble() ?? total;
+        final rawDiscount = (data['discount'] as num?)?.toDouble() ?? 0.0;
+        final rawTaxAmount = (data['tax_amount'] as num?)?.toDouble() ?? 0.0;
+        final rawShipping = (data['shipping'] as num?)?.toDouble() ?? 0.0;
         final paymentMethod = data['payment_method'] as String? ?? 'cash';
         final saleStatus = data['sale_status'] as String? ?? 'final';
         final itemsData = (data['items'] as List<dynamic>?) ?? [];
@@ -710,56 +706,103 @@ class LocalApiService {
             ?.whereType<Map<String, dynamic>>()
             .toList(growable: false);
 
+        if (itemsData.isEmpty) {
+          await _sendJson(response, HttpStatus.badRequest, {
+            'success': false,
+            'error': 'Order must include at least one item.',
+          });
+          return;
+        }
+
+        // Recompute item prices and order totals authoritatively server-side
+        // so clients cannot tamper with prices or totals.
+        final cartItems = <CartItem>[];
+        double computedSubtotal = 0.0;
+        for (final item in itemsData) {
+          if (item is! Map<String, dynamic>) continue;
+          final prodId = (item['product_id'] as num?)?.toInt();
+          final storedProd =
+              prodId != null ? await db.getProductById(prodId) : null;
+          final qty = (item['quantity'] as num?)?.toDouble() ?? 1.0;
+          if (qty <= 0) {
+            await _sendJson(response, HttpStatus.badRequest, {
+              'success': false,
+              'error': 'Item quantity must be greater than zero.',
+            });
+            return;
+          }
+          final rawMult = (item['unit_multiplier'] as num?)?.toDouble() ?? 1.0;
+          final unitMultiplier = rawMult > 0 ? rawMult : 1.0;
+          final authoritativeUnitPrice = storedProd != null
+              ? (storedProd.sellingPrice * unitMultiplier)
+              : ((item['unit_price'] as num?)?.toDouble() ?? 0.0)
+                  .clamp(0.0, double.infinity);
+          final lineDiscount = ((item['discount'] as num?)?.toDouble() ?? 0.0)
+              .clamp(0.0, double.infinity);
+          final maxLineDiscount = authoritativeUnitPrice * qty;
+          final clampedLineDiscount =
+              lineDiscount > maxLineDiscount ? maxLineDiscount : lineDiscount;
+
+          final cartItem = CartItem(
+            product: storedProd ??
+                Product(
+                  id: prodId,
+                  name: item['product_name'] as String? ?? 'Item',
+                  sku: item['sku'] as String? ?? 'SKU',
+                  barcode: item['barcode'] as String? ?? 'BC',
+                  purchasePrice:
+                      (item['purchase_price'] as num?)?.toDouble() ?? 0.0,
+                  sellingPrice: authoritativeUnitPrice,
+                  stockQuantity: 100.0,
+                ),
+            variationId: (item['variation_id'] as num?)?.toInt(),
+            variationName: item['variation_name'] as String?,
+            selectedUnitName: item['unit_name'] as String?,
+            unitMultiplier: unitMultiplier,
+            quantity: qty,
+            unitPrice: authoritativeUnitPrice,
+            discount: clampedLineDiscount,
+            discountType: item['discount_type'] as String? ?? 'fixed',
+            discountValue: (item['discount_value'] as num?)?.toDouble() ?? 0.0,
+          );
+          cartItems.add(cartItem);
+          computedSubtotal +=
+              (authoritativeUnitPrice * qty) - clampedLineDiscount;
+        }
+
+        computedSubtotal = double.parse(computedSubtotal.toStringAsFixed(2));
+        final clampedOrderDiscount =
+            rawDiscount.clamp(0.0, computedSubtotal).toDouble();
+        final safeTax = rawTaxAmount < 0 ? 0.0 : rawTaxAmount;
+        final safeShipping = rawShipping < 0 ? 0.0 : rawShipping;
+        final computedTotal = double.parse(
+          (computedSubtotal - clampedOrderDiscount + safeTax + safeShipping)
+              .clamp(0.0, double.infinity)
+              .toStringAsFixed(2),
+        );
+        final rawPaid = (data['paid_amount'] as num?)?.toDouble();
+        final paid =
+            (rawPaid ?? computedTotal).clamp(0.0, double.infinity).toDouble();
+
         final invoiceNo = await db.generateNextInvoiceNumber();
         final sale = Sale(
           invoiceNo: invoiceNo,
           customerId: customerId,
           customerName: customerName,
           locationId: locationId,
-          subtotal: subtotal,
-          discount: discount,
-          taxAmount: taxAmount,
-          shipping: shipping,
-          totalAmount: total,
+          subtotal: computedSubtotal,
+          discount: clampedOrderDiscount,
+          taxAmount: safeTax,
+          shipping: safeShipping,
+          totalAmount: computedTotal,
           paidAmount: paid,
           paymentMethod: paymentMethod,
           paymentStatus:
-              paid >= total ? 'paid' : (paid > 0 ? 'partial' : 'due'),
+              paid >= computedTotal ? 'paid' : (paid > 0 ? 'partial' : 'due'),
           saleStatus: saleStatus,
           createdAt: DateTime.now().toIso8601String(),
           note: data['note'] as String? ?? 'Pushed from LAN / Mobile Terminal',
         );
-
-        final cartItems = <CartItem>[];
-        for (final item in itemsData) {
-          final pMap = item as Map<String, dynamic>;
-          final prodId = (pMap['product_id'] as num?)?.toInt();
-          final storedProd =
-              prodId != null ? await db.getProductById(prodId) : null;
-          cartItems.add(CartItem(
-            product: storedProd ??
-                Product(
-                  id: prodId,
-                  name: pMap['product_name'] as String? ?? 'Item',
-                  sku: pMap['sku'] as String? ?? 'SKU',
-                  barcode: pMap['barcode'] as String? ?? 'BC',
-                  purchasePrice:
-                      (pMap['purchase_price'] as num?)?.toDouble() ?? 0.0,
-                  sellingPrice: (pMap['unit_price'] as num?)?.toDouble() ?? 0.0,
-                  stockQuantity: 100.0,
-                ),
-            variationId: (pMap['variation_id'] as num?)?.toInt(),
-            variationName: pMap['variation_name'] as String?,
-            selectedUnitName: pMap['unit_name'] as String?,
-            unitMultiplier:
-                (pMap['unit_multiplier'] as num?)?.toDouble() ?? 1.0,
-            quantity: (pMap['quantity'] as num?)?.toDouble() ?? 1.0,
-            unitPrice: (pMap['unit_price'] as num?)?.toDouble() ?? 0.0,
-            discount: (pMap['discount'] as num?)?.toDouble() ?? 0.0,
-            discountType: pMap['discount_type'] as String? ?? 'fixed',
-            discountValue: (pMap['discount_value'] as num?)?.toDouble() ?? 0.0,
-          ));
-        }
 
         final completed = await BaseRepository.runWithSystemServiceAuth(
           () => db.createSale(
@@ -809,7 +852,7 @@ class LocalApiService {
       AppLogger.error(
           'LocalApiService', 'API request error on $method $path', e, st);
       await _sendJson(response, HttpStatus.internalServerError,
-          {'success': false, 'error': e.toString()});
+          {'success': false, 'error': 'Internal server error'});
     }
   }
 

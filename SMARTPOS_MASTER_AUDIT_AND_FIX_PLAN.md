@@ -78,7 +78,7 @@
 
 ---
 
-## Phase 2: Authentication, RBAC & Security Hardening
+## Phase 2: Authentication, RBAC & Security Hardening ✅ Completed
 
 1. **Fix Role Privilege Escalation & Missing Repository RBAC Guards**:
    - [auth_repository.dart](file:///d:/MEGASync/Coding/flutter/pos/lib/repositories/auth_repository.dart#L27-L347): Require `'role.manage'` only (remove `anyOf: ['user.manage']`) on `saveRole`/`setRolePermissions`; add `requirePermission('user.manage')` on `addUser`/`updateUser`/`deleteUser`; fix fail-open `deleteRole`.

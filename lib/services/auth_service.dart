@@ -116,8 +116,8 @@ class AuthService {
     nowProvider = DateTime.now;
   }
 
-  /// Hashes a password with Argon2id and a unique 16-byte random salt.
-  /// Stored format: `argon2id$v=19$m=4096,t=3,p=1$<saltB64>$<hashB64>`
+  /// Hashes a password with Argon2id (OWASP 19 MiB, t=2, p=1) and a unique 16-byte random salt.
+  /// Stored format: `argon2id$v=19$m=19456,t=2,p=1$<saltB64>$<hashB64>`
   static String hashPassword(String password) {
     final clean = password.trim();
     if (clean.isEmpty) {
@@ -127,8 +127,8 @@ class AuthService {
     final salt = Uint8List.fromList(
       List<int>.generate(16, (_) => rng.nextInt(256)),
     );
-    const memoryPow2 = 12; // 4096 KiB
-    const iterations = 3;
+    const memoryKiB = 19456; // OWASP recommendation: 19 MiB
+    const iterations = 2;
     const lanes = 1;
     const keyLength = 32;
 
@@ -139,17 +139,18 @@ class AuthService {
           salt,
           desiredKeyLength: keyLength,
           iterations: iterations,
-          memoryPowerOf2: memoryPow2,
+          memory: memoryKiB,
           lanes: lanes,
         ),
       );
 
     final hash = derivator.process(Uint8List.fromList(utf8.encode(clean)));
-    return 'argon2id\$v=19\$m=${1 << memoryPow2},t=$iterations,p=$lanes\$${base64Url.encode(salt)}\$${base64Url.encode(hash)}';
+    return 'argon2id\$v=19\$m=$memoryKiB,t=$iterations,p=$lanes\$${base64Url.encode(salt)}\$${base64Url.encode(hash)}';
   }
 
   /// Verifies an input password against an Argon2id stored hash using
   /// constant-time comparison. Never accepts plaintext passwords.
+  /// Enforces strict parameter bounds on `m`, `t`, and `p` to prevent DoS.
   static bool verifyPassword(String inputPassword, String storedHash) {
     final cleanInput = inputPassword.trim();
     final cleanStored = storedHash.trim();
@@ -158,7 +159,7 @@ class AuthService {
 
     try {
       final parts = cleanStored.split('\$');
-      // Expected: ['argon2id', 'v=19', 'm=4096,t=3,p=1', '<saltB64>', '<hashB64>']
+      // Expected: ['argon2id', 'v=19', 'm=19456,t=2,p=1', '<saltB64>', '<hashB64>']
       if (parts.length != 5) return false;
 
       int memoryKiB = 4096;
@@ -174,8 +175,28 @@ class AuthService {
         if (pair[0] == 'p') lanes = v;
       }
 
+      // Upper/lower bounds against memory/CPU exhaustion DoS from tampered hashes
+      if (memoryKiB < 1024 ||
+          memoryKiB > 65536 ||
+          iterations < 1 ||
+          iterations > 10 ||
+          lanes < 1 ||
+          lanes > 4) {
+        AppLogger.warning(
+          'AuthService',
+          'Rejected out-of-bounds Argon2id parameters (m=$memoryKiB, t=$iterations, p=$lanes)',
+        );
+        return false;
+      }
+
       final salt = Uint8List.fromList(base64Url.decode(parts[3]));
       final expectedHash = Uint8List.fromList(base64Url.decode(parts[4]));
+      if (salt.length < 8 ||
+          salt.length > 64 ||
+          expectedHash.length < 16 ||
+          expectedHash.length > 64) {
+        return false;
+      }
 
       final derivator = Argon2BytesGenerator()
         ..init(
@@ -666,6 +687,40 @@ class AuthService {
     currentUserNotifier.value = user;
   }
 
+  /// Returns `true` if [user] is permitted to switch between multiple branches/locations.
+  /// Non-admin users assigned to a specific `branchId` are locked to that branch unless
+  /// granted `settings.manage` or `inventory.transfer`.
+  static bool canSwitchBranches(User? user) {
+    if (user == null) return false;
+    if (user.isSuperAdmin || user.isAdmin) return true;
+    if (user.hasPermission('settings.manage') ||
+        user.hasPermission('inventory.transfer')) {
+      return true;
+    }
+    return user.branchId <= 0;
+  }
+
+  /// Filters [locations] down to the branches [user] is permitted to operate in.
+  static List<BusinessLocation> filterAccessibleLocations(
+    User? user,
+    List<BusinessLocation> locations,
+  ) {
+    if (locations.isEmpty || canSwitchBranches(user)) return locations;
+    final assignedId = user?.branchId;
+    if (assignedId != null && assignedId > 0) {
+      final byId = locations.where((l) => l.id == assignedId).toList();
+      if (byId.isNotEmpty) return byId;
+    }
+    final assignedName = (user?.branchName ?? '').trim().toLowerCase();
+    if (assignedName.isNotEmpty) {
+      final byName = locations
+          .where((l) => l.name.trim().toLowerCase() == assignedName)
+          .toList();
+      if (byName.isNotEmpty) return byName;
+    }
+    return locations.take(1).toList();
+  }
+
   /// Verifies supervisor or admin credentials (password or PIN) to authorize overrides
   /// such as credit limit bypasses, sensitive voids, or discount exceptions.
   /// If [username] is provided, checks that specific user; otherwise checks any active
@@ -730,11 +785,7 @@ class AuthService {
         isAuthorizedRole = hydrated.isSuperAdmin ||
             hydrated.isAdmin ||
             hydrated.isManager ||
-            hydrated.role.toLowerCase() == 'supervisor' ||
-            hydrated.hasPermission('pos.edit_price') ||
-            hydrated.hasPermission('pos.give_discount') ||
-            hydrated.hasPermission('sale.delete') ||
-            hydrated.hasPermission('user.manage');
+            hydrated.role.toLowerCase() == 'supervisor';
       }
       if (!isAuthorizedRole) continue;
 

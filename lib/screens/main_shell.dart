@@ -188,40 +188,26 @@ class _MainShellState extends ConsumerState<MainShell> {
 
   void _onOpenPos({Sale? saleToResume}) {
     final isCompact = MediaQuery.of(context).size.width < 1400;
-    _saleToResumeInPos = saleToResume;
+    final AppRoute targetRoute;
     if (saleToResume != null) {
-      setState(() {
-        ref.read(navigationProvider.notifier).goTo(AppRoute.posTerminal);
-        if (isCompact) _sidebarCollapsed = true;
-      });
-      return;
-    }
-    if (_settings.isRestaurant) {
-      setState(() {
-        ref.read(navigationProvider.notifier).goTo(AppRoute.restaurantCafe);
-        if (isCompact) _sidebarCollapsed = true;
-      });
+      targetRoute = AppRoute.posTerminal;
+    } else if (_settings.isRestaurant) {
+      targetRoute = AppRoute.restaurantCafe;
     } else if (_settings.isRepair) {
-      setState(() {
-        ref.read(navigationProvider.notifier).goTo(AppRoute.repairService);
-        if (isCompact) _sidebarCollapsed = true;
-      });
+      targetRoute = AppRoute.repairService;
     } else if (_settings.isHotel) {
-      setState(() {
-        ref.read(navigationProvider.notifier).goTo(AppRoute.hotelManagement);
-        if (isCompact) _sidebarCollapsed = true;
-      });
+      targetRoute = AppRoute.hotelManagement;
     } else if (_settings.isGym) {
-      setState(() {
-        ref.read(navigationProvider.notifier).goTo(AppRoute.gymFitness);
-        if (isCompact) _sidebarCollapsed = true;
-      });
+      targetRoute = AppRoute.gymFitness;
     } else {
-      setState(() {
-        ref.read(navigationProvider.notifier).goTo(AppRoute.posTerminal);
-        if (isCompact) _sidebarCollapsed = true;
-      });
+      targetRoute = AppRoute.posTerminal;
     }
+    if (!_canAccessRoute(targetRoute)) return;
+    _saleToResumeInPos = saleToResume;
+    setState(() {
+      ref.read(navigationProvider.notifier).goTo(targetRoute);
+      if (isCompact) _sidebarCollapsed = true;
+    });
   }
 
   Future<void> _onOpenRegister() async {
@@ -258,7 +244,7 @@ class _MainShellState extends ConsumerState<MainShell> {
       route,
       settings: _settings,
       enforceConfiguredModulesOnly: true,
-      isEditingProduct: _productToEdit != null,
+      isEditingProduct: _productToEdit != null && !_isDuplicateProduct,
     );
   }
 

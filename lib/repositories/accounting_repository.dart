@@ -974,6 +974,7 @@ class AccountingRepository extends BaseRepository {
   Future<int> transferAccountFunds(AccountTransfer transfer) async {
     requirePermission('account.manage');
     return await db.transaction((txn) async {
+      await enforceFiscalLock(txn, transfer.date);
       final transferId =
           await txn.insert('account_transfers', transfer.toMap());
 
@@ -1012,6 +1013,7 @@ class AccountingRepository extends BaseRepository {
           where: 'id = ?', whereArgs: [transferId], limit: 1);
       if (rows.isEmpty) return false;
       final transfer = AccountTransfer.fromMap(rows.first);
+      await enforceFiscalLock(txn, transfer.date);
 
       // Restore sender balance (add back)
       await txn.rawUpdate(
@@ -1050,7 +1052,11 @@ class AccountingRepository extends BaseRepository {
     required String note,
     String paymentMethod = 'cash',
   }) async {
+    requirePermission('account.manage');
     return await db.transaction((txn) async {
+      final nowDateStr =
+          DateFormat('yyyy-MM-dd HH:mm:ss').format(DateTime.now());
+      await enforceFiscalLock(txn, nowDateStr);
       final accRows = await txn.query('payment_accounts',
           where: 'id = ?', whereArgs: [accountId], limit: 1);
       final accName = accRows.isNotEmpty

@@ -3423,6 +3423,7 @@ class SeederRepository extends BaseRepository {
 
   // ===================== PURGE & MEDICINE DATA SEEDING =====================
   Future<void> purgeAllBusinessData() async {
+    requirePermission('settings.manage');
     try {
       await db.execute('PRAGMA foreign_keys = OFF;');
     } catch (e, st) {
@@ -3493,6 +3494,7 @@ class SeederRepository extends BaseRepository {
   /// Complete Factory Reset: Wipes all business data, clears user credentials, resets settings
   /// to unconfigured so SetupWizardScreen creates the sole new Super Admin cleanly.
   Future<BusinessSettings> factoryResetForNewBusiness() async {
+    requirePermission('settings.manage');
     final prevSuppress = DatabaseService.suppressSync;
     DatabaseService.suppressSync = true;
     try {
@@ -4169,6 +4171,7 @@ class SeederRepository extends BaseRepository {
 
   /// Reset business configuration to trigger first-time installation wizard on next launch
   Future<void> resetToFreshInstallation() async {
+    requirePermission('settings.manage');
     await db.execute("UPDATE business_settings SET is_configured = 0");
   }
 }
