@@ -1734,4 +1734,14 @@ const Map<String, String> i18nExtraAr = {
   'Pay / View Payments': 'دفع / عرض المدفوعات',
   'Add or edit opening stock': 'إضافة أو تعديل الرصيد الافتتاحي',
   'Product stock history': 'سجل مخزون المنتج',
+  'Assigned Branch': 'الفرع المخصص',
+  'Database & Maintenance': 'قاعدة البيانات والصيانة',
+  'Percentage must be between 0 and 100': 'يجب أن تكون النسبة بين 0 و 100',
+  'Cheque number is required': 'رقم الشيك مطلوب',
+  'Bank name is required for cheque payments': 'اسم البنك مطلوب لمدفوعات الشيك',
+  'Start date must be on or before end date':
+      'يجب أن يكون تاريخ البدء قبل أو يساوي تاريخ الانتهاء',
+  'Must be a valid number >= 0': 'أدخل رقماً صالحاً >= 0',
+  'Must be > 0': 'يجب أن يكون أكبر من 0',
+  'Company / Business Name is required.': 'اسم الشركة / النشاط التجاري مطلوب',
 };

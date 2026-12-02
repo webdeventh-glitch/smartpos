@@ -186,6 +186,7 @@ class ThemeService {
           ? MaterialTapTargetSize.padded
           : MaterialTapTargetSize.shrinkWrap,
       fontFamily: 'Segoe UI',
+      fontFamilyFallback: const ['NotoNaskhArabic', 'Tahoma', 'Arial'],
       scaffoldBackgroundColor: const Color(0xFFF8FAFC),
       colorScheme: scheme,
       textTheme: _buildTextTheme(
@@ -382,6 +383,7 @@ class ThemeService {
           ? MaterialTapTargetSize.padded
           : MaterialTapTargetSize.shrinkWrap,
       fontFamily: 'Segoe UI',
+      fontFamilyFallback: const ['NotoNaskhArabic', 'Tahoma', 'Arial'],
       scaffoldBackgroundColor: darkBg,
       colorScheme: scheme,
       textTheme: _buildTextTheme(darkText, darkSubtext),

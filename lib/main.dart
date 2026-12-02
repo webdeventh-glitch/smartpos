@@ -1,12 +1,14 @@
 import 'dart:ui';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'models/models.dart';
 import 'repositories/base_repository.dart';
 import 'services/app_logger.dart';
 import 'services/database_service.dart';
 import 'services/localization_service.dart';
+import 'services/pdf_export_service.dart';
 import 'services/theme_service.dart';
 import 'services/auth_service.dart';
 import 'services/qulop_service.dart';
@@ -63,6 +65,20 @@ class SmartPosApp extends StatelessWidget {
             return MaterialApp(
               title: 'Smart POS System - Advanced ERP & Retail Terminal',
               debugShowCheckedModeBanner: false,
+              localizationsDelegates: const [
+                GlobalMaterialLocalizations.delegate,
+                GlobalWidgetsLocalizations.delegate,
+                GlobalCupertinoLocalizations.delegate,
+              ],
+              supportedLocales: const [
+                Locale('en'),
+                Locale('ur'),
+                Locale('ar'),
+                Locale('fa'),
+                Locale('ps'),
+                Locale('es'),
+                Locale('nl'),
+              ],
               themeMode: currentMode,
               theme: ThemeService.lightTheme,
               darkTheme: ThemeService.darkTheme,
@@ -106,6 +122,7 @@ class _DatabaseInitializerState extends State<_DatabaseInitializer> {
   }
 
   Future<BusinessSettings> _bootstrap() async {
+    await PdfExportService.preloadBundledFonts();
     final dbService = await DatabaseService.initialize();
 
     if (!_handledLaunchResetArg &&

@@ -1732,4 +1732,15 @@ const Map<String, String> i18nExtraUr = {
   'Pay / View Payments': 'ادائیگی کریں / دیکھیں',
   'Add or edit opening stock': 'ابتدائی اسٹاک شامل یا ترمیم کریں',
   'Product stock history': 'پروڈکٹ اسٹاک ہسٹری',
+  'Assigned Branch': 'مقررہ برانچ',
+  'Database & Maintenance': 'ڈیٹا بیس اور مرمت',
+  'Percentage must be between 0 and 100': 'فیصد 0 اور 100 کے درمیان ہونا چاہیے',
+  'Cheque number is required': 'چیک نمبر درج کرنا لازمی ہے',
+  'Bank name is required for cheque payments':
+      'چیک کی ادائیگی کے لیے بینک کا نام لازمی ہے',
+  'Start date must be on or before end date':
+      'شروع کی تاریخ اختتامی تاریخ سے پہلے یا برابر ہونی چاہیے',
+  'Must be a valid number >= 0': 'درست عدد (>= 0) درج کریں',
+  'Must be > 0': '0 سے بڑا عدد درج کریں',
+  'Company / Business Name is required.': 'کمپنی / کاروبار کا نام لازمی ہے',
 };

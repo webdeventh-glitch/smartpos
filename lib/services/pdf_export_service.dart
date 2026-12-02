@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'dart:typed_data';
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:intl/intl.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
@@ -23,6 +24,24 @@ class PdfExportService {
 
   /// Returns `true` when [text] contains Arabic, Urdu, Persian, or Pashto characters.
   static bool containsRtlScript(String text) => _rtlScriptRegex.hasMatch(text);
+
+  /// Preloads bundled Unicode/Arabic/Urdu fonts via Flutter's [rootBundle]
+  /// so Release builds never depend on relative `File('assets/...')` lookups.
+  static Future<void> preloadBundledFonts() async {
+    if (_cachedRegularFont != null) return;
+    try {
+      final regData =
+          await rootBundle.load('assets/fonts/NotoNaskhArabic-Regular.ttf');
+      _cachedRegularFont = pw.Font.ttf(regData);
+    } catch (_) {
+      // Optional bundled asset not present; _resolveUnicodeTheme falls back to system fonts.
+    }
+    try {
+      final boldData =
+          await rootBundle.load('assets/fonts/NotoNaskhArabic-Bold.ttf');
+      _cachedBoldFont = pw.Font.ttf(boldData);
+    } catch (_) {}
+  }
 
   static pw.ThemeData? _resolveUnicodeTheme() {
     if (!_fontLoadAttempted) {

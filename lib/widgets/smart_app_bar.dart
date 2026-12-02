@@ -569,10 +569,10 @@ class _SmartAppBarState extends State<SmartAppBar> {
               // Right-Aligned Action Strip (scales cleanly without clipping Branch pill)
               Expanded(
                 child: Align(
-                  alignment: Alignment.centerRight,
+                  alignment: AlignmentDirectional.centerEnd,
                   child: FittedBox(
                     fit: BoxFit.scaleDown,
-                    alignment: Alignment.centerRight,
+                    alignment: AlignmentDirectional.centerEnd,
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [

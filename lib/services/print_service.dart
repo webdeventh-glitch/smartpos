@@ -61,9 +61,44 @@ class PrintService {
     return null;
   }
 
+  /// Injects `dir="rtl"` and RTL CSS rules into HTML documents whenever the
+  /// active primary language is right-to-left (Urdu, Arabic, Persian, Pashto).
+  static String applyRtlHtmlDirection(
+    String html, {
+    BusinessSettings? settings,
+  }) {
+    final lang = (settings?.activePrimaryLanguage ??
+            PosLocalization.settingsNotifier.value?.activePrimaryLanguage ??
+            'en')
+        .trim()
+        .toLowerCase();
+    if (!PosLocalization.isRtl(lang)) return html;
+
+    var out = html;
+    if (!RegExp(r'<html[^>]*dir\s*=', caseSensitive: false).hasMatch(out)) {
+      out = out.replaceFirst(
+        RegExp(r'<html([^>]*)>', caseSensitive: false),
+        '<html\$1 dir="rtl" lang="$lang">',
+      );
+    }
+    const rtlCss =
+        '<style data-smartpos-rtl="1">body{direction:rtl;text-align:right;font-family:"Noto Naskh Arabic",Tahoma,Arial,sans-serif;}table{direction:rtl;}</style>';
+    if (!out.contains('data-smartpos-rtl')) {
+      if (RegExp(r'</head>', caseSensitive: false).hasMatch(out)) {
+        out = out.replaceFirst(
+          RegExp(r'</head>', caseSensitive: false),
+          '$rtlCss</head>',
+        );
+      } else {
+        out = '$rtlCss$out';
+      }
+    }
+    return out;
+  }
+
   static String _prepareHtmlForHeadlessPdf(String html) {
     // Strip auto-invoking window.print() scripts so headless PDF export never stalls.
-    var cleaned = html.replaceAll(
+    var cleaned = applyRtlHtmlDirection(html).replaceAll(
       RegExp(
         r'<script[^>]*>[\s\S]*?window\.print\s*\(\s*\)[\s\S]*?</script>',
         caseSensitive: false,
