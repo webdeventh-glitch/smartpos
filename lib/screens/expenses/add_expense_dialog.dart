@@ -7,6 +7,7 @@ import '../../services/database_service.dart';
 import '../../services/localization_service.dart';
 import '../../utils/currency_formatter.dart';
 import '../../utils/input_validators.dart';
+import '../../widgets/amount_in_words_preview.dart';
 import '../../widgets/searchable_select_dialog.dart';
 import 'add_expense_screen.dart';
 
@@ -154,7 +155,7 @@ class _AddExpenseDialogState extends State<AddExpenseDialog> {
   Future<void> _saveExpense() async {
     if (!_formKey.currentState!.validate()) return;
 
-    final amount = double.tryParse(_amountCtrl.text.trim()) ?? 0.0;
+    final amount = InputValidators.parseAmount(_amountCtrl.text);
     if (amount <= 0) {
       AppToast.of(context).showSnackBar(
         SnackBar(
@@ -165,8 +166,10 @@ class _AddExpenseDialogState extends State<AddExpenseDialog> {
       return;
     }
 
-    final paid =
-        (double.tryParse(_paidCtrl.text.trim()) ?? amount).clamp(0.0, amount);
+    final paid = (_paidCtrl.text.trim().isEmpty
+            ? amount
+            : InputValidators.parseAmount(_paidCtrl.text))
+        .clamp(0.0, amount);
 
     setState(() => _isSaving = true);
 
@@ -244,8 +247,8 @@ class _AddExpenseDialogState extends State<AddExpenseDialog> {
     final textSecondary =
         isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B);
 
-    final total = double.tryParse(_amountCtrl.text.trim()) ?? 0.0;
-    final paid = double.tryParse(_paidCtrl.text.trim()) ?? 0.0;
+    final total = InputValidators.parseAmount(_amountCtrl.text);
+    final paid = InputValidators.parseAmount(_paidCtrl.text);
     final due = (total - paid) > 0 ? (total - paid) : 0.0;
 
     return Dialog(
@@ -421,15 +424,17 @@ class _AddExpenseDialogState extends State<AddExpenseDialog> {
                                   keyboardType:
                                       const TextInputType.numberWithOptions(
                                           decimal: true),
-                                  inputFormatters: [
-                                    FilteringTextInputFormatter.allow(
-                                        RegExp(r'^\d*\.?\d{0,2}')),
-                                  ],
-                                  validator: (v) =>
-                                      InputValidators.positiveMoney(
-                                    v,
-                                    label: 'Total Amount',
-                                  ),
+                                  inputFormatters:
+                                      InputValidators.currencyInputFormatters,
+                                  validator: (v) {
+                                    final parsed =
+                                        InputValidators.parseAmount(v);
+                                    if (parsed <= 0) {
+                                      return PosLocalization.tr(
+                                          'Total Amount must be > 0');
+                                    }
+                                    return null;
+                                  },
                                   onChanged: (val) {
                                     if (!_paidEditedManually) {
                                       _paidCtrl.text = val;
@@ -466,10 +471,8 @@ class _AddExpenseDialogState extends State<AddExpenseDialog> {
                                   keyboardType:
                                       const TextInputType.numberWithOptions(
                                           decimal: true),
-                                  inputFormatters: [
-                                    FilteringTextInputFormatter.allow(
-                                        RegExp(r'^\d*\.?\d{0,2}')),
-                                  ],
+                                  inputFormatters:
+                                      InputValidators.currencyInputFormatters,
                                   onChanged: (_) {
                                     _paidEditedManually = true;
                                     setState(() {});
@@ -506,6 +509,10 @@ class _AddExpenseDialogState extends State<AddExpenseDialog> {
                             ),
                           ),
                         ],
+                      ),
+                      AmountInWordsPreview(
+                        amount: total,
+                        settings: widget.settings,
                       ),
                       if (due > 0) ...[
                         const SizedBox(height: 6),

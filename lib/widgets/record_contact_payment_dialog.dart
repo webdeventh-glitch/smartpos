@@ -9,6 +9,8 @@ import '../services/number_to_words_service.dart';
 import '../services/regional_data_service.dart';
 import 'smart_menu_dropdown.dart';
 import '../utils/currency_formatter.dart';
+import '../utils/input_validators.dart';
+import 'amount_in_words_preview.dart';
 
 /// Enterprise Add / Record Payment Modal
 /// Supports real-time Amount in Words, Financial Overview Cards,
@@ -95,7 +97,9 @@ class _RecordContactPaymentDialogState
     final defaultAmt = widget.initialAmount ??
         (widget.contact.balance > 0 ? widget.contact.balance : 0.0);
     _amountCtrl = TextEditingController(
-        text: defaultAmt > 0 ? defaultAmt.toStringAsFixed(2) : '');
+        text: defaultAmt > 0
+            ? InputValidators.formatEditableAmount(defaultAmt)
+            : '');
     _noteCtrl = TextEditingController();
 
     _totalDebit = widget.totalDebit;
@@ -187,12 +191,13 @@ class _RecordContactPaymentDialogState
 
   void _setAmount(double val) {
     setState(() {
-      _amountCtrl.text = val > 0 ? val.toStringAsFixed(2) : '';
+      _amountCtrl.text =
+          val > 0 ? InputValidators.formatEditableAmount(val) : '';
     });
   }
 
   Future<void> _savePayment() async {
-    final rawAmt = double.tryParse(_amountCtrl.text.trim()) ?? 0.0;
+    final rawAmt = InputValidators.parseAmount(_amountCtrl.text);
     if (rawAmt <= 0) {
       AppToast.of(context).showSnackBar(
         SnackBar(
@@ -284,7 +289,7 @@ class _RecordContactPaymentDialogState
     final curCode = widget.settings.currencyCode;
     final wordsLang = widget.settings.activePrimaryLanguage;
 
-    final parsedAmount = double.tryParse(_amountCtrl.text.trim()) ?? 0.0;
+    final parsedAmount = InputValidators.parseAmount(_amountCtrl.text);
     final amountWords = NumberToWordsService.convert(
       parsedAmount,
       language: wordsLang,
@@ -970,6 +975,7 @@ class _RecordContactPaymentDialogState
                   controller: _amountCtrl,
                   keyboardType:
                       const TextInputType.numberWithOptions(decimal: true),
+                  inputFormatters: InputValidators.currencyInputFormatters,
                   style: TextStyle(
                       fontWeight: FontWeight.bold,
                       fontSize: 14,
@@ -988,6 +994,11 @@ class _RecordContactPaymentDialogState
               ),
             ],
           ),
+        ),
+        AmountInWordsPreview(
+          amount: InputValidators.parseAmount(_amountCtrl.text),
+          maxAmount: totalDue > 0 ? totalDue : null,
+          settings: widget.settings,
         ),
         if (totalDue > 0) ...[
           const SizedBox(height: 6),

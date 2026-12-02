@@ -31,6 +31,7 @@ class CustomersScreen extends StatefulWidget {
 
 class _CustomersScreenState extends State<CustomersScreen> {
   List<Contact> _customers = [];
+  Contact? _activeLedgerCustomer;
   bool _loading = true;
   String _filter = 'all'; // 'all', 'defaulters', 'over_limit', 'clear'
   String _searchQuery = '';
@@ -423,18 +424,7 @@ class _CustomersScreenState extends State<CustomersScreen> {
   }
 
   Future<void> _openLedgerDialog(Contact customer) async {
-    await Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) => ContactLedgerScreen(
-          contact: customer,
-          contactType: 'customer',
-          settings: widget.settings,
-          onPaymentRecorded: () => _load(),
-        ),
-      ),
-    );
-    _load();
+    setState(() => _activeLedgerCustomer = customer);
   }
 
   void _openReminderDialog(Contact customer) {
@@ -478,6 +468,18 @@ class _CustomersScreenState extends State<CustomersScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (_activeLedgerCustomer != null) {
+      return ContactLedgerScreen(
+        contact: _activeLedgerCustomer!,
+        contactType: 'customer',
+        settings: widget.settings,
+        onPaymentRecorded: _load,
+        onBack: () {
+          setState(() => _activeLedgerCustomer = null);
+          _load();
+        },
+      );
+    }
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final currency = widget.settings.currencySymbol;
     final totalReceivable = _totalReceivable;

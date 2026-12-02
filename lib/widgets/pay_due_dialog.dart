@@ -4,7 +4,9 @@ import '../models/models.dart';
 import '../services/database_service.dart';
 import '../services/localization_service.dart';
 import 'smart_menu_dropdown.dart';
+import 'amount_in_words_preview.dart';
 import '../utils/currency_formatter.dart';
+import '../utils/input_validators.dart';
 
 enum DuePaymentType {
   sale,
@@ -50,14 +52,32 @@ class _PayDueDialogState extends State<PayDueDialog> {
 
   String _paymentMethod = 'cash'; // 'cash', 'card', 'bank_transfer', 'cheque'
   String _accountName = 'Cash Register';
+  List<PaymentAccount> _paymentAccounts = [];
   bool _submitting = false;
   String? _errorMessage;
 
   @override
   void initState() {
     super.initState();
-    _amountController =
-        TextEditingController(text: widget.dueAmount.toStringAsFixed(2));
+    _amountController = TextEditingController(
+      text: InputValidators.formatEditableAmount(widget.dueAmount),
+    );
+    _loadPaymentAccounts();
+  }
+
+  Future<void> _loadPaymentAccounts() async {
+    try {
+      final db = await DatabaseService.initialize();
+      final accounts = await db.getPaymentAccounts();
+      if (mounted && accounts.isNotEmpty) {
+        setState(() {
+          _paymentAccounts = accounts;
+          if (!accounts.any((a) => a.name == _accountName)) {
+            _accountName = accounts.first.name;
+          }
+        });
+      }
+    } catch (_) {}
   }
 
   @override
@@ -69,7 +89,8 @@ class _PayDueDialogState extends State<PayDueDialog> {
   }
 
   double get _enteredAmount =>
-      double.tryParse(_amountController.text.trim()) ?? 0.0;
+      InputValidators.parseAmount(_amountController.text);
+  bool get _isOverpayment => _enteredAmount > (widget.dueAmount + 0.005);
   double get _remainingAfterPayment {
     final rem = widget.dueAmount - _enteredAmount;
     return rem > 0 ? rem : 0.0;
@@ -193,7 +214,7 @@ class _PayDueDialogState extends State<PayDueDialog> {
         onPressed: () {
           setState(() {
             _amountController.text =
-                (widget.dueAmount * ratio).toStringAsFixed(2);
+                InputValidators.formatEditableAmount(widget.dueAmount * ratio);
             _errorMessage = null;
           });
         },
@@ -381,11 +402,14 @@ class _PayDueDialogState extends State<PayDueDialog> {
                 controller: _amountController,
                 keyboardType:
                     const TextInputType.numberWithOptions(decimal: true),
+                inputFormatters: InputValidators.currencyInputFormatters,
                 onChanged: (_) => setState(() => _errorMessage = null),
                 style: TextStyle(
                   fontSize: 20,
                   fontWeight: FontWeight.bold,
-                  color: isDark ? Colors.white : const Color(0xFF0F172A),
+                  color: _isOverpayment
+                      ? const Color(0xFFEF4444)
+                      : (isDark ? Colors.white : const Color(0xFF0F172A)),
                 ),
                 decoration: InputDecoration(
                   prefixText: '$currency ',
@@ -401,11 +425,18 @@ class _PayDueDialogState extends State<PayDueDialog> {
                   enabledBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(10),
                     borderSide: BorderSide(
-                        color: isDark
-                            ? const Color(0xFF334155)
-                            : const Color(0xFFCBD5E1)),
+                        color: _isOverpayment
+                            ? const Color(0xFFEF4444)
+                            : (isDark
+                                ? const Color(0xFF334155)
+                                : const Color(0xFFCBD5E1))),
                   ),
                 ),
+              ),
+              AmountInWordsPreview(
+                amount: _enteredAmount,
+                maxAmount: widget.dueAmount,
+                settings: widget.settings,
               ),
               const SizedBox(height: 8),
 
@@ -495,11 +526,13 @@ class _PayDueDialogState extends State<PayDueDialog> {
                         const SizedBox(height: 6),
                         SmartMenuDropdown<String>(
                           value: _accountName,
-                          items: const [
-                            'Cash Register',
-                            'Main Bank Account',
-                            'Petty Cash',
-                          ],
+                          items: _paymentAccounts.isNotEmpty
+                              ? _paymentAccounts.map((a) => a.name).toList()
+                              : const [
+                                  'Cash Register',
+                                  'Main Bank Account',
+                                  'Petty Cash',
+                                ],
                           decoration: InputDecoration(
                             isDense: true,
                             filled: true,
@@ -508,8 +541,16 @@ class _PayDueDialogState extends State<PayDueDialog> {
                             border: OutlineInputBorder(
                                 borderRadius: BorderRadius.circular(8)),
                           ),
-                          labelBuilder: (val) => PosLocalization.tr(val,
-                              settings: widget.settings),
+                          labelBuilder: (val) {
+                            final acc = _paymentAccounts
+                                .where((a) => a.name == val)
+                                .firstOrNull;
+                            if (acc != null) {
+                              return '${acc.name} (${CurrencyFormatter.exact(acc.currentBalance, currency: currency, settings: widget.settings)})';
+                            }
+                            return PosLocalization.tr(val,
+                                settings: widget.settings);
+                          },
                           onChanged: (val) =>
                               setState(() => _accountName = val),
                         ),
@@ -632,7 +673,10 @@ class _PayDueDialogState extends State<PayDueDialog> {
                               settings: widget.settings),
                       style: const TextStyle(fontWeight: FontWeight.bold),
                     ),
-                    onPressed: _submitting ? null : _submitPayment,
+                    onPressed:
+                        (_submitting || _enteredAmount <= 0 || _isOverpayment)
+                            ? null
+                            : _submitPayment,
                   ),
                 ],
               ),

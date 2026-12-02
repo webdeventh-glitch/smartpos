@@ -947,6 +947,13 @@ class _SmartSidebarState extends State<SmartSidebar> {
             route: AppRoute.accountingCrm,
             isActiveParent: widget.selectedRoute == AppRoute.accountingCrm,
           ),
+        if (canRoute(AppRoute.paymentAccounts))
+          _navItem(
+            icon: Icons.account_balance_wallet_outlined,
+            title: 'Cash & Bank Accounts',
+            route: AppRoute.paymentAccounts,
+            isActiveParent: widget.selectedRoute == AppRoute.paymentAccounts,
+          ),
       ],
 
       // ==========================================

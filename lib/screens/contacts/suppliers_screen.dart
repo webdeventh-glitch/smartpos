@@ -20,6 +20,7 @@ class SuppliersScreen extends StatefulWidget {
 
 class _SuppliersScreenState extends State<SuppliersScreen> {
   List<Contact> _suppliers = [];
+  Contact? _activeLedgerSupplier;
   bool _loading = true;
 
   @override
@@ -443,22 +444,23 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
   }
 
   Future<void> _openSupplierLedgerDialog(Contact supplier) async {
-    await Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) => ContactLedgerScreen(
-          contact: supplier,
-          contactType: 'supplier',
-          settings: widget.settings,
-          onPaymentRecorded: () => _load(),
-        ),
-      ),
-    );
-    _load();
+    setState(() => _activeLedgerSupplier = supplier);
   }
 
   @override
   Widget build(BuildContext context) {
+    if (_activeLedgerSupplier != null) {
+      return ContactLedgerScreen(
+        contact: _activeLedgerSupplier!,
+        contactType: 'supplier',
+        settings: widget.settings,
+        onPaymentRecorded: _load,
+        onBack: () {
+          setState(() => _activeLedgerSupplier = null);
+          _load();
+        },
+      );
+    }
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final currency = widget.settings.currencySymbol;
     final totalPayable = _suppliers.fold(0.0, (sum, s) => sum + s.balance);
@@ -775,6 +777,7 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
                                                         (s.balance).toDouble(),
                                                         currency: currency)
                                                     : '$currency 0.00',
+                                                softWrap: false,
                                                 style: TextStyle(
                                                   fontWeight: FontWeight.bold,
                                                   color: s.balance > 0

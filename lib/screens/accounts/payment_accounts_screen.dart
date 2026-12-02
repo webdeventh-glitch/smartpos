@@ -24,6 +24,10 @@ class _PaymentAccountsScreenState extends State<PaymentAccountsScreen>
   late TabController _tabController;
   List<PaymentAccount> _accounts = [];
   List<AccountTransfer> _transfers = [];
+  Map<int, Map<String, double>> _accountFlows = {};
+  double _totalReceived = 0.0;
+  double _totalPurchaseOut = 0.0;
+  double _totalExpenseOut = 0.0;
   bool _loading = true;
 
   @override
@@ -43,10 +47,60 @@ class _PaymentAccountsScreenState extends State<PaymentAccountsScreen>
     final db = await DatabaseService.initialize();
     final accs = await db.getPaymentAccounts();
     final trfs = await db.getAccountTransfers();
+    final flows = <int, Map<String, double>>{};
+    double grandReceived = 0.0;
+    double grandPurchaseOut = 0.0;
+    double grandExpenseOut = 0.0;
+
+    for (final a in accs) {
+      if (a.id == null) continue;
+      try {
+        final stmt = await db.getPaymentAccountStatement(
+          accountId: a.id!,
+          accountName: a.name,
+        );
+        final rows = (stmt['entries'] as List<dynamic>?) ?? const [];
+        double rec = 0.0;
+        double paid = 0.0;
+        double pur = 0.0;
+        double exp = 0.0;
+        for (final r in rows) {
+          if (r is! Map) continue;
+          final type = (r['type'] ?? '').toString().toLowerCase();
+          final debit = (r['debit'] as num?)?.toDouble() ?? 0.0;
+          final credit = (r['credit'] as num?)?.toDouble() ?? 0.0;
+          if (debit > 0) {
+            rec += debit;
+            if (type != 'transfer_in') grandReceived += debit;
+          }
+          if (credit > 0) {
+            paid += credit;
+            if (type == 'expense') {
+              exp += credit;
+              grandExpenseOut += credit;
+            } else if (type == 'purchase' || type == 'supplier_payment') {
+              pur += credit;
+              grandPurchaseOut += credit;
+            }
+          }
+        }
+        flows[a.id!] = {
+          'received': rec,
+          'paidOut': paid,
+          'purchaseOut': pur,
+          'expenseOut': exp,
+        };
+      } catch (_) {}
+    }
+
     if (mounted) {
       setState(() {
         _accounts = accs;
         _transfers = trfs;
+        _accountFlows = flows;
+        _totalReceived = grandReceived;
+        _totalPurchaseOut = grandPurchaseOut;
+        _totalExpenseOut = grandExpenseOut;
         _loading = false;
       });
     }
@@ -1093,16 +1147,27 @@ class _PaymentAccountsScreenState extends State<PaymentAccountsScreen>
             Row(
               children: [
                 _mini(
-                    'Total Liquid Assets',
+                    'Total Cash & Bank Balance',
                     CurrencyFormatter.exact((totalFunds).toDouble(),
                         currency: currency),
                     const Color(0xFF4F46E5)),
-                const SizedBox(width: 14),
-                _mini('Active Accounts', '${_accounts.length}',
+                const SizedBox(width: 12),
+                _mini(
+                    'Total Received (Inflow)',
+                    CurrencyFormatter.exact(_totalReceived, currency: currency),
                     const Color(0xFF10B981)),
-                const SizedBox(width: 14),
-                _mini('Inter-Account Transfers', '${_transfers.length}',
-                    const Color(0xFF7C3AED)),
+                const SizedBox(width: 12),
+                _mini(
+                    'Paid for Purchases',
+                    CurrencyFormatter.exact(_totalPurchaseOut,
+                        currency: currency),
+                    const Color(0xFFD97706)),
+                const SizedBox(width: 12),
+                _mini(
+                    'Paid for Expenses',
+                    CurrencyFormatter.exact(_totalExpenseOut,
+                        currency: currency),
+                    const Color(0xFFEF4444)),
               ],
             ),
             const SizedBox(height: 20),
@@ -1134,9 +1199,13 @@ class _PaymentAccountsScreenState extends State<PaymentAccountsScreen>
                         // Tab 1: Accounts List
                         Container(
                           decoration: BoxDecoration(
-                            color: Colors.white,
+                            color:
+                                isDark ? const Color(0xFF1E293B) : Colors.white,
                             borderRadius: BorderRadius.circular(10),
-                            border: Border.all(color: const Color(0xFFE2E8F0)),
+                            border: Border.all(
+                                color: isDark
+                                    ? const Color(0xFF334155)
+                                    : const Color(0xFFE2E8F0)),
                           ),
                           child: _accounts.isEmpty
                               ? Center(
@@ -1146,7 +1215,9 @@ class _PaymentAccountsScreenState extends State<PaymentAccountsScreen>
                                   scrollDirection: Axis.horizontal,
                                   child: DataTable(
                                     headingRowColor: WidgetStateProperty.all(
-                                        const Color(0xFFF8FAFC)),
+                                        isDark
+                                            ? const Color(0xFF0F172A)
+                                            : const Color(0xFFF8FAFC)),
                                     columns: [
                                       DataColumn(
                                           label: Text(
@@ -1177,13 +1248,22 @@ class _PaymentAccountsScreenState extends State<PaymentAccountsScreen>
                                       DataColumn(
                                           label: Text(
                                               PosLocalization.tr(
+                                                  'RECEIVED (IN)'),
+                                              style: const TextStyle(
+                                                  fontWeight: FontWeight.bold,
+                                                  color: Color(0xFF10B981)))),
+                                      DataColumn(
+                                          label: Text(
+                                              PosLocalization.tr(
+                                                  'PAID OUT (EXP/PUR)'),
+                                              style: const TextStyle(
+                                                  fontWeight: FontWeight.bold,
+                                                  color: Color(0xFFEF4444)))),
+                                      DataColumn(
+                                          label: Text(
+                                              PosLocalization.tr(
                                                   'CURRENT BALANCE'),
                                               style: const TextStyle(
-                                                  fontWeight:
-                                                      FontWeight.bold))),
-                                      const DataColumn(
-                                          label: Text('NOTE',
-                                              style: TextStyle(
                                                   fontWeight:
                                                       FontWeight.bold))),
                                       DataColumn(
@@ -1195,6 +1275,10 @@ class _PaymentAccountsScreenState extends State<PaymentAccountsScreen>
                                     ],
                                     rows: _accounts.map((a) {
                                       final isCash = a.accountType == 'cash';
+                                      final flow =
+                                          _accountFlows[a.id] ?? const {};
+                                      final rec = flow['received'] ?? 0.0;
+                                      final paid = flow['paidOut'] ?? 0.0;
                                       return DataRow(cells: [
                                         DataCell(
                                           Row(
@@ -1238,19 +1322,32 @@ class _PaymentAccountsScreenState extends State<PaymentAccountsScreen>
                                             style:
                                                 const TextStyle(fontSize: 12))),
                                         DataCell(Text(
+                                          CurrencyFormatter.exact(rec,
+                                              currency: currency),
+                                          style: const TextStyle(
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.bold,
+                                              color: Color(0xFF10B981)),
+                                        )),
+                                        DataCell(Text(
+                                          CurrencyFormatter.exact(paid,
+                                              currency: currency),
+                                          style: const TextStyle(
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.bold,
+                                              color: Color(0xFFEF4444)),
+                                        )),
+                                        DataCell(Text(
                                           CurrencyFormatter.exact(
                                               (a.currentBalance).toDouble(),
                                               currency: currency),
-                                          style: const TextStyle(
+                                          style: TextStyle(
                                               fontWeight: FontWeight.w900,
-                                              color: Color(0xFF0F172A),
+                                              color: a.currentBalance < 0
+                                                  ? const Color(0xFFEF4444)
+                                                  : textPrimary,
                                               fontSize: 13),
                                         )),
-                                        DataCell(Text(
-                                            a.note.isNotEmpty ? a.note : '-',
-                                            style: const TextStyle(
-                                                fontSize: 12,
-                                                color: Color(0xFF64748B)))),
                                         DataCell(
                                           Row(
                                             mainAxisSize: MainAxisSize.min,
@@ -1358,9 +1455,13 @@ class _PaymentAccountsScreenState extends State<PaymentAccountsScreen>
                         // Tab 2: Transfers History
                         Container(
                           decoration: BoxDecoration(
-                            color: Colors.white,
+                            color:
+                                isDark ? const Color(0xFF1E293B) : Colors.white,
                             borderRadius: BorderRadius.circular(10),
-                            border: Border.all(color: const Color(0xFFE2E8F0)),
+                            border: Border.all(
+                                color: isDark
+                                    ? const Color(0xFF334155)
+                                    : const Color(0xFFE2E8F0)),
                           ),
                           child: _transfers.isEmpty
                               ? Center(
@@ -1370,7 +1471,9 @@ class _PaymentAccountsScreenState extends State<PaymentAccountsScreen>
                                   scrollDirection: Axis.horizontal,
                                   child: DataTable(
                                     headingRowColor: WidgetStateProperty.all(
-                                        const Color(0xFFF8FAFC)),
+                                        isDark
+                                            ? const Color(0xFF0F172A)
+                                            : const Color(0xFFF8FAFC)),
                                     columns: [
                                       const DataColumn(
                                           label: Text('DATE',

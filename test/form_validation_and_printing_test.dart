@@ -208,5 +208,32 @@ void main() {
       expect(CurrencyFormatter.count(12500), '12,500');
       expect(CurrencyFormatter.number(45889000.0), '45,889,000.00');
     });
+
+    test(
+        'CurrencyInputFormatter inserts commas live and parseAmount reads them',
+        () {
+      final fmt = InputValidators.currencyInputFormatter;
+      final r1 = fmt.formatEditUpdate(
+        const TextEditingValue(text: '500000'),
+        const TextEditingValue(
+          text: '5000000',
+          selection: TextSelection.collapsed(offset: 7),
+        ),
+      );
+      expect(r1.text, '5,000,000');
+      expect(r1.selection.baseOffset, 9);
+      expect(InputValidators.parseAmount(r1.text), 5000000.0);
+
+      final r2 = fmt.formatEditUpdate(
+        const TextEditingValue(text: '12,420,000'),
+        const TextEditingValue(
+          text: '12,420,000.50',
+          selection: TextSelection.collapsed(offset: 13),
+        ),
+      );
+      expect(r2.text, '12,420,000.50');
+      expect(InputValidators.parseAmount(r2.text), 12420000.5);
+      expect(InputValidators.formatEditableAmount(12420000.0), '12,420,000.00');
+    });
   });
 }

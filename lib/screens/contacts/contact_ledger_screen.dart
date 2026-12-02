@@ -17,6 +17,7 @@ class ContactLedgerScreen extends StatefulWidget {
   final String contactType; // 'customer' or 'supplier'
   final BusinessSettings settings;
   final VoidCallback? onPaymentRecorded;
+  final VoidCallback? onBack;
 
   const ContactLedgerScreen({
     super.key,
@@ -24,6 +25,7 @@ class ContactLedgerScreen extends StatefulWidget {
     required this.contactType,
     required this.settings,
     this.onPaymentRecorded,
+    this.onBack,
   });
 
   @override
@@ -751,7 +753,11 @@ class _ContactLedgerScreenState extends State<ContactLedgerScreen> {
           tooltip: 'Back to ${isCustomer ? "Customers" : "Suppliers"}',
           onPressed: () {
             widget.onPaymentRecorded?.call();
-            Navigator.pop(context);
+            if (widget.onBack != null) {
+              widget.onBack!();
+            } else {
+              Navigator.pop(context);
+            }
           },
         ),
         titleSpacing: 0,
@@ -1914,11 +1920,10 @@ class _ContactLedgerScreenState extends State<ContactLedgerScreen> {
             LayoutBuilder(
               builder: (context, constraints) {
                 final double tableWidth =
-                    math.max(constraints.maxWidth, 1050.0);
+                    math.max(constraints.maxWidth, 1180.0);
                 return Scrollbar(
                   controller: _tableHorizontalScroll,
-                  thumbVisibility: true,
-                  trackVisibility: true,
+                  thumbVisibility: false,
                   interactive: true,
                   thickness: 8,
                   radius: const Radius.circular(4),
@@ -1934,10 +1939,10 @@ class _ContactLedgerScreenState extends State<ContactLedgerScreen> {
                           1: FlexColumnWidth(1.6), // DATE & TIME
                           2: FlexColumnWidth(1.3), // TYPE
                           3: FlexColumnWidth(1.4), // REF #
-                          4: FlexColumnWidth(2.8), // NARRATION & DETAILS
-                          5: FlexColumnWidth(1.3), // DEBIT
-                          6: FlexColumnWidth(1.3), // CREDIT
-                          7: FlexColumnWidth(1.6), // RUNNING BALANCE
+                          4: FlexColumnWidth(2.6), // NARRATION & DETAILS
+                          5: FlexColumnWidth(1.4), // DEBIT
+                          6: FlexColumnWidth(1.4), // CREDIT
+                          7: FlexColumnWidth(2.0), // RUNNING BALANCE
                           8: FlexColumnWidth(0.8), // ACTION
                         },
                         defaultVerticalAlignment:
@@ -2123,8 +2128,11 @@ class _ContactLedgerScreenState extends State<ContactLedgerScreen> {
                                   ),
                                 ),
                                 _tableCell(
-                                  Row(
-                                    mainAxisSize: MainAxisSize.min,
+                                  Wrap(
+                                    spacing: 4,
+                                    runSpacing: 2,
+                                    crossAxisAlignment:
+                                        WrapCrossAlignment.center,
                                     children: [
                                       Text(
                                         CurrencyFormatter.exact(
@@ -2135,7 +2143,6 @@ class _ContactLedgerScreenState extends State<ContactLedgerScreen> {
                                             fontSize: 12,
                                             color: balColor),
                                       ),
-                                      const SizedBox(width: 4),
                                       Container(
                                         padding: const EdgeInsets.symmetric(
                                             horizontal: 4, vertical: 1),

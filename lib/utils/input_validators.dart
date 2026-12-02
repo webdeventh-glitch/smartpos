@@ -1,4 +1,5 @@
 import 'package:flutter/services.dart';
+import 'package:intl/intl.dart';
 import '../services/localization_service.dart';
 
 /// Shared input formatters and localized form validators for numeric, contact,
@@ -87,6 +88,83 @@ class InputValidators {
       [titleCaseFormatter];
 
   static List<TextInputFormatter> get decimalFormatters => [decimalFormatter];
+
+  static final NumberFormat _editableIntFmt = NumberFormat('#,##0', 'en_US');
+  static final NumberFormat _editableDecFmt = NumberFormat('#,##0.00', 'en_US');
+
+  /// Parses a currency or decimal input string that may contain commas/spaces.
+  static double parseAmount(String? raw) {
+    if (raw == null) return 0.0;
+    final cleaned = raw.replaceAll(',', '').trim();
+    return double.tryParse(cleaned) ?? 0.0;
+  }
+
+  /// Formats a numeric amount with commas for pre-filling editable money inputs.
+  static String formatEditableAmount(double amount) {
+    if (amount == 0) return '0.00';
+    return _editableDecFmt.format(amount);
+  }
+
+  /// Live input formatter that inserts thousand-separator commas while typing
+  /// (e.g. `5000000` -> `5,000,000`, `5000000.5` -> `5,000,000.5`) while
+  /// preserving cursor position accurately.
+  static final TextInputFormatter currencyInputFormatter =
+      TextInputFormatter.withFunction((oldValue, newValue) {
+    final raw = newValue.text;
+    if (raw.isEmpty) return newValue;
+
+    // Strip commas and validate allowed decimal characters
+    final stripped = raw.replaceAll(',', '');
+    if (!RegExp(r'^\d*\.?\d{0,2}$').hasMatch(stripped)) {
+      return oldValue;
+    }
+
+    // Count how many non-comma digits/dots existed before the cursor
+    final cursorPos = newValue.selection.baseOffset.clamp(0, raw.length);
+    int nonCommaBeforeCursor = 0;
+    for (int i = 0; i < cursorPos; i++) {
+      if (raw[i] != ',') nonCommaBeforeCursor++;
+    }
+
+    final dotIdx = stripped.indexOf('.');
+    final intPart = dotIdx == -1 ? stripped : stripped.substring(0, dotIdx);
+    final decPart = dotIdx == -1 ? '' : stripped.substring(dotIdx);
+
+    String formattedInt;
+    if (intPart.isEmpty) {
+      formattedInt = dotIdx == -1 ? '' : '0';
+    } else {
+      final parsedInt = int.tryParse(intPart);
+      formattedInt =
+          parsedInt != null ? _editableIntFmt.format(parsedInt) : intPart;
+    }
+
+    final formatted = '$formattedInt$decPart';
+
+    // Map cursor back to the matching position in the formatted string
+    int newCursor = formatted.length;
+    int seen = 0;
+    for (int i = 0; i < formatted.length; i++) {
+      if (seen == nonCommaBeforeCursor) {
+        newCursor = i;
+        break;
+      }
+      if (formatted[i] != ',') seen++;
+    }
+    if (seen < nonCommaBeforeCursor) {
+      newCursor = formatted.length;
+    }
+
+    return TextEditingValue(
+      text: formatted,
+      selection: TextSelection.collapsed(
+        offset: newCursor.clamp(0, formatted.length),
+      ),
+    );
+  });
+
+  static List<TextInputFormatter> get currencyInputFormatters =>
+      [currencyInputFormatter];
 
   static List<TextInputFormatter> get integerFormatters => [integerFormatter];
 
