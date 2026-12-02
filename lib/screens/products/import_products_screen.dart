@@ -1,8 +1,10 @@
+import 'dart:io';
 import 'dart:math';
 import 'package:flutter/material.dart';
 import '../../models/models.dart';
 import '../../services/database_service.dart';
 import '../../services/localization_service.dart';
+import '../../services/regional_data_service.dart';
 
 class ImportProductsScreen extends StatefulWidget {
   final BusinessSettings settings;
@@ -342,8 +344,45 @@ Sony WH-1000XM5,Electronics,Sony,Pc,ELEC-503,260.00,20,312.00,10,2''';
                         fontSize: 13, color: textSecondary, height: 1.5),
                   ),
                   const SizedBox(height: 16),
-                  Row(
+                  Wrap(
+                    spacing: 10,
+                    runSpacing: 8,
                     children: [
+                      ElevatedButton.icon(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFF4F46E5),
+                          foregroundColor: Colors.white,
+                          elevation: 0,
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(8)),
+                        ),
+                        onPressed: () async {
+                          final picked = await NativeFileHelper.pickCustomFile(
+                            title: 'Select CSV File to Import',
+                            filter:
+                                'CSV Files (*.csv;*.txt)|*.csv;*.txt|All Files (*.*)|*.*',
+                          );
+                          if (picked != null && mounted) {
+                            try {
+                              final text = await File(picked).readAsString();
+                              setState(() {
+                                _csvInputCtrl.text = text;
+                                _statusMessage = null;
+                              });
+                              _parseCsv(text);
+                            } catch (e) {
+                              if (mounted) {
+                                setState(() {
+                                  _isSuccess = false;
+                                  _statusMessage = 'Could not read file: $e';
+                                });
+                              }
+                            }
+                          }
+                        },
+                        icon: const Icon(Icons.folder_open_rounded, size: 16),
+                        label: Text(PosLocalization.tr('Browse .CSV File')),
+                      ),
                       OutlinedButton.icon(
                         style: OutlinedButton.styleFrom(
                           foregroundColor: const Color(0xFF4F46E5),

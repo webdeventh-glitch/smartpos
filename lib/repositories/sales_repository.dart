@@ -2683,15 +2683,37 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
   // ===================== SALES RETURNS =====================
   Future<List<SaleReturn>> getSaleReturns() async {
     final rows = await db.query('sale_returns', orderBy: 'id DESC');
-    final List<SaleReturn> list = [];
-    for (final r in rows) {
-      final retId = r['id'] as int;
-      final itemRows = await db.query('sale_return_items',
-          where: 'return_id = ?', whereArgs: [retId]);
-      final items = itemRows.map((ir) => SaleReturnItem.fromMap(ir)).toList();
-      list.add(SaleReturn.fromMap(r, items: items));
+    if (rows.isEmpty) return [];
+    final retIds = rows.map((r) => r['id'] as int).toList(growable: false);
+    final itemsByReturn = <int, List<SaleReturnItem>>{};
+    const chunkSize = 400;
+    for (int i = 0; i < retIds.length; i += chunkSize) {
+      final chunk = retIds.sublist(
+        i,
+        (i + chunkSize) > retIds.length ? retIds.length : i + chunkSize,
+      );
+      final placeholders = List.filled(chunk.length, '?').join(',');
+      final itemRows = await db.query(
+        'sale_return_items',
+        where: 'return_id IN ($placeholders)',
+        whereArgs: chunk,
+        orderBy: 'id ASC',
+      );
+      for (final ir in itemRows) {
+        final rid = (ir['return_id'] as num?)?.toInt();
+        if (rid != null) {
+          itemsByReturn
+              .putIfAbsent(rid, () => <SaleReturnItem>[])
+              .add(SaleReturnItem.fromMap(ir));
+        }
+      }
     }
-    return list;
+    return rows
+        .map((r) => SaleReturn.fromMap(
+              r,
+              items: itemsByReturn[r['id'] as int] ?? const [],
+            ))
+        .toList();
   }
 
   Future<String> generateNextSaleReturnRef() async {

@@ -868,6 +868,11 @@ class ReportRepository extends BaseRepository {
         : days;
     final List<Map<String, dynamic>> results = [];
 
+    final df = DateFormat('yyyy-MM-dd');
+    final rangeStart = anchorEnd.subtract(Duration(days: effectiveDays - 1));
+    final startStr = df.format(rangeStart);
+    final endStr = df.format(anchorEnd);
+
     final rows = await db.rawQuery('''
       SELECT 
         substr(created_at, 1, 10) as date_str,
@@ -875,8 +880,11 @@ class ReportRepository extends BaseRepository {
         SUM(total_amount) as total_revenue
       FROM sales
       WHERE sale_status = 'final'
+        AND deleted_at IS NULL
+        AND substr(created_at, 1, 10) >= ?
+        AND substr(created_at, 1, 10) <= ?
       GROUP BY substr(created_at, 1, 10)
-    ''');
+    ''', [startStr, endStr]);
 
     final Map<String, Map<String, dynamic>> byDate = {};
     for (final r in rows) {
@@ -884,7 +892,6 @@ class ReportRepository extends BaseRepository {
       if (d != null) byDate[d] = r;
     }
 
-    final df = DateFormat('yyyy-MM-dd');
     for (int i = effectiveDays - 1; i >= 0; i--) {
       final day = anchorEnd.subtract(Duration(days: i));
       final key = df.format(day);

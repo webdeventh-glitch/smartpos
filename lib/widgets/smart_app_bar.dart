@@ -104,6 +104,158 @@ class _SmartAppBarState extends State<SmartAppBar> {
     super.dispose();
   }
 
+  Future<void> _showSelfChangePasswordDialog() async {
+    final currentCtrl = TextEditingController();
+    final newCtrl = TextEditingController();
+    final confirmCtrl = TextEditingController();
+    String? errorMsg;
+    bool isSaving = false;
+
+    try {
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => StatefulBuilder(
+          builder: (ctx, setDlgState) => AlertDialog(
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+            title: Row(
+              children: [
+                const Icon(Icons.lock_reset_rounded,
+                    color: Color(0xFF4F46E5), size: 22),
+                const SizedBox(width: 10),
+                Flexible(
+                  child: Text(
+                    PosLocalization.tr('Change Password',
+                        settings: widget.settings),
+                    style: const TextStyle(
+                        fontWeight: FontWeight.bold, fontSize: 16),
+                  ),
+                ),
+              ],
+            ),
+            content: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 400),
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (errorMsg != null) ...[
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(10),
+                        margin: const EdgeInsets.only(bottom: 12),
+                        decoration: BoxDecoration(
+                          color: Colors.red.withValues(alpha: 0.1),
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(
+                              color: Colors.red.withValues(alpha: 0.4)),
+                        ),
+                        child: Text(errorMsg!,
+                            style: const TextStyle(
+                                color: Colors.red, fontSize: 12)),
+                      ),
+                    ],
+                    TextField(
+                      controller: currentCtrl,
+                      obscureText: true,
+                      decoration: const InputDecoration(
+                        labelText: 'Current Password',
+                        border: OutlineInputBorder(),
+                        isDense: true,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: newCtrl,
+                      obscureText: true,
+                      decoration: const InputDecoration(
+                        labelText:
+                            'New Password (min 8 chars, letters + numbers)',
+                        border: OutlineInputBorder(),
+                        isDense: true,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: confirmCtrl,
+                      obscureText: true,
+                      decoration: const InputDecoration(
+                        labelText: 'Confirm New Password',
+                        border: OutlineInputBorder(),
+                        isDense: true,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: isSaving ? null : () => Navigator.pop(ctx),
+                child: Text(
+                    PosLocalization.tr('Cancel', settings: widget.settings)),
+              ),
+              ElevatedButton(
+                onPressed: isSaving
+                    ? null
+                    : () async {
+                        final cur = currentCtrl.text.trim();
+                        final next = newCtrl.text.trim();
+                        final conf = confirmCtrl.text.trim();
+                        if (next != conf) {
+                          setDlgState(
+                              () => errorMsg = 'Passwords do not match.');
+                          return;
+                        }
+                        final strength = AuthService.validatePasswordStrength(
+                          next,
+                          oldPassword: cur,
+                          username: AuthService.currentUser?.username,
+                        );
+                        if (strength != null) {
+                          setDlgState(() => errorMsg = strength);
+                          return;
+                        }
+                        setDlgState(() {
+                          isSaving = true;
+                          errorMsg = null;
+                        });
+                        final res = await AuthService.changePassword(
+                          currentPassword: cur,
+                          newPassword: next,
+                        );
+                        if (!ctx.mounted) return;
+                        if (res.success) {
+                          Navigator.pop(ctx);
+                          if (mounted) {
+                            AppToast.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text('Password updated successfully!'),
+                                backgroundColor: Color(0xFF10B981),
+                              ),
+                            );
+                          }
+                        } else {
+                          setDlgState(() {
+                            isSaving = false;
+                            errorMsg = res.errorMessage ??
+                                'Could not update password.';
+                          });
+                        }
+                      },
+                child: Text(isSaving ? 'Updating...' : 'Update Password'),
+              ),
+            ],
+          ),
+        ),
+      );
+    } finally {
+      currentCtrl.dispose();
+      newCtrl.dispose();
+      confirmCtrl.dispose();
+    }
+  }
+
   void _showInventoryAlertsDialog() {
     showDialog(
       context: context,
@@ -1406,6 +1558,19 @@ class _SmartAppBarState extends State<SmartAppBar> {
                                         ),
                                       ),
                                       actions: [
+                                        if (user != null)
+                                          TextButton.icon(
+                                            icon: const Icon(
+                                                Icons.lock_reset_rounded,
+                                                size: 16),
+                                            onPressed: () {
+                                              Navigator.pop(ctx);
+                                              _showSelfChangePasswordDialog();
+                                            },
+                                            label: Text(PosLocalization.tr(
+                                                'Change Password',
+                                                settings: widget.settings)),
+                                          ),
                                         if (RoutePermissions.canAccess(
                                           user,
                                           AppRoute.settings,
