@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'dart:io';
 import 'dart:ui';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -27,28 +29,36 @@ List<String> _appLaunchArgs = const [];
 bool _handledLaunchResetArg = false;
 
 void main([List<String> args = const []]) {
-  _appLaunchArgs = args;
-  _handledLaunchResetArg = false;
-  WidgetsFlutterBinding.ensureInitialized();
-  ThemeService.loadSavedTheme();
-
-  FlutterError.onError = (FlutterErrorDetails details) {
-    AppLogger.critical(
-      'FlutterError',
-      details.exceptionAsString(),
-      details.exception,
-      details.stack,
+  runZonedGuarded(() {
+    _appLaunchArgs = args;
+    _handledLaunchResetArg = false;
+    WidgetsFlutterBinding.ensureInitialized();
+    AppLogger.info(
+      'Startup',
+      'Smart POS Dart engine initialized (exe=${Platform.resolvedExecutable}, logs=${AppLogger.getLogsDirectory().path})',
     );
-    FlutterError.presentError(details);
-  };
+    ThemeService.loadSavedTheme();
 
-  PlatformDispatcher.instance.onError = (Object error, StackTrace stack) {
-    AppLogger.critical(
-        'PlatformDispatcher', 'Uncaught async error', error, stack);
-    return true;
-  };
+    FlutterError.onError = (FlutterErrorDetails details) {
+      AppLogger.critical(
+        'FlutterError',
+        details.exceptionAsString(),
+        details.exception,
+        details.stack,
+      );
+      FlutterError.presentError(details);
+    };
 
-  runApp(const ProviderScope(child: SmartPosApp()));
+    PlatformDispatcher.instance.onError = (Object error, StackTrace stack) {
+      AppLogger.critical(
+          'PlatformDispatcher', 'Uncaught async error', error, stack);
+      return true;
+    };
+
+    runApp(const ProviderScope(child: SmartPosApp()));
+  }, (Object error, StackTrace stack) {
+    AppLogger.critical('RootZone', 'Uncaught zone error', error, stack);
+  });
 }
 
 class SmartPosApp extends StatelessWidget {
@@ -122,8 +132,13 @@ class _DatabaseInitializerState extends State<_DatabaseInitializer> {
   }
 
   Future<BusinessSettings> _bootstrap() async {
+    AppLogger.info('Bootstrap', 'Starting system bootstrap...');
+    // Allow bootstrap system migrations/settings writes before user login;
+    // strict unauthenticated RBAC is re-enabled at the very end of bootstrap.
+    BaseRepository.enforceStrictUnauthenticatedRbac = false;
     await PdfExportService.preloadBundledFonts();
     final dbService = await DatabaseService.initialize();
+    AppLogger.info('Bootstrap', 'Local SQLite database initialized.');
 
     if (!_handledLaunchResetArg &&
         (_appLaunchArgs.contains('--setup') ||
@@ -281,9 +296,6 @@ class _DatabaseInitializerState extends State<_DatabaseInitializer> {
     }
 
     await QulopService.checkCurrentQulop(settings);
-    if (settings.isConfigured) {
-      BaseRepository.enforceStrictUnauthenticatedRbac = true;
-    }
     await CloudSyncService.initialize(settings);
     try {
       if (settings.isPrimaryServer && !LocalApiService.instance.isRunning) {
@@ -304,6 +316,13 @@ class _DatabaseInitializerState extends State<_DatabaseInitializer> {
         st,
       );
     }
+    if (settings.isConfigured) {
+      BaseRepository.enforceStrictUnauthenticatedRbac = true;
+    }
+    AppLogger.info(
+      'Bootstrap',
+      'Bootstrap complete (configured=${settings.isConfigured}, mode=${settings.deploymentMode}, db=${settings.primaryDbType}).',
+    );
     return settings;
   }
 
@@ -405,23 +424,43 @@ class _DatabaseInitializerState extends State<_DatabaseInitializer> {
                       ),
                       const SizedBox(height: 10),
                       SelectableText(
-                        '${snapshot.error}',
+                        '${snapshot.error}\n\nLogs folder: ${AppLogger.getLogsDirectory().path}',
                         textAlign: TextAlign.center,
                         style:
                             const TextStyle(fontSize: 12, color: Colors.grey),
                       ),
                       const SizedBox(height: 20),
-                      ElevatedButton(
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFF0038B8),
-                          foregroundColor: Colors.white,
-                        ),
-                        onPressed: () {
-                          setState(() {
-                            _initFuture = _bootstrap();
-                          });
-                        },
-                        child: const Text('Retry Connection'),
+                      Wrap(
+                        spacing: 10,
+                        runSpacing: 8,
+                        alignment: WrapAlignment.center,
+                        children: [
+                          ElevatedButton(
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: const Color(0xFF0038B8),
+                              foregroundColor: Colors.white,
+                            ),
+                            onPressed: () {
+                              setState(() {
+                                _initFuture = _bootstrap();
+                              });
+                            },
+                            child: const Text('Retry Connection'),
+                          ),
+                          OutlinedButton.icon(
+                            icon:
+                                const Icon(Icons.folder_open_rounded, size: 16),
+                            label: const Text('Open Logs Folder'),
+                            onPressed: () {
+                              if (Platform.isWindows) {
+                                Process.start(
+                                  'explorer.exe',
+                                  [AppLogger.getLogsDirectory().path],
+                                );
+                              }
+                            },
+                          ),
+                        ],
                       ),
                     ],
                   ),

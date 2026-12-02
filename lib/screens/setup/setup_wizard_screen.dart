@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../models/models.dart';
+import '../../repositories/base_repository.dart';
 import '../../services/database_service.dart';
 import '../../services/auth_service.dart';
 import '../../services/qulop_service.dart';
@@ -907,195 +908,205 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
             'A SuperAdmin account already exists. Authenticate as SuperAdmin before reconfiguring.',
           );
         }
-      } else if (!widget.settings.isConfigured) {
-        for (final existing in existingUsers) {
-          if (existing.id != null &&
-              existing.username.toLowerCase() != adminUsername.toLowerCase()) {
-            await db.deleteUser(existing.id!);
+      }
+
+      final finalized = await BaseRepository.runWithSystemServiceAuth(() async {
+        if (existingSuperAdmins.isEmpty && !widget.settings.isConfigured) {
+          for (final existing in existingUsers) {
+            if (existing.id != null &&
+                existing.username.toLowerCase() !=
+                    adminUsername.toLowerCase()) {
+              await db.deleteUser(existing.id!);
+            }
           }
         }
-      }
 
-      await db.updateBusinessSettings(updated);
+        await db.updateBusinessSettings(updated);
 
-      User activeUser;
-      if (existingSuperAdmins.isNotEmpty &&
-          existingSuperAdmins.every((sa) =>
-              sa.username.toLowerCase() != adminUsername.toLowerCase())) {
-        // Preserve existing primary superadmin without creating a second unapproved superadmin
-        activeUser = AuthService.currentUser?.isSuperAdmin == true
-            ? AuthService.currentUser!
-            : existingSuperAdmins.first;
-      } else {
-        final hashedPassword = AuthService.hashPassword(pass);
-        final adminUser = User(
-          name: _adminNameCtrl.text.trim().isNotEmpty
-              ? _adminNameCtrl.text.trim()
-              : 'Super Administrator',
-          username: adminUsername,
-          password: hashedPassword,
-          email: _adminEmailCtrl.text.trim(),
-          phone: _adminPhoneCtrl.text.trim(),
-          role: 'superadmin',
-          status: 'active',
-          branchId: 1,
-          branchName: updated.branchName,
-          canEditPrice: true,
-          canGiveDiscount: true,
-          maxDiscountPercent: 100.0,
-          canViewCostPrice: true,
-          canDeleteSale: true,
-          canProcessReturn: true,
-          canAccessKhata: true,
-          canAccessInventory: true,
-          canAccessReports: true,
-          canAccessSettings: true,
-          canManageUsers: true,
-          mustChangePassword: false,
-          passwordChangedAt: DateTime.now().toIso8601String(),
-        );
-        final savedUserId = await db.addUser(
-          adminUser,
-          replaceExisting: existingSuperAdmins.isNotEmpty,
-        );
-        activeUser = adminUser.copyWith(id: savedUserId);
-      }
+        User activeUser;
+        if (existingSuperAdmins.isNotEmpty &&
+            existingSuperAdmins.every((sa) =>
+                sa.username.toLowerCase() != adminUsername.toLowerCase())) {
+          // Preserve existing primary superadmin without creating a second unapproved superadmin
+          activeUser = AuthService.currentUser?.isSuperAdmin == true
+              ? AuthService.currentUser!
+              : existingSuperAdmins.first;
+        } else {
+          final hashedPassword = AuthService.hashPassword(pass);
+          final adminUser = User(
+            name: _adminNameCtrl.text.trim().isNotEmpty
+                ? _adminNameCtrl.text.trim()
+                : 'Super Administrator',
+            username: adminUsername,
+            password: hashedPassword,
+            email: _adminEmailCtrl.text.trim(),
+            phone: _adminPhoneCtrl.text.trim(),
+            role: 'superadmin',
+            status: 'active',
+            branchId: 1,
+            branchName: updated.branchName,
+            canEditPrice: true,
+            canGiveDiscount: true,
+            maxDiscountPercent: 100.0,
+            canViewCostPrice: true,
+            canDeleteSale: true,
+            canProcessReturn: true,
+            canAccessKhata: true,
+            canAccessInventory: true,
+            canAccessReports: true,
+            canAccessSettings: true,
+            canManageUsers: true,
+            mustChangePassword: false,
+            passwordChangedAt: DateTime.now().toIso8601String(),
+          );
+          final savedUserId = await db.addUser(
+            adminUser,
+            replaceExisting: existingSuperAdmins.isNotEmpty,
+          );
+          activeUser = adminUser.copyWith(id: savedUserId);
+        }
 
-      // Audit initial setup event
-      try {
-        await db.logAuditAction(
-          action: 'system_initialized',
-          entityType: 'settings',
-          entityId: '1',
-          userName: activeUser.username,
-          details:
-              'Smart POS initial installation wizard completed. Presets: ${_selectedPresets.join(", ")}.',
-        );
-      } catch (e) {
-        debugPrint('Audit logging notice: $e');
-      }
+        // Audit initial setup event
+        try {
+          await db.logAuditAction(
+            action: 'system_initialized',
+            entityType: 'settings',
+            entityId: '1',
+            userName: activeUser.username,
+            details:
+                'Smart POS initial installation wizard completed. Presets: ${_selectedPresets.join(", ")}.',
+          );
+        } catch (e) {
+          debugPrint('Audit logging notice: $e');
+        }
 
-      BusinessSettings finalized = updated.copyWith(isConfigured: true);
+        BusinessSettings finalCfg = updated.copyWith(isConfigured: true);
 
-      // 1. Seed initial data into local SQLite first if sample catalog requested
-      if (_seedSampleData) {
-        setState(() => _seedStatus =
-            'Seeding starter commercial catalog for "$primaryType" into local database...');
-        await db.seedInitialDataForBusinessType(businessType: primaryType);
-      }
+        // 1. Seed initial data into local SQLite first if sample catalog requested
+        if (_seedSampleData) {
+          setState(() => _seedStatus =
+              'Seeding starter commercial catalog for "$primaryType" into local database...');
+          await db.seedInitialDataForBusinessType(businessType: primaryType);
+        }
 
-      // 2. Provision MySQL enterprise schema and mirror catalog if MySQL is selected
-      if (_primaryDbType == 'mysql') {
-        setState(() => _seedStatus =
-            'Provisioning MySQL database "${updated.dbName}" on ${updated.dbHost}:${updated.dbPort}...');
-        final mySqlRes = await MySqlService.initializeDatabaseAndTables(
-          host: updated.dbHost,
-          port: updated.dbPort,
-          user: updated.dbUser,
-          password: updated.dbPassword,
-          databaseName: updated.dbName,
-          initialSettings: updated,
-          initialAdminUser: activeUser,
-        );
-
-        if (mySqlRes['success'] != true) {
-          if (!mounted) {
-            throw Exception(
-                mySqlRes['message'] ?? 'Failed to initialize MySQL schema.');
-          }
-
-          final useSqliteFallback = await showDialog<bool>(
-            context: context,
-            barrierDismissible: false,
-            builder: (ctx) => AlertDialog(
-              shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(16)),
-              title: Row(
-                children: [
-                  const Icon(Icons.warning_amber_rounded,
-                      color: Colors.amber, size: 28),
-                  const SizedBox(width: 10),
-                  Text(_translateLabel('MySQL Connection Notice')),
-                ],
-              ),
-              content: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    mySqlRes['message']?.toString() ??
-                        'Unable to connect to MySQL database server.',
-                    style: const TextStyle(fontSize: 13, color: Colors.black87),
-                  ),
-                  const SizedBox(height: 16),
-                  Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFECFDF5),
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: const Color(0xFFA7F3D0)),
-                    ),
-                    child: Text(
-                      _translateLabel(
-                          'Smart POS includes a high-speed embedded SQLite database engine that works offline with zero setup required.\n\nWould you like to launch using Standalone SQLite Mode now?'),
-                      style: const TextStyle(
-                          fontSize: 12, color: Color(0xFF065F46), height: 1.4),
-                    ),
-                  ),
-                ],
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.pop(ctx, false),
-                  child: Text(_translateLabel('Back to Settings')),
-                ),
-                ElevatedButton.icon(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF10B981),
-                    foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 16, vertical: 10),
-                    shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(8)),
-                  ),
-                  onPressed: () => Navigator.pop(ctx, true),
-                  icon: const Icon(Icons.rocket_launch_rounded, size: 16),
-                  label: Text(_translateLabel('Switch to SQLite & Launch POS')),
-                ),
-              ],
-            ),
+        // 2. Provision MySQL enterprise schema and mirror catalog if MySQL is selected
+        if (_primaryDbType == 'mysql') {
+          setState(() => _seedStatus =
+              'Provisioning MySQL database "${updated.dbName}" on ${updated.dbHost}:${updated.dbPort}...');
+          final mySqlRes = await MySqlService.initializeDatabaseAndTables(
+            host: updated.dbHost,
+            port: updated.dbPort,
+            user: updated.dbUser,
+            password: updated.dbPassword,
+            databaseName: updated.dbName,
+            initialSettings: updated,
+            initialAdminUser: activeUser,
           );
 
-          if (useSqliteFallback == true) {
-            _primaryDbType = 'sqlite';
-            finalized =
-                updated.copyWith(primaryDbType: 'sqlite', isConfigured: true);
-            await db.updateBusinessSettings(finalized);
-          } else {
-            throw Exception(
-                mySqlRes['message'] ?? 'Failed to initialize MySQL schema.');
-          }
-        } else {
-          // MySQL provisioned successfully!
-          final resUser = mySqlRes['resolvedUser'] as String?;
-          if (resUser != null && resUser != updated.dbUser) {
-            updated = updated.copyWith(dbUser: resUser);
-            finalized = finalized.copyWith(dbUser: resUser);
-            _lanDbUserCtrl.text = resUser;
-          }
-          // Push starter catalog (products, categories, brands, units, contacts) to MySQL
-          if (_seedSampleData) {
-            setState(() => _seedStatus =
-                'Synchronizing starter commercial catalog into MySQL tables...');
-            await MySqlService.syncAllLocalCatalogToMySql(
-              settings: updated,
-              localDb: db,
+          if (mySqlRes['success'] != true) {
+            if (!mounted) {
+              throw Exception(
+                  mySqlRes['message'] ?? 'Failed to initialize MySQL schema.');
+            }
+
+            final useSqliteFallback = await showDialog<bool>(
+              context: context,
+              barrierDismissible: false,
+              builder: (ctx) => AlertDialog(
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(16)),
+                title: Row(
+                  children: [
+                    const Icon(Icons.warning_amber_rounded,
+                        color: Colors.amber, size: 28),
+                    const SizedBox(width: 10),
+                    Text(_translateLabel('MySQL Connection Notice')),
+                  ],
+                ),
+                content: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      mySqlRes['message']?.toString() ??
+                          'Unable to connect to MySQL database server.',
+                      style:
+                          const TextStyle(fontSize: 13, color: Colors.black87),
+                    ),
+                    const SizedBox(height: 16),
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFECFDF5),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: const Color(0xFFA7F3D0)),
+                      ),
+                      child: Text(
+                        _translateLabel(
+                            'Smart POS includes a high-speed embedded SQLite database engine that works offline with zero setup required.\n\nWould you like to launch using Standalone SQLite Mode now?'),
+                        style: const TextStyle(
+                            fontSize: 12,
+                            color: Color(0xFF065F46),
+                            height: 1.4),
+                      ),
+                    ),
+                  ],
+                ),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.pop(ctx, false),
+                    child: Text(_translateLabel('Back to Settings')),
+                  ),
+                  ElevatedButton.icon(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFF10B981),
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 16, vertical: 10),
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(8)),
+                    ),
+                    onPressed: () => Navigator.pop(ctx, true),
+                    icon: const Icon(Icons.rocket_launch_rounded, size: 16),
+                    label:
+                        Text(_translateLabel('Switch to SQLite & Launch POS')),
+                  ),
+                ],
+              ),
             );
+
+            if (useSqliteFallback == true) {
+              _primaryDbType = 'sqlite';
+              finalCfg =
+                  updated.copyWith(primaryDbType: 'sqlite', isConfigured: true);
+              await db.updateBusinessSettings(finalCfg);
+            } else {
+              throw Exception(
+                  mySqlRes['message'] ?? 'Failed to initialize MySQL schema.');
+            }
+          } else {
+            // MySQL provisioned successfully!
+            final resUser = mySqlRes['resolvedUser'] as String?;
+            if (resUser != null && resUser != updated.dbUser) {
+              updated = updated.copyWith(dbUser: resUser);
+              finalCfg = finalCfg.copyWith(dbUser: resUser);
+              _lanDbUserCtrl.text = resUser;
+            }
+            // Push starter catalog (products, categories, brands, units, contacts) to MySQL
+            if (_seedSampleData) {
+              setState(() => _seedStatus =
+                  'Synchronizing starter commercial catalog into MySQL tables...');
+              await MySqlService.syncAllLocalCatalogToMySql(
+                settings: updated,
+                localDb: db,
+              );
+            }
           }
         }
-      }
 
-      await db.updateBusinessSettings(finalized);
+        await db.updateBusinessSettings(finalCfg);
+        return finalCfg;
+      });
       if (db.dbFilePath != null) {
         await db.checkpointWal();
       }
@@ -1162,7 +1173,7 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
     } else if (_currentStep == 2) {
       // Step 3: Validate network inputs
       if (_deploymentMode == 'lan_secondary' &&
-          _lanHostCtrl.text.trim().isEmpty) {
+          _lanClientHostCtrl.text.trim().isEmpty) {
         _showTopNotice(_translateLabel(
             'Please provide Primary Server IP for LAN terminal mode.'));
         return;
@@ -1817,11 +1828,6 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
     } finally {
       if (mounted) {
         setState(() => _isPickingLogo = false);
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted) {
-            FocusManager.instance.primaryFocus?.unfocus();
-          }
-        });
       }
     }
   }

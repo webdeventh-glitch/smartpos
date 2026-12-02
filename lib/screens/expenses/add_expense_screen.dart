@@ -291,6 +291,17 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
     }
   }
 
+  String _canonicalMethod(String raw) {
+    final l = raw.trim().toLowerCase();
+    if (l == 'cash') return 'cash';
+    if (l.contains('bank')) return 'bank_transfer';
+    if (l.contains('card')) return 'card';
+    if (l.contains('cheque')) return 'cheque';
+    if (l.contains('easypaisa')) return 'easypaisa';
+    if (l.contains('jazzcash')) return 'jazzcash';
+    return l.replaceAll(RegExp(r'[^a-z0-9]+'), '_');
+  }
+
   Future<void> _save() async {
     if (!_formKey.currentState!.validate()) return;
     final total = _totalAmount;
@@ -319,6 +330,7 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
       final dateStr = DateFormat('yyyy-MM-dd HH:mm:ss').format(_expenseDate);
       final paidOnStr = DateFormat('yyyy-MM-dd HH:mm:ss').format(_paidOnDate);
 
+      final canonicalMethod = _canonicalMethod(_paymentMethod);
       final exp = Expense(
         id: widget.expenseToEdit?.id,
         locationId: _locationId,
@@ -331,7 +343,7 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
         refNo: ref,
         note: _noteCtrl.text.trim(),
         date: dateStr,
-        paymentMethod: _paymentMethod.toLowerCase(),
+        paymentMethod: canonicalMethod,
         expenseForUser: _expenseForUser,
         contactId: _selectedContactId,
         contactName: _selectedContactName,
@@ -355,7 +367,7 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
           paidOn: paidOnStr,
           paymentNote: _payNoteCtrl.text.trim(),
           accountName:
-              _paymentMethod == 'Cash' ? 'Cash Register' : _paymentMethod,
+              canonicalMethod == 'cash' ? 'Cash Register' : _paymentMethod,
         );
       }
 
@@ -994,14 +1006,17 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
     required Color borderCol,
     required Widget child,
   }) {
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: cardBg,
+    return Material(
+      color: cardBg,
+      shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: borderCol),
+        side: BorderSide(color: borderCol),
       ),
-      child: child,
+      clipBehavior: Clip.antiAlias,
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: child,
+      ),
     );
   }
 

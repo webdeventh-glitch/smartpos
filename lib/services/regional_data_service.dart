@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:ffi' as ffi;
 import 'dart:io';
 import 'dart:isolate';
@@ -1387,10 +1388,30 @@ class NativeFileHelper {
       final getFg =
           user32.lookupFunction<ffi.IntPtr Function(), int Function()>(
               'GetForegroundWindow');
-      return getFg();
+      final getAncestor = user32.lookupFunction<
+          ffi.IntPtr Function(ffi.IntPtr, ffi.Uint32),
+          int Function(int, int)>('GetAncestor');
+      final fg = getFg();
+      if (fg == 0) return 0;
+      final root = getAncestor(fg, 2); // GA_ROOT = 2
+      return root != 0 ? root : fg;
     } catch (_) {
       return 0;
     }
+  }
+
+  static Future<int> _getOwnWindowHandle() async {
+    if (!Platform.isWindows) return 0;
+    try {
+      final hwnd =
+          await _nativeFilePickerChannel.invokeMethod<int>('getWindowHandle');
+      if (hwnd != null && hwnd != 0) {
+        return hwnd;
+      }
+    } on MissingPluginException {
+      // Headless tests or runner without channel support.
+    } catch (_) {}
+    return _getForegroundWindow();
   }
 
   static void _waitMouseButtonReleaseInIsolate() {
@@ -1409,13 +1430,23 @@ class NativeFileHelper {
     } catch (_) {}
   }
 
-  static void _restoreForegroundWindow(int hwnd) {
+  static Future<void> _restoreForegroundWindow(int hwnd) async {
     if (!Platform.isWindows) return;
+    // Preferred path: ask our C++ FlutterWindow on the Win32 platform thread to
+    // asynchronously restore foreground activation + bounce FLUTTERVIEW focus
+    // via WM_APP + 101 (never calls synchronous Win32 focus FFI from Dart).
+    try {
+      final restored =
+          await _nativeFilePickerChannel.invokeMethod<bool>('restoreFocus');
+      if (restored == true) {
+        return;
+      }
+    } on MissingPluginException {
+      // Fall through to async PostMessageW fallback for older runners.
+    } catch (_) {}
+
     try {
       final user32 = ffi.DynamicLibrary.open('user32.dll');
-      final findWindow = user32.lookupFunction<
-          ffi.IntPtr Function(ffi.Pointer<Utf16>, ffi.Pointer<Utf16>),
-          int Function(ffi.Pointer<Utf16>, ffi.Pointer<Utf16>)>('FindWindowW');
       final getAncestor = user32.lookupFunction<
           ffi.IntPtr Function(ffi.IntPtr, ffi.Uint32),
           int Function(int, int)>('GetAncestor');
@@ -1423,50 +1454,26 @@ class NativeFileHelper {
           ffi.Int32 Function(ffi.IntPtr, ffi.Uint32, ffi.IntPtr, ffi.IntPtr),
           int Function(int, int, int, int)>('PostMessageW');
 
-      final setForeground = user32.lookupFunction<
-          ffi.Int32 Function(ffi.IntPtr),
-          int Function(int)>('SetForegroundWindow');
-      final findWindowEx = user32.lookupFunction<
-          ffi.IntPtr Function(
-              ffi.IntPtr, ffi.IntPtr, ffi.Pointer<Utf16>, ffi.Pointer<Utf16>),
-          int Function(int, int, ffi.Pointer<Utf16>,
-              ffi.Pointer<Utf16>)>('FindWindowExW');
-      final setFocus = user32.lookupFunction<ffi.IntPtr Function(ffi.IntPtr),
-          int Function(int)>('SetFocus');
-
-      // Prefer our explicit Flutter top-level runner window over an arbitrary HWND.
       int targetRoot = 0;
-      final clsPtr = 'FLUTTER_RUNNER_WIN32_WINDOW'.toNativeUtf16();
-      try {
-        targetRoot = findWindow(clsPtr, ffi.nullptr);
-      } finally {
-        calloc.free(clsPtr);
-      }
-      if (targetRoot == 0 && hwnd != 0) {
+      if (hwnd != 0) {
         final rootHwnd = getAncestor(hwnd, 2); // GA_ROOT = 2
         targetRoot = rootHwnd != 0 ? rootHwnd : hwnd;
       }
+      if (targetRoot == 0) {
+        final findWindow = user32.lookupFunction<
+            ffi.IntPtr Function(ffi.Pointer<Utf16>, ffi.Pointer<Utf16>),
+            int Function(
+                ffi.Pointer<Utf16>, ffi.Pointer<Utf16>)>('FindWindowW');
+        final clsPtr = 'FLUTTER_RUNNER_WIN32_WINDOW'.toNativeUtf16();
+        try {
+          targetRoot = findWindow(clsPtr, ffi.nullptr);
+        } finally {
+          calloc.free(clsPtr);
+        }
+      }
       if (targetRoot == 0) return;
 
-      // Restore Win32 foreground activation + child FLUTTERVIEW keyboard focus
-      // AND queue WM_APP + 101 (0x8065) so TextFields remain immediately editable.
-      setForeground(targetRoot);
-      final viewClsPtr = 'FLUTTERVIEW'.toNativeUtf16();
-      try {
-        final flutterView =
-            findWindowEx(targetRoot, 0, viewClsPtr, ffi.nullptr);
-        if (flutterView != 0) {
-          setFocus(flutterView);
-        } else {
-          setFocus(targetRoot);
-        }
-      } finally {
-        calloc.free(viewClsPtr);
-      }
       postMessage(targetRoot, 0x8000 + 101, 0, 0);
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        FocusManager.instance.primaryFocus?.unfocus();
-      });
     } catch (_) {}
   }
 
@@ -1494,22 +1501,26 @@ class NativeFileHelper {
       {required String title, required String filter}) async {
     if (_isDialogOpen) return null;
     _isDialogOpen = true;
-    final ownerHwnd = _getForegroundWindow();
+    // Clear any active TextInput connection cleanly before focus leaves Flutter.
+    FocusManager.instance.primaryFocus?.unfocus();
+    final ownerHwnd = await _getOwnWindowHandle();
     try {
-      // Let the triggering PointerUpEvent / InkWell tap / scheduled frame unwind
-      // completely on Flutter's merged UI+Platform thread before opening picker.
+      // Let the triggering PointerUpEvent / InkWell tap / unfocus unwind cleanly
+      // before opening the out-of-process file picker.
       await Future<void>.delayed(const Duration(milliseconds: 32));
 
       // 1. Primary on Windows: Out-of-process SmartPicker.exe
       //    Runs in a completely separate OS process & STA message loop so Win32
-      //    NEVER disables Flutter's HWND, never re-enters FlutterWindow::MessageHandler,
-      //    and never desyncs Flutter's TextInput / PointerState / GestureArena.
+      //    NEVER disables Flutter's HWND, waits for mouse release, and legally
+      //    hands foreground rights back via AllowSetForegroundWindow +
+      //    SetForegroundWindow(ownerHwnd) before exiting.
       final pickerExe = _findSmartPickerExe();
       if (pickerExe != null) {
         try {
           final res = await Process.run(
             pickerExe,
-            [title, filter],
+            [title, filter, '$ownerHwnd', '$pid'],
+            stdoutEncoding: utf8,
           ).timeout(const Duration(minutes: 3), onTimeout: () {
             return ProcessResult(0, -1, '', 'Timed out');
           });
@@ -1529,27 +1540,51 @@ class NativeFileHelper {
 
       // 2. Fallback: Out-of-process STA PowerShell OpenFileDialog
       try {
+        final escapedTitle = title.replaceAll('"', '`"');
+        final escapedFilter = filter.replaceAll('"', '`"');
         final script = '''
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 Add-Type -AssemblyName System.Windows.Forms
+Add-Type @"
+using System;
+using System.Runtime.InteropServices;
+public static class WinFg {
+  [DllImport("user32.dll")] public static extern bool AllowSetForegroundWindow(int pid);
+  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
+  [DllImport("user32.dll")] public static extern bool IsWindow(IntPtr hWnd);
+}
+"@
 \$form = New-Object System.Windows.Forms.Form
+\$form.ShowInTaskbar = \$false
+\$form.FormBorderStyle = [System.Windows.Forms.FormBorderStyle]::None
+\$form.StartPosition = [System.Windows.Forms.FormStartPosition]::Manual
+\$form.Left = -32000
+\$form.Top = -32000
+\$form.Width = 1
+\$form.Height = 1
+\$form.Opacity = 0.0
 \$form.TopMost = \$true
-\$form.TopLevel = \$true
-\$form.WindowState = [System.Windows.Forms.FormWindowState]::Minimized
 \$form.Show()
 \$form.Activate()
 \$dialog = New-Object System.Windows.Forms.OpenFileDialog
-\$dialog.Title = "$title"
-\$dialog.Filter = "$filter"
+\$dialog.Title = "$escapedTitle"
+\$dialog.Filter = "$escapedFilter"
 \$dialog.Multiselect = \$false
 \$dialog.RestoreDirectory = \$true
 if (\$dialog.ShowDialog(\$form) -eq [System.Windows.Forms.DialogResult]::OK) {
     [Console]::Write(\$dialog.FileName)
+}
+if ($pid -gt 0) { [void][WinFg]::AllowSetForegroundWindow($pid) }
+if ($ownerHwnd -ne 0) {
+    \$h = [IntPtr]::new([Int64]$ownerHwnd)
+    if ([WinFg]::IsWindow(\$h)) { [void][WinFg]::SetForegroundWindow(\$h) }
 }
 \$form.Dispose()
 ''';
         final res = await Process.run(
           'powershell',
           ['-STA', '-NoProfile', '-Command', script],
+          stdoutEncoding: utf8,
         ).timeout(const Duration(minutes: 3), onTimeout: () {
           return ProcessResult(0, -1, '', 'Timed out');
         });
@@ -1599,7 +1634,7 @@ if (\$dialog.ShowDialog(\$form) -eq [System.Windows.Forms.DialogResult]::OK) {
     } finally {
       _isDialogOpen = false;
       await Future<void>.delayed(const Duration(milliseconds: 16));
-      _restoreForegroundWindow(ownerHwnd);
+      await _restoreForegroundWindow(ownerHwnd);
     }
   }
 
@@ -1640,7 +1675,8 @@ if (\$dialog.ShowDialog(\$form) -eq [System.Windows.Forms.DialogResult]::OK) {
       // Persistently copy (and resize in background isolate) into AppData/Local/SmartPOS/logos
       final base = Platform.environment['LOCALAPPDATA'] ??
           Platform.environment['APPDATA'] ??
-          Directory.current.path;
+          Platform.environment['USERPROFILE'] ??
+          Directory.systemTemp.path;
       final logoDir = Directory(p.join(base, 'SmartPOS', 'logos'));
       if (!await logoDir.exists()) {
         await logoDir.create(recursive: true);
@@ -1719,7 +1755,8 @@ if (\$dialog.ShowDialog(\$form) -eq [System.Windows.Forms.DialogResult]::OK) {
       }
       final base = Platform.environment['LOCALAPPDATA'] ??
           Platform.environment['APPDATA'] ??
-          Directory.current.path;
+          Platform.environment['USERPROFILE'] ??
+          Directory.systemTemp.path;
       final dir = Directory(p.join(base, 'SmartPOS', 'expense_documents'));
       if (!await dir.exists()) {
         await dir.create(recursive: true);
@@ -1749,7 +1786,8 @@ if (\$dialog.ShowDialog(\$form) -eq [System.Windows.Forms.DialogResult]::OK) {
       // Persistently copy into AppData/Local/SmartPOS/documents
       final base = Platform.environment['LOCALAPPDATA'] ??
           Platform.environment['APPDATA'] ??
-          Directory.current.path;
+          Platform.environment['USERPROFILE'] ??
+          Directory.systemTemp.path;
       final docDir = Directory(p.join(base, 'SmartPOS', 'documents'));
       if (!docDir.existsSync()) {
         await docDir.create(recursive: true);

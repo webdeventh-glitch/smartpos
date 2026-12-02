@@ -11,6 +11,7 @@ import '../../widgets/searchable_select_dialog.dart';
 import '../../widgets/smart_menu_dropdown.dart';
 import '../../services/localization_service.dart';
 import '../../utils/currency_formatter.dart';
+import '../../utils/input_validators.dart';
 
 /// Step 6.2: Purchase Orders Workflow (Ordered -> Partial -> Received + Supplier Email).
 class PurchaseOrdersScreen extends StatefulWidget {
@@ -231,11 +232,15 @@ class _PurchaseOrdersScreenState extends State<PurchaseOrdersScreen> {
                               ? null
                               : () {
                                   final q =
-                                      double.tryParse(qtyCtrl.text.trim()) ?? 0;
-                                  final c =
-                                      double.tryParse(costCtrl.text.trim()) ??
-                                          0;
-                                  if (q <= 0) return;
+                                      InputValidators.parseAmount(qtyCtrl.text);
+                                  final c = InputValidators.parseAmount(
+                                      costCtrl.text);
+                                  if (q <= 0 ||
+                                      !q.isFinite ||
+                                      c < 0 ||
+                                      !c.isFinite) {
+                                    return;
+                                  }
                                   setDlg(() {
                                     lines.add({
                                       'product_id': pickerProd!.id,
@@ -420,6 +425,15 @@ class _PurchaseOrdersScreenState extends State<PurchaseOrdersScreen> {
         ),
     };
 
+    double poTotalGoodsSubtotal = 0.0;
+    for (final l in poItems) {
+      final oq = (l['quantity'] as num?)?.toDouble() ?? 0.0;
+      final uc = (l['purchase_price'] as num?)?.toDouble() ??
+          (l['unit_cost'] as num?)?.toDouble() ??
+          0.0;
+      poTotalGoodsSubtotal += uc * oq;
+    }
+
     double calcTotal() {
       double s = 0.0;
       for (final i in pendingIndices) {
@@ -427,13 +441,22 @@ class _PurchaseOrdersScreenState extends State<PurchaseOrdersScreen> {
         final rem = ((line['quantity'] as num?)?.toDouble() ?? 0.0) -
             ((line['received_quantity'] as num?)?.toDouble() ?? 0.0);
         final req =
-            (double.tryParse(qtyCtrls[i]!.text.trim()) ?? 0.0).clamp(0.0, rem);
+            InputValidators.parseAmount(qtyCtrls[i]!.text).clamp(0.0, rem);
         final cost = (line['purchase_price'] as num?)?.toDouble() ??
             (line['unit_cost'] as num?)?.toDouble() ??
             0.0;
         s += req * cost;
       }
-      return s;
+      if (s <= 0) return 0.0;
+      final ratio = poTotalGoodsSubtotal > 0
+          ? (s / poTotalGoodsSubtotal).clamp(0.0, 1.0)
+          : 0.0;
+      final net = s -
+          (po.discountAmount * ratio) +
+          (po.taxAmount * ratio) +
+          (po.shippingCharges * ratio) +
+          (po.additionalExpenses * ratio);
+      return net > 0 ? double.parse(net.toStringAsFixed(2)) : 0.0;
     }
 
     final grnRefCtrl = TextEditingController();
@@ -587,6 +610,8 @@ class _PurchaseOrdersScreenState extends State<PurchaseOrdersScreen> {
                             controller: paidCtrl,
                             keyboardType: const TextInputType.numberWithOptions(
                                 decimal: true),
+                            inputFormatters:
+                                InputValidators.currencyInputFormatters,
                             decoration: InputDecoration(
                               labelText:
                                   'Paid (${CurrencyFormatter.exact((grnTotal).toDouble(), currency: cur)})',
@@ -661,15 +686,18 @@ class _PurchaseOrdersScreenState extends State<PurchaseOrdersScreen> {
                         final db = await DatabaseService.initialize();
                         final qtyMap = <int, double>{
                           for (final i in pendingIndices)
-                            i: double.tryParse(qtyCtrls[i]!.text.trim()) ?? 0.0,
+                            i: InputValidators.parseAmount(qtyCtrls[i]!.text),
                         };
+                        final rawPaid = paidCtrl.text.trim();
+                        final resolvedPaid = rawPaid.isEmpty
+                            ? 0.0
+                            : InputValidators.parseAmount(rawPaid);
                         try {
                           await db.receivePurchaseOrderItems(
                             poId: po.id!,
                             receiveQtyByLineIndex: qtyMap,
                             supplierInvoiceRef: grnRefCtrl.text.trim(),
-                            paidNow: double.tryParse(paidCtrl.text.trim()) ??
-                                grnTotal,
+                            paidNow: resolvedPaid < 0 ? 0.0 : resolvedPaid,
                             paymentMethod: paymentMethod,
                             chequeNumber: chequeNoCtrl.text.trim(),
                             bankName: bankCtrl.text.trim(),

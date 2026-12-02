@@ -64,15 +64,25 @@ if ($LaragonMysqlDir -and (-not $ForceDownload)) {
         }
     }
 
-    # Copy all required support DLLs (libcrypto, libssl, protobuf, sasl, etc.)
-    $AllDlls = Get-ChildItem -Path (Join-Path $LaragonMysqlDir "bin") -Filter "*.dll"
+    # Copy all required support DLLs (excluding *-debug.dll that depend on debug CRT)
+    $AllDlls = Get-ChildItem -Path (Join-Path $LaragonMysqlDir "bin") -Filter "*.dll" | Where-Object { $_.Name -notlike "*-debug.dll" }
     foreach ($dll in $AllDlls) {
         Copy-Item $dll.FullName (Join-Path $BinDest $dll.Name) -Force
         Write-Host "       Copied DLL: $($dll.Name)" -ForegroundColor Gray
     }
 
     # Copy VC++ Runtime DLLs directly into bin for standalone bare-metal execution
-    $VcDlls = @("msvcp140.dll", "msvcp140_1.dll", "msvcp140_2.dll", "vcruntime140.dll", "vcruntime140_1.dll")
+    $VcDlls = @(
+        "msvcp140.dll",
+        "msvcp140_1.dll",
+        "msvcp140_2.dll",
+        "msvcp140_atomic_wait.dll",
+        "msvcp140_codecvt_ids.dll",
+        "vcruntime140.dll",
+        "vcruntime140_1.dll",
+        "vcruntime140_threads.dll",
+        "concrt140.dll"
+    )
     foreach ($dll in $VcDlls) {
         $sysDll = "C:\Windows\System32\$dll"
         if (Test-Path $sysDll) {

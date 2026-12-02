@@ -139,7 +139,13 @@ class RegisterRepository extends BaseRepository {
       if (targetId <= 0) {
         final active = await txn.query(
           'cash_registers',
-          columns: ['id'],
+          columns: [
+            'id',
+            'opening_amount',
+            'total_sales_cash',
+            'total_cash_in',
+            'total_cash_out',
+          ],
           where: "status = 'open'",
           orderBy: 'id DESC',
           limit: 1,
@@ -148,16 +154,55 @@ class RegisterRepository extends BaseRepository {
           throw StateError('No active open cash register shift.');
         }
         targetId = active.first['id'] as int;
+        if (normalizedType == 'cash_out') {
+          final opening =
+              (active.first['opening_amount'] as num?)?.toDouble() ?? 0.0;
+          final salesCash =
+              (active.first['total_sales_cash'] as num?)?.toDouble() ?? 0.0;
+          final cashIn =
+              (active.first['total_cash_in'] as num?)?.toDouble() ?? 0.0;
+          final cashOut =
+              (active.first['total_cash_out'] as num?)?.toDouble() ?? 0.0;
+          final expected = Money.round2(opening + salesCash + cashIn - cashOut);
+          if (Money.gt(cleanAmt, expected)) {
+            throw StateError(
+              'Insufficient cash in drawer for cash out (available: ${expected.toStringAsFixed(2)}, requested: ${cleanAmt.toStringAsFixed(2)}).',
+            );
+          }
+        }
       } else {
         final targetRows = await txn.query(
           'cash_registers',
-          columns: ['id', 'status'],
+          columns: [
+            'id',
+            'status',
+            'opening_amount',
+            'total_sales_cash',
+            'total_cash_in',
+            'total_cash_out',
+          ],
           where: 'id = ?',
           whereArgs: [targetId],
           limit: 1,
         );
         if (targetRows.isEmpty || targetRows.first['status'] != 'open') {
           throw StateError('Target cash register #$targetId is not open.');
+        }
+        if (normalizedType == 'cash_out') {
+          final opening =
+              (targetRows.first['opening_amount'] as num?)?.toDouble() ?? 0.0;
+          final salesCash =
+              (targetRows.first['total_sales_cash'] as num?)?.toDouble() ?? 0.0;
+          final cashIn =
+              (targetRows.first['total_cash_in'] as num?)?.toDouble() ?? 0.0;
+          final cashOut =
+              (targetRows.first['total_cash_out'] as num?)?.toDouble() ?? 0.0;
+          final expected = Money.round2(opening + salesCash + cashIn - cashOut);
+          if (Money.gt(cleanAmt, expected)) {
+            throw StateError(
+              'Insufficient cash in drawer for cash out (available: ${expected.toStringAsFixed(2)}, requested: ${cleanAmt.toStringAsFixed(2)}).',
+            );
+          }
         }
       }
       resolvedRegisterId = targetId;

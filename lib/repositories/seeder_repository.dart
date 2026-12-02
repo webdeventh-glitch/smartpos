@@ -3495,9 +3495,7 @@ class SeederRepository extends BaseRepository {
   /// to unconfigured so SetupWizardScreen creates the sole new Super Admin cleanly.
   Future<BusinessSettings> factoryResetForNewBusiness() async {
     requirePermission('settings.manage');
-    final prevSuppress = DatabaseService.suppressSync;
-    DatabaseService.suppressSync = true;
-    try {
+    return DatabaseService.runWithSyncSuppressed(() async {
       await purgeAllBusinessData();
       await db.delete('users');
 
@@ -3540,9 +3538,7 @@ class SeederRepository extends BaseRepository {
       AppLogger.info('DatabaseService',
           'Factory reset completed; Setup Wizard ready for new Super Admin.');
       return resetSettings;
-    } finally {
-      DatabaseService.suppressSync = prevSuppress;
-    }
+    });
   }
 
   /// Bulk Seed 2,500 Medicines, 1,500 Customers, 100 Suppliers, 15 Salesmen

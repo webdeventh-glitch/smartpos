@@ -6,11 +6,15 @@
 #include <utility>
 #include <vector>
 
+#include "boot_logger.h"
 #include "flutter/generated_plugin_registrant.h"
 
 namespace {
 
+constexpr UINT kMsgRestoreFlutterFocus = WM_APP + 101;
 constexpr UINT kMsgOpenNativeFilePicker = WM_APP + 102;
+constexpr UINT_PTR kTimerVerifyFocus = 0x5051;
+constexpr UINT_PTR kTimerShowFallback = 0x5052;
 
 std::wstring Utf8ToWide(const std::string& utf8) {
   if (utf8.empty()) return std::wstring();
@@ -131,12 +135,21 @@ bool FlutterWindow::OnCreate() {
 
   // The size here must match the window dimensions to avoid unnecessary surface
   // creation / destruction in the startup path.
+  smartpos::BootLogger::Log(L"INFO", L"Creating FlutterViewController...");
   flutter_controller_ = std::make_unique<flutter::FlutterViewController>(
       frame.right - frame.left, frame.bottom - frame.top, project_);
   // Ensure that basic setup of the controller was successful.
   if (!flutter_controller_->engine() || !flutter_controller_->view()) {
+    std::wstring reason = L"FlutterViewController initialization failed (engine=";
+    reason += flutter_controller_->engine() ? L"ok" : L"null";
+    reason += L", view=";
+    reason += flutter_controller_->view() ? L"ok" : L"null";
+    reason += L"). Check graphics/DirectX drivers and data\\app.so.";
+    smartpos::BootLogger::Log(L"FATAL", reason);
     return false;
   }
+  smartpos::BootLogger::Log(L"INFO",
+                            L"FlutterViewController engine and view ready.");
   RegisterPlugins(flutter_controller_->engine());
 
   file_picker_channel_ =
@@ -149,6 +162,19 @@ bool FlutterWindow::OnCreate() {
       [this](const flutter::MethodCall<flutter::EncodableValue>& call,
              std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>>
                  result) {
+        if (call.method_name() == "getWindowHandle") {
+          const auto hwnd_int =
+              static_cast<int64_t>(reinterpret_cast<intptr_t>(GetHandle()));
+          result->Success(flutter::EncodableValue(hwnd_int));
+          return;
+        }
+        if (call.method_name() == "restoreFocus") {
+          if (GetHandle() != nullptr) {
+            ::PostMessage(GetHandle(), kMsgRestoreFlutterFocus, 0, 0);
+          }
+          result->Success(flutter::EncodableValue(true));
+          return;
+        }
         if (call.method_name() != "pickFile") {
           result->NotImplemented();
           return;
@@ -180,9 +206,23 @@ bool FlutterWindow::OnCreate() {
 
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
+  window_shown_ = false;
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
-    this->Show();
+    if (GetHandle() != nullptr) {
+      ::KillTimer(GetHandle(), kTimerShowFallback);
+    }
+    if (!window_shown_) {
+      window_shown_ = true;
+      smartpos::BootLogger::Log(L"INFO", L"First Flutter frame ready; showing window.");
+      this->Show();
+    }
   });
+
+  // Safety fallback: if frame 1 is delayed (e.g. slow GPU init), reveal the
+  // window after 2.5s so Smart POS never hangs invisibly in Task Manager.
+  if (GetHandle() != nullptr) {
+    ::SetTimer(GetHandle(), kTimerShowFallback, 2500, nullptr);
+  }
 
   // Flutter can complete the first frame before the "show window" callback is
   // registered. The following call ensures a frame is pending to ensure the
@@ -192,7 +232,64 @@ bool FlutterWindow::OnCreate() {
   return true;
 }
 
+void FlutterWindow::ForceRestoreFlutterFocus(bool bounce_view_focus) {
+  HWND hwnd = GetHandle();
+  if (hwnd == nullptr || !::IsWindow(hwnd)) {
+    return;
+  }
+
+  ::EnableWindow(hwnd, TRUE);
+  if (::IsIconic(hwnd)) {
+    ::ShowWindow(hwnd, SW_RESTORE);
+  }
+
+  if (::GetCapture() != nullptr) {
+    ::ReleaseCapture();
+  }
+
+  HWND fg_hwnd = ::GetForegroundWindow();
+  const DWORD fg_thread =
+      fg_hwnd != nullptr ? ::GetWindowThreadProcessId(fg_hwnd, nullptr) : 0;
+  const DWORD cur_thread = ::GetCurrentThreadId();
+  bool attached = false;
+  if (fg_thread != 0 && fg_thread != cur_thread) {
+    attached = ::AttachThreadInput(cur_thread, fg_thread, TRUE) != FALSE;
+  }
+
+  ::BringWindowToTop(hwnd);
+  ::SetForegroundWindow(hwnd);
+  ::SetActiveWindow(hwnd);
+
+  if (attached) {
+    ::AttachThreadInput(cur_thread, fg_thread, FALSE);
+  }
+
+  HWND view_hwnd = nullptr;
+  if (flutter_controller_ && flutter_controller_->view()) {
+    view_hwnd = flutter_controller_->view()->GetNativeWindow();
+  }
+
+  if (view_hwnd != nullptr && ::IsWindow(view_hwnd)) {
+    ::EnableWindow(view_hwnd, TRUE);
+    restoring_focus_ = true;
+    if (bounce_view_focus && ::GetFocus() == view_hwnd) {
+      // Force a clean WM_KILLFOCUS -> WM_SETFOCUS transition on FLUTTERVIEW so
+      // Flutter re-creates the caret, re-binds Win32 IME/TSF, and resyncs
+      // ViewFocusState::kFocused + AppLifecycleState::resumed.
+      ::SetFocus(hwnd);
+    }
+    ::SetFocus(view_hwnd);
+    restoring_focus_ = false;
+  } else {
+    ::SetFocus(hwnd);
+  }
+}
+
 void FlutterWindow::OnDestroy() {
+  if (GetHandle() != nullptr) {
+    ::KillTimer(GetHandle(), kTimerVerifyFocus);
+    ::KillTimer(GetHandle(), kTimerShowFallback);
+  }
   pending_pick_result_.reset();
   file_picker_channel_.reset();
 
@@ -221,21 +318,66 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
     case WM_FONTCHANGE:
       flutter_controller_->engine()->ReloadSystemFonts();
       break;
-    case WM_APP + 101:
-      // Asynchronous non-reentrant focus & capture restoration after external pickers.
-      ::EnableWindow(hwnd, TRUE);
-      if (::IsIconic(hwnd)) {
-        ::ShowWindow(hwnd, SW_RESTORE);
-      }
-      ::SetForegroundWindow(hwnd);
-      ::BringWindowToTop(hwnd);
-      if (flutter_controller_ && flutter_controller_->view()) {
+    case WM_SETFOCUS:
+      if (!restoring_focus_ && flutter_controller_ &&
+          flutter_controller_->view()) {
         HWND view_hwnd = flutter_controller_->view()->GetNativeWindow();
-        if (view_hwnd != nullptr) {
-          ::SendMessage(view_hwnd, WM_CANCELMODE, 0, 0);
+        if (view_hwnd != nullptr && ::IsWindow(view_hwnd) &&
+            ::GetFocus() != view_hwnd) {
           ::SetFocus(view_hwnd);
         }
       }
+      break;
+    case WM_MOUSEACTIVATE:
+      if (LOWORD(lparam) == HTCLIENT && flutter_controller_ &&
+          flutter_controller_->view()) {
+        HWND view_hwnd = flutter_controller_->view()->GetNativeWindow();
+        if (view_hwnd != nullptr && ::IsWindow(view_hwnd) &&
+            ::GetFocus() != view_hwnd) {
+          ::SetFocus(view_hwnd);
+        }
+      }
+      break;
+    case WM_PARENTNOTIFY: {
+      const UINT child_event = LOWORD(wparam);
+      if ((child_event == WM_LBUTTONDOWN || child_event == WM_RBUTTONDOWN ||
+           child_event == WM_MBUTTONDOWN) &&
+          flutter_controller_ && flutter_controller_->view()) {
+        HWND view_hwnd = flutter_controller_->view()->GetNativeWindow();
+        if (view_hwnd != nullptr && ::IsWindow(view_hwnd) &&
+            ::GetFocus() != view_hwnd) {
+          ::SetFocus(view_hwnd);
+        }
+      }
+      break;
+    }
+    case WM_TIMER:
+      if (wparam == kTimerShowFallback) {
+        ::KillTimer(hwnd, kTimerShowFallback);
+        if (!window_shown_) {
+          window_shown_ = true;
+          smartpos::BootLogger::Log(
+              L"WARN",
+              L"First frame exceeded 2500ms; forcing window visible.");
+          this->Show();
+        }
+        return 0;
+      }
+      if (wparam == kTimerVerifyFocus) {
+        ::KillTimer(hwnd, kTimerVerifyFocus);
+        if (flutter_controller_ && flutter_controller_->view()) {
+          HWND view_hwnd = flutter_controller_->view()->GetNativeWindow();
+          if (view_hwnd != nullptr && ::IsWindow(view_hwnd) &&
+              ::GetForegroundWindow() == hwnd && ::GetFocus() != view_hwnd) {
+            ForceRestoreFlutterFocus(/*bounce_view_focus=*/false);
+          }
+        }
+        return 0;
+      }
+      break;
+    case kMsgRestoreFlutterFocus:
+      ForceRestoreFlutterFocus(/*bounce_view_focus=*/true);
+      ::SetTimer(hwnd, kTimerVerifyFocus, 100, nullptr);
       return 0;
     case kMsgOpenNativeFilePicker: {
       auto result = std::move(pending_pick_result_);
@@ -255,16 +397,8 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
         ::Sleep(10);
       }
       // Restore Win32 enabled state, clear any stuck capture, and restore focus.
-      ::EnableWindow(hwnd, TRUE);
-      ::SetForegroundWindow(hwnd);
-      ::BringWindowToTop(hwnd);
-      if (flutter_controller_ && flutter_controller_->view()) {
-        HWND view_hwnd = flutter_controller_->view()->GetNativeWindow();
-        if (view_hwnd != nullptr) {
-          ::SendMessage(view_hwnd, WM_CANCELMODE, 0, 0);
-          ::SetFocus(view_hwnd);
-        }
-      }
+      ForceRestoreFlutterFocus(/*bounce_view_focus=*/true);
+      ::SetTimer(hwnd, kTimerVerifyFocus, 100, nullptr);
 
       if (ok) {
         if (cancelled || picked_path.empty()) {

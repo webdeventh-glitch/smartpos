@@ -162,9 +162,12 @@ class _LicenseManagementTabState extends State<LicenseManagementTab>
           Container(
             padding: const EdgeInsets.all(20),
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: isDark ? const Color(0xFF1E293B) : Colors.white,
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: const Color(0xFFE2E8F0)),
+              border: Border.all(
+                  color: isDark
+                      ? const Color(0xFF334155)
+                      : const Color(0xFFE2E8F0)),
               boxShadow: const [
                 BoxShadow(
                     color: Color(0x04000000),
@@ -175,34 +178,52 @@ class _LicenseManagementTabState extends State<LicenseManagementTab>
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                Wrap(
+                  spacing: 12,
+                  runSpacing: 12,
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     Row(
+                      mainAxisSize: MainAxisSize.min,
                       children: [
                         Container(
                           padding: const EdgeInsets.all(10),
                           decoration: BoxDecoration(
-                            color: const Color(0xFFEEF2FF),
+                            color: isDark
+                                ? const Color(0xFF312E81)
+                                    .withValues(alpha: 0.45)
+                                : const Color(0xFFEEF2FF),
                             borderRadius: BorderRadius.circular(10),
                           ),
-                          child: const Icon(Icons.fingerprint_rounded,
-                              color: Color(0xFF4F46E5), size: 24),
+                          child: Icon(Icons.fingerprint_rounded,
+                              color: isDark
+                                  ? const Color(0xFFA5B4FC)
+                                  : const Color(0xFF4F46E5),
+                              size: 24),
                         ),
                         const SizedBox(width: 14),
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Text(
-                                'Hardware Machine Fingerprint (HWID & MAC)',
-                                style: TextStyle(
-                                    fontWeight: FontWeight.bold, fontSize: 16)),
-                            const SizedBox(height: 2),
-                            SelectableText(
-                                'Hardware ID: $_hostHwId  |  Physical MAC: $_hostMac',
-                                style: const TextStyle(
-                                    color: Color(0xFF64748B), fontSize: 13)),
-                          ],
+                        Flexible(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text('Hardware Machine Fingerprint (HWID & MAC)',
+                                  style: TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 16,
+                                      color: isDark
+                                          ? Colors.white
+                                          : const Color(0xFF0F172A))),
+                              const SizedBox(height: 2),
+                              SelectableText(
+                                  'Hardware ID: $_hostHwId  |  Physical MAC: $_hostMac',
+                                  style: TextStyle(
+                                      color: isDark
+                                          ? const Color(0xFF94A3B8)
+                                          : const Color(0xFF64748B),
+                                      fontSize: 13)),
+                            ],
+                          ),
                         ),
                       ],
                     ),

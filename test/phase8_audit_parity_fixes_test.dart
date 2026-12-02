@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'package:desktop_starter/repositories/base_repository.dart';
 import 'package:desktop_starter/models/models.dart';
 import 'package:desktop_starter/screens/pos/pos_terminal_screen.dart';
 import 'package:desktop_starter/services/auth_service.dart';
@@ -14,6 +15,8 @@ void main() {
   late Directory tempDir;
 
   setUpAll(() {
+    BaseRepository.enforceAccountBalanceGuard = false;
+    addTearDown(() => BaseRepository.enforceAccountBalanceGuard = true);
     sqfliteFfiInit();
     WindowsCredentialStore.useInMemoryForTest = true;
   });

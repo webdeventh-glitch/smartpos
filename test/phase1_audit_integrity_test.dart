@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'package:desktop_starter/repositories/base_repository.dart';
 import 'package:desktop_starter/models/models.dart';
 import 'package:desktop_starter/providers/cart_provider.dart';
 import 'package:desktop_starter/services/auth_service.dart';
@@ -16,6 +17,8 @@ void main() {
   late DatabaseService db;
 
   setUpAll(() {
+    BaseRepository.enforceAccountBalanceGuard = false;
+    addTearDown(() => BaseRepository.enforceAccountBalanceGuard = true);
     sqfliteFfiInit();
     WindowsCredentialStore.useInMemoryForTest = true;
   });
@@ -124,7 +127,28 @@ void main() {
       notifier.incrementQuantity(0);
       expect(container.read(cartProvider).items.first.quantity, -2.0);
 
-      // '-' decreases return magnitude (-2 -> -1 -> -0.75 -> -0.5 -> -0.25 -> removed)
+      // Discrete unit ('Pc'): '-' decreases return magnitude (-2 -> -1 -> removed)
+      notifier.decrementQuantity(0);
+      expect(container.read(cartProvider).items.first.quantity, -1.0);
+      notifier.decrementQuantity(0);
+      expect(container.read(cartProvider).items, isEmpty);
+
+      // Fractional unit ('kg'): '-' steps by 0.25 below 1 (-2 -> -1 -> -0.75 -> -0.5 -> -0.25 -> removed)
+      final kgProd = Product(
+        id: 11,
+        name: 'Loose Flour',
+        sku: 'FLR-1',
+        barcode: 'FLR-1',
+        unit: 'kg',
+        purchasePrice: 80,
+        sellingPrice: 120,
+        stockQuantity: 20,
+        taxInclusive: true,
+      );
+      notifier.addProduct(kgProd, quantity: -1.0);
+      expect(container.read(cartProvider).items.first.taxInclusive, isTrue);
+      notifier.incrementQuantity(0);
+      expect(container.read(cartProvider).items.first.quantity, -2.0);
       notifier.decrementQuantity(0);
       expect(container.read(cartProvider).items.first.quantity, -1.0);
       notifier.decrementQuantity(0);

@@ -17,7 +17,8 @@ class ProductImageService {
     if (directoryOverride != null) return directoryOverride;
     final base = Platform.environment['LOCALAPPDATA'] ??
         Platform.environment['APPDATA'] ??
-        Directory.current.path;
+        Platform.environment['USERPROFILE'] ??
+        Directory.systemTemp.path;
     return Directory(p.join(base, 'SmartPOS', 'product_images'));
   }
 

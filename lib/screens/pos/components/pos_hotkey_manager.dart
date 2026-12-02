@@ -23,40 +23,70 @@ class PosHotkeyManager {
     required VoidCallback onShowShortcuts,
     required bool isCartNotEmpty,
     required bool isEditingText,
+    bool Function()? isEditingTextGetter,
+    bool Function()? isRouteCurrentGetter,
     required Map<String, String> shortcutBindings,
     required VoidCallback Function(String actionId) callbackForAction,
   }) {
+    bool canFire({bool blockWhileTyping = false}) {
+      if (isRouteCurrentGetter != null && !isRouteCurrentGetter()) {
+        return false;
+      }
+      if (blockWhileTyping) {
+        final editing = isEditingTextGetter?.call() ?? isEditingText;
+        if (editing) return false;
+      }
+      return true;
+    }
+
+    VoidCallback guarded(VoidCallback cb, {bool blockWhileTyping = false}) {
+      return () {
+        if (!canFire(blockWhileTyping: blockWhileTyping)) return;
+        cb();
+      };
+    }
+
     final map = <ShortcutActivator, VoidCallback>{
       const SingleActivator(LogicalKeyboardKey.keyB, control: true):
-          onToggleProductPanel,
+          guarded(onToggleProductPanel),
       if (onOpenDrawer != null)
         const SingleActivator(LogicalKeyboardKey.keyD, control: true):
-            onOpenDrawer,
+            guarded(onOpenDrawer),
       if (onPriceCheck != null)
         const SingleActivator(LogicalKeyboardKey.keyL, control: true):
-            onPriceCheck,
-      const SingleActivator(LogicalKeyboardKey.f11): onOpenCustomProductDialog,
-      const SingleActivator(LogicalKeyboardKey.f12): onToggleWholesaleMode,
+            guarded(onPriceCheck),
+      const SingleActivator(LogicalKeyboardKey.f11):
+          guarded(onOpenCustomProductDialog),
+      const SingleActivator(LogicalKeyboardKey.f12):
+          guarded(onToggleWholesaleMode),
       const SingleActivator(LogicalKeyboardKey.keyW, alt: true):
-          onToggleWholesaleMode,
-      const SingleActivator(LogicalKeyboardKey.escape): onEscape,
+          guarded(onToggleWholesaleMode),
+      const SingleActivator(LogicalKeyboardKey.escape): guarded(onEscape),
       if (!isEditingText) ...{
-        const SingleActivator(LogicalKeyboardKey.keyZ, control: true): onUndo,
-        const SingleActivator(LogicalKeyboardKey.keyY, control: true): onRedo,
+        const SingleActivator(LogicalKeyboardKey.keyZ, control: true):
+            guarded(onUndo, blockWhileTyping: true),
+        const SingleActivator(LogicalKeyboardKey.keyY, control: true):
+            guarded(onRedo, blockWhileTyping: true),
         if (isCartNotEmpty) ...{
           const SingleActivator(LogicalKeyboardKey.numpadAdd):
-              onIncrementLastItem,
-          const SingleActivator(LogicalKeyboardKey.equal): onIncrementLastItem,
+              guarded(onIncrementLastItem, blockWhileTyping: true),
+          const SingleActivator(LogicalKeyboardKey.equal):
+              guarded(onIncrementLastItem, blockWhileTyping: true),
+          const SingleActivator(LogicalKeyboardKey.equal, shift: true):
+              guarded(onIncrementLastItem, blockWhileTyping: true),
           const SingleActivator(LogicalKeyboardKey.numpadSubtract):
-              onDecrementLastItem,
-          const SingleActivator(LogicalKeyboardKey.minus): onDecrementLastItem,
-          const SingleActivator(LogicalKeyboardKey.delete): onRemoveLastItem,
+              guarded(onDecrementLastItem, blockWhileTyping: true),
+          const SingleActivator(LogicalKeyboardKey.minus):
+              guarded(onDecrementLastItem, blockWhileTyping: true),
+          const SingleActivator(LogicalKeyboardKey.delete):
+              guarded(onRemoveLastItem, blockWhileTyping: true),
         },
         const SingleActivator(LogicalKeyboardKey.slash, shift: true):
-            onShowShortcuts,
+            guarded(onShowShortcuts, blockWhileTyping: true),
         const SingleActivator(LogicalKeyboardKey.question, shift: true):
-            onShowShortcuts,
-        const SingleActivator(LogicalKeyboardKey.question): onShowShortcuts,
+            guarded(onShowShortcuts, blockWhileTyping: true),
+        const SingleActivator(LogicalKeyboardKey.question):
+            guarded(onShowShortcuts, blockWhileTyping: true),
       },
     };
 
@@ -65,7 +95,7 @@ class PosHotkeyManager {
       final assignedKey = shortcutBindings[spec.id] ?? spec.defaultKeyLabel;
       final logicalKey = KeyboardShortcutsService.parseFunctionKey(assignedKey);
       if (logicalKey != null) {
-        map[SingleActivator(logicalKey)] = callbackForAction(spec.id);
+        map[SingleActivator(logicalKey)] = guarded(callbackForAction(spec.id));
       }
     }
 

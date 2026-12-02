@@ -325,13 +325,15 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    await db.addContact(
-      Contact(
-        type: 'customer',
-        name: 'Ijaz Ahmed',
-        phone: '03475845483',
-      ),
-    );
+    await tester.runAsync(() async {
+      await db.addContact(
+        Contact(
+          type: 'customer',
+          name: 'Ijaz Ahmed',
+          phone: '03475845483',
+        ),
+      );
+    });
 
     final settings = BusinessSettings(
       businessName: 'Walk-in Default Test',
@@ -349,10 +351,15 @@ void main() {
       ),
     );
 
-    await tester.runAsync(() async {
-      await Future<void>.delayed(const Duration(milliseconds: 300));
-    });
-    await tester.pumpAndSettle();
+    for (var i = 0; i < 10; i++) {
+      await tester.runAsync(() async {
+        await Future<void>.delayed(const Duration(milliseconds: 200));
+      });
+      await tester.pump();
+      if (find.text('Walk-in Customer').evaluate().isNotEmpty) {
+        break;
+      }
+    }
 
     expect(find.text('Walk-in Customer'), findsWidgets);
     expect(find.text('Ijaz Ahmed'), findsNothing);

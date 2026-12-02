@@ -33,7 +33,8 @@ class EmbeddedDatabaseService {
   static Directory getEmbeddedDataDir() {
     final localAppData = Platform.environment['LOCALAPPDATA'] ??
         Platform.environment['APPDATA'] ??
-        Directory.current.path;
+        Platform.environment['USERPROFILE'] ??
+        Directory.systemTemp.path;
     final dir = Directory(p.join(localAppData, 'SmartPOS', 'embedded_mysql'));
     if (!dir.existsSync()) {
       dir.createSync(recursive: true);
@@ -284,16 +285,27 @@ ${authPluginLine}sql_mode=NO_ENGINE_SUBSTITUTION
     _activePort = port;
 
     final embeddedDir = getEmbeddedDataDir();
-    final existingIni = File(p.join(embeddedDir.parent.path, 'my.ini'));
-    final hasLegacySkipNameResolve = existingIni.existsSync() &&
-        existingIni.readAsStringSync().contains('skip-name-resolve');
+    final existingIni = File(p.join(embeddedDir.path, 'my.ini'));
+    final existingIniText =
+        existingIni.existsSync() ? existingIni.readAsStringSync() : '';
+    final hasLegacySkipNameResolve =
+        existingIniText.contains('skip-name-resolve');
+    final needsLanRebind = allowLanAccess &&
+        port != 3306 &&
+        existingIniText.contains('bind-address=127.0.0.1');
 
     // 1. Check if server is already running on this port
     if (await isPortOpen(port)) {
-      if (hasLegacySkipNameResolve && port != 3306) {
-        AppLogger.info('EmbeddedDatabase',
-            'Restarting embedded MySQL on port $port to clear legacy skip-name-resolve config...');
-        await _killStaleEmbeddedProcessOnPort(port);
+      if ((hasLegacySkipNameResolve || needsLanRebind) && port != 3306) {
+        AppLogger.info(
+            'EmbeddedDatabase',
+            needsLanRebind
+                ? 'Restarting embedded MySQL on port $port to enable LAN 0.0.0.0 binding...'
+                : 'Restarting embedded MySQL on port $port to clear legacy skip-name-resolve config...');
+        await stopServer(port: port);
+        if (await isPortOpen(port)) {
+          await _killStaleEmbeddedProcessOnPort(port);
+        }
       } else {
         final ready = await _ensureDatabaseExists(port: port);
         if (ready) {
@@ -302,6 +314,9 @@ ${authPluginLine}sql_mode=NO_ENGINE_SUBSTITUTION
           AppLogger.info('EmbeddedDatabase',
               'Database server is already running and active on port $port');
           _startHealthCheck(port);
+          if (allowLanAccess) {
+            allowWindowsFirewall(port: port);
+          }
           return true;
         }
         // If existing instance rejected 127.0.0.1 with 1130, restart cleanly
@@ -325,7 +340,14 @@ ${authPluginLine}sql_mode=NO_ENGINE_SUBSTITUTION
         dataDir.existsSync() && dataDir.listSync().isNotEmpty;
 
     // 3. Ensure data directory is initialized
-    await _ensureInitialized(engineExe, dataDir);
+    final initOk = await _ensureInitialized(engineExe, dataDir);
+    if (!initOk) {
+      isRunning.value = false;
+      statusText.value = 'Initialization failed';
+      AppLogger.error('EmbeddedDatabase',
+          'Aborting embedded MySQL startup because data directory initialization failed.');
+      return false;
+    }
 
     // 4. Generate my.ini config (never bind 0.0.0.0 before root password is set)
     final bindAddr =
@@ -416,10 +438,15 @@ ${authPluginLine}sql_mode=NO_ENGINE_SUBSTITUTION
     final rng = Random.secure();
     final bytes = List<int>.generate(24, (_) => rng.nextInt(256));
     final generated = base64UrlEncode(bytes).replaceAll('=', '');
-    await WindowsCredentialStore.writeSecret(
+    final storedOk = await WindowsCredentialStore.writeSecret(
       targetName: _rootPasswordCredKey,
       secret: generated,
     );
+    if (!storedOk) {
+      throw StateError(
+        'Failed to persist embedded MySQL root password to Windows Credential Manager.',
+      );
+    }
     return generated;
   }
 
@@ -510,7 +537,16 @@ ${authPluginLine}sql_mode=NO_ENGINE_SUBSTITUTION
           final storedPw = await getStoredRootPassword();
           var res = await Process.run(
             adminExe,
-            ['-P', '$port', '-u', 'root', 'shutdown'],
+            [
+              '--protocol=TCP',
+              '-h',
+              '127.0.0.1',
+              '-P',
+              '$port',
+              '-u',
+              'root',
+              'shutdown'
+            ],
             environment: (storedPw != null && storedPw.isNotEmpty)
                 ? {'MYSQL_PWD': storedPw}
                 : null,
@@ -519,7 +555,16 @@ ${authPluginLine}sql_mode=NO_ENGINE_SUBSTITUTION
           if (res.exitCode != 0 && storedPw != null && storedPw.isNotEmpty) {
             await Process.run(
               adminExe,
-              ['-P', '$port', '-u', 'root', 'shutdown'],
+              [
+                '--protocol=TCP',
+                '-h',
+                '127.0.0.1',
+                '-P',
+                '$port',
+                '-u',
+                'root',
+                'shutdown'
+              ],
               runInShell: false,
             );
           }
@@ -540,6 +585,10 @@ ${authPluginLine}sql_mode=NO_ENGINE_SUBSTITUTION
       if (!await isPortOpen(port)) {
         break;
       }
+    }
+
+    if (await isPortOpen(port) && port != 3306) {
+      await _killStaleEmbeddedProcessOnPort(port);
     }
 
     final stillOpen = await isPortOpen(port);
@@ -741,6 +790,19 @@ ${authPluginLine}sql_mode=NO_ENGINE_SUBSTITUTION
   static Future<bool> allowWindowsFirewall({int port = 3307}) async {
     if (!Platform.isWindows) return true;
     try {
+      final ruleName = 'Smart POS Enterprise (Port $port)';
+      // Remove any existing duplicate rule before re-adding cleanly
+      await Process.run(
+        'netsh',
+        [
+          'advfirewall',
+          'firewall',
+          'delete',
+          'rule',
+          'name=$ruleName',
+        ],
+        runInShell: false,
+      );
       final res = await Process.run(
         'netsh',
         [
@@ -748,17 +810,17 @@ ${authPluginLine}sql_mode=NO_ENGINE_SUBSTITUTION
           'firewall',
           'add',
           'rule',
-          'name=Smart POS Enterprise (Port $port)',
+          'name=$ruleName',
           'dir=in',
           'action=allow',
           'protocol=TCP',
           'localport=$port',
-          'profile=private',
+          'profile=any',
         ],
-        runInShell: true,
+        runInShell: false,
       );
       AppLogger.info('EmbeddedDatabase',
-          'Windows Defender Firewall rule added for port $port (exitCode ${res.exitCode})');
+          'Windows Defender Firewall rule configured for port $port (exitCode ${res.exitCode})');
       return res.exitCode == 0;
     } catch (e, st) {
       AppLogger.warning('EmbeddedDatabase',

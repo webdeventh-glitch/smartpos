@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:path/path.dart' as path;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'package:desktop_starter/repositories/base_repository.dart';
 import 'package:desktop_starter/models/models.dart';
 import 'package:desktop_starter/services/database_service.dart';
 import 'package:desktop_starter/services/lan_realtime_service.dart';
@@ -12,6 +13,8 @@ import 'package:desktop_starter/services/messaging_service.dart';
 
 void main() {
   setUpAll(() {
+    BaseRepository.enforceAccountBalanceGuard = false;
+    addTearDown(() => BaseRepository.enforceAccountBalanceGuard = true);
     sqfliteFfiInit();
   });
 

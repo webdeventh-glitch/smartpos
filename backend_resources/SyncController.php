@@ -184,8 +184,14 @@ class SyncController extends Controller
             ->orderBy('id', 'asc');
 
         if (!empty($since)) {
-            $queryProducts->where('updated_at', '>=', $since);
-            $queryCustomers->where('updated_at', '>=', $since);
+            try {
+                $sinceSql = \Carbon\Carbon::parse($since)->format('Y-m-d H:i:s');
+                $queryProducts->where('updated_at', '>=', $sinceSql);
+                $queryCustomers->where('updated_at', '>=', $sinceSql);
+            } catch (\Throwable $e) {
+                $queryProducts->where('updated_at', '>=', $since);
+                $queryCustomers->where('updated_at', '>=', $since);
+            }
         }
 
         $products = $queryProducts->limit($limit)->get();

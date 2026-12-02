@@ -233,7 +233,9 @@ class _EmbeddedServerCardState extends State<EmbeddedServerCard> {
                         final messenger = AppToast.of(context);
                         setState(() => _isTogglingEmbedded = true);
                         final ok = await EmbeddedDatabaseService.startServer(
-                            port: widget.embeddedServerPort);
+                          port: widget.embeddedServerPort,
+                          allowLanAccess: widget.settings.isPrimaryServer,
+                        );
                         if (mounted) {
                           setState(() => _isTogglingEmbedded = false);
                           if (!ok) {

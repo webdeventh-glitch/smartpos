@@ -338,6 +338,21 @@ class DatabaseSchema {
         'soft_delete_audit_columns_across_core_tables',
       );
     }
+    if (fromVersion < 27 && toVersion >= 27) {
+      await _addColumnIfMissing(
+          db, 'parked_sales', 'is_tax_inclusive', 'INTEGER DEFAULT 0');
+      await _addColumnIfMissing(
+          db, 'purchase_return_items', 'variation_id', 'INTEGER');
+      await _addColumnIfMissing(
+          db, 'purchase_return_items', 'variation_name', 'TEXT');
+      await _addColumnIfMissing(
+          db, 'purchase_return_items', 'unit_multiplier', 'REAL DEFAULT 1.0');
+      await _recordMigration(
+        db,
+        27,
+        'parked_sales_tax_inclusive_and_purchase_return_variations',
+      );
+    }
   }
 
   /// One-time idempotent repair for databases affected by the legacy MySQL pull bug
@@ -3951,6 +3966,7 @@ class DatabaseSchema {
         order_tax REAL DEFAULT 0.0,
         shipping_charge REAL DEFAULT 0.0,
         is_wholesale INTEGER DEFAULT 0,
+        is_tax_inclusive INTEGER DEFAULT 0,
         commission_agent_id INTEGER,
         commission_agent_name TEXT DEFAULT '',
         created_at TEXT NOT NULL,
@@ -4238,10 +4254,13 @@ class DatabaseSchema {
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         return_id INTEGER NOT NULL,
         product_id INTEGER NOT NULL,
+        variation_id INTEGER,
+        variation_name TEXT,
         product_name TEXT NOT NULL,
         sku TEXT,
         batch_number TEXT,
         quantity REAL NOT NULL,
+        unit_multiplier REAL DEFAULT 1.0,
         unit_price REAL NOT NULL,
         subtotal REAL NOT NULL,
         FOREIGN KEY(return_id) REFERENCES purchase_returns(id) ON DELETE CASCADE

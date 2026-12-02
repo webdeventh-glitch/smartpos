@@ -687,182 +687,214 @@ class MySqlService {
     }
 
     MySQLConnection? conn;
-    final prevSuppress = DatabaseService.suppressSync;
-    DatabaseService.suppressSync = true;
-    try {
-      final safeDbName = sanitizeDbIdentifier(settings.dbName);
-      conn = await _connectWithFallback(
-        host: targetHost,
-        port: resolvedPort,
-        user: settings.dbUser,
-        password: settings.dbPassword,
-      );
-
-      String activeDb = safeDbName;
-      if (!await _databaseExists(conn, safeDbName)) {
-        final alias = safeDbName == 'smartpos' ? 'smart_pos_db' : 'smartpos';
-        if (await _databaseExists(conn, alias)) {
-          activeDb = alias;
-        }
-      }
-      final safeActiveDb = sanitizeDbIdentifier(activeDb);
-      await conn.execute('USE `$safeActiveDb`');
-
-      // Pull products (protecting local stock when pending local mutations exist
-      // or when this machine is the primary local server with an embedded MySQL mirror)
+    await DatabaseService.runWithSyncSuppressed(() async {
       try {
+        final safeDbName = sanitizeDbIdentifier(settings.dbName);
+        conn = await _connectWithFallback(
+          host: targetHost,
+          port: resolvedPort,
+          user: settings.dbUser,
+          password: settings.dbPassword,
+        );
+
+        String activeDb = safeDbName;
+        if (!await _databaseExists(conn!, safeDbName)) {
+          final alias = safeDbName == 'smartpos' ? 'smart_pos_db' : 'smartpos';
+          if (await _databaseExists(conn!, alias)) {
+            activeDb = alias;
+          }
+        }
+        final safeActiveDb = sanitizeDbIdentifier(activeDb);
+        await conn!.execute('USE `$safeActiveDb`');
+
         final pendingSyncCount = await localDb.getPendingSyncCount();
         final isLocalPrimaryServer =
             settings.isPrimaryServer && _isLoopbackHost(targetHost);
-        final prodRes = await conn.execute("SELECT * FROM `products`");
-        for (final row in prodRes.rows) {
-          final m = row.assoc();
-          final sku = (m['sku'] ?? '').toString().trim();
-          final barcode = (m['barcode'] ?? '').toString().trim();
-          if (sku.isEmpty && barcode.isEmpty) continue;
 
-          final existing =
-              await localDb.getProductByCode(sku.isNotEmpty ? sku : barcode);
-          if (existing == null) {
-            final p = Product(
-              sku: sku,
-              barcode: barcode.isNotEmpty ? barcode : sku,
-              name: m['name'] ?? '',
-              categoryName: m['category_name'] ?? 'General',
-              brandName: m['brand_name'] ?? 'Standard',
-              unit: m['unit'] ?? 'Pc',
-              purchasePrice:
-                  double.tryParse(m['purchase_price']?.toString() ?? '0') ??
-                      0.0,
-              sellingPrice:
-                  double.tryParse(m['selling_price']?.toString() ?? '0') ?? 0.0,
-              stockQuantity:
-                  double.tryParse(m['stock_quantity']?.toString() ?? '0') ??
-                      0.0,
-              alertQuantity:
-                  double.tryParse(m['alert_quantity']?.toString() ?? '5') ??
-                      5.0,
-              batchNumber: m['batch_number'] ?? '',
-              expiryDate: m['expiry_date'] ?? '',
-            );
-            await localDb.addProduct(p);
-          } else if (isLocalPrimaryServer) {
-            // On the primary local server, SQLite holds the full multi-branch &
-            // transactional ledger (purchases, product_locations, variations, batches).
-            // Never overwrite local stock/prices with stale MySQL mirror rows; instead
-            // reconcile MySQL to match local SQLite if drifted.
-            final remoteStock =
-                double.tryParse(m['stock_quantity']?.toString() ?? '') ??
-                    existing.stockQuantity;
-            final remotePurchase =
-                double.tryParse(m['purchase_price']?.toString() ?? '') ??
-                    existing.purchasePrice;
-            final remoteSelling =
-                double.tryParse(m['selling_price']?.toString() ?? '') ??
-                    existing.sellingPrice;
-            if ((remoteStock - existing.stockQuantity).abs() > 0.0001 ||
-                (remotePurchase - existing.purchasePrice).abs() > 0.009 ||
-                (remoteSelling - existing.sellingPrice).abs() > 0.009) {
-              await _applyPayloadToMySql(
-                conn,
-                'product',
-                existing.toMap(),
-                action: 'update',
+        // Pull products (protecting local stock when pending local mutations exist
+        // or when this machine is the primary local server with an embedded MySQL mirror)
+        try {
+          final prodRes = await conn!.execute("SELECT * FROM `products`");
+          for (final row in prodRes.rows) {
+            final m = row.assoc();
+            final sku = (m['sku'] ?? '').toString().trim();
+            final barcode = (m['barcode'] ?? '').toString().trim();
+            if (sku.isEmpty && barcode.isEmpty) continue;
+
+            final existing =
+                await localDb.getProductByCode(sku.isNotEmpty ? sku : barcode);
+            if (existing == null) {
+              final p = Product(
+                sku: sku,
+                barcode: barcode.isNotEmpty ? barcode : sku,
+                name: m['name'] ?? '',
+                categoryName: m['category_name'] ?? 'General',
+                brandName: m['brand_name'] ?? 'Standard',
+                unit: m['unit'] ?? 'Pc',
+                purchasePrice:
+                    double.tryParse(m['purchase_price']?.toString() ?? '0') ??
+                        0.0,
+                sellingPrice:
+                    double.tryParse(m['selling_price']?.toString() ?? '0') ??
+                        0.0,
+                stockQuantity:
+                    double.tryParse(m['stock_quantity']?.toString() ?? '0') ??
+                        0.0,
+                alertQuantity:
+                    double.tryParse(m['alert_quantity']?.toString() ?? '5') ??
+                        5.0,
+                batchNumber: m['batch_number'] ?? '',
+                expiryDate: m['expiry_date'] ?? '',
               );
-            }
-          } else if (pendingSyncCount == 0) {
-            // Secondary LAN / remote terminal with clean local outbox: accept
-            // authoritative server updates from MySQL.
-            final p = existing.copyWith(
-              sku: sku.isNotEmpty ? sku : existing.sku,
-              barcode: barcode.isNotEmpty ? barcode : existing.barcode,
-              name: m['name'] ?? existing.name,
-              categoryName: m['category_name'] ?? existing.categoryName,
-              brandName: m['brand_name'] ?? existing.brandName,
-              unit: m['unit'] ?? existing.unit,
-              purchasePrice:
-                  double.tryParse(m['purchase_price']?.toString() ?? '') ??
-                      existing.purchasePrice,
-              sellingPrice:
-                  double.tryParse(m['selling_price']?.toString() ?? '') ??
-                      existing.sellingPrice,
-              stockQuantity:
+              await localDb.addProduct(p);
+            } else if (isLocalPrimaryServer) {
+              // On the primary local server, SQLite holds the full multi-branch &
+              // transactional ledger (purchases, product_locations, variations, batches).
+              // Never overwrite local stock/prices with stale MySQL mirror rows; instead
+              // reconcile MySQL to match local SQLite if drifted.
+              final remoteStock =
                   double.tryParse(m['stock_quantity']?.toString() ?? '') ??
-                      existing.stockQuantity,
-              alertQuantity:
-                  double.tryParse(m['alert_quantity']?.toString() ?? '') ??
-                      existing.alertQuantity,
-              batchNumber: m['batch_number'] ?? existing.batchNumber,
-              expiryDate: m['expiry_date'] ?? existing.expiryDate,
-            );
-            await localDb.updateProduct(p);
+                      existing.stockQuantity;
+              final remotePurchase =
+                  double.tryParse(m['purchase_price']?.toString() ?? '') ??
+                      existing.purchasePrice;
+              final remoteSelling =
+                  double.tryParse(m['selling_price']?.toString() ?? '') ??
+                      existing.sellingPrice;
+              if ((remoteStock - existing.stockQuantity).abs() > 0.0001 ||
+                  (remotePurchase - existing.purchasePrice).abs() > 0.009 ||
+                  (remoteSelling - existing.sellingPrice).abs() > 0.009) {
+                await _applyPayloadToMySql(
+                  conn!,
+                  'product',
+                  existing.toMap(),
+                  action: 'update',
+                );
+              }
+            } else if (pendingSyncCount == 0) {
+              // Secondary LAN / remote terminal with clean local outbox: accept
+              // authoritative server updates from MySQL.
+              final p = existing.copyWith(
+                sku: sku.isNotEmpty ? sku : existing.sku,
+                barcode: barcode.isNotEmpty ? barcode : existing.barcode,
+                name: m['name'] ?? existing.name,
+                categoryName: m['category_name'] ?? existing.categoryName,
+                brandName: m['brand_name'] ?? existing.brandName,
+                unit: m['unit'] ?? existing.unit,
+                purchasePrice:
+                    double.tryParse(m['purchase_price']?.toString() ?? '') ??
+                        existing.purchasePrice,
+                sellingPrice:
+                    double.tryParse(m['selling_price']?.toString() ?? '') ??
+                        existing.sellingPrice,
+                stockQuantity:
+                    double.tryParse(m['stock_quantity']?.toString() ?? '') ??
+                        existing.stockQuantity,
+                alertQuantity:
+                    double.tryParse(m['alert_quantity']?.toString() ?? '') ??
+                        existing.alertQuantity,
+                batchNumber: m['batch_number'] ?? existing.batchNumber,
+                expiryDate: m['expiry_date'] ?? existing.expiryDate,
+              );
+              await localDb.updateProduct(p);
+            }
           }
+        } catch (e, st) {
+          AppLogger.warning(
+              'MySqlService', 'Failed pulling products from MySQL', e, st);
         }
-      } catch (e, st) {
-        AppLogger.warning(
-            'MySqlService', 'Failed pulling products from MySQL', e, st);
-      }
 
-      // Pull contacts
-      try {
-        final contactRes = await conn.execute("SELECT * FROM `contacts`");
-        for (final row in contactRes.rows) {
-          final m = row.assoc();
-          final name = m['name'] ?? '';
-          if (name.isNotEmpty) {
-            final existingContacts = await localDb.getContacts();
-            if (!existingContacts
-                .any((c) => c.name.toLowerCase() == name.toLowerCase())) {
-              await localDb.addContact(Contact(
+        // Pull contacts
+        try {
+          final contactRes = await conn!.execute("SELECT * FROM `contacts`");
+          final existingContacts = await localDb.getContacts();
+          for (final row in contactRes.rows) {
+            final m = row.assoc();
+            final name = (m['name'] ?? '').toString().trim();
+            if (name.isEmpty) continue;
+            final type = (m['type'] ?? 'customer').toString();
+            final match = existingContacts
+                .where((c) =>
+                    c.name.toLowerCase() == name.toLowerCase() &&
+                    c.type == type)
+                .firstOrNull;
+            if (match == null) {
+              final created = Contact(
                 name: name,
-                type: m['type'] ?? 'customer',
-                phone: m['phone'] ?? '',
-                email: m['email'] ?? '',
-                address: m['address'] ?? '',
+                type: type,
+                businessName: m['business_name']?.toString(),
+                phone: (m['phone'] ?? '').toString(),
+                email: (m['email'] ?? '').toString(),
+                address: (m['address'] ?? '').toString(),
                 balance:
                     double.tryParse(m['balance']?.toString() ?? '0') ?? 0.0,
-              ));
+              );
+              await localDb.addContact(created);
+              existingContacts.add(created);
+            } else if (!isLocalPrimaryServer && pendingSyncCount == 0) {
+              final updated = Contact.fromMap({
+                ...match.toMap(),
+                'customer_group_name': match.customerGroupName,
+                'business_name':
+                    m['business_name']?.toString() ?? match.businessName,
+                'phone': (m['phone']?.toString().trim().isNotEmpty == true)
+                    ? m['phone'].toString()
+                    : match.phone,
+                'email': (m['email']?.toString().trim().isNotEmpty == true)
+                    ? m['email'].toString()
+                    : match.email,
+                'address': (m['address']?.toString().trim().isNotEmpty == true)
+                    ? m['address'].toString()
+                    : match.address,
+                'balance': double.tryParse(m['balance']?.toString() ?? '') ??
+                    match.balance,
+              });
+              await localDb.updateContact(updated);
             }
           }
+        } catch (e, st) {
+          AppLogger.warning(
+              'MySqlService', 'Failed pulling contacts from MySQL', e, st);
         }
-      } catch (e, st) {
-        AppLogger.warning(
-            'MySqlService', 'Failed pulling contacts from MySQL', e, st);
-      }
 
-      // Pull categories
-      try {
-        final catRes = await conn.execute("SELECT * FROM `categories`");
-        for (final row in catRes.rows) {
-          final m = row.assoc();
-          final name = m['name'] ?? '';
-          if (name.isNotEmpty) {
-            final existingCats = await localDb.getCategories();
-            if (!existingCats
-                .any((c) => c.name.toLowerCase() == name.toLowerCase())) {
-              await localDb.addCategory(Category(
-                  name: name,
-                  code: m['code'] ?? '',
-                  description: m['description'] ?? ''));
+        // Pull categories
+        try {
+          final catRes = await conn!.execute("SELECT * FROM `categories`");
+          final existingCats = await localDb.getCategories();
+          for (final row in catRes.rows) {
+            final m = row.assoc();
+            final name = (m['name'] ?? '').toString().trim();
+            if (name.isNotEmpty &&
+                !existingCats
+                    .any((c) => c.name.toLowerCase() == name.toLowerCase())) {
+              final cat = Category(
+                name: name,
+                code: m['code'] ?? '',
+                description: m['description'] ?? '',
+              );
+              await localDb.addCategory(cat);
+              existingCats.add(cat);
             }
           }
+        } catch (e, st) {
+          AppLogger.warning(
+              'MySqlService', 'Failed pulling categories from MySQL', e, st);
         }
-      } catch (e, st) {
-        AppLogger.warning(
-            'MySqlService', 'Failed pulling categories from MySQL', e, st);
-      }
 
-      // Pull users
-      try {
-        final userRes = await conn.execute("SELECT * FROM `users`");
-        for (final row in userRes.rows) {
-          final m = row.assoc();
-          final username = m['username'] ?? '';
-          if (username.isNotEmpty) {
-            final existingUsers = await localDb.getUsers();
-            if (!existingUsers.any(
-                (u) => u.username.toLowerCase() == username.toLowerCase())) {
-              await localDb.addUser(User(
+        // Pull users
+        try {
+          final userRes = await conn!.execute("SELECT * FROM `users`");
+          final existingUsers = await localDb.getUsers();
+          for (final row in userRes.rows) {
+            final m = row.assoc();
+            final username = (m['username'] ?? '').toString().trim();
+            if (username.isEmpty) continue;
+            final match = existingUsers
+                .where(
+                    (u) => u.username.toLowerCase() == username.toLowerCase())
+                .firstOrNull;
+            if (match == null) {
+              final created = User(
                 name: m['name'] ?? 'User',
                 username: username,
                 password: m['password'] ?? '',
@@ -872,20 +904,38 @@ class MySqlService {
                 status: m['status'] ?? 'active',
                 branchId: int.tryParse(m['branch_id']?.toString() ?? '1') ?? 1,
                 branchName: m['branch_name'] ?? 'Main Branch',
-              ));
+              );
+              await localDb.addUser(created);
+              existingUsers.add(created);
+            } else if (!isLocalPrimaryServer && pendingSyncCount == 0) {
+              final remotePass = (m['password'] ?? '').toString();
+              final updated = match.copyWith(
+                name: (m['name']?.toString().trim().isNotEmpty == true)
+                    ? m['name'].toString()
+                    : match.name,
+                password: remotePass.isNotEmpty ? remotePass : match.password,
+                email: m['email']?.toString() ?? match.email,
+                phone: m['phone']?.toString() ?? match.phone,
+                role: (m['role']?.toString().trim().isNotEmpty == true)
+                    ? m['role'].toString()
+                    : match.role,
+                status: (m['status']?.toString().trim().isNotEmpty == true)
+                    ? m['status'].toString()
+                    : match.status,
+              );
+              await localDb.updateUser(updated);
             }
           }
+        } catch (e, st) {
+          AppLogger.warning(
+              'MySqlService', 'Failed pulling users from MySQL', e, st);
         }
-      } catch (e, st) {
-        AppLogger.warning(
-            'MySqlService', 'Failed pulling users from MySQL', e, st);
+      } catch (e) {
+        debugPrint('MySqlService pullDataFromMySql error: $e');
+      } finally {
+        await _closeQuietly(conn, 'finally-cleanup');
       }
-    } catch (e) {
-      debugPrint('MySqlService pullDataFromMySql error: $e');
-    } finally {
-      DatabaseService.suppressSync = prevSuppress;
-      await _closeQuietly(conn, 'finally-cleanup');
-    }
+    });
   }
 
   /// Pushes any pending sync queue items from SQLite into MySQL (serialized via mutex)
@@ -893,36 +943,50 @@ class MySqlService {
       MySQLConnection conn, DatabaseService localDb) async {
     if (_isFlushing) return 0;
     _isFlushing = true;
+    int totalSynced = 0;
     try {
-      final pendingItems = await localDb.getPendingSyncItems(limit: 100);
-      if (pendingItems.isEmpty) return 0;
+      final settings = await localDb.getBusinessSettings();
+      final preserveForCloud = settings.hasOnlineSync;
+      for (int batchIdx = 0; batchIdx < 50; batchIdx++) {
+        final pendingItems = await localDb.getPendingSyncItems(limit: 100);
+        if (pendingItems.isEmpty) break;
 
-      final syncedIds = <int>[];
-      for (final item in pendingItems) {
-        final id = item['id'] as int;
-        try {
-          final entityType = item['entity_type'] as String;
-          final action = (item['action'] as String?) ?? 'create';
-          final payloadJson = item['payload_json'] as String? ?? '{}';
-          final payload = jsonDecode(payloadJson) as Map<String, dynamic>;
+        final syncedIds = <int>[];
+        for (final item in pendingItems) {
+          final id = item['id'] as int;
+          try {
+            final entityType = item['entity_type'] as String;
+            final action = (item['action'] as String?) ?? 'create';
+            final payloadJson = item['payload_json'] as String? ?? '{}';
+            final payload = jsonDecode(payloadJson) as Map<String, dynamic>;
 
-          await _applyPayloadToMySql(
-            conn,
-            entityType,
-            payload,
-            action: action,
-          );
-          syncedIds.add(id);
-        } catch (e) {
-          debugPrint('Failed to sync item $id to MySQL: $e');
-          await localDb.syncRepo.recordSyncAttemptFailure([id], e.toString());
+            await _applyPayloadToMySql(
+              conn,
+              entityType,
+              payload,
+              action: action,
+            );
+            syncedIds.add(id);
+          } catch (e) {
+            debugPrint('Failed to sync item $id to MySQL: $e');
+            await localDb.syncRepo.recordSyncAttemptFailure([id], e.toString());
+          }
         }
-      }
 
-      if (syncedIds.isNotEmpty) {
-        await localDb.markSyncItemsDone(syncedIds);
+        if (syncedIds.isNotEmpty) {
+          if (preserveForCloud) {
+            await localDb.syncRepo.markSyncItemsMySqlSynced(syncedIds);
+          } else {
+            await localDb.markSyncItemsDone(syncedIds);
+          }
+          totalSynced += syncedIds.length;
+        } else {
+          // Avoid infinite loop if every item in this batch failed transiently
+          break;
+        }
+        if (pendingItems.length < 100) break;
       }
-      return syncedIds.length;
+      return totalSynced;
     } finally {
       _isFlushing = false;
     }
@@ -1152,26 +1216,54 @@ class MySqlService {
           }
           break;
         }
-        await conn.execute('''
-          INSERT INTO `contacts` (
-            `type`, `name`, `business_name`, `phone`, `email`, `address`, `balance`
-          ) VALUES (
-            :type, :name, :bizName, :phone, :email, :addr, :balance
-          ) ON DUPLICATE KEY UPDATE
-            `name` = VALUES(`name`),
-            `business_name` = VALUES(`business_name`),
-            `phone` = VALUES(`phone`),
-            `balance` = VALUES(`balance`),
-            `updated_at` = NOW();
-        ''', {
-          'type': payload['type'] ?? 'customer',
-          'name': payload['name'] ?? '',
-          'bizName': payload['business_name'] ?? '',
-          'phone': payload['phone'] ?? '',
-          'email': payload['email'] ?? '',
-          'addr': payload['address'] ?? '',
-          'balance': (payload['balance'] as num?)?.toDouble() ?? 0.0,
-        });
+        {
+          final cType =
+              (payload['type'] == 'supplier' || payload['type'] == 'both')
+                  ? payload['type'].toString()
+                  : 'customer';
+          final cName = (payload['name'] ?? '').toString().trim();
+          final cPhone = (payload['phone'] ?? '').toString().trim();
+          final existing = await conn.execute(
+            'SELECT `id` FROM `contacts` WHERE `name` = :name AND `type` = :type LIMIT 1',
+            {'name': cName, 'type': cType},
+          );
+          if (existing.rows.isNotEmpty) {
+            final existingId = existing.rows.first.assoc()['id'];
+            await conn.execute('''
+              UPDATE `contacts` SET
+                `business_name` = :bizName,
+                `phone` = :phone,
+                `email` = :email,
+                `address` = :addr,
+                `balance` = :balance,
+                `updated_at` = NOW()
+              WHERE `id` = :id;
+            ''', {
+              'id': existingId,
+              'bizName': payload['business_name'] ?? '',
+              'phone': cPhone,
+              'email': payload['email'] ?? '',
+              'addr': payload['address'] ?? '',
+              'balance': (payload['balance'] as num?)?.toDouble() ?? 0.0,
+            });
+          } else {
+            await conn.execute('''
+              INSERT INTO `contacts` (
+                `type`, `name`, `business_name`, `phone`, `email`, `address`, `balance`
+              ) VALUES (
+                :type, :name, :bizName, :phone, :email, :addr, :balance
+              );
+            ''', {
+              'type': cType,
+              'name': cName,
+              'bizName': payload['business_name'] ?? '',
+              'phone': cPhone,
+              'email': payload['email'] ?? '',
+              'addr': payload['address'] ?? '',
+              'balance': (payload['balance'] as num?)?.toDouble() ?? 0.0,
+            });
+          }
+        }
         break;
 
       case 'purchase':
@@ -1463,189 +1555,188 @@ class MySqlService {
   }) async {
     if (!settings.isMySql) return;
     MySQLConnection? conn;
-    final prevSuppress = DatabaseService.suppressSync;
-    DatabaseService.suppressSync = true;
-    try {
-      final safeDbName = settings.dbName.trim().isNotEmpty
-          ? settings.dbName.trim()
-          : 'smartpos';
-      final targetHost = normalizeHost(settings.dbHost);
-      conn = await _connectWithFallback(
-        host: targetHost,
-        port: settings.dbPort > 0 ? settings.dbPort : 3307,
-        user: settings.dbUser,
-        password: settings.dbPassword,
-        databaseName: safeDbName,
-      );
-
-      // 1. Sync Categories
+    await DatabaseService.runWithSyncSuppressed(() async {
       try {
-        final categories = await localDb.getCategories();
-        for (final cat in categories) {
-          try {
-            await conn.execute('''
-              INSERT INTO `categories` (`name`, `code`, `description`)
-              VALUES (:name, :code, :description)
-              ON DUPLICATE KEY UPDATE `code` = VALUES(`code`), `description` = VALUES(`description`)
-            ''', {
-              'name': cat.name,
-              'code': cat.code.isNotEmpty ? cat.code : 'CAT',
-              'description': cat.description ?? '',
-            });
-          } catch (e) {
-            debugPrint('Notice syncing category ${cat.name} to MySQL: $e');
-          }
-        }
-      } catch (e) {
-        debugPrint('Category query failed during MySQL seed: $e');
-      }
+        final safeDbName = settings.dbName.trim().isNotEmpty
+            ? settings.dbName.trim()
+            : 'smartpos';
+        final targetHost = normalizeHost(settings.dbHost);
+        conn = await _connectWithFallback(
+          host: targetHost,
+          port: settings.dbPort > 0 ? settings.dbPort : 3307,
+          user: settings.dbUser,
+          password: settings.dbPassword,
+          databaseName: safeDbName,
+        );
 
-      // 2. Sync Brands
-      try {
-        final brands = await localDb.getBrands();
-        for (final b in brands) {
-          try {
-            await conn.execute('''
-              INSERT INTO `brands` (`name`, `description`)
-              VALUES (:name, :desc)
-              ON DUPLICATE KEY UPDATE `description` = VALUES(`description`)
-            ''', {
-              'name': b.name,
-              'desc': b.description ?? '',
-            });
-          } catch (e) {
-            debugPrint('Notice syncing brand ${b.name} to MySQL: $e');
-          }
-        }
-      } catch (e) {
-        debugPrint('Brand query failed during MySQL seed: $e');
-      }
-
-      // 3. Sync Units
-      try {
-        final units = await localDb.getUnits();
-        for (final u in units) {
-          try {
-            final existing = await conn.execute(
-              "SELECT id FROM `units` WHERE `short_name` = :short OR `actual_name` = :actual LIMIT 1",
-              {'short': u.shortName, 'actual': u.actualName},
-            );
-            if (existing.rows.isEmpty) {
-              await conn.execute('''
-                INSERT INTO `units` (`actual_name`, `short_name`, `allow_decimal`, `base_unit_multiplier`)
-                VALUES (:actual, :short, :allowDec, :multiplier)
+        // 1. Sync Categories
+        try {
+          final categories = await localDb.getCategories();
+          for (final cat in categories) {
+            try {
+              await conn!.execute('''
+                INSERT INTO `categories` (`name`, `code`, `description`)
+                VALUES (:name, :code, :description)
+                ON DUPLICATE KEY UPDATE `code` = VALUES(`code`), `description` = VALUES(`description`)
               ''', {
-                'actual': u.actualName,
-                'short': u.shortName,
-                'allowDec': u.allowDecimal ? 1 : 0,
-                'multiplier': u.baseUnitMultiplier,
+                'name': cat.name,
+                'code': cat.code.isNotEmpty ? cat.code : 'CAT',
+                'description': cat.description ?? '',
               });
+            } catch (e) {
+              debugPrint('Notice syncing category ${cat.name} to MySQL: $e');
             }
-          } catch (e) {
-            debugPrint('Notice syncing unit ${u.actualName} to MySQL: $e');
           }
+        } catch (e) {
+          debugPrint('Category query failed during MySQL seed: $e');
         }
-      } catch (e) {
-        debugPrint('Unit query failed during MySQL seed: $e');
-      }
 
-      // 4. Sync Contacts
-      try {
-        final contacts = await localDb.getContacts();
-        for (final c in contacts) {
-          try {
-            final cType = (c.type == 'supplier' || c.type == 'both')
-                ? c.type
-                : 'customer';
-            final existing = await conn.execute(
-              "SELECT id FROM `contacts` WHERE `name` = :name AND `type` = :type LIMIT 1",
-              {'name': c.name, 'type': cType},
-            );
-            if (existing.rows.isEmpty) {
-              await conn.execute('''
-                INSERT INTO `contacts` (
-                  `type`, `name`, `business_name`, `phone`, `email`, `address`, `balance`, `credit_limit`
+        // 2. Sync Brands
+        try {
+          final brands = await localDb.getBrands();
+          for (final b in brands) {
+            try {
+              await conn!.execute('''
+                INSERT INTO `brands` (`name`, `description`)
+                VALUES (:name, :desc)
+                ON DUPLICATE KEY UPDATE `description` = VALUES(`description`)
+              ''', {
+                'name': b.name,
+                'desc': b.description ?? '',
+              });
+            } catch (e) {
+              debugPrint('Notice syncing brand ${b.name} to MySQL: $e');
+            }
+          }
+        } catch (e) {
+          debugPrint('Brand query failed during MySQL seed: $e');
+        }
+
+        // 3. Sync Units
+        try {
+          final units = await localDb.getUnits();
+          for (final u in units) {
+            try {
+              final existing = await conn!.execute(
+                "SELECT id FROM `units` WHERE `short_name` = :short OR `actual_name` = :actual LIMIT 1",
+                {'short': u.shortName, 'actual': u.actualName},
+              );
+              if (existing.rows.isEmpty) {
+                await conn!.execute('''
+                  INSERT INTO `units` (`actual_name`, `short_name`, `allow_decimal`, `base_unit_multiplier`)
+                  VALUES (:actual, :short, :allowDec, :multiplier)
+                ''', {
+                  'actual': u.actualName,
+                  'short': u.shortName,
+                  'allowDec': u.allowDecimal ? 1 : 0,
+                  'multiplier': u.baseUnitMultiplier,
+                });
+              }
+            } catch (e) {
+              debugPrint('Notice syncing unit ${u.actualName} to MySQL: $e');
+            }
+          }
+        } catch (e) {
+          debugPrint('Unit query failed during MySQL seed: $e');
+        }
+
+        // 4. Sync Contacts
+        try {
+          final contacts = await localDb.getContacts();
+          for (final c in contacts) {
+            try {
+              final cType = (c.type == 'supplier' || c.type == 'both')
+                  ? c.type
+                  : 'customer';
+              final existing = await conn!.execute(
+                "SELECT id FROM `contacts` WHERE `name` = :name AND `type` = :type LIMIT 1",
+                {'name': c.name, 'type': cType},
+              );
+              if (existing.rows.isEmpty) {
+                await conn!.execute('''
+                  INSERT INTO `contacts` (
+                    `type`, `name`, `business_name`, `phone`, `email`, `address`, `balance`, `credit_limit`
+                  ) VALUES (
+                    :type, :name, :bizName, :phone, :email, :addr, :balance, :creditLimit
+                  )
+                ''', {
+                  'type': cType,
+                  'name': c.name,
+                  'bizName': c.businessName ?? '',
+                  'phone': c.phone,
+                  'email': c.email,
+                  'addr': c.address,
+                  'balance': c.balance,
+                  'creditLimit': c.creditLimit,
+                });
+              }
+            } catch (e) {
+              debugPrint('Notice syncing contact ${c.name} to MySQL: $e');
+            }
+          }
+        } catch (e) {
+          debugPrint('Contact query failed during MySQL seed: $e');
+        }
+
+        // 5. Sync Products
+        try {
+          final products = await localDb.getProducts();
+          for (final p in products) {
+            try {
+              await conn!.execute('''
+                INSERT INTO `products` (
+                  `sku`, `barcode`, `name`, `category_name`, `brand_name`, `unit`,
+                  `purchase_price`, `selling_price`, `stock_quantity`, `alert_quantity`,
+                  `batch_number`, `expiry_date`, `pack_size`, `bonus_qty`
                 ) VALUES (
-                  :type, :name, :bizName, :phone, :email, :addr, :balance, :creditLimit
-                )
+                  :sku, :barcode, :name, :category, :brand, :unit,
+                  :purchasePrice, :sellingPrice, :stockQty, :alertQty,
+                  :batch, :expiry, :packSize, :bonusQty
+                ) ON DUPLICATE KEY UPDATE
+                  `name` = VALUES(`name`),
+                  `category_name` = VALUES(`category_name`),
+                  `brand_name` = VALUES(`brand_name`),
+                  `unit` = VALUES(`unit`),
+                  `purchase_price` = VALUES(`purchase_price`),
+                  `selling_price` = VALUES(`selling_price`),
+                  `stock_quantity` = VALUES(`stock_quantity`),
+                  `alert_quantity` = VALUES(`alert_quantity`),
+                  `batch_number` = VALUES(`batch_number`),
+                  `expiry_date` = VALUES(`expiry_date`),
+                  `pack_size` = VALUES(`pack_size`),
+                  `bonus_qty` = VALUES(`bonus_qty`),
+                  `updated_at` = NOW()
               ''', {
-                'type': cType,
-                'name': c.name,
-                'bizName': c.businessName ?? '',
-                'phone': c.phone,
-                'email': c.email,
-                'addr': c.address,
-                'balance': c.balance,
-                'creditLimit': c.creditLimit,
+                'sku': p.sku,
+                'barcode': p.barcode.isNotEmpty ? p.barcode : p.sku,
+                'name': p.name,
+                'category': p.categoryName,
+                'brand': p.brandName,
+                'unit': p.unit,
+                'purchasePrice': p.purchasePrice,
+                'sellingPrice': p.sellingPrice,
+                'stockQty': p.stockQuantity,
+                'alertQty': p.alertQuantity,
+                'batch': p.batchNumber ?? '',
+                'expiry': p.expiryDate ?? '',
+                'packSize': p.packSize,
+                'bonusQty': p.bonusQty,
               });
+            } catch (e) {
+              debugPrint('Notice syncing product ${p.name} to MySQL: $e');
             }
-          } catch (e) {
-            debugPrint('Notice syncing contact ${c.name} to MySQL: $e');
           }
+          debugPrint(
+              'MySqlService syncAllLocalCatalogToMySql completed: ${products.length} products synced to MySQL.');
+        } catch (e) {
+          debugPrint('Product query failed during MySQL seed: $e');
         }
       } catch (e) {
-        debugPrint('Contact query failed during MySQL seed: $e');
+        debugPrint('Failed to sync local catalog to MySQL: $e');
+      } finally {
+        await _closeQuietly(conn, 'finally-cleanup');
       }
-
-      // 5. Sync Products
-      try {
-        final products = await localDb.getProducts();
-        for (final p in products) {
-          try {
-            await conn.execute('''
-              INSERT INTO `products` (
-                `sku`, `barcode`, `name`, `category_name`, `brand_name`, `unit`,
-                `purchase_price`, `selling_price`, `stock_quantity`, `alert_quantity`,
-                `batch_number`, `expiry_date`, `pack_size`, `bonus_qty`
-              ) VALUES (
-                :sku, :barcode, :name, :category, :brand, :unit,
-                :purchasePrice, :sellingPrice, :stockQty, :alertQty,
-                :batch, :expiry, :packSize, :bonusQty
-              ) ON DUPLICATE KEY UPDATE
-                `name` = VALUES(`name`),
-                `category_name` = VALUES(`category_name`),
-                `brand_name` = VALUES(`brand_name`),
-                `unit` = VALUES(`unit`),
-                `purchase_price` = VALUES(`purchase_price`),
-                `selling_price` = VALUES(`selling_price`),
-                `stock_quantity` = VALUES(`stock_quantity`),
-                `alert_quantity` = VALUES(`alert_quantity`),
-                `batch_number` = VALUES(`batch_number`),
-                `expiry_date` = VALUES(`expiry_date`),
-                `pack_size` = VALUES(`pack_size`),
-                `bonus_qty` = VALUES(`bonus_qty`),
-                `updated_at` = NOW()
-            ''', {
-              'sku': p.sku,
-              'barcode': p.barcode.isNotEmpty ? p.barcode : p.sku,
-              'name': p.name,
-              'category': p.categoryName,
-              'brand': p.brandName,
-              'unit': p.unit,
-              'purchasePrice': p.purchasePrice,
-              'sellingPrice': p.sellingPrice,
-              'stockQty': p.stockQuantity,
-              'alertQty': p.alertQuantity,
-              'batch': p.batchNumber ?? '',
-              'expiry': p.expiryDate ?? '',
-              'packSize': p.packSize,
-              'bonusQty': p.bonusQty,
-            });
-          } catch (e) {
-            debugPrint('Notice syncing product ${p.name} to MySQL: $e');
-          }
-        }
-        debugPrint(
-            'MySqlService syncAllLocalCatalogToMySql completed: ${products.length} products synced to MySQL.');
-      } catch (e) {
-        debugPrint('Product query failed during MySQL seed: $e');
-      }
-    } catch (e) {
-      debugPrint('Failed to sync local catalog to MySQL: $e');
-    } finally {
-      DatabaseService.suppressSync = prevSuppress;
-      await _closeQuietly(conn, 'finally-cleanup');
-    }
+    });
   }
 
   /// Seeds realistic initial commercial catalog into MySQL tables
@@ -1658,7 +1749,6 @@ class MySqlService {
     required String businessType,
   }) async {
     MySQLConnection? conn;
-    final prevSuppress = DatabaseService.suppressSync;
     try {
       final safeDbName =
           databaseName.trim().isEmpty ? 'smartpos' : databaseName.trim();
@@ -1743,7 +1833,6 @@ class MySqlService {
     } catch (e) {
       debugPrint('Failed to seed starter data to MySQL: $e');
     } finally {
-      DatabaseService.suppressSync = prevSuppress;
       await _closeQuietly(conn, 'finally-cleanup');
     }
   }
@@ -1783,7 +1872,7 @@ class MySqlService {
         `address` TEXT NULL,
         `invoice_prefix` VARCHAR(20) DEFAULT 'INV-',
         `receipt_footer` TEXT NULL,
-        `purchase_key` VARCHAR(100) NULL,
+        `purchase_key` TEXT NULL,
         `business_type` VARCHAR(50) DEFAULT 'general',
         `is_configured` TINYINT(1) DEFAULT 1,
         `sync_mode` VARCHAR(20) DEFAULT 'offline',
@@ -1813,6 +1902,11 @@ class MySqlService {
         `updated_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
       ) ENGINE=InnoDB;
     ''');
+    // Widen legacy VARCHAR(100) purchase_key to TEXT so signed Ed25519 keys never truncate
+    try {
+      await conn.execute(
+          'ALTER TABLE `business_settings` MODIFY COLUMN `purchase_key` TEXT NULL');
+    } catch (_) {}
 
     // 3. categories
     await conn.execute('''

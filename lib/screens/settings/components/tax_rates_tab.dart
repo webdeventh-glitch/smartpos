@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../../widgets/app_toast.dart';
 import '../../../models/models.dart';
 import '../../../services/database_service.dart';
+import '../../../utils/input_validators.dart';
 import '../../../widgets/smart_menu_dropdown.dart';
 
 /// Tax rates, compound tax groups, fiscal e-invoicing compliance, and Meta
@@ -149,6 +150,7 @@ class _TaxRatesTabState extends State<TaxRatesTab>
                 controller: rateCtrl,
                 keyboardType:
                     const TextInputType.numberWithOptions(decimal: true),
+                inputFormatters: InputValidators.decimalFormatters,
                 decoration: const InputDecoration(
                   labelText: 'Rate Percentage (%) *',
                   isDense: true,
@@ -168,19 +170,48 @@ class _TaxRatesTabState extends State<TaxRatesTab>
               foregroundColor: Colors.white,
             ),
             onPressed: () async {
-              final rate = double.tryParse(rateCtrl.text.trim());
-              if (nameCtrl.text.trim().isEmpty || rate == null) return;
-              final tax = TaxRate(name: nameCtrl.text.trim(), amount: rate);
-              final db = await DatabaseService.initialize();
-              await db.addTaxRate(tax);
-              if (ctx.mounted) Navigator.pop(ctx);
-              widget.onTaxesChanged();
+              final name = nameCtrl.text.trim();
+              final rate =
+                  double.tryParse(rateCtrl.text.trim().replaceAll(',', ''));
+              if (name.isEmpty ||
+                  rate == null ||
+                  !rate.isFinite ||
+                  rate < 0 ||
+                  rate > 100) {
+                AppToast.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text(
+                        'Please enter a tax name and a valid rate between 0% and 100%.'),
+                    backgroundColor: Colors.red,
+                  ),
+                );
+                return;
+              }
+              try {
+                final tax = TaxRate(name: name, amount: rate);
+                final db = await DatabaseService.initialize();
+                await db.addTaxRate(tax);
+                if (ctx.mounted) Navigator.pop(ctx);
+                widget.onTaxesChanged();
+              } catch (e) {
+                if (mounted) {
+                  AppToast.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text('Failed to save tax rate: $e'),
+                      backgroundColor: Colors.red,
+                    ),
+                  );
+                }
+              }
             },
             child: const Text('Save Tax Rate'),
           ),
         ],
       ),
-    );
+    ).whenComplete(() {
+      nameCtrl.dispose();
+      rateCtrl.dispose();
+    });
   }
 
   void _showTaxGroupDialog([TaxGroup? existing]) {

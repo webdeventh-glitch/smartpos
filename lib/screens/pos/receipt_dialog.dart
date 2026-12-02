@@ -502,7 +502,7 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
   @override
   Widget build(BuildContext context) {
     final currency = widget.settings.currencySymbol;
-    final screenSize = MediaQuery.of(context).size;
+    final screenSize = MediaQuery.sizeOf(context);
     final screenWidth = screenSize.width;
     final screenHeight = screenSize.height;
     final isA4 = _paperSize == 'A4 Agency' || _paperSize == 'A4';

@@ -523,12 +523,13 @@ class _DiscountRulesScreenState extends State<DiscountRulesScreen> {
             ),
             const SizedBox(height: 16),
             Expanded(
-              child: Container(
-                decoration: BoxDecoration(
-                  color: cardBg,
+              child: Material(
+                color: cardBg,
+                shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: borderColor),
+                  side: BorderSide(color: borderColor),
                 ),
+                clipBehavior: Clip.antiAlias,
                 child: _loading
                     ? const Center(child: CircularProgressIndicator())
                     : _rules.isEmpty

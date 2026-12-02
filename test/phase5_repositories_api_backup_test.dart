@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:desktop_starter/repositories/base_repository.dart';
 import 'package:desktop_starter/models/models.dart';
 import 'package:desktop_starter/services/database_service.dart';
 import 'package:desktop_starter/services/backup_update_service.dart';
@@ -16,6 +17,8 @@ import 'package:path/path.dart' as path;
 
 void main() {
   setUpAll(() {
+    BaseRepository.enforceAccountBalanceGuard = false;
+    addTearDown(() => BaseRepository.enforceAccountBalanceGuard = true);
     sqfliteFfiInit();
   });
 

@@ -144,16 +144,20 @@ class _AnnualClosingScreenState extends State<AnnualClosingScreen> {
     final currentYear = DateTime.now().year;
     final yearTitle = 'Fiscal Year $currentYear';
 
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final confirm = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
+        backgroundColor: isDark ? const Color(0xFF1E293B) : Colors.white,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: Row(
           children: [
             Container(
               padding: const EdgeInsets.all(8),
               decoration: BoxDecoration(
-                  color: const Color(0xFFFEF3C7),
+                  color: isDark
+                      ? const Color(0xFF78350F).withValues(alpha: 0.4)
+                      : const Color(0xFFFEF3C7),
                   borderRadius: BorderRadius.circular(8)),
               child: const Icon(Icons.warning_amber_rounded,
                   color: Color(0xFFD97706), size: 24),
@@ -161,8 +165,10 @@ class _AnnualClosingScreenState extends State<AnnualClosingScreen> {
             const SizedBox(width: 12),
             Flexible(
               child: Text(PosLocalization.tr('Confirm Annual Year Closing'),
-                  style: const TextStyle(
-                      fontWeight: FontWeight.bold, fontSize: 17)),
+                  style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 17,
+                      color: isDark ? Colors.white : const Color(0xFF0F172A))),
             ),
           ],
         ),
@@ -176,7 +182,9 @@ class _AnnualClosingScreenState extends State<AnnualClosingScreen> {
             Container(
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                  color: const Color(0xFFF1F5F9),
+                  color: isDark
+                      ? const Color(0xFF0F172A)
+                      : const Color(0xFFF1F5F9),
                   borderRadius: BorderRadius.circular(8)),
               child: Column(
                 children: [
@@ -203,8 +211,12 @@ class _AnnualClosingScreenState extends State<AnnualClosingScreen> {
             Text(
               PosLocalization.tr(
                   '• All ending balances will be locked and carried forward as opening balances for the new fiscal year.\n• A permanent audit certificate will be recorded in the system database.'),
-              style: const TextStyle(
-                  fontSize: 12, color: Color(0xFF64748B), height: 1.4),
+              style: TextStyle(
+                  fontSize: 12,
+                  color: isDark
+                      ? const Color(0xFF94A3B8)
+                      : const Color(0xFF64748B),
+                  height: 1.4),
             ),
           ],
         ),
@@ -278,18 +290,26 @@ class _AnnualClosingScreenState extends State<AnnualClosingScreen> {
   }
 
   Widget _confirmRow(String label, String val) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 3),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(label,
-              style: const TextStyle(fontSize: 12, color: Color(0xFF475569))),
+          Flexible(
+            child: Text(label,
+                style: TextStyle(
+                    fontSize: 12,
+                    color: isDark
+                        ? const Color(0xFF94A3B8)
+                        : const Color(0xFF475569))),
+          ),
+          const SizedBox(width: 8),
           Text(val,
-              style: const TextStyle(
+              style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.bold,
-                  color: Color(0xFF0F172A))),
+                  color: isDark ? Colors.white : const Color(0xFF0F172A))),
         ],
       ),
     );

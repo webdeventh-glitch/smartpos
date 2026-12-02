@@ -167,10 +167,10 @@ class PromotionsService {
   /// Qty = 3 -> 1 free unit
   /// Qty = 6 -> 2 free units
   int calculateBogoFreeUnits(double quantity) {
-    if (!isBogoEnabled || bogoBuyQty <= 0) return 0;
+    if (!isBogoEnabled || bogoBuyQty <= 0 || bogoGetQty <= 0) return 0;
     final intQty = quantity.toInt();
     final bundleSize = bogoBuyQty + bogoGetQty;
-    if (intQty < bundleSize) return 0;
+    if (bundleSize <= 0 || intQty < bundleSize) return 0;
     final completeBundles = intQty ~/ bundleSize;
     return completeBundles * bogoGetQty;
   }

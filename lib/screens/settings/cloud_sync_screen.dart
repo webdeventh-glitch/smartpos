@@ -5,6 +5,7 @@ import '../../services/app_logger.dart';
 import '../../services/database_service.dart';
 import '../../services/cloud_sync_service.dart';
 import '../../services/localization_service.dart';
+import '../../services/qulop_service.dart';
 import '../../widgets/smart_menu_dropdown.dart';
 
 class CloudSyncScreen extends StatefulWidget {
@@ -152,7 +153,9 @@ class _CloudSyncScreenState extends State<CloudSyncScreen> {
   }
 
   Future<void> _saveSettings() async {
-    final updated = widget.settings.copyWith(
+    final db = await DatabaseService.initialize();
+    final latest = await db.getBusinessSettings();
+    final updated = latest.copyWith(
       syncMode: _syncMode,
       syncServerUrl: _urlCtrl.text.trim(),
       syncApiKey: _apiKeyCtrl.text.trim(),
@@ -160,14 +163,19 @@ class _CloudSyncScreenState extends State<CloudSyncScreen> {
       syncAutoIntervalMinutes: _intervalMinutes,
     );
 
-    final db = await DatabaseService.initialize();
     await db.updateBusinessSettings(updated);
 
     if (_syncMode == 'hybrid' || _syncMode == 'online') {
-      CloudSyncService.startPeriodicSync(updated);
+      final lic = await QulopService.checkCurrentQulop(updated);
+      if (lic.isValid && lic.allowsHybridSync) {
+        CloudSyncService.startPeriodicSync(updated);
+      } else {
+        CloudSyncService.stopPeriodicSync();
+      }
     } else {
       CloudSyncService.stopPeriodicSync();
     }
+    await CloudSyncService.initialize(updated);
 
     widget.onSettingsUpdated?.call(updated);
 
@@ -750,15 +758,16 @@ class _CloudSyncScreenState extends State<CloudSyncScreen> {
             ),
             const SizedBox(height: 8),
 
-            Container(
-              decoration: BoxDecoration(
-                color: isDark ? const Color(0xFF1E293B) : Colors.white,
+            Material(
+              color: isDark ? const Color(0xFF1E293B) : Colors.white,
+              shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(12),
-                border: Border.all(
+                side: BorderSide(
                     color: isDark
                         ? const Color(0xFF334155)
                         : const Color(0xFFE2E8F0)),
               ),
+              clipBehavior: Clip.antiAlias,
               child: _logs.isEmpty
                   ? Padding(
                       padding: const EdgeInsets.all(24),

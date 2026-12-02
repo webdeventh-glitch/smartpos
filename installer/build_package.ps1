@@ -42,12 +42,17 @@ if (-not $SkipBuild) {
     Write-Host "[1/3] Building fresh Flutter Windows Release binary..." -ForegroundColor Yellow
     Push-Location $ProjectRoot
     flutter build windows --release
+    $buildExit = $LASTEXITCODE
     Pop-Location
+    if ($buildExit -ne 0) {
+        Write-Error "flutter build windows --release failed with exit code $buildExit"
+        exit $buildExit
+    }
 } else {
     Write-Host "[1/3] Skipping Flutter build (-SkipBuild specified)..." -ForegroundColor Yellow
 }
 
-# Produce a single canonical SmartPOS.exe binary (avoid bundling 3 duplicate .exe copies)
+# Produce a single canonical SmartPOS.exe binary (avoid bundling duplicate/stale .exe or dev manifests)
 if (Test-Path $StarterExe) {
     $now = Get-Date
     Move-Item -Path $StarterExe -Destination $SmartPosExe -Force
@@ -56,17 +61,25 @@ if (Test-Path $StarterExe) {
 if (Test-Path $PosExe) {
     Remove-Item $PosExe -Force
 }
+$NativeAssetsJson = Join-Path $ReleaseDir "native_assets.json"
+if (Test-Path $NativeAssetsJson) {
+    Remove-Item $NativeAssetsJson -Force
+}
 if (-not (Test-Path $SmartPosExe)) {
     Write-Error "Expected release binary not found at $SmartPosExe"
     exit 1
 }
 
-# Compile and ensure SmartPicker.exe is present in Release & Runner
+# Compile and ensure 64-bit SmartPicker.exe is present in Release & Runner
 $PickerCs = Join-Path $PSScriptRoot "tools\SmartPicker.cs"
 $CscExe = "C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
 if ((Test-Path $PickerCs) -and (Test-Path $CscExe)) {
     $ToolsPicker = Join-Path $PSScriptRoot "tools\SmartPicker.exe"
-    & $CscExe /nologo /target:winexe /out:$ToolsPicker /reference:System.Windows.Forms.dll /reference:System.dll $PickerCs
+    & $CscExe /nologo /platform:x64 /target:winexe /out:$ToolsPicker /reference:System.Windows.Forms.dll /reference:System.dll $PickerCs
+    if ($LASTEXITCODE -ne 0) {
+        Write-Error "SmartPicker.cs compilation failed with exit code $LASTEXITCODE"
+        exit $LASTEXITCODE
+    }
     if (Test-Path $ToolsPicker) {
         Copy-Item $ToolsPicker (Join-Path $ReleaseDir "SmartPicker.exe") -Force
         Copy-Item $ToolsPicker (Join-Path $ProjectRoot "windows\runner\SmartPicker.exe") -Force
@@ -74,7 +87,17 @@ if ((Test-Path $PickerCs) -and (Test-Path $CscExe)) {
 }
 
 # Bundle Microsoft Visual C++ Runtime DLLs (App-Local Deployment for 100% portable zero-dependency setup)
-$VcDlls = @("msvcp140.dll", "msvcp140_1.dll", "msvcp140_2.dll", "vcruntime140.dll", "vcruntime140_1.dll")
+$VcDlls = @(
+    "msvcp140.dll",
+    "msvcp140_1.dll",
+    "msvcp140_2.dll",
+    "msvcp140_atomic_wait.dll",
+    "msvcp140_codecvt_ids.dll",
+    "vcruntime140.dll",
+    "vcruntime140_1.dll",
+    "vcruntime140_threads.dll",
+    "concrt140.dll"
+)
 foreach ($dll in $VcDlls) {
     $sysPath = "C:\Windows\System32\$dll"
     if (Test-Path $sysPath) {
@@ -82,9 +105,15 @@ foreach ($dll in $VcDlls) {
     }
 }
 
-# Ensure Embedded Database Engine is prepared in Release/engine/mysql
+# Ensure Embedded Database Engine (including mysqldump.exe) is prepared in Release/engine/mysql
 $EmbeddedEngineDir = Join-Path $ReleaseDir "engine\mysql"
-if (-not (Test-Path (Join-Path $EmbeddedEngineDir "bin\mysqld.exe"))) {
+$NeedEmbeddedSetup = -not (
+    (Test-Path (Join-Path $EmbeddedEngineDir "bin\mysqld.exe")) -and
+    (Test-Path (Join-Path $EmbeddedEngineDir "bin\mysqladmin.exe")) -and
+    (Test-Path (Join-Path $EmbeddedEngineDir "bin\mysql.exe")) -and
+    (Test-Path (Join-Path $EmbeddedEngineDir "bin\mysqldump.exe"))
+)
+if ($NeedEmbeddedSetup) {
     $SetupEmbeddedScript = Join-Path $PSScriptRoot "setup_embedded_db.ps1"
     if (Test-Path $SetupEmbeddedScript) {
         Write-Host "       Invoking Embedded Database Setup Script..." -ForegroundColor Cyan
@@ -95,6 +124,8 @@ if (-not (Test-Path (Join-Path $EmbeddedEngineDir "bin\mysqld.exe"))) {
         }
     }
 }
+# Strip debug CRT DLLs from MySQL bin so customer installs stay lean and never reference debug CRTs
+Get-ChildItem -Path (Join-Path $EmbeddedEngineDir "bin") -Filter "*-debug.dll" -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue
 
 Write-Host "[1/3] Windows Release binary ready in build/windows/x64/runner/Release" -ForegroundColor Green
 

@@ -174,7 +174,7 @@ class _MainShellState extends ConsumerState<MainShell> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final isCompact = MediaQuery.of(context).size.width < 1280;
+    final isCompact = MediaQuery.sizeOf(context).width < 1280;
     if (_lastCompactBreakpoint == null || _lastCompactBreakpoint != isCompact) {
       _lastCompactBreakpoint = isCompact;
       _sidebarCollapsed = isCompact;
@@ -187,7 +187,7 @@ class _MainShellState extends ConsumerState<MainShell> {
   Sale? _saleToResumeInPos;
 
   void _onOpenPos({Sale? saleToResume}) {
-    final isCompact = MediaQuery.of(context).size.width < 1400;
+    final isCompact = MediaQuery.sizeOf(context).width < 1400;
     final AppRoute targetRoute;
     if (saleToResume != null) {
       targetRoute = AppRoute.posTerminal;
@@ -232,7 +232,7 @@ class _MainShellState extends ConsumerState<MainShell> {
 
   void _navigateTo(AppRoute route, {bool collapseOnCompact = false}) {
     ref.read(navigationProvider.notifier).goTo(route);
-    if (collapseOnCompact && MediaQuery.of(context).size.width < 1400) {
+    if (collapseOnCompact && MediaQuery.sizeOf(context).width < 1400) {
       setState(() => _sidebarCollapsed = true);
     }
   }

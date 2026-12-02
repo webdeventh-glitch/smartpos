@@ -8,6 +8,7 @@ import '../../services/auth_service.dart';
 import '../../services/database_service.dart';
 import '../../services/localization_service.dart';
 import '../../utils/currency_formatter.dart';
+import '../../utils/input_validators.dart';
 import '../../widgets/smart_menu_dropdown.dart';
 import 'add_expense_screen.dart';
 
@@ -196,8 +197,10 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                     ? null
                     : () async {
                         final amt =
-                            double.tryParse(amountCtrl.text.trim()) ?? 0;
-                        if (amt <= 0 || amt > e.dueAmount + 0.01) {
+                            InputValidators.parseAmount(amountCtrl.text);
+                        if (amt <= 0 ||
+                            !amt.isFinite ||
+                            amt > e.dueAmount + 0.01) {
                           AppToast.of(context).showSnackBar(
                             const SnackBar(
                               content: Text('Enter a valid payment amount.'),
@@ -208,16 +211,25 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                         }
                         setDlgState(() => saving = true);
                         try {
+                          final mLow = method.trim().toLowerCase();
+                          final canonicalMethod = mLow.contains('bank')
+                              ? 'bank_transfer'
+                              : (mLow.contains('card')
+                                  ? 'card'
+                                  : (mLow.contains('cheque')
+                                      ? 'cheque'
+                                      : 'cash'));
                           final db = await DatabaseService.initialize();
                           await db.recordExpensePayment(
                             expenseId: e.id!,
                             amount: amt,
-                            paymentMethod: method.toLowerCase(),
+                            paymentMethod: canonicalMethod,
                             paidOn: DateFormat('yyyy-MM-dd HH:mm:ss')
                                 .format(paidOn),
                             note: noteCtrl.text.trim(),
-                            accountName:
-                                method == 'Cash' ? 'Cash Register' : method,
+                            accountName: canonicalMethod == 'cash'
+                                ? 'Cash Register'
+                                : method,
                           );
                           if (ctx.mounted) Navigator.pop(ctx);
                           await _load();
@@ -615,7 +627,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                                   child: ConstrainedBox(
                                     constraints: BoxConstraints(
                                       minWidth:
-                                          (MediaQuery.of(context).size.width -
+                                          (MediaQuery.sizeOf(context).width -
                                                   340)
                                               .clamp(0.0, double.infinity),
                                     ),

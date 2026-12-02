@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:desktop_starter/repositories/base_repository.dart';
 import 'package:desktop_starter/models/models.dart';
 import 'package:desktop_starter/screens/products/add_product_dialog.dart';
 import 'package:desktop_starter/screens/products/components/product_secondary_units_section.dart';
@@ -12,6 +13,8 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 void main() {
   setUpAll(() {
+    BaseRepository.enforceAccountBalanceGuard = false;
+    addTearDown(() => BaseRepository.enforceAccountBalanceGuard = true);
     sqfliteFfiInit();
     databaseFactory = databaseFactoryFfi;
   });

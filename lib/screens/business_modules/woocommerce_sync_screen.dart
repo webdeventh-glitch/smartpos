@@ -779,138 +779,141 @@ class _WooCommerceSyncScreenState extends State<WooCommerceSyncScreen>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Container(
-            padding: const EdgeInsets.all(20),
-            decoration: BoxDecoration(
-              color: isDark ? const Color(0xFF1E293B) : Colors.white,
+          Material(
+            color: isDark ? const Color(0xFF1E293B) : Colors.white,
+            shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(
+              side: BorderSide(
                   color: isDark
                       ? const Color(0xFF334155)
                       : const Color(0xFFE2E8F0)),
             ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    const Icon(Icons.vpn_key_rounded,
-                        color: Color(0xFF9333EA), size: 20),
-                    const SizedBox(width: 8),
-                    Text(
-                        PosLocalization.tr(
-                            'WooCommerce REST API Configuration'),
-                        style: TextStyle(
-                            fontWeight: FontWeight.w800,
-                            fontSize: 16,
-                            color: isDark
-                                ? Colors.white
-                                : const Color(0xFF0F172A))),
-                  ],
-                ),
-                const SizedBox(height: 16),
-                TextField(
-                  controller: _urlCtrl,
-                  style: TextStyle(
-                      color: isDark ? Colors.white : const Color(0xFF0F172A)),
-                  decoration: InputDecoration(
-                    labelText: PosLocalization.tr(
-                        'WordPress / WooCommerce Store Website URL'),
-                    labelStyle: TextStyle(
-                        color: isDark
-                            ? const Color(0xFF94A3B8)
-                            : const Color(0xFF64748B)),
-                    prefixIcon: const Icon(Icons.link, size: 18),
-                    border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(8)),
+            clipBehavior: Clip.antiAlias,
+            child: Padding(
+              padding: const EdgeInsets.all(20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      const Icon(Icons.vpn_key_rounded,
+                          color: Color(0xFF9333EA), size: 20),
+                      const SizedBox(width: 8),
+                      Text(
+                          PosLocalization.tr(
+                              'WooCommerce REST API Configuration'),
+                          style: TextStyle(
+                              fontWeight: FontWeight.w800,
+                              fontSize: 16,
+                              color: isDark
+                                  ? Colors.white
+                                  : const Color(0xFF0F172A))),
+                    ],
                   ),
-                ),
-                const SizedBox(height: 14),
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        controller: _ckCtrl,
-                        style: TextStyle(
-                            color: isDark
-                                ? Colors.white
-                                : const Color(0xFF0F172A)),
-                        decoration: InputDecoration(
-                          labelText:
-                              PosLocalization.tr('Consumer Key (ck_...)'),
-                          labelStyle: TextStyle(
+                  const SizedBox(height: 16),
+                  TextField(
+                    controller: _urlCtrl,
+                    style: TextStyle(
+                        color: isDark ? Colors.white : const Color(0xFF0F172A)),
+                    decoration: InputDecoration(
+                      labelText: PosLocalization.tr(
+                          'WordPress / WooCommerce Store Website URL'),
+                      labelStyle: TextStyle(
+                          color: isDark
+                              ? const Color(0xFF94A3B8)
+                              : const Color(0xFF64748B)),
+                      prefixIcon: const Icon(Icons.link, size: 18),
+                      border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(8)),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: _ckCtrl,
+                          style: TextStyle(
                               color: isDark
-                                  ? const Color(0xFF94A3B8)
-                                  : const Color(0xFF64748B)),
-                          border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(8)),
+                                  ? Colors.white
+                                  : const Color(0xFF0F172A)),
+                          decoration: InputDecoration(
+                            labelText:
+                                PosLocalization.tr('Consumer Key (ck_...)'),
+                            labelStyle: TextStyle(
+                                color: isDark
+                                    ? const Color(0xFF94A3B8)
+                                    : const Color(0xFF64748B)),
+                            border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(8)),
+                          ),
                         ),
                       ),
-                    ),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: TextField(
-                        controller: _csCtrl,
-                        obscureText: true,
-                        style: TextStyle(
-                            color: isDark
-                                ? Colors.white
-                                : const Color(0xFF0F172A)),
-                        decoration: InputDecoration(
-                          labelText:
-                              PosLocalization.tr('Consumer Secret (cs_...)'),
-                          labelStyle: TextStyle(
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: TextField(
+                          controller: _csCtrl,
+                          obscureText: true,
+                          style: TextStyle(
                               color: isDark
-                                  ? const Color(0xFF94A3B8)
-                                  : const Color(0xFF64748B)),
-                          border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(8)),
+                                  ? Colors.white
+                                  : const Color(0xFF0F172A)),
+                          decoration: InputDecoration(
+                            labelText:
+                                PosLocalization.tr('Consumer Secret (cs_...)'),
+                            labelStyle: TextStyle(
+                                color: isDark
+                                    ? const Color(0xFF94A3B8)
+                                    : const Color(0xFF64748B)),
+                            border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(8)),
+                          ),
                         ),
                       ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 14),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(
-                      PosLocalization.tr(
-                          'Auto-fetch online customer orders periodically'),
-                      style: const TextStyle(
-                          fontWeight: FontWeight.bold, fontSize: 13)),
-                  subtitle: Text(
-                      PosLocalization.tr(
-                          'Periodically pulls pending website sales into local POS order queue'),
-                      style: const TextStyle(fontSize: 11)),
-                  value: _autoSyncOrders,
-                  activeThumbColor: const Color(0xFF9333EA),
-                  onChanged: (v) {
-                    setState(() => _autoSyncOrders = v);
-                    _saveConfig(showToast: false);
-                  },
-                ),
-                const SizedBox(height: 10),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    OutlinedButton.icon(
-                      icon: const Icon(Icons.health_and_safety_outlined,
-                          size: 16),
-                      label: Text(PosLocalization.tr('Test Connection Ping')),
-                      onPressed: _triggerManualPing,
-                    ),
-                    ElevatedButton.icon(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFF10B981),
-                        foregroundColor: Colors.white,
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(
+                        PosLocalization.tr(
+                            'Auto-fetch online customer orders periodically'),
+                        style: const TextStyle(
+                            fontWeight: FontWeight.bold, fontSize: 13)),
+                    subtitle: Text(
+                        PosLocalization.tr(
+                            'Periodically pulls pending website sales into local POS order queue'),
+                        style: const TextStyle(fontSize: 11)),
+                    value: _autoSyncOrders,
+                    activeThumbColor: const Color(0xFF9333EA),
+                    onChanged: (v) {
+                      setState(() => _autoSyncOrders = v);
+                      _saveConfig(showToast: false);
+                    },
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      OutlinedButton.icon(
+                        icon: const Icon(Icons.health_and_safety_outlined,
+                            size: 16),
+                        label: Text(PosLocalization.tr('Test Connection Ping')),
+                        onPressed: _triggerManualPing,
                       ),
-                      icon: const Icon(Icons.save_outlined, size: 16),
-                      label: Text(PosLocalization.tr('Save API Credentials')),
-                      onPressed: () => _saveConfig(),
-                    ),
-                  ],
-                ),
-              ],
+                      ElevatedButton.icon(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFF10B981),
+                          foregroundColor: Colors.white,
+                        ),
+                        icon: const Icon(Icons.save_outlined, size: 16),
+                        label: Text(PosLocalization.tr('Save API Credentials')),
+                        onPressed: () => _saveConfig(),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
             ),
           ),
         ],

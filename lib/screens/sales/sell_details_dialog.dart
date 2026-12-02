@@ -413,10 +413,12 @@ class _SellDetailsDialogState extends State<SellDetailsDialog> {
                               ..._items.asMap().entries.map((entry) {
                                 final idx = entry.key;
                                 final it = entry.value;
-                                final unitIncTax = it.unitPrice +
-                                    (it.quantity > 0
-                                        ? it.taxAmount / it.quantity
-                                        : 0.0);
+                                final unitIncTax = it.taxInclusive
+                                    ? it.unitPrice
+                                    : (it.unitPrice +
+                                        (it.quantity > 0
+                                            ? it.taxAmount / it.quantity
+                                            : 0.0));
                                 final name =
                                     '${it.productName}${(it.variationName ?? '').isNotEmpty ? ' (${it.variationName})' : ''}${(it.batchNumber ?? '').isNotEmpty ? ' • Batch: ${it.batchNumber}' : ''}${(it.expiryDate ?? '').isNotEmpty ? ' • Exp: ${it.expiryDate}' : ''}';
                                 return TableRow(
@@ -609,13 +611,21 @@ class _SellDetailsDialogState extends State<SellDetailsDialog> {
                                       bg,
                                       prefixSymbol: '(-)'),
                                   _summaryRow(
-                                      'Order Tax:',
+                                      (_items.isNotEmpty &&
+                                              _items.every(
+                                                  (it) => it.taxInclusive))
+                                          ? 'Order Tax (Included):'
+                                          : 'Order Tax:',
                                       CurrencyFormatter.exact(s.taxAmount,
                                           currency: cur),
                                       textPrimary,
                                       borderCol,
                                       altRowBg,
-                                      prefixSymbol: '(+)'),
+                                      prefixSymbol: (_items.isNotEmpty &&
+                                              _items.every(
+                                                  (it) => it.taxInclusive))
+                                          ? ''
+                                          : '(+)'),
                                   _summaryRow(
                                       'Shipping:',
                                       CurrencyFormatter.exact(s.shipping,

@@ -317,22 +317,24 @@ class _UniversalPrintPreviewDialogState
                             onPressed: () => PrintService.copyToClipboard(
                                 _getDisplayText(), context),
                           ),
-                          OutlinedButton.icon(
-                            style: OutlinedButton.styleFrom(
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 14, vertical: 10),
-                              shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(8)),
+                          if (_getHtml(_selectedPaperSize).trim().isNotEmpty)
+                            OutlinedButton.icon(
+                              style: OutlinedButton.styleFrom(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 14, vertical: 10),
+                                shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(8)),
+                              ),
+                              icon:
+                                  const Icon(Icons.save_alt_rounded, size: 16),
+                              label: Text(PosLocalization.tr('Save HTML',
+                                  settings: widget.settings)),
+                              onPressed: () {
+                                final html = _getHtml(_selectedPaperSize);
+                                PrintService.saveHtmlToFile(
+                                    html, 'smartpos_doc', context);
+                              },
                             ),
-                            icon: const Icon(Icons.save_alt_rounded, size: 16),
-                            label: Text(PosLocalization.tr('Save HTML',
-                                settings: widget.settings)),
-                            onPressed: () {
-                              final html = _getHtml(_selectedPaperSize);
-                              PrintService.saveHtmlToFile(
-                                  html, 'smartpos_doc', context);
-                            },
-                          ),
                           if (widget.pdfGenerator != null)
                             OutlinedButton.icon(
                               style: OutlinedButton.styleFrom(
@@ -350,20 +352,32 @@ class _UniversalPrintPreviewDialogState
                                   settings: widget.settings)),
                               onPressed: () async {
                                 final messenger = AppToast.of(context);
-                                final bytes = await widget
-                                    .pdfGenerator!(_selectedPaperSize);
-                                final file = await PdfExportService.savePdfFile(
-                                    bytes, widget.title);
-                                await PdfExportService.openPdfFile(file);
-                                messenger.showSnackBar(
-                                  SnackBar(
-                                    content: Text(PosLocalization.trParams(
-                                        'PDF saved & opened: {path}',
-                                        {'path': file.path},
-                                        settings: widget.settings)),
-                                    backgroundColor: const Color(0xFF10B981),
-                                  ),
-                                );
+                                try {
+                                  final bytes = await widget
+                                      .pdfGenerator!(_selectedPaperSize);
+                                  final file =
+                                      await PdfExportService.savePdfFile(
+                                          bytes, widget.title);
+                                  await PdfExportService.openPdfFile(file);
+                                  if (!mounted) return;
+                                  messenger.showSnackBar(
+                                    SnackBar(
+                                      content: Text(PosLocalization.trParams(
+                                          'PDF saved & opened: {path}',
+                                          {'path': file.path},
+                                          settings: widget.settings)),
+                                      backgroundColor: const Color(0xFF10B981),
+                                    ),
+                                  );
+                                } catch (e) {
+                                  if (!mounted) return;
+                                  messenger.showSnackBar(
+                                    SnackBar(
+                                      content: Text('PDF export failed: $e'),
+                                      backgroundColor: Colors.redAccent,
+                                    ),
+                                  );
+                                }
                               },
                             ),
                         ],

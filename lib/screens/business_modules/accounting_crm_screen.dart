@@ -7,6 +7,7 @@ import '../../services/localization_service.dart';
 import '../../widgets/smart_menu_dropdown.dart';
 import '../../widgets/responsive_layout_primitives.dart';
 import '../../utils/currency_formatter.dart';
+import '../../utils/input_validators.dart';
 
 class AccountingCrmScreen extends StatefulWidget {
   final BusinessSettings settings;
@@ -415,10 +416,10 @@ class _AccountingCrmScreenState extends State<AccountingCrmScreen>
                   style: TextStyle(fontWeight: FontWeight.bold)),
               onPressed: () async {
                 final narration = narrCtrl.text.trim();
-                final amt = double.tryParse(amountCtrl.text.trim()) ?? 0.0;
+                final amt = InputValidators.parseAmount(amountCtrl.text);
                 final refNo = refCtrl.text.trim();
 
-                if (narration.isEmpty || amt <= 0) {
+                if (narration.isEmpty || amt <= 0 || !amt.isFinite) {
                   AppToast.of(context).showSnackBar(
                     const SnackBar(
                         content:
@@ -438,28 +439,39 @@ class _AccountingCrmScreenState extends State<AccountingCrmScreen>
                   return;
                 }
 
-                final db = await DatabaseService.initialize();
-                await db.addJournalVoucher(
-                  narration: narration,
-                  debitAccount: debitAcc,
-                  creditAccount: creditAcc,
-                  amount: amt,
-                  refNo: refNo.isNotEmpty ? refNo : null,
-                );
-
-                if (ctx.mounted) {
-                  Navigator.pop(ctx);
-                }
-                _loadData();
-
-                if (mounted) {
-                  AppToast.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text(
-                          'Voucher $refNo posted successfully! Dr $debitAcc / Cr $creditAcc'),
-                      backgroundColor: const Color(0xFF10B981),
-                    ),
+                try {
+                  final db = await DatabaseService.initialize();
+                  await db.addJournalVoucher(
+                    narration: narration,
+                    debitAccount: debitAcc,
+                    creditAccount: creditAcc,
+                    amount: amt,
+                    refNo: refNo.isNotEmpty ? refNo : null,
                   );
+
+                  if (ctx.mounted) {
+                    Navigator.pop(ctx);
+                  }
+                  _loadData();
+
+                  if (mounted) {
+                    AppToast.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text(
+                            'Voucher $refNo posted successfully! Dr $debitAcc / Cr $creditAcc'),
+                        backgroundColor: const Color(0xFF10B981),
+                      ),
+                    );
+                  }
+                } catch (e) {
+                  if (mounted) {
+                    AppToast.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text('Failed to post journal voucher: $e'),
+                        backgroundColor: Colors.red,
+                      ),
+                    );
+                  }
                 }
               },
             ),
@@ -957,15 +969,16 @@ class _AccountingCrmScreenState extends State<AccountingCrmScreen>
           const SizedBox(height: 16),
 
           // Cheques list container
-          Container(
-            decoration: BoxDecoration(
-              color: isDark ? const Color(0xFF1E293B) : Colors.white,
+          Material(
+            color: isDark ? const Color(0xFF1E293B) : Colors.white,
+            shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(
+              side: BorderSide(
                   color: isDark
                       ? const Color(0xFF334155)
                       : const Color(0xFFE2E8F0)),
             ),
+            clipBehavior: Clip.antiAlias,
             child: _cheques.isEmpty
                 ? Padding(
                     padding: const EdgeInsets.all(40),

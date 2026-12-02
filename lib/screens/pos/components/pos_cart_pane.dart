@@ -36,6 +36,8 @@ class PosCartPane extends ConsumerWidget {
   final void Function(CartItem item, int index) onOpenQuantityDialog;
   final void Function(CartItem item, int index) onShowItemDiscountDialog;
   final void Function(int index) onTryIncrementCartItem;
+  final void Function(int index)? onDecrementCartItem;
+  final void Function(int index)? onRemoveCartItem;
   final int? Function(String? expiryDate) getDaysUntilExpiry;
   final bool isDark;
   final bool isSmallScreen;
@@ -76,6 +78,8 @@ class PosCartPane extends ConsumerWidget {
     required this.onOpenQuantityDialog,
     required this.onShowItemDiscountDialog,
     required this.onTryIncrementCartItem,
+    this.onDecrementCartItem,
+    this.onRemoveCartItem,
     required this.getDaysUntilExpiry,
     required this.isDark,
     required this.isSmallScreen,
@@ -1119,9 +1123,15 @@ class PosCartPane extends ConsumerWidget {
                                       children: [
                                         // [-] Red button
                                         InkWell(
-                                          onTap: () => ref
-                                              .read(cartProvider.notifier)
-                                              .decrementQuantity(index),
+                                          onTap: () {
+                                            if (onDecrementCartItem != null) {
+                                              onDecrementCartItem!(index);
+                                            } else {
+                                              ref
+                                                  .read(cartProvider.notifier)
+                                                  .decrementQuantity(index);
+                                            }
+                                          },
                                           borderRadius:
                                               BorderRadius.circular(4),
                                           child: Container(
@@ -1349,9 +1359,15 @@ class PosCartPane extends ConsumerWidget {
                             IconButton(
                               icon: const Icon(Icons.delete_outline,
                                   size: 18, color: Color(0xFFEF4444)),
-                              onPressed: () => ref
-                                  .read(cartProvider.notifier)
-                                  .removeAt(index),
+                              onPressed: () {
+                                if (onRemoveCartItem != null) {
+                                  onRemoveCartItem!(index);
+                                } else {
+                                  ref
+                                      .read(cartProvider.notifier)
+                                      .removeAt(index);
+                                }
+                              },
                             ),
                           ],
                         ),

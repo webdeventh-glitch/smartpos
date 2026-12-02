@@ -741,7 +741,7 @@ class _ContactLedgerScreenState extends State<ContactLedgerScreen> {
     final textSecondary =
         isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B);
 
-    final screenWidth = MediaQuery.of(context).size.width;
+    final screenWidth = MediaQuery.sizeOf(context).width;
 
     return Scaffold(
       backgroundColor: bgColor,

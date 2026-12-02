@@ -106,7 +106,8 @@ class ReportRepository extends BaseRepository {
         c.name as category_name
       FROM products p
       LEFT JOIN categories c ON p.category_id = c.id
-      WHERE p.expiry_date IS NOT NULL 
+      WHERE p.deleted_at IS NULL
+        AND p.expiry_date IS NOT NULL 
         AND TRIM(p.expiry_date) != '' 
         AND p.stock_quantity > 0
       ORDER BY p.name ASC
@@ -304,7 +305,7 @@ class ReportRepository extends BaseRepository {
 
     final purchaseArgs = <dynamic>[];
     String purchaseDateClause =
-        ' WHERE deleted_at IS NULL AND COALESCE(is_purchase_order, 0) = 0';
+        " WHERE deleted_at IS NULL AND COALESCE(is_purchase_order, 0) = 0 AND LOWER(COALESCE(status, '')) IN ('received', 'partial')";
     if (startStr != null && expEndStr != null) {
       purchaseDateClause +=
           ' AND substr(created_at, 1, 10) >= ? AND substr(created_at, 1, 10) <= ?';
@@ -415,7 +416,7 @@ class ReportRepository extends BaseRepository {
       "SELECT SUM((si.quantity + COALESCE(si.bonus_quantity, 0)) * (CASE WHEN si.unit_multiplier > 0 THEN si.unit_multiplier ELSE 1.0 END) * "
       "(CASE WHEN COALESCE(si.unit_cost_at_sale, 0) > 0 THEN si.unit_cost_at_sale ELSE COALESCE(p.purchase_price, 0) END)) as cogs "
       "FROM sale_items si JOIN sales s ON si.sale_id = s.id LEFT JOIN products p ON si.product_id = p.id "
-      "WHERE s.sale_status = 'final'${salesDateClause.replaceAll('created_at', 's.created_at')}",
+      "WHERE s.deleted_at IS NULL AND s.sale_status = 'final'${salesDateClause.replaceAll('created_at', 's.created_at')}",
       salesArgs,
     );
     final grossCogs = (cogsResult.first['cogs'] as num?)?.toDouble() ?? 0.0;
@@ -424,6 +425,14 @@ class ReportRepository extends BaseRepository {
       endDate: expEndStr,
     );
     final periodCogs = (grossCogs - retCogs).clamp(0.0, double.infinity);
+    final returnedOutputTax = await _getReturnedOutputTax(
+      startDay: expStartStr,
+      endDay: expEndStr,
+    );
+    final netOutputTax =
+        (outputTax - returnedOutputTax).clamp(0.0, outputTax).toDouble();
+    final netSalesExTax = (totalSales - totalSellReturn - netOutputTax)
+        .clamp(0.0, double.infinity);
     final shrinkage = await _getStockShrinkageSummary(
       startDay: expStartStr,
       endDay: expEndStr,
@@ -432,8 +441,9 @@ class ReportRepository extends BaseRepository {
     final result = {
       'totalSales': totalSales,
       'outputTax': outputTax,
-      'netSalesExTax': (totalSales - outputTax - totalSellReturn)
-          .clamp(0.0, double.infinity),
+      'returnedOutputTax': returnedOutputTax,
+      'netOutputTax': netOutputTax,
+      'netSalesExTax': netSalesExTax,
       'invoiceDue': invoiceDue,
       'totalPurchases': totalPurchases,
       'purchaseDue': purchaseDue,
@@ -441,10 +451,8 @@ class ReportRepository extends BaseRepository {
       'totalSellReturn': totalSellReturn,
       'totalPurchaseReturn': totalPurchaseReturn,
       'cogs': periodCogs,
-      'netProfit': (totalSales - outputTax - totalSellReturn) -
-          periodCogs -
-          totalExpenses -
-          shrinkage.netLoss,
+      'netProfit':
+          netSalesExTax - periodCogs - totalExpenses - shrinkage.netLoss,
       'totalProducts': totalProducts,
       'lowStockCount': lowStockCount,
       'customerCount': customerCount,
@@ -797,6 +805,8 @@ class ReportRepository extends BaseRepository {
       'totalPaidSales': totalPaidSales,
       'totalDueSales': totalDueSales,
       'outputTax': outputTax,
+      'returnedOutputTax': returnedTax,
+      'netOutputTax': netOutputTax,
       'cogs': cogs,
       'grossProfit': grossProfit,
       'poCount': poCount,
@@ -825,12 +835,14 @@ class ReportRepository extends BaseRepository {
         .format(DateTime.now().subtract(Duration(days: daysThreshold)));
     const query = '''
       SELECT p.* FROM products p
-      WHERE p.stock_quantity > 0
+      WHERE p.deleted_at IS NULL
+      AND p.stock_quantity > 0
       AND COALESCE(p.manage_stock, 1) != 0
       AND NOT EXISTS (
         SELECT 1 FROM sale_items si
         JOIN sales s ON si.sale_id = s.id
         WHERE si.product_id = p.id
+          AND s.deleted_at IS NULL
           AND s.sale_status = 'final'
           AND substr(s.created_at, 1, 10) >= ?
       )
@@ -935,7 +947,7 @@ class ReportRepository extends BaseRepository {
         payment_method,
         SUM(total_amount) as total_amount
       FROM sales
-      WHERE sale_status = 'final'$dateClause
+      WHERE deleted_at IS NULL AND sale_status = 'final'$dateClause
       GROUP BY payment_method
     ''', args);
 
@@ -976,7 +988,7 @@ class ReportRepository extends BaseRepository {
         SUM(si.subtotal) as total_revenue
       FROM sale_items si
       JOIN sales s ON si.sale_id = s.id
-      WHERE s.sale_status = 'final'$dateClause
+      WHERE s.deleted_at IS NULL AND s.sale_status = 'final'$dateClause
       GROUP BY si.product_id, si.product_name
       ORDER BY total_qty DESC
       LIMIT ?
@@ -999,7 +1011,7 @@ class ReportRepository extends BaseRepository {
         SUM(total_amount) as today_sales,
         SUM(paid_amount) as today_cash
       FROM sales
-      WHERE sale_status = 'final' AND substr(created_at, 1, 10) = ?
+      WHERE deleted_at IS NULL AND sale_status = 'final' AND substr(created_at, 1, 10) = ?
     ''', [todayStr]);
 
     final orders = (res.first['today_orders'] as int?) ?? 0;
@@ -1018,7 +1030,7 @@ class ReportRepository extends BaseRepository {
     DateTime? startDate,
     DateTime? endDate,
   }) async {
-    String whereClause = "sale_status = 'quotation'";
+    String whereClause = "deleted_at IS NULL AND sale_status = 'quotation'";
     final List<dynamic> whereArgs = [];
     if (startDate != null && endDate != null) {
       final dfDay = DateFormat('yyyy-MM-dd');
@@ -1093,15 +1105,12 @@ class ReportRepository extends BaseRepository {
               });
     }
 
-    // 1. Final Sales per cashier
+    // 1. Final Sales volume & dues per cashier
     final salesRows = await db.rawQuery(
       "SELECT COALESCE(NULLIF(TRIM(user_name), ''), 'Cashier') AS cashier, "
       "COUNT(*) AS cnt, "
       "COALESCE(SUM(total_amount), 0.0) AS gross_sales, "
-      "COALESCE(SUM(MAX(total_amount - paid_amount, 0)), 0.0) AS credit_due, "
-      "COALESCE(SUM(CASE WHEN LOWER(payment_method) = 'cash' THEN paid_amount ELSE 0 END), 0.0) AS cash_paid, "
-      "COALESCE(SUM(CASE WHEN LOWER(payment_method) = 'card' THEN paid_amount ELSE 0 END), 0.0) AS card_paid, "
-      "COALESCE(SUM(CASE WHEN LOWER(payment_method) NOT IN ('cash', 'card') THEN paid_amount ELSE 0 END), 0.0) AS other_paid "
+      "COALESCE(SUM(MAX(total_amount - paid_amount, 0)), 0.0) AS credit_due "
       "FROM sales "
       "WHERE deleted_at IS NULL AND sale_status = 'final' "
       "${hasRange ? 'AND substr(created_at, 1, 10) >= ? AND substr(created_at, 1, 10) <= ? ' : ''}"
@@ -1116,6 +1125,25 @@ class ReportRepository extends BaseRepository {
           ((r['gross_sales'] as num?)?.toDouble() ?? 0.0);
       b['creditDue'] = (b['creditDue'] as double) +
           ((r['credit_due'] as num?)?.toDouble() ?? 0.0);
+    }
+
+    // 1b. Split-accurate Sale Payment Collections from payment_transactions (excluding pending/bounced/cancelled cheques)
+    final saleTxnRows = await db.rawQuery(
+      "SELECT COALESCE(NULLIF(TRIM(pt.created_by), ''), NULLIF(TRIM(s.user_name), ''), 'Cashier') AS cashier, "
+      "COALESCE(SUM(CASE WHEN LOWER(pt.payment_method) = 'cash' THEN pt.amount ELSE 0 END), 0.0) AS cash_paid, "
+      "COALESCE(SUM(CASE WHEN LOWER(pt.payment_method) = 'card' THEN pt.amount ELSE 0 END), 0.0) AS card_paid, "
+      "COALESCE(SUM(CASE WHEN LOWER(pt.payment_method) NOT IN ('cash', 'card') THEN pt.amount ELSE 0 END), 0.0) AS other_paid "
+      "FROM payment_transactions pt "
+      "JOIN sales s ON pt.parent_id = s.id "
+      "WHERE pt.transaction_type = 'sale' "
+      "AND s.deleted_at IS NULL AND s.sale_status = 'final' "
+      "AND LOWER(COALESCE(pt.cheque_status, '')) NOT IN ('pending', 'bounced', 'cancelled') "
+      "${hasRange ? 'AND substr(pt.transaction_date, 1, 10) >= ? AND substr(pt.transaction_date, 1, 10) <= ? ' : ''}"
+      "GROUP BY cashier",
+      rangeArgs,
+    );
+    for (final r in saleTxnRows) {
+      final b = bucketFor((r['cashier'] as String?) ?? 'Cashier');
       b['cashSales'] = (b['cashSales'] as double) +
           ((r['cash_paid'] as num?)?.toDouble() ?? 0.0);
       b['cardSales'] = (b['cardSales'] as double) +
@@ -1124,7 +1152,30 @@ class ReportRepository extends BaseRepository {
           ((r['other_paid'] as num?)?.toDouble() ?? 0.0);
     }
 
-    // 2. Customer Khata / Due Collections per cashier
+    // Fallback for legacy sales without payment_transactions rows
+    final legacySaleRows = await db.rawQuery(
+      "SELECT COALESCE(NULLIF(TRIM(s.user_name), ''), 'Cashier') AS cashier, "
+      "COALESCE(SUM(CASE WHEN LOWER(s.payment_method) = 'cash' THEN s.paid_amount ELSE 0 END), 0.0) AS cash_paid, "
+      "COALESCE(SUM(CASE WHEN LOWER(s.payment_method) = 'card' THEN s.paid_amount ELSE 0 END), 0.0) AS card_paid, "
+      "COALESCE(SUM(CASE WHEN LOWER(s.payment_method) NOT IN ('cash', 'card', 'cheque') THEN s.paid_amount ELSE 0 END), 0.0) AS other_paid "
+      "FROM sales s "
+      "WHERE s.deleted_at IS NULL AND s.sale_status = 'final' AND s.paid_amount > 0 "
+      "AND NOT EXISTS (SELECT 1 FROM payment_transactions pt WHERE pt.transaction_type = 'sale' AND pt.parent_id = s.id) "
+      "${hasRange ? 'AND substr(s.created_at, 1, 10) >= ? AND substr(s.created_at, 1, 10) <= ? ' : ''}"
+      "GROUP BY cashier",
+      rangeArgs,
+    );
+    for (final r in legacySaleRows) {
+      final b = bucketFor((r['cashier'] as String?) ?? 'Cashier');
+      b['cashSales'] = (b['cashSales'] as double) +
+          ((r['cash_paid'] as num?)?.toDouble() ?? 0.0);
+      b['cardSales'] = (b['cardSales'] as double) +
+          ((r['card_paid'] as num?)?.toDouble() ?? 0.0);
+      b['bankOtherSales'] = (b['bankOtherSales'] as double) +
+          ((r['other_paid'] as num?)?.toDouble() ?? 0.0);
+    }
+
+    // 2. Customer Khata / Due Collections per cashier (exclude uncleared/bounced cheques)
     try {
       final khataRows = await db.rawQuery(
         "SELECT COALESCE(NULLIF(TRIM(created_by), ''), 'Cashier') AS cashier, "
@@ -1132,7 +1183,7 @@ class ReportRepository extends BaseRepository {
         "COALESCE(SUM(CASE WHEN LOWER(payment_method) != 'cash' THEN amount ELSE 0 END), 0.0) AS khata_bank "
         "FROM payment_transactions "
         "WHERE transaction_type IN ('customer_payment', 'contact_payment') "
-        "AND COALESCE(cheque_status, '') NOT IN ('bounced', 'cancelled') "
+        "AND LOWER(COALESCE(cheque_status, '')) NOT IN ('pending', 'bounced', 'cancelled') "
         "${hasRange ? 'AND substr(transaction_date, 1, 10) >= ? AND substr(transaction_date, 1, 10) <= ? ' : ''}"
         "GROUP BY cashier",
         rangeArgs,
@@ -1151,7 +1202,7 @@ class ReportRepository extends BaseRepository {
       final retRows = await db.rawQuery(
         "SELECT COALESCE(NULLIF(TRIM(created_by), ''), 'Cashier') AS cashier, "
         "COALESCE(SUM(CASE WHEN LOWER(refund_method) = 'cash' THEN refund_amount ELSE 0 END), 0.0) AS cash_ref, "
-        "COALESCE(SUM(CASE WHEN LOWER(refund_method) != 'cash' THEN refund_amount ELSE 0 END), 0.0) AS other_ref "
+        "COALESCE(SUM(CASE WHEN LOWER(refund_method) NOT IN ('cash', 'cheque') THEN refund_amount ELSE 0 END), 0.0) AS other_ref "
         "FROM sale_returns "
         "${hasRange ? 'WHERE substr(date, 1, 10) >= ? AND substr(date, 1, 10) <= ? ' : ''}"
         "GROUP BY cashier",
@@ -1166,18 +1217,37 @@ class ReportRepository extends BaseRepository {
       }
     } catch (_) {}
 
-    // 4. Cash Expenses per cashier (net of expense refunds)
+    // 4. Cash Expenses per cashier (from payment_transactions + fallback for legacy rows without payment_transactions)
     try {
-      final expRows = await db.rawQuery(
-        "SELECT COALESCE(NULLIF(TRIM(expense_for_user), ''), 'Cashier') AS cashier, "
-        "COALESCE(SUM(CASE WHEN COALESCE(is_refund, 0) = 1 THEN -COALESCE(paid_amount, amount) ELSE COALESCE(paid_amount, amount) END), 0.0) AS cash_exp "
-        "FROM expenses "
-        "WHERE deleted_at IS NULL AND LOWER(payment_method) = 'cash' "
-        "${hasRange ? 'AND substr(date, 1, 10) >= ? AND substr(date, 1, 10) <= ? ' : ''}"
+      final expTxnRows = await db.rawQuery(
+        "SELECT COALESCE(NULLIF(TRIM(e.expense_for_user), ''), NULLIF(TRIM(pt.created_by), ''), 'Cashier') AS cashier, "
+        "COALESCE(SUM(CASE WHEN pt.transaction_type = 'expense_refund' THEN -pt.amount ELSE pt.amount END), 0.0) AS cash_exp "
+        "FROM payment_transactions pt "
+        "LEFT JOIN expenses e ON pt.parent_id = e.id "
+        "WHERE pt.transaction_type IN ('expense', 'expense_refund') "
+        "AND LOWER(pt.payment_method) = 'cash' "
+        "AND (e.id IS NULL OR e.deleted_at IS NULL) "
+        "AND LOWER(COALESCE(pt.cheque_status, '')) NOT IN ('pending', 'bounced', 'cancelled') "
+        "${hasRange ? 'AND substr(pt.transaction_date, 1, 10) >= ? AND substr(pt.transaction_date, 1, 10) <= ? ' : ''}"
         "GROUP BY cashier",
         rangeArgs,
       );
-      for (final r in expRows) {
+      for (final r in expTxnRows) {
+        final b = bucketFor((r['cashier'] as String?) ?? 'Cashier');
+        b['cashExpenses'] = (b['cashExpenses'] as double) +
+            ((r['cash_exp'] as num?)?.toDouble() ?? 0.0);
+      }
+      final legacyExpRows = await db.rawQuery(
+        "SELECT COALESCE(NULLIF(TRIM(e.expense_for_user), ''), 'Cashier') AS cashier, "
+        "COALESCE(SUM(CASE WHEN COALESCE(e.is_refund, 0) = 1 THEN -COALESCE(e.paid_amount, e.amount) ELSE COALESCE(e.paid_amount, e.amount) END), 0.0) AS cash_exp "
+        "FROM expenses e "
+        "WHERE e.deleted_at IS NULL AND LOWER(e.payment_method) = 'cash' "
+        "AND NOT EXISTS (SELECT 1 FROM payment_transactions pt WHERE pt.transaction_type IN ('expense', 'expense_refund') AND pt.parent_id = e.id) "
+        "${hasRange ? 'AND substr(e.date, 1, 10) >= ? AND substr(e.date, 1, 10) <= ? ' : ''}"
+        "GROUP BY cashier",
+        rangeArgs,
+      );
+      for (final r in legacyExpRows) {
         final b = bucketFor((r['cashier'] as String?) ?? 'Cashier');
         b['cashExpenses'] = (b['cashExpenses'] as double) +
             ((r['cash_exp'] as num?)?.toDouble() ?? 0.0);

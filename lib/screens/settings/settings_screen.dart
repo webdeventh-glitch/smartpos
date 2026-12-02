@@ -69,6 +69,7 @@ class _SettingsScreenState extends State<SettingsScreen>
   String _currencyPlacement = 'before';
   String _timeZone = 'Asia/Karachi';
   String? _logoPath;
+  bool _isPickingLogo = false;
   String _financialYearStartMonth = 'January';
   String _stockAccountingMethod = 'FIFO';
   String _dateFormat = 'dd/mm/yyyy';
@@ -441,15 +442,19 @@ class _SettingsScreenState extends State<SettingsScreen>
       financialYearStartMonth: _financialYearStartMonth,
       stockAccountingMethod: _stockAccountingMethod,
       transactionEditDays:
-          int.tryParse(_transactionEditDaysCtrl.text.trim()) ?? 30,
+          (int.tryParse(_transactionEditDaysCtrl.text.trim()) ?? 30)
+              .clamp(0, 3650),
       dateFormat: _dateFormat,
       timeFormat: _timeFormat,
       currencyPrecision:
           (int.tryParse(_currencyPrecisionCtrl.text.trim()) ?? 2).clamp(0, 4),
       quantityPrecision:
           (int.tryParse(_quantityPrecisionCtrl.text.trim()) ?? 2).clamp(0, 4),
-      defaultProfitPercent:
-          double.tryParse(_defaultProfitPercentCtrl.text.trim()) ?? 25.0,
+      defaultProfitPercent: _defaultProfitPercentCtrl.text.trim().isEmpty
+          ? 25.0
+          : InputValidators.parseAmount(_defaultProfitPercentCtrl.text)
+              .clamp(0.0, 1000.0)
+              .toDouble(),
       startDate: _startDateCtrl.text.trim(),
       logoPath: _logoPath ?? '',
       isConfigured: true,
@@ -643,6 +648,23 @@ class _SettingsScreenState extends State<SettingsScreen>
       }
     } finally {
       if (mounted) setState(() => _isSyncingRates = false);
+    }
+  }
+
+  Future<void> _pickBusinessLogo() async {
+    if (_isPickingLogo) return;
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() => _isPickingLogo = true);
+    try {
+      final picked = await NativeFileHelper.pickBusinessLogo();
+      if (!mounted) return;
+      if (picked != null) {
+        setState(() => _logoPath = picked);
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isPickingLogo = false);
+      }
     }
   }
 
@@ -1309,16 +1331,9 @@ class _SettingsScreenState extends State<SettingsScreen>
                                           ],
                                         )
                                       : InkWell(
-                                          onTap: () async {
-                                            final picked =
-                                                await NativeFileHelper
-                                                    .pickBusinessLogo();
-                                            if (!mounted) return;
-                                            if (picked != null) {
-                                              setState(
-                                                  () => _logoPath = picked);
-                                            }
-                                          },
+                                          onTap: _isPickingLogo
+                                              ? null
+                                              : _pickBusinessLogo,
                                           borderRadius:
                                               BorderRadius.circular(10),
                                           child: Column(
@@ -1362,14 +1377,9 @@ class _SettingsScreenState extends State<SettingsScreen>
                                   Row(
                                     children: [
                                       TextButton.icon(
-                                        onPressed: () async {
-                                          final picked = await NativeFileHelper
-                                              .pickBusinessLogo();
-                                          if (!mounted) return;
-                                          if (picked != null) {
-                                            setState(() => _logoPath = picked);
-                                          }
-                                        },
+                                        onPressed: _isPickingLogo
+                                            ? null
+                                            : _pickBusinessLogo,
                                         icon: const Icon(Icons.edit, size: 11),
                                         label: const Text('Change',
                                             style: TextStyle(fontSize: 10)),
@@ -2972,11 +2982,19 @@ class _SettingsScreenState extends State<SettingsScreen>
                     : null,
               ),
               onChanged: (val) {
-                final parsed = double.tryParse(val.trim());
+                final trimmed = val.trim();
+                final parsed = trimmed.isEmpty
+                    ? null
+                    : double.tryParse(trimmed.replaceAll(',', ''));
+                final validRate =
+                    (parsed != null && parsed.isFinite && parsed > 0)
+                        ? parsed
+                        : null;
                 final idx = _ratesList.indexWhere((r) => r.code == rate.code);
                 if (idx != -1) {
-                  _ratesList[idx] =
-                      _ratesList[idx].copyWith(customRate: parsed);
+                  _ratesList[idx] = validRate == null
+                      ? _ratesList[idx].copyWith(clearCustomRate: true)
+                      : _ratesList[idx].copyWith(customRate: validRate);
                 }
               },
             ),

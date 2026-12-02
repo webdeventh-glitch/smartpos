@@ -164,10 +164,11 @@ class AdvancedFeaturesRepository extends BaseRepository {
         txnType == 'contact_payment';
     final isPayable = txnType == 'purchase' ||
         txnType == 'supplier_payment' ||
-        txnType == 'expense';
+        txnType == 'expense' ||
+        txnType == 'sale_return';
 
     await db.transaction((txn) async {
-      await enforceFiscalLock(txn, DateTime.now().toIso8601String());
+      await enforceFiscalLock(txn, nowIso);
       int? resolvedAccountId =
           (explicitAccountId != null && explicitAccountId > 0)
               ? explicitAccountId
@@ -251,11 +252,20 @@ class AdvancedFeaturesRepository extends BaseRepository {
           );
         }
 
-        // 2. Apply new 'cleared' bank impact (+amount for customer cheque, -amount for supplier cheque)
+        // 2. Apply new 'cleared' bank impact (+amount for customer cheque, -amount for payable/refund cheque)
         if (normalized == 'cleared' &&
             oldStatus != 'cleared' &&
             resolvedAccountId != null) {
           final clearBankDelta = isPayable ? -amount : amount;
+          if (clearBankDelta < 0) {
+            await assertSufficientAccountBalance(
+              txn,
+              accountId: resolvedAccountId,
+              accountName:
+                  (txnRow['account_name'] as String?) ?? 'Bank Account',
+              requiredAmount: amount,
+            );
+          }
           await txn.rawUpdate(
             'UPDATE payment_accounts SET current_balance = current_balance + ? WHERE id = ?',
             [clearBankDelta, resolvedAccountId],
@@ -266,6 +276,8 @@ class AdvancedFeaturesRepository extends BaseRepository {
         if (!wasVoided && isNowVoided) {
           if (contactId != null &&
               contactId > 0 &&
+              txnType != 'expense' &&
+              txnType != 'sale_return' &&
               (isReceivable || isPayable)) {
             await txn.rawUpdate(
               'UPDATE contacts SET balance = balance + ? WHERE id = ?',
@@ -345,6 +357,8 @@ class AdvancedFeaturesRepository extends BaseRepository {
         } else if (wasVoided && !isNowVoided) {
           if (contactId != null &&
               contactId > 0 &&
+              txnType != 'expense' &&
+              txnType != 'sale_return' &&
               (isReceivable || isPayable)) {
             await txn.rawUpdate(
               'UPDATE contacts SET balance = balance - ? WHERE id = ?',
@@ -488,7 +502,10 @@ class AdvancedFeaturesRepository extends BaseRepository {
     DateTime? endDate,
     int? agentId,
   }) async {
-    final joinCond = <String>["s.sale_status = 'final'"];
+    final joinCond = <String>[
+      "s.sale_status = 'final'",
+      's.deleted_at IS NULL'
+    ];
     final args = <dynamic>[];
 
     final df = DateFormat('yyyy-MM-dd');
@@ -546,7 +563,11 @@ class AdvancedFeaturesRepository extends BaseRepository {
     DateTime? startDate,
     DateTime? endDate,
   }) async {
-    final where = <String>["sale_status = 'final'", 'commission_agent_id = ?'];
+    final where = <String>[
+      "sale_status = 'final'",
+      'deleted_at IS NULL',
+      'commission_agent_id = ?'
+    ];
     final args = <dynamic>[agentId];
     final df = DateFormat('yyyy-MM-dd');
     if (startDate != null) {

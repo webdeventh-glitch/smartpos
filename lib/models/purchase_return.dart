@@ -81,6 +81,7 @@ class PurchaseReturnItem {
   final int returnId;
   final int productId;
   final int? variationId;
+  final String? variationName;
   final String productName;
   final String sku;
   final String batchNumber;
@@ -94,6 +95,7 @@ class PurchaseReturnItem {
     required this.returnId,
     required this.productId,
     this.variationId,
+    this.variationName,
     required this.productName,
     this.sku = '',
     this.batchNumber = '',
@@ -107,6 +109,9 @@ class PurchaseReturnItem {
         if (id != null) 'id': id,
         'return_id': returnId,
         'product_id': productId,
+        if (variationId != null) 'variation_id': variationId,
+        if (variationName != null && variationName!.isNotEmpty)
+          'variation_name': variationName,
         'product_name': productName,
         'sku': sku,
         'batch_number': batchNumber,
@@ -122,6 +127,7 @@ class PurchaseReturnItem {
         returnId: map['return_id'] as int? ?? 0,
         productId: map['product_id'] as int? ?? 0,
         variationId: map['variation_id'] as int?,
+        variationName: map['variation_name'] as String?,
         productName: map['product_name'] as String? ?? '',
         sku: map['sku'] as String? ?? '',
         batchNumber: map['batch_number'] as String? ?? '',

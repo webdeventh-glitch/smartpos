@@ -6,6 +6,7 @@ import 'package:intl/intl.dart';
 import '../../models/models.dart';
 import '../../services/database_service.dart';
 import '../../utils/currency_formatter.dart';
+import '../../core/money.dart';
 import '../../utils/input_validators.dart';
 import '../../utils/serial_helper.dart';
 import '../../widgets/searchable_select_dialog.dart';
@@ -379,12 +380,12 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
           (it.quantity * (it.unitMultiplier > 0 ? it.unitMultiplier : 1.0)));
 
   double get _orderDiscountCalculated {
-    final val = double.tryParse(_discountAmountCtrl.text.trim()) ?? 0.0;
+    final val = InputValidators.parseAmount(_discountAmountCtrl.text);
+    final maxDisc = _totalGoodsSubtotal > 0 ? _totalGoodsSubtotal : 0.0;
     if (_discountType == 'fixed') {
-      return _round2(val.clamp(0.0, _totalGoodsSubtotal));
+      return _round2(val.clamp(0.0, maxDisc));
     } else if (_discountType == 'percentage') {
-      return _round2(
-          (_totalGoodsSubtotal * (val / 100)).clamp(0.0, _totalGoodsSubtotal));
+      return _round2((maxDisc * (val / 100)).clamp(0.0, maxDisc));
     }
     return 0.0;
   }
@@ -396,9 +397,9 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
   }
 
   double get _shippingCharges =>
-      double.tryParse(_shippingChargesCtrl.text.trim()) ?? 0.0;
+      InputValidators.parseAmount(_shippingChargesCtrl.text);
   double get _additionalExpenses =>
-      double.tryParse(_additionalExpensesCtrl.text.trim()) ?? 0.0;
+      InputValidators.parseAmount(_additionalExpensesCtrl.text);
 
   double get _grandTotal {
     final total = _totalGoodsSubtotal -
@@ -412,7 +413,7 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
   double get _amountPaid {
     final text = _paidAmountCtrl.text.trim();
     if (text.isEmpty) return 0.0;
-    return double.tryParse(text) ?? 0.0;
+    return InputValidators.parseAmount(text);
   }
 
   double get _balanceDue =>
@@ -1502,8 +1503,9 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
       final db = await DatabaseService.initialize();
       final total = _grandTotal;
       final paid = _amountPaid;
-      final paymentStatus =
-          paid >= total ? 'paid' : (paid > 0 ? 'partial' : 'due');
+      final paymentStatus = Money.gte(paid, total)
+          ? 'paid'
+          : (Money.gt(paid, 0) ? 'partial' : 'due');
       final dateStr =
           DateFormat('yyyy-MM-dd HH:mm:ss').format(_purchaseDateTime);
 
@@ -3763,8 +3765,22 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
                             color: isCredit ? textSecondary : textPrimary,
                           ),
                           labelBuilder: (k) => methods[k] ?? k.toUpperCase(),
-                          onChanged: (val) =>
-                              setState(() => _paymentMethod = val),
+                          onChanged: (val) {
+                            setState(() {
+                              _paymentMethod = val;
+                              if (_paymentAccounts.isNotEmpty) {
+                                final isCash = val.toLowerCase() == 'cash';
+                                final match = _paymentAccounts
+                                    .where((a) => isCash
+                                        ? a.accountType.toLowerCase() == 'cash'
+                                        : a.accountType.toLowerCase() != 'cash')
+                                    .firstOrNull;
+                                if (match != null) {
+                                  _selectedPaymentAccount = match;
+                                }
+                              }
+                            });
+                          },
                         );
                       }),
                       if (isCredit)

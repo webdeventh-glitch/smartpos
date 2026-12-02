@@ -316,12 +316,37 @@ class LocalApiService {
         return;
       }
 
+      // Route: GET /api/customer-display (Live JSON cart state for pole/secondary display)
+      // Must be matched BEFORE /customer-display because normalizedPath strips /api.
+      if (method == 'GET' &&
+          (path == '/api/customer-display' ||
+              normalizedPath == '/customer-display-data')) {
+        if (!_isLoopbackRequest(request) &&
+            !_isAuthorized(
+              request,
+              configuredKey,
+              requireNonEmptyKey: true,
+              allowQueryToken: true,
+            )) {
+          await _sendJson(response, HttpStatus.unauthorized,
+              {'success': false, 'error': 'Unauthorized'});
+          return;
+        }
+        await _sendJson(response, HttpStatus.ok, customerDisplayState);
+        return;
+      }
+
       // Route: GET /customer-display (HTML for customer pole / secondary screen)
       if (method == 'GET' &&
           (path == '/customer-display' ||
               normalizedPath == '/customer-display')) {
         if (!_isLoopbackRequest(request) &&
-            !_isAuthorized(request, configuredKey, requireNonEmptyKey: true)) {
+            !_isAuthorized(
+              request,
+              configuredKey,
+              requireNonEmptyKey: true,
+              allowQueryToken: true,
+            )) {
           await _sendJson(response, HttpStatus.unauthorized,
               {'success': false, 'error': 'Unauthorized'});
           return;
@@ -337,7 +362,12 @@ class LocalApiService {
       if (method == 'GET' &&
           (path == '/waiter-ordering' ||
               normalizedPath == '/waiter-ordering')) {
-        if (!_isAuthorized(request, configuredKey, requireNonEmptyKey: true)) {
+        if (!_isAuthorized(
+          request,
+          configuredKey,
+          requireNonEmptyKey: true,
+          allowQueryToken: true,
+        )) {
           await _sendJson(response, HttpStatus.unauthorized,
               {'success': false, 'error': 'Unauthorized'});
           return;
@@ -346,20 +376,6 @@ class LocalApiService {
         response.statusCode = HttpStatus.ok;
         response.write(_renderWaiterOrderingHtml());
         await response.close();
-        return;
-      }
-
-      // Route: GET /api/customer-display (Live JSON cart state for pole/secondary display)
-      if (method == 'GET' &&
-          (path == '/api/customer-display' ||
-              normalizedPath == '/customer-display-data')) {
-        if (!_isLoopbackRequest(request) &&
-            !_isAuthorized(request, configuredKey, requireNonEmptyKey: true)) {
-          await _sendJson(response, HttpStatus.unauthorized,
-              {'success': false, 'error': 'Unauthorized'});
-          return;
-        }
-        await _sendJson(response, HttpStatus.ok, customerDisplayState);
         return;
       }
 
@@ -510,16 +526,49 @@ class LocalApiService {
         final variationId = (data['variation_id'] as num?)?.toInt();
         final locationId = (data['location_id'] as num?)?.toInt();
         final originClientId = data['origin_client_id'] as String?;
+        final sku = (data['sku'] as String? ?? '').trim();
+        final barcode = (data['barcode'] as String? ?? '').trim();
+
+        int resolvedProductId = productId;
+        String resolvedSku = sku;
+        String resolvedBarcode = barcode;
+        if (sku.isNotEmpty || barcode.isNotEmpty) {
+          final matchRows = await db.db.query(
+            'products',
+            columns: ['id', 'sku', 'barcode'],
+            where:
+                '(sku != "" AND LOWER(sku) = ?) OR (barcode != "" AND LOWER(barcode) = ?)',
+            whereArgs: [
+              (sku.isNotEmpty ? sku : barcode).toLowerCase(),
+              (barcode.isNotEmpty ? barcode : sku).toLowerCase(),
+            ],
+            limit: 1,
+          );
+          if (matchRows.isNotEmpty) {
+            resolvedProductId = (matchRows.first['id'] as num).toInt();
+            resolvedSku = (matchRows.first['sku'] ?? '').toString();
+            resolvedBarcode = (matchRows.first['barcode'] ?? '').toString();
+          }
+        } else {
+          final pRow = await db.getProductById(productId);
+          if (pRow != null) {
+            resolvedSku = pRow.sku;
+            resolvedBarcode = pRow.barcode;
+          }
+        }
 
         final newStock = await db.applyRemoteStockDelta(
-          productId: productId,
+          productId: resolvedProductId,
           variationId: variationId,
           delta: delta,
           locationId: locationId,
         );
+        db.triggerAsyncMySqlSync();
 
         broadcastEvent('stock_delta', {
-          'product_id': productId,
+          'product_id': resolvedProductId,
+          if (resolvedSku.isNotEmpty) 'sku': resolvedSku,
+          if (resolvedBarcode.isNotEmpty) 'barcode': resolvedBarcode,
           'variation_id': variationId,
           'delta': delta,
           'location_id': locationId,
@@ -529,7 +578,7 @@ class LocalApiService {
 
         await _sendJson(response, HttpStatus.ok, {
           'success': true,
-          'product_id': productId,
+          'product_id': resolvedProductId,
           'variation_id': variationId,
           'delta': delta,
           'location_id': locationId,
@@ -721,8 +770,28 @@ class LocalApiService {
         for (final item in itemsData) {
           if (item is! Map<String, dynamic>) continue;
           final prodId = (item['product_id'] as num?)?.toInt();
-          final storedProd =
+          final itemSku = (item['sku'] as String? ?? '').trim();
+          final itemBarcode = (item['barcode'] as String? ?? '').trim();
+          Product? storedProd =
               prodId != null ? await db.getProductById(prodId) : null;
+          if (storedProd == null &&
+              (itemSku.isNotEmpty || itemBarcode.isNotEmpty)) {
+            final matchRows = await db.db.query(
+              'products',
+              columns: ['id'],
+              where:
+                  '(sku != "" AND LOWER(sku) = ?) OR (barcode != "" AND LOWER(barcode) = ?)',
+              whereArgs: [
+                (itemSku.isNotEmpty ? itemSku : itemBarcode).toLowerCase(),
+                (itemBarcode.isNotEmpty ? itemBarcode : itemSku).toLowerCase(),
+              ],
+              limit: 1,
+            );
+            if (matchRows.isNotEmpty) {
+              storedProd = await db
+                  .getProductById((matchRows.first['id'] as num).toInt());
+            }
+          }
           final qty = (item['quantity'] as num?)?.toDouble() ?? 1.0;
           if (qty <= 0) {
             await _sendJson(response, HttpStatus.badRequest, {
@@ -733,10 +802,29 @@ class LocalApiService {
           }
           final rawMult = (item['unit_multiplier'] as num?)?.toDouble() ?? 1.0;
           final unitMultiplier = rawMult > 0 ? rawMult : 1.0;
-          final authoritativeUnitPrice = storedProd != null
-              ? (storedProd.sellingPrice * unitMultiplier)
-              : ((item['unit_price'] as num?)?.toDouble() ?? 0.0)
+          final variationId = (item['variation_id'] as num?)?.toInt();
+          double? variationSellPrice;
+          if (variationId != null) {
+            final vRows = await db.db.query(
+              'variations',
+              columns: ['selling_price'],
+              where: 'id = ?',
+              whereArgs: [variationId],
+              limit: 1,
+            );
+            if (vRows.isNotEmpty) {
+              final vp = (vRows.first['selling_price'] as num?)?.toDouble();
+              if (vp != null && vp > 0) variationSellPrice = vp;
+            }
+          }
+          final baseAuthoritativePrice = variationSellPrice ??
+              storedProd?.sellingPrice ??
+              ((item['unit_price'] as num?)?.toDouble() ?? 0.0)
                   .clamp(0.0, double.infinity);
+          final authoritativeUnitPrice =
+              (storedProd != null || variationSellPrice != null)
+                  ? (baseAuthoritativePrice * unitMultiplier)
+                  : baseAuthoritativePrice;
           final lineDiscount = ((item['discount'] as num?)?.toDouble() ?? 0.0)
               .clamp(0.0, double.infinity);
           final maxLineDiscount = authoritativeUnitPrice * qty;

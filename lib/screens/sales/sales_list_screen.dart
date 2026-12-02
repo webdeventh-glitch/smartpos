@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
@@ -1108,47 +1109,70 @@ class _SalesListScreenState extends State<SalesListScreen> {
 
   Future<void> _exportSalesCsv({bool isExcel = false}) async {
     final messenger = AppToast.of(context);
-    final allSales = await _fetchAllFilteredSalesForExport();
-    if (allSales.isEmpty) {
-      messenger.showSnackBar(const SnackBar(
-          content: Text('No sales records to export.'),
-          backgroundColor: Colors.orange));
-      return;
+    try {
+      final allSales = await _fetchAllFilteredSalesForExport();
+      if (allSales.isEmpty) {
+        messenger.showSnackBar(const SnackBar(
+            content: Text('No sales records to export.'),
+            backgroundColor: Colors.orange));
+        return;
+      }
+      String esc(String v) {
+        var safe = v;
+        if (safe.isNotEmpty &&
+            (safe.startsWith('=') ||
+                safe.startsWith('+') ||
+                safe.startsWith('-') ||
+                safe.startsWith('@') ||
+                safe.startsWith('\t') ||
+                safe.startsWith('\r'))) {
+          safe = "'$safe";
+        }
+        return '"${safe.replaceAll('"', '""')}"';
+      }
+
+      final buf = StringBuffer('\uFEFF')
+        ..writeln(
+            'Date,Invoice No,Customer,Contact Number,Location,Payment Status,Payment Method,Total,Paid,Due');
+      for (final s in allSales) {
+        final phone = _customerPhonesById[s.customerId] ?? '';
+        final loc =
+            _locationNamesById[s.locationId] ?? widget.settings.businessName;
+        buf.writeln([
+          esc(s.createdAt),
+          esc(s.invoiceNo),
+          esc(s.customerName),
+          esc(phone),
+          esc(loc),
+          esc(s.paymentStatus),
+          esc(s.paymentMethod),
+          s.totalAmount.toStringAsFixed(2),
+          s.paidAmount.toStringAsFixed(2),
+          s.dueAmount.toStringAsFixed(2),
+        ].join(','));
+      }
+      final dir = await Directory.systemTemp.createTemp('smartpos_export_');
+      final file = File(
+          '${dir.path}${Platform.pathSeparator}sales_${_activeTab}_${DateTime.now().millisecondsSinceEpoch}.csv');
+      await file.writeAsString(buf.toString(), encoding: utf8, flush: true);
+      await PdfExportService.openPdfFile(file);
+      if (!mounted) return;
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+              '${isExcel ? 'Excel-ready CSV' : 'CSV'} exported (${allSales.length} records): ${file.path}'),
+          backgroundColor: const Color(0xFF10B981),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text('CSV export failed: $e'),
+          backgroundColor: Colors.redAccent,
+        ),
+      );
     }
-    String esc(String v) => '"${v.replaceAll('"', '""')}"';
-    final buf = StringBuffer()
-      ..writeln(
-          'Date,Invoice No,Customer,Contact Number,Location,Payment Status,Payment Method,Total,Paid,Due');
-    for (final s in allSales) {
-      final phone = _customerPhonesById[s.customerId] ?? '';
-      final loc =
-          _locationNamesById[s.locationId] ?? widget.settings.businessName;
-      buf.writeln([
-        esc(s.createdAt),
-        esc(s.invoiceNo),
-        esc(s.customerName),
-        esc(phone),
-        esc(loc),
-        esc(s.paymentStatus),
-        esc(s.paymentMethod),
-        s.totalAmount.toStringAsFixed(2),
-        s.paidAmount.toStringAsFixed(2),
-        s.dueAmount.toStringAsFixed(2),
-      ].join(','));
-    }
-    final dir = await Directory.systemTemp.createTemp('smartpos_export_');
-    final file = File(
-        '${dir.path}${Platform.pathSeparator}sales_${_activeTab}_${DateTime.now().millisecondsSinceEpoch}.csv');
-    await file.writeAsString(buf.toString());
-    await PdfExportService.openPdfFile(file);
-    if (!mounted) return;
-    messenger.showSnackBar(
-      SnackBar(
-        content: Text(
-            '${isExcel ? 'Excel-ready CSV' : 'CSV'} exported (${allSales.length} records): ${file.path}'),
-        backgroundColor: const Color(0xFF10B981),
-      ),
-    );
   }
 
   Future<void> _exportSalesListPdf({bool previewPrint = false}) async {
@@ -1407,15 +1431,16 @@ class _SalesListScreenState extends State<SalesListScreen> {
             const SizedBox(height: 16),
 
             // Collapsible Filters Panel (Screenshot 3)
-            Container(
-              decoration: BoxDecoration(
-                color: isDark ? const Color(0xFF1E293B) : Colors.white,
+            Material(
+              color: isDark ? const Color(0xFF1E293B) : Colors.white,
+              shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(8),
-                border: Border.all(
+                side: BorderSide(
                     color: isDark
                         ? const Color(0xFF334155)
                         : const Color(0xFFE2E8F0)),
               ),
+              clipBehavior: Clip.antiAlias,
               child: ExpansionTile(
                 initiallyExpanded: _filtersOpen,
                 onExpansionChanged: (val) => setState(() => _filtersOpen = val),

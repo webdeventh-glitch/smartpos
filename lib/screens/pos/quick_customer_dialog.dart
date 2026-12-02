@@ -78,7 +78,10 @@ class _QuickCustomerDialogState extends State<QuickCustomerDialog> {
       final existing = widget.customerToEdit;
 
       final openingBal =
-          double.tryParse(_openingBalanceController.text.trim()) ?? 0.0;
+          InputValidators.parseAmount(_openingBalanceController.text);
+      final parsedCreditLimit = _creditLimitController.text.trim().isEmpty
+          ? 1000.0
+          : InputValidators.parseAmount(_creditLimitController.text);
       final contact = Contact(
         id: existing?.id,
         type: existing?.type ?? 'customer',
@@ -91,8 +94,7 @@ class _QuickCustomerDialogState extends State<QuickCustomerDialog> {
         openingBalance: existing?.openingBalance ?? openingBal,
         openingBalanceDate: existing?.openingBalanceDate ??
             (openingBal != 0.0 ? DateTime.now().toIso8601String() : null),
-        creditLimit:
-            double.tryParse(_creditLimitController.text.trim()) ?? 1000.0,
+        creditLimit: parsedCreditLimit < 0 ? 0.0 : parsedCreditLimit,
         loyaltyPoints: existing?.loyaltyPoints ?? 0.0,
         customerGroupId: _selectedGroupId,
         customerGroupName: selectedGroup?.name,
@@ -372,7 +374,8 @@ class _QuickCustomerDialogState extends State<QuickCustomerDialog> {
                             controller: _creditLimitController,
                             keyboardType: const TextInputType.numberWithOptions(
                                 decimal: true),
-                            inputFormatters: InputValidators.decimalFormatters,
+                            inputFormatters:
+                                InputValidators.currencyInputFormatters,
                             style: TextStyle(
                                 fontSize: 13,
                                 color: isDark
@@ -413,9 +416,11 @@ class _QuickCustomerDialogState extends State<QuickCustomerDialog> {
                               isDark: isDark,
                             ),
                             validator: (val) {
-                              if (val != null &&
-                                  val.trim().isNotEmpty &&
-                                  double.tryParse(val.trim()) == null) {
+                              final raw = val?.trim() ?? '';
+                              if (raw.isEmpty) return null;
+                              final parsed =
+                                  double.tryParse(raw.replaceAll(',', ''));
+                              if (parsed == null || !parsed.isFinite) {
                                 return PosLocalization.tr(
                                     'Enter a valid number');
                               }

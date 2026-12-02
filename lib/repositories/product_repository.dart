@@ -1364,7 +1364,8 @@ class ProductRepository extends BaseRepository {
 
   Future<List<Product>> getLowStockProducts() async {
     final rows = await db.query('products',
-        where: 'deleted_at IS NULL AND stock_quantity <= alert_quantity',
+        where:
+            'deleted_at IS NULL AND COALESCE(manage_stock, 1) != 0 AND stock_quantity <= alert_quantity',
         orderBy: 'stock_quantity ASC');
     return rows.map((e) => Product.fromMap(e)).toList();
   }
@@ -1425,22 +1426,24 @@ class ProductRepository extends BaseRepository {
 
     try {
       final saleRows = await db.rawQuery('''
-        SELECT si.quantity, si.unit_multiplier, si.unit_price, si.batch_number,
+        SELECT si.quantity, COALESCE(si.bonus_quantity, 0) as bonus_quantity,
+               si.unit_multiplier, si.unit_price, si.batch_number,
                s.invoice_no, s.customer_name, s.created_at, s.sale_status
         FROM sale_items si
         JOIN sales s ON s.id = si.sale_id
-        WHERE si.product_id = ? AND s.sale_status = 'final'
+        WHERE si.product_id = ? AND s.deleted_at IS NULL AND s.sale_status = 'final'
         ORDER BY s.created_at DESC
         LIMIT 100
       ''', [productId]);
       for (final r in saleRows) {
         final q = (r['quantity'] as num?)?.toDouble() ?? 0.0;
+        final bonus = (r['bonus_quantity'] as num?)?.toDouble() ?? 0.0;
         final mult = (r['unit_multiplier'] as num?)?.toDouble() ?? 1.0;
         entries.add({
           'type': 'Sale',
           'refNo': r['invoice_no'] ?? '',
           'party': r['customer_name'] ?? 'Walk-in Customer',
-          'qtyChange': -(q * mult),
+          'qtyChange': -((q + bonus) * mult),
           'unitPrice': (r['unit_price'] as num?)?.toDouble() ?? 0.0,
           'batch': r['batch_number'] ?? '',
           'date': r['created_at']?.toString() ?? '',
@@ -1455,6 +1458,8 @@ class ProductRepository extends BaseRepository {
         FROM sale_return_items sri
         JOIN sale_returns sr ON sr.id = sri.return_id
         WHERE sri.product_id = ?
+          AND COALESCE(sri.is_damaged, 0) = 0
+          AND COALESCE(sri.destination, 'active') != 'damaged'
         ORDER BY sr.date DESC
         LIMIT 50
       ''', [productId]);
@@ -1477,7 +1482,7 @@ class ProductRepository extends BaseRepository {
       final purchaseRows = await db.query(
         'purchases',
         where:
-            "status = 'received' AND COALESCE(is_purchase_order, 0) = 0 AND items_json LIKE ?",
+            "deleted_at IS NULL AND LOWER(COALESCE(status, '')) IN ('received', 'partial') AND COALESCE(is_purchase_order, 0) = 0 AND items_json LIKE ?",
         whereArgs: ['%$productId%'],
         orderBy: 'created_at DESC',
       );

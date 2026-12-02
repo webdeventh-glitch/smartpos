@@ -96,12 +96,14 @@ class InputValidators {
   static double parseAmount(String? raw) {
     if (raw == null) return 0.0;
     final cleaned = raw.replaceAll(',', '').trim();
-    return double.tryParse(cleaned) ?? 0.0;
+    final parsed = double.tryParse(cleaned);
+    if (parsed == null || !parsed.isFinite) return 0.0;
+    return parsed;
   }
 
   /// Formats a numeric amount with commas for pre-filling editable money inputs.
   static String formatEditableAmount(double amount) {
-    if (amount == 0) return '0.00';
+    if (!amount.isFinite || amount == 0) return '0.00';
     return _editableDecFmt.format(amount);
   }
 
@@ -133,6 +135,10 @@ class InputValidators {
     String formattedInt;
     if (intPart.isEmpty) {
       formattedInt = dotIdx == -1 ? '' : '0';
+      if (dotIdx == 0 && cursorPos > 0) {
+        // Account for the prepended leading '0' before '.' so typing ".5" produces "0.5"
+        nonCommaBeforeCursor++;
+      }
     } else {
       final parsedInt = int.tryParse(intPart);
       formattedInt =
@@ -201,7 +207,7 @@ class InputValidators {
     bool required = false,
     String label = 'Value',
   }) {
-    final trimmed = val?.trim() ?? '';
+    final trimmed = (val ?? '').replaceAll(',', '').trim();
     if (trimmed.isEmpty) {
       return required
           ? PosLocalization.trParams(
@@ -220,7 +226,7 @@ class InputValidators {
     String? val, {
     String label = 'Value',
   }) {
-    final trimmed = val?.trim() ?? '';
+    final trimmed = (val ?? '').replaceAll(',', '').trim();
     if (trimmed.isEmpty) {
       return PosLocalization.trParams(
           '{label} is required', {'label': PosLocalization.tr(label)});
@@ -240,7 +246,7 @@ class InputValidators {
   }) {
     final baseErr = positiveDecimal(val, label: label);
     if (baseErr != null) return baseErr;
-    final parsed = double.parse(val!.trim());
+    final parsed = double.parse(val!.replaceAll(',', '').trim());
     if (max != null && parsed > max + 0.005) {
       return PosLocalization.trParams(
         '{label} cannot exceed {max}',

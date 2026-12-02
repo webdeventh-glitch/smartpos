@@ -47,6 +47,9 @@ class LanRealtimeService {
   /// Connects WebSocket when running as a Secondary LAN Terminal (`lan_client`).
   Future<void> configure(BusinessSettings settings,
       {bool autoConnectInTest = false}) async {
+    final prevHost = _host;
+    final prevPort = _port;
+    final prevKey = _apiKey;
     _settings = settings;
     _disposed = false;
 
@@ -56,10 +59,20 @@ class LanRealtimeService {
           Platform.environment.containsKey('FLUTTER_TEST')) {
         return;
       }
+      final nextHost = settings.serverHost.trim();
+      final nextPort = settings.serverPort > 0 ? settings.serverPort : 8080;
+      final nextKey = settings.syncApiKey.trim();
+      if (_socket != null &&
+          wsConnected.value &&
+          prevHost == nextHost &&
+          prevPort == nextPort &&
+          prevKey == nextKey) {
+        return;
+      }
       await connectToPrimary(
-        host: settings.serverHost.trim(),
-        port: settings.serverPort > 0 ? settings.serverPort : 8080,
-        apiKey: settings.syncApiKey.trim(),
+        host: nextHost,
+        port: nextPort,
+        apiKey: nextKey,
       );
     } else {
       await disconnectClient();
@@ -166,6 +179,8 @@ class LanRealtimeService {
                   ? rawData
                   : <String, dynamic>{};
               final prodId = (data['product_id'] as num?)?.toInt();
+              final sku = (data['sku'] as String? ?? '').trim();
+              final barcode = (data['barcode'] as String? ?? '').trim();
               final delta = (data['delta'] as num?)?.toDouble();
               final varId = (data['variation_id'] as num?)?.toInt();
               final locId = (data['location_id'] as num?)?.toInt();
@@ -175,18 +190,39 @@ class LanRealtimeService {
               final isSelfEcho =
                   originClientId != null && originClientId == clientId;
               if (!isSelfEcho &&
-                  prodId != null &&
+                  (prodId != null || sku.isNotEmpty || barcode.isNotEmpty) &&
                   delta != null &&
                   delta != 0.0 &&
                   !LocalApiService.instance.isRunning) {
                 final db = DatabaseService.instanceOrNull;
                 if (db != null) {
-                  unawaited(db.applyRemoteStockDelta(
-                    productId: prodId,
-                    variationId: varId,
-                    delta: delta,
-                    locationId: locId,
-                  ));
+                  unawaited(() async {
+                    int? resolvedId = prodId;
+                    if (sku.isNotEmpty || barcode.isNotEmpty) {
+                      final rows = await db.db.query(
+                        'products',
+                        columns: ['id'],
+                        where:
+                            '(sku != "" AND LOWER(sku) = ?) OR (barcode != "" AND LOWER(barcode) = ?)',
+                        whereArgs: [
+                          (sku.isNotEmpty ? sku : barcode).toLowerCase(),
+                          (barcode.isNotEmpty ? barcode : sku).toLowerCase(),
+                        ],
+                        limit: 1,
+                      );
+                      if (rows.isNotEmpty) {
+                        resolvedId = (rows.first['id'] as num).toInt();
+                      }
+                    }
+                    if (resolvedId != null) {
+                      await db.applyRemoteStockDelta(
+                        productId: resolvedId,
+                        variationId: varId,
+                        delta: delta,
+                        locationId: locId,
+                      );
+                    }
+                  }());
                 }
               }
             }

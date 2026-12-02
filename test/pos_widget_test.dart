@@ -418,6 +418,15 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
+    AuthService.switchUser(User(
+      id: 1,
+      name: 'Test Cashier',
+      username: 'cashier_bar',
+      password: 'x',
+      role: 'Superadmin',
+    ));
+    addTearDown(AuthService.logout);
+
     await tester.runAsync(() async {
       await db.openRegister('Cashier', 3154000.0);
     });

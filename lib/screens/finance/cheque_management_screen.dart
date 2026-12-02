@@ -179,7 +179,10 @@ class _ChequeManagementScreenState extends State<ChequeManagementScreen> {
               ],
             ),
             const SizedBox(height: 16),
-            Row(
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 for (final f in const [
                   ('all', 'All'),
@@ -188,18 +191,14 @@ class _ChequeManagementScreenState extends State<ChequeManagementScreen> {
                   ('cleared', 'Cleared'),
                   ('bounced', 'Bounced'),
                 ])
-                  Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: ChoiceChip(
-                      label: Text(f.$2),
-                      selected: _statusFilter == f.$1,
-                      onSelected: (_) {
-                        setState(() => _statusFilter = f.$1);
-                        _load();
-                      },
-                    ),
+                  ChoiceChip(
+                    label: Text(f.$2),
+                    selected: _statusFilter == f.$1,
+                    onSelected: (_) {
+                      setState(() => _statusFilter = f.$1);
+                      _load();
+                    },
                   ),
-                const Spacer(),
                 SizedBox(
                   width: 260,
                   child: TextField(

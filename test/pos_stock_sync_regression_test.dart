@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'package:desktop_starter/repositories/base_repository.dart';
 import 'package:desktop_starter/models/models.dart';
 import 'package:desktop_starter/screens/pos/pos_terminal_screen.dart';
 import 'package:desktop_starter/screens/products/product_detail_dialog.dart';
@@ -26,6 +27,8 @@ void main() {
   late DatabaseService db;
 
   setUpAll(() {
+    BaseRepository.enforceAccountBalanceGuard = false;
+    addTearDown(() => BaseRepository.enforceAccountBalanceGuard = true);
     WindowsCredentialStore.useInMemoryForTest = true;
   });
 
@@ -511,7 +514,7 @@ void main() {
 
         expect(find.text('108 stk'), findsOneWidget);
         expect(find.text('Out'), findsNothing);
-        expect(find.text('Rs 19800'), findsOneWidget);
+        expect(find.text('Rs 19,800'), findsOneWidget);
 
         // 2. Verify ProductDetailDialog displays live "108.00 Piece (Pc)" and "Main Branch HQ"
         final stalePassedProduct = Product(
@@ -542,7 +545,7 @@ void main() {
 
         expect(find.text('Main Branch HQ'), findsWidgets);
         expect(find.text('108.00 Piece (Pc)'), findsOneWidget);
-        expect(find.text('Rs 19800.00'), findsWidgets);
+        expect(find.text('Rs 19,800.00'), findsWidgets);
       },
     );
   });

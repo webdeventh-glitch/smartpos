@@ -973,7 +973,7 @@ class _SoftwareUpdateBackupTabState extends State<SoftwareUpdateBackupTab>
                       const Divider(height: 1),
                       const SizedBox(height: 14),
                       const Text(
-                        'Offline / Air-Gapped Migration (.pkg / .zip)',
+                        'Offline / Air-Gapped Update (.exe / .pkg / .zip)',
                         style: TextStyle(
                             fontSize: 13, fontWeight: FontWeight.bold),
                       ),
@@ -995,7 +995,7 @@ class _SoftwareUpdateBackupTabState extends State<SoftwareUpdateBackupTab>
                               style: const TextStyle(fontSize: 12),
                               decoration: InputDecoration(
                                 isDense: true,
-                                labelText: 'Package File Path',
+                                labelText: 'Installer or Package File Path',
                                 prefixIcon: const Icon(Icons.folder_zip_rounded,
                                     size: 18),
                                 suffixIcon: IconButton(
@@ -1006,9 +1006,9 @@ class _SoftwareUpdateBackupTabState extends State<SoftwareUpdateBackupTab>
                                     final picked =
                                         await NativeFileHelper.pickCustomFile(
                                       title:
-                                          'Select Offline Update Package (.pkg / .zip)',
+                                          'Select Offline Update Installer / Package (.exe / .pkg / .zip)',
                                       filter:
-                                          'Update Packages (*.pkg;*.zip)|*.pkg;*.zip|All Files (*.*)|*.*',
+                                          'Windows Installer (*.exe)|*.exe|Update Packages (*.pkg;*.zip)|*.pkg;*.zip|All Files (*.*)|*.*',
                                     );
                                     if (picked != null && mounted) {
                                       setState(
@@ -1349,100 +1349,110 @@ class _SoftwareUpdateBackupTabState extends State<SoftwareUpdateBackupTab>
                         ],
                       ),
                       const SizedBox(height: 8),
-                      Container(
+                      ConstrainedBox(
                         constraints: const BoxConstraints(maxHeight: 280),
-                        decoration: BoxDecoration(
+                        child: Material(
                           color: isDark
                               ? const Color(0xFF0F172A)
                               : const Color(0xFFF8FAFC),
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10),
+                            side: BorderSide(
                               color: isDark
                                   ? const Color(0xFF334155)
-                                  : const Color(0xFFE2E8F0)),
-                        ),
-                        child: _isLoadingBackups
-                            ? const Center(
-                                child: Padding(
-                                    padding: EdgeInsets.all(24),
-                                    child: CircularProgressIndicator()))
-                            : _backupFiles.isEmpty
-                                ? Center(
-                                    child: Padding(
-                                      padding: const EdgeInsets.all(24),
-                                      child: Column(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          const Icon(Icons.folder_open_rounded,
-                                              size: 36, color: Colors.grey),
-                                          const SizedBox(height: 8),
-                                          Text(
-                                            'No manual backups saved yet.\nClick "Backup Now" to create your first safe snapshot.',
-                                            textAlign: TextAlign.center,
-                                            style: TextStyle(
-                                                fontSize: 11,
-                                                color: Colors.grey.shade500),
-                                          ),
-                                        ],
+                                  : const Color(0xFFE2E8F0),
+                            ),
+                          ),
+                          clipBehavior: Clip.antiAlias,
+                          child: _isLoadingBackups
+                              ? const Center(
+                                  child: Padding(
+                                      padding: EdgeInsets.all(24),
+                                      child: CircularProgressIndicator()))
+                              : _backupFiles.isEmpty
+                                  ? Center(
+                                      child: Padding(
+                                        padding: const EdgeInsets.all(24),
+                                        child: Column(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            const Icon(
+                                                Icons.folder_open_rounded,
+                                                size: 36,
+                                                color: Colors.grey),
+                                            const SizedBox(height: 8),
+                                            Text(
+                                              'No manual backups saved yet.\nClick "Backup Now" to create your first safe snapshot.',
+                                              textAlign: TextAlign.center,
+                                              style: TextStyle(
+                                                  fontSize: 11,
+                                                  color: Colors.grey.shade500),
+                                            ),
+                                          ],
+                                        ),
                                       ),
-                                    ),
-                                  )
-                                : ListView.separated(
-                                    shrinkWrap: true,
-                                    itemCount: _backupFiles.length,
-                                    separatorBuilder: (_, __) =>
-                                        const Divider(height: 1),
-                                    itemBuilder: (ctx, idx) {
-                                      final item = _backupFiles[idx];
-                                      final name = item.path
-                                          .split(Platform.pathSeparator)
-                                          .last;
-                                      FileStat? stat;
-                                      try {
-                                        stat = item.statSync();
-                                      } catch (_) {
-                                        stat = null;
-                                      }
-                                      return ListTile(
-                                        dense: true,
-                                        leading: const Icon(
-                                            Icons.storage_rounded,
-                                            color: Color(0xFF0038B8),
-                                            size: 20),
-                                        title: Text(
-                                          name,
-                                          style: const TextStyle(
-                                              fontSize: 12,
-                                              fontWeight: FontWeight.w600),
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                        ),
-                                        subtitle: Text(
-                                          stat != null
-                                              ? 'Size: ${_formatFileSize(stat.size)} • Date: ${_formatFileDate(stat.modified)}'
-                                              : 'Backup file unavailable',
-                                          style: const TextStyle(
-                                              fontSize: 10, color: Colors.grey),
-                                        ),
-                                        trailing: OutlinedButton(
-                                          style: OutlinedButton.styleFrom(
-                                            foregroundColor: Colors.red,
-                                            side: const BorderSide(
-                                                color: Colors.red),
-                                            padding: const EdgeInsets.symmetric(
-                                                horizontal: 10, vertical: 4),
-                                            minimumSize: Size.zero,
-                                            tapTargetSize: MaterialTapTargetSize
-                                                .shrinkWrap,
+                                    )
+                                  : ListView.separated(
+                                      shrinkWrap: true,
+                                      itemCount: _backupFiles.length,
+                                      separatorBuilder: (_, __) =>
+                                          const Divider(height: 1),
+                                      itemBuilder: (ctx, idx) {
+                                        final item = _backupFiles[idx];
+                                        final name = item.path
+                                            .split(Platform.pathSeparator)
+                                            .last;
+                                        FileStat? stat;
+                                        try {
+                                          stat = item.statSync();
+                                        } catch (_) {
+                                          stat = null;
+                                        }
+                                        return ListTile(
+                                          dense: true,
+                                          leading: const Icon(
+                                              Icons.storage_rounded,
+                                              color: Color(0xFF0038B8),
+                                              size: 20),
+                                          title: Text(
+                                            name,
+                                            style: const TextStyle(
+                                                fontSize: 12,
+                                                fontWeight: FontWeight.w600),
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
                                           ),
-                                          onPressed: () =>
-                                              _confirmAndRestoreBackup(item),
-                                          child: const Text('Restore',
-                                              style: TextStyle(fontSize: 11)),
-                                        ),
-                                      );
-                                    },
-                                  ),
+                                          subtitle: Text(
+                                            stat != null
+                                                ? 'Size: ${_formatFileSize(stat.size)} • Date: ${_formatFileDate(stat.modified)}'
+                                                : 'Backup file unavailable',
+                                            style: const TextStyle(
+                                                fontSize: 10,
+                                                color: Colors.grey),
+                                          ),
+                                          trailing: OutlinedButton(
+                                            style: OutlinedButton.styleFrom(
+                                              foregroundColor: Colors.red,
+                                              side: const BorderSide(
+                                                  color: Colors.red),
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                      horizontal: 10,
+                                                      vertical: 4),
+                                              minimumSize: Size.zero,
+                                              tapTargetSize:
+                                                  MaterialTapTargetSize
+                                                      .shrinkWrap,
+                                            ),
+                                            onPressed: () =>
+                                                _confirmAndRestoreBackup(item),
+                                            child: const Text('Restore',
+                                                style: TextStyle(fontSize: 11)),
+                                          ),
+                                        );
+                                      },
+                                    ),
+                        ),
                       ),
                     ],
                   ),

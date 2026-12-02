@@ -279,7 +279,7 @@ class CartNotifier extends Notifier<CartState> {
     final positiveIndices = <int>[];
     for (int i = 0; i < clonedItems.length; i++) {
       clonedItems[i].taxInclusive =
-          prepared.isTaxInclusive || clonedItems[i].product.taxInclusive;
+          prepared.isTaxInclusive || clonedItems[i].taxInclusive;
       if (clonedItems[i].quantity > 0 && posSubPaisa > 0 && orderTaxPaisa > 0) {
         positiveIndices.add(i);
       } else {
@@ -420,19 +420,57 @@ class CartNotifier extends Notifier<CartState> {
     _commit(state.copyWith(items: updated));
   }
 
+  static bool _supportsFractionalStep(CartItem item) {
+    final unit =
+        (item.selectedUnitName ?? item.product.unit).trim().toLowerCase();
+    const fractionalUnits = {
+      'kg',
+      'g',
+      'gm',
+      'gram',
+      'grams',
+      'mg',
+      'l',
+      'ltr',
+      'liter',
+      'litre',
+      'ml',
+      'm',
+      'mtr',
+      'meter',
+      'metre',
+      'cm',
+      'ft',
+      'feet',
+      'yd',
+      'yard',
+      'lb',
+      'lbs',
+      'oz',
+      'ton',
+      'maund',
+    };
+    if (fractionalUnits.contains(unit)) return true;
+    final absQty = item.quantity.abs();
+    return (absQty - absQty.roundToDouble()).abs() > 0.0001;
+  }
+
   void incrementQuantity(int index) {
     if (index < 0 || index >= state.items.length) return;
     final updated = state.items.map((e) => e.clone()).toList();
-    final cur = updated[index].quantity;
+    final item = updated[index];
+    final cur = item.quantity;
+    final allowFrac = _supportsFractionalStep(item);
     if (cur < 0) {
       // For return lines (qty < 0), '+' increases return quantity magnitude (-1 -> -2)
       final absCur = cur.abs();
-      final nextAbs =
-          (absCur < 1 && absCur >= 0.25) ? absCur + 0.25 : absCur + 1.0;
-      updated[index].quantity = -nextAbs;
+      final nextAbs = (allowFrac && absCur < 1 && absCur >= 0.25)
+          ? absCur + 0.25
+          : absCur + 1.0;
+      item.quantity = -nextAbs;
     } else {
-      updated[index].quantity =
-          (cur < 1 && cur >= 0.25) ? cur + 0.25 : cur + 1.0;
+      item.quantity =
+          (allowFrac && cur < 1 && cur >= 0.25) ? cur + 0.25 : cur + 1.0;
     }
     _commit(state.copyWith(items: updated));
   }
@@ -440,21 +478,23 @@ class CartNotifier extends Notifier<CartState> {
   void decrementQuantity(int index) {
     if (index < 0 || index >= state.items.length) return;
     final updated = state.items.map((e) => e.clone()).toList();
-    final cur = updated[index].quantity;
+    final item = updated[index];
+    final cur = item.quantity;
+    final allowFrac = _supportsFractionalStep(item);
     if (cur < 0) {
       // For return lines (qty < 0), '-' reduces return magnitude (-2 -> -1 -> remove at 0)
       final absCur = cur.abs();
       if (absCur > 1) {
-        updated[index].quantity = -(absCur - 1.0);
-      } else if (absCur > 0.25) {
-        updated[index].quantity = -(absCur - 0.25);
+        item.quantity = -(absCur - 1.0);
+      } else if (allowFrac && absCur > 0.25) {
+        item.quantity = -(absCur - 0.25);
       } else {
         updated.removeAt(index);
       }
     } else if (cur > 1) {
-      updated[index].quantity = cur - 1.0;
-    } else if (cur > 0.25) {
-      updated[index].quantity = cur - 0.25;
+      item.quantity = cur - 1.0;
+    } else if (allowFrac && cur > 0.25) {
+      item.quantity = cur - 0.25;
     } else {
       updated.removeAt(index);
     }
@@ -549,21 +589,24 @@ class CartNotifier extends Notifier<CartState> {
   void applyCustomerGroup(
     CustomerGroup? group, {
     Map<int, double>? sellingPriceGroupPrices,
+    bool preserveCartPrices = false,
   }) {
     final nextPrices = sellingPriceGroupPrices ??
         (group?.sellingPriceGroupId != null
             ? state.sellingPriceGroupPrices
             : const <int, double>{});
     final updated = state.items.map((e) => e.clone()).toList();
-    for (final item in updated) {
-      item.unitPrice = _resolveTieredUnitPrice(
-        productId: item.product.id,
-        basePrice: item.basePrice,
-        unitMultiplier: item.unitMultiplier,
-        group: group,
-        explicitPriceGroupId: null,
-        groupPrices: nextPrices,
-      );
+    if (!preserveCartPrices) {
+      for (final item in updated) {
+        item.unitPrice = _resolveTieredUnitPrice(
+          productId: item.product.id,
+          basePrice: item.basePrice,
+          unitMultiplier: item.unitMultiplier,
+          group: group,
+          explicitPriceGroupId: null,
+          groupPrices: nextPrices,
+        );
+      }
     }
     _commit(
       state.copyWith(
@@ -700,6 +743,7 @@ class CartNotifier extends Notifier<CartState> {
     double orderTax = 0.0,
     double shippingCharge = 0.0,
     bool? isWholesaleMode,
+    bool? isTaxInclusive,
     CustomerGroup? activeCustomerGroup,
     TaxGroup? selectedTaxGroup,
     Map<String, double> taxBreakdown = const {},
@@ -712,6 +756,8 @@ class CartNotifier extends Notifier<CartState> {
         orderTax: orderTax,
         shippingCharge: shippingCharge,
         isWholesaleMode: isWholesaleMode ?? state.isWholesaleMode,
+        isTaxInclusive: isTaxInclusive ??
+            (items.isNotEmpty && items.every((i) => i.taxInclusive)),
         wholesaleDiscountPercent: state.wholesaleDiscountPercent,
         activeCustomerGroup: activeCustomerGroup,
         selectedTaxGroup: selectedTaxGroup,

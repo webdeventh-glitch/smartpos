@@ -11,6 +11,7 @@ import '../../widgets/responsive_layout_primitives.dart';
 import '../../widgets/universal_print_preview_dialog.dart';
 import '../../services/localization_service.dart';
 import '../../utils/currency_formatter.dart';
+import '../../utils/input_validators.dart';
 
 class HrmEmployeeScreen extends StatefulWidget {
   final BusinessSettings settings;
@@ -647,9 +648,19 @@ class _HrmEmployeeScreenState extends State<HrmEmployeeScreen>
                   label: Text(PosLocalization.tr('Disburse & Record Loan')),
                   onPressed: () async {
                     if (selectedEmployee == null) return;
-                    final total = double.tryParse(amountCtrl.text) ?? 0.0;
-                    final inst = double.tryParse(installmentCtrl.text) ?? 0.0;
-                    if (total <= 0) return;
+                    final total = InputValidators.parseAmount(amountCtrl.text);
+                    final inst =
+                        InputValidators.parseAmount(installmentCtrl.text);
+                    if (!total.isFinite || total <= 0) {
+                      AppToast.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text(PosLocalization.tr(
+                              'Please enter a valid loan amount greater than zero.')),
+                          backgroundColor: Colors.redAccent,
+                        ),
+                      );
+                      return;
+                    }
 
                     final loanNo = 'LN-${100 + _staffLoans.length + 1}';
                     final newLoan = <String, dynamic>{
@@ -665,45 +676,59 @@ class _HrmEmployeeScreenState extends State<HrmEmployeeScreen>
                       'notes': notesCtrl.text.trim(),
                     };
 
-                    final db = await DatabaseService.initialize();
-                    await db.saveModuleRecord(
-                      moduleKey: 'hrm',
-                      recordType: 'staff_loan',
-                      title: '$loanNo • ${selectedEmployee!['name']}',
-                      status: 'active',
-                      data: newLoan,
-                    );
-
-                    // Insert into expenses
-                    await db.db.insert('expenses', {
-                      'category': 'Staff Advance Loans',
-                      'amount': total,
-                      'ref_no': loanNo,
-                      'note':
-                          'Staff advance loan to ${selectedEmployee!['name']} ($loanNo)',
-                      'date': DateTime.now().toIso8601String(),
-                      'payment_method': selectedAccount?.name ?? 'cash',
-                    });
-
-                    // Deduct from account balance if account selected
-                    if (selectedAccount?.id != null) {
-                      await db.db.rawUpdate(
-                        'UPDATE payment_accounts SET current_balance = current_balance - ? WHERE id = ?',
-                        [total, selectedAccount!.id],
+                    try {
+                      final db = await DatabaseService.initialize();
+                      final isCashAcct = selectedAccount == null ||
+                          selectedAccount!.accountType.toLowerCase() == 'cash';
+                      final canonicalMethod =
+                          isCashAcct ? 'cash' : 'bank_transfer';
+                      final nowIso = DateTime.now().toIso8601String();
+                      // Post through ExpenseRepository for balance guard, payment_transactions & register sync
+                      await db.addExpense(
+                        Expense(
+                          title: 'Staff Loan • ${selectedEmployee!['name']}',
+                          category: 'Staff Advance Loans',
+                          amount: total,
+                          paidAmount: total,
+                          paymentStatus: 'paid',
+                          refNo: loanNo,
+                          note:
+                              'Staff advance loan to ${selectedEmployee!['name']} ($loanNo)',
+                          date: nowIso,
+                          paymentMethod: canonicalMethod,
+                          paymentTo:
+                              selectedEmployee!['name']?.toString() ?? '',
+                        ),
+                        accountName: selectedAccount?.name ?? 'Cash Register',
+                      );
+                      await db.saveModuleRecord(
+                        moduleKey: 'hrm',
+                        recordType: 'staff_loan',
+                        title: '$loanNo • ${selectedEmployee!['name']}',
+                        status: 'active',
+                        data: newLoan,
                       );
                       await _loadPaymentAccounts();
-                    }
-
-                    await _loadStaffLoans();
-                    if (ctx.mounted) Navigator.pop(ctx);
-                    if (mounted) {
-                      AppToast.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text(
-                              'Advance loan $loanNo issued to ${selectedEmployee!['name']}!'),
-                          backgroundColor: const Color(0xFF10B981),
-                        ),
-                      );
+                      await _loadStaffLoans();
+                      if (ctx.mounted) Navigator.pop(ctx);
+                      if (mounted) {
+                        AppToast.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(
+                                'Advance loan $loanNo issued to ${selectedEmployee!['name']}!'),
+                            backgroundColor: const Color(0xFF10B981),
+                          ),
+                        );
+                      }
+                    } catch (e) {
+                      if (mounted) {
+                        AppToast.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text('Failed issuing staff loan: $e'),
+                            backgroundColor: Colors.redAccent,
+                          ),
+                        );
+                      }
                     }
                   },
                 ),
@@ -1375,12 +1400,42 @@ class _HrmEmployeeScreenState extends State<HrmEmployeeScreen>
                           if (isDisbursing) return;
                           setDlgState(() => isDisbursing = true);
                           try {
+                            if (!netDisbursal.isFinite || netDisbursal <= 0) {
+                              throw ArgumentError(
+                                  'Net payable salary must be greater than zero.');
+                            }
                             final db = await DatabaseService.initialize();
+                            final isCashAcct = selectedAccount == null ||
+                                selectedAccount!.accountType.toLowerCase() ==
+                                    'cash';
+                            final canonicalMethod =
+                                isCashAcct ? 'cash' : 'bank_transfer';
+                            final nowIso = DateTime.now().toIso8601String();
 
-                            // 1. Save Disbursal Run Record
+                            // 1. Post through ExpenseRepository (enforces balance guard, payment_transactions & register sync)
+                            await db.addExpense(
+                              Expense(
+                                title: 'Payroll Disbursal • $selectedMonth',
+                                category: 'Salary & Wages',
+                                amount: netDisbursal,
+                                paidAmount: netDisbursal,
+                                paymentStatus: 'paid',
+                                refNo:
+                                    'PAY-${DateFormat('yyyyMM').format(DateTime.now())}',
+                                note:
+                                    'Staff Salary Disbursal for $selectedMonth (${_staff.length} employees)',
+                                date: nowIso,
+                                paymentMethod: canonicalMethod,
+                                paymentTo: 'Staff Payroll ($selectedMonth)',
+                              ),
+                              accountName:
+                                  selectedAccount?.name ?? 'Cash Register',
+                            );
+
+                            // 2. Save Disbursal Run Record
                             final runData = {
                               'month': selectedMonth,
-                              'disbursalDate': DateTime.now().toIso8601String(),
+                              'disbursalDate': nowIso,
                               'totalAmount': netDisbursal,
                               'accountId': selectedAccount?.id,
                               'accountName':
@@ -1395,29 +1450,9 @@ class _HrmEmployeeScreenState extends State<HrmEmployeeScreen>
                               status: 'disbursed',
                               data: runData,
                             );
+                            await _loadPaymentAccounts();
 
-                            // 2. Insert into Expenses table for double-entry P&L integration
-                            await db.db.insert('expenses', {
-                              'category': 'Salary & Wages',
-                              'amount': netDisbursal,
-                              'ref_no':
-                                  'PAY-${DateFormat('yyyyMM').format(DateTime.now())}',
-                              'note':
-                                  'Staff Salary Disbursal for $selectedMonth (${_staff.length} employees)',
-                              'date': DateTime.now().toIso8601String(),
-                              'payment_method': selectedAccount?.name ?? 'cash',
-                            });
-
-                            // 3. Deduct from selected Bank or Cash Payment Account
-                            if (selectedAccount?.id != null) {
-                              await db.db.rawUpdate(
-                                'UPDATE payment_accounts SET current_balance = current_balance - ? WHERE id = ?',
-                                [netDisbursal, selectedAccount!.id],
-                              );
-                              await _loadPaymentAccounts();
-                            }
-
-                            // 4. Deduct installments from active staff loans
+                            // 3. Deduct installments from active staff loans
                             for (final l in _staffLoans) {
                               final lEmpId = l['empId'] as String?;
                               final isAct = (l['status'] as String? ?? '')
@@ -1461,6 +1496,15 @@ class _HrmEmployeeScreenState extends State<HrmEmployeeScreen>
                                   content: Text(
                                       'Salaries of $currency ${CurrencyFormatter.count((netDisbursal).round())} disbursed and posted to accounts!'),
                                   backgroundColor: const Color(0xFF10B981),
+                                ),
+                              );
+                            }
+                          } catch (e) {
+                            if (mounted) {
+                              AppToast.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text('Payroll disbursal failed: $e'),
+                                  backgroundColor: Colors.redAccent,
                                 ),
                               );
                             }
@@ -1762,70 +1806,83 @@ class _HrmEmployeeScreenState extends State<HrmEmployeeScreen>
                             ? const Color(0xFF334155)
                             : const Color(0xFFE2E8F0)),
                   ),
-                  child: Row(
+                  child: Wrap(
+                    spacing: 8,
+                    runSpacing: 10,
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
                       // Date Selector
-                      IconButton(
-                        icon: const Icon(Icons.chevron_left_rounded),
-                        tooltip: PosLocalization.tr('Previous Day'),
-                        onPressed: () {
-                          setState(() {
-                            _selectedAttendanceDate = _selectedAttendanceDate
-                                .subtract(const Duration(days: 1));
-                          });
-                          _loadDailyAttendance();
-                        },
-                      ),
-                      InkWell(
-                        onTap: () async {
-                          final picked = await showDatePicker(
-                            context: context,
-                            initialDate: _selectedAttendanceDate,
-                            firstDate: DateTime(2020),
-                            lastDate: DateTime(2030),
-                          );
-                          if (picked != null) {
-                            setState(() => _selectedAttendanceDate = picked);
-                            _loadDailyAttendance();
-                          }
-                        },
-                        child: Row(
-                          children: [
-                            const Icon(Icons.calendar_month_rounded,
-                                color: Color(0xFF2563EB), size: 18),
-                            const SizedBox(width: 8),
-                            Text(
-                              formattedDate,
-                              style: const TextStyle(
-                                  fontWeight: FontWeight.bold, fontSize: 15),
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          IconButton(
+                            icon: const Icon(Icons.chevron_left_rounded),
+                            tooltip: PosLocalization.tr('Previous Day'),
+                            onPressed: () {
+                              setState(() {
+                                _selectedAttendanceDate =
+                                    _selectedAttendanceDate
+                                        .subtract(const Duration(days: 1));
+                              });
+                              _loadDailyAttendance();
+                            },
+                          ),
+                          InkWell(
+                            onTap: () async {
+                              final picked = await showDatePicker(
+                                context: context,
+                                initialDate: _selectedAttendanceDate,
+                                firstDate: DateTime(2020),
+                                lastDate: DateTime(2030),
+                              );
+                              if (picked != null) {
+                                setState(
+                                    () => _selectedAttendanceDate = picked);
+                                _loadDailyAttendance();
+                              }
+                            },
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(Icons.calendar_month_rounded,
+                                    color: Color(0xFF2563EB), size: 18),
+                                const SizedBox(width: 8),
+                                Text(
+                                  formattedDate,
+                                  style: const TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 15),
+                                ),
+                              ],
                             ),
-                          ],
-                        ),
+                          ),
+                          IconButton(
+                            icon: const Icon(Icons.chevron_right_rounded),
+                            tooltip: PosLocalization.tr('Next Day'),
+                            onPressed: () {
+                              setState(() {
+                                _selectedAttendanceDate =
+                                    _selectedAttendanceDate
+                                        .add(const Duration(days: 1));
+                              });
+                              _loadDailyAttendance();
+                            },
+                          ),
+                          OutlinedButton(
+                            onPressed: () {
+                              setState(() =>
+                                  _selectedAttendanceDate = DateTime.now());
+                              _loadDailyAttendance();
+                            },
+                            child: Text(PosLocalization.tr('Today'),
+                                style: const TextStyle(fontSize: 12)),
+                          ),
+                        ],
                       ),
-                      IconButton(
-                        icon: const Icon(Icons.chevron_right_rounded),
-                        tooltip: PosLocalization.tr('Next Day'),
-                        onPressed: () {
-                          setState(() {
-                            _selectedAttendanceDate = _selectedAttendanceDate
-                                .add(const Duration(days: 1));
-                          });
-                          _loadDailyAttendance();
-                        },
-                      ),
-                      OutlinedButton(
-                        onPressed: () {
-                          setState(
-                              () => _selectedAttendanceDate = DateTime.now());
-                          _loadDailyAttendance();
-                        },
-                        child: Text(PosLocalization.tr('Today'),
-                            style: const TextStyle(fontSize: 12)),
-                      ),
-                      const Spacer(),
                       // Barcode Quick Punch Input
-                      SizedBox(
-                        width: 320,
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 320),
                         child: TextField(
                           controller: _quickScanCtrl,
                           onSubmitted: (_) => _quickBarcodePunch(),
@@ -2506,33 +2563,50 @@ class _HrmEmployeeScreenState extends State<HrmEmployeeScreen>
                 icon: const Icon(Icons.check, size: 16),
                 label: Text(PosLocalization.tr('Confirm & Post Payout')),
                 onPressed: () async {
-                  final db = await DatabaseService.initialize();
-                  await db.db.insert('expenses', {
-                    'category': 'Sales Commission',
-                    'amount': totalCommission,
-                    'ref_no':
-                        'COMM-${DateFormat('yyyyMMdd').format(DateTime.now())}',
-                    'note':
-                        'Commission payout to $staffName for $_commissionRange at $_commissionRate%',
-                    'date': DateTime.now().toIso8601String(),
-                    'payment_method': selectedAccount?.name ?? 'cash',
-                  });
-                  if (selectedAccount?.id != null) {
-                    await db.db.rawUpdate(
-                      'UPDATE payment_accounts SET current_balance = current_balance - ? WHERE id = ?',
-                      [totalCommission, selectedAccount!.id],
+                  if (!totalCommission.isFinite || totalCommission <= 0) return;
+                  try {
+                    final db = await DatabaseService.initialize();
+                    final isCashAcct = selectedAccount == null ||
+                        selectedAccount!.accountType.toLowerCase() == 'cash';
+                    final canonicalMethod =
+                        isCashAcct ? 'cash' : 'bank_transfer';
+                    await db.addExpense(
+                      Expense(
+                        title: 'Sales Commission • $staffName',
+                        category: 'Sales Commission',
+                        amount: totalCommission,
+                        paidAmount: totalCommission,
+                        paymentStatus: 'paid',
+                        refNo:
+                            'COMM-${DateFormat('yyyyMMdd').format(DateTime.now())}',
+                        note:
+                            'Commission payout to $staffName for $_commissionRange at $_commissionRate%',
+                        date: DateTime.now().toIso8601String(),
+                        paymentMethod: canonicalMethod,
+                        paymentTo: staffName,
+                      ),
+                      accountName: selectedAccount?.name ?? 'Cash Register',
                     );
                     await _loadPaymentAccounts();
-                  }
-                  if (ctx.mounted) Navigator.pop(ctx);
-                  if (mounted) {
-                    AppToast.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text(
-                            'Commission of ${CurrencyFormatter.exact((totalCommission).toDouble(), currency: currency)} posted successfully!'),
-                        backgroundColor: const Color(0xFF10B981),
-                      ),
-                    );
+                    if (ctx.mounted) Navigator.pop(ctx);
+                    if (mounted) {
+                      AppToast.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text(
+                              'Commission of ${CurrencyFormatter.exact((totalCommission).toDouble(), currency: currency)} posted successfully!'),
+                          backgroundColor: const Color(0xFF10B981),
+                        ),
+                      );
+                    }
+                  } catch (e) {
+                    if (mounted) {
+                      AppToast.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text('Commission payout failed: $e'),
+                          backgroundColor: Colors.redAccent,
+                        ),
+                      );
+                    }
                   }
                 },
               ),

@@ -42,9 +42,14 @@ class SaleReturn {
             ? item.taxAmount
             : (sale.taxAmount * lineShare);
 
-    final lineRefundableTotal = item.taxInclusive
+    final rawRefundableTotal = item.taxInclusive
         ? lineAfterAllDisc
         : (lineAfterAllDisc + allocatedTax);
+    final invoiceMaxExShipping =
+        (sale.totalAmount - sale.shipping).clamp(0.0, double.infinity);
+    final lineRefundableTotal = invoiceMaxExShipping > 0
+        ? rawRefundableTotal.clamp(0.0, invoiceMaxExShipping)
+        : rawRefundableTotal.clamp(0.0, double.infinity);
     return double.parse(
         (lineRefundableTotal / item.quantity).toStringAsFixed(4));
   }

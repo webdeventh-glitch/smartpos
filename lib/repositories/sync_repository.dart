@@ -56,6 +56,35 @@ class SyncRepository extends BaseRepository {
     );
   }
 
+  /// Returns items awaiting cloud sync (both newly queued `'pending'` items
+  /// and items already mirrored locally to MySQL as `'mysql_synced'`).
+  Future<List<Map<String, dynamic>>> getPendingCloudSyncItems(
+      {int limit = 100}) async {
+    return await db.query(
+      'sync_queue',
+      where: "status IN ('pending', 'mysql_synced')",
+      orderBy: 'id ASC',
+      limit: limit,
+    );
+  }
+
+  /// Marks items mirrored to local/LAN MySQL while preserving them for Cloud Sync
+  /// in `cloud_hybrid` / `online` modes so MySQL mirroring never starves Cloud Sync.
+  Future<void> markSyncItemsMySqlSynced(List<int> ids) async {
+    if (ids.isEmpty) return;
+    final batch = db.batch();
+    for (final id in ids) {
+      batch.update(
+        'sync_queue',
+        {'status': 'mysql_synced'},
+        where: 'id = ?',
+        whereArgs: [id],
+      );
+    }
+    await batch.commit(noResult: true);
+    DatabaseService.onSyncQueueUpdated?.call();
+  }
+
   Future<void> markSyncItemsDone(List<int> ids) async {
     if (ids.isEmpty) return;
     final nowIso = DateTime.now().toIso8601String();
@@ -108,6 +137,12 @@ class SyncRepository extends BaseRepository {
   Future<int> getPendingSyncCount() async {
     final res = await db.rawQuery(
         "SELECT COUNT(*) as c FROM sync_queue WHERE status = 'pending'");
+    return (res.first['c'] as int?) ?? 0;
+  }
+
+  Future<int> getPendingCloudSyncCount() async {
+    final res = await db.rawQuery(
+        "SELECT COUNT(*) as c FROM sync_queue WHERE status IN ('pending', 'mysql_synced')");
     return (res.first['c'] as int?) ?? 0;
   }
 

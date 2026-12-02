@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:intl/intl.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import '../models/models.dart';
 import 'base_repository.dart';
 import 'report_repository.dart';
@@ -182,38 +183,168 @@ class InventoryRepository extends BaseRepository
     return grouped;
   }
 
+  /// Resolves available stock for [productId] at [locationId] inside [txn].
+  /// For Location 1 with no `product_locations` row, returns `globalQty - otherLocSum`.
+  /// For secondary branches (`locationId > 1`) with no row, returns `0.0`.
+  Future<double> _getBranchAvailableStock(
+    DatabaseExecutor txn,
+    int productId,
+    int locationId,
+  ) async {
+    final safeLocId = locationId > 0 ? locationId : 1;
+    final locRows = await txn.query(
+      'product_locations',
+      columns: ['qty_available'],
+      where: 'product_id = ? AND location_id = ?',
+      whereArgs: [productId, safeLocId],
+      limit: 1,
+    );
+    if (locRows.isNotEmpty) {
+      return (locRows.first['qty_available'] as num?)?.toDouble() ?? 0.0;
+    }
+    if (safeLocId > 1) return 0.0;
+    final pRows = await txn.query(
+      'products',
+      columns: ['stock_quantity'],
+      where: 'id = ?',
+      whereArgs: [productId],
+      limit: 1,
+    );
+    if (pRows.isEmpty) return 0.0;
+    final globalQty =
+        (pRows.first['stock_quantity'] as num?)?.toDouble() ?? 0.0;
+    final otherRows = await txn.query(
+      'product_locations',
+      columns: ['qty_available'],
+      where: 'product_id = ? AND location_id != 1',
+      whereArgs: [productId],
+    );
+    final otherSum = otherRows.fold<double>(
+      0.0,
+      (s, r) => s + ((r['qty_available'] as num?)?.toDouble() ?? 0.0),
+    );
+    return (globalQty - otherSum).clamp(0.0, double.infinity);
+  }
+
+  /// Moves [qty] of in-stock batch/serial rows from [fromLocationId] to [toLocationId].
+  Future<void> _moveBatchesBetweenLocations(
+    DatabaseExecutor txn, {
+    required int productId,
+    required int fromLocationId,
+    required int toLocationId,
+    required double qty,
+  }) async {
+    if (qty <= 0 || fromLocationId == toLocationId) return;
+    double rem = qty;
+    final rows = await txn.rawQuery(
+      "SELECT * FROM product_serials_batches "
+      "WHERE product_id = ? AND COALESCE(location_id, 1) = ? AND status = 'in_stock' AND COALESCE(quantity, 0) > 0 "
+      "ORDER BY CASE WHEN COALESCE(expiry_date, '') = '' THEN 1 ELSE 0 END, expiry_date ASC, id ASC",
+      [productId, fromLocationId],
+    );
+    for (final b in rows) {
+      if (rem <= 0.0001) break;
+      final bId = b['id'] as int;
+      final bQty = (b['quantity'] as num?)?.toDouble() ?? 0.0;
+      if (bQty <= rem + 0.0001) {
+        await txn.update(
+          'product_serials_batches',
+          {'location_id': toLocationId},
+          where: 'id = ?',
+          whereArgs: [bId],
+        );
+        rem -= bQty;
+      } else {
+        await txn.update(
+          'product_serials_batches',
+          {'quantity': double.parse((bQty - rem).toStringAsFixed(4))},
+          where: 'id = ?',
+          whereArgs: [bId],
+        );
+        final clone = Map<String, Object?>.from(b)
+          ..remove('id')
+          ..['location_id'] = toLocationId
+          ..['quantity'] = double.parse(rem.toStringAsFixed(4))
+          ..['created_at'] = DateTime.now().toIso8601String();
+        await txn.insert('product_serials_batches', clone);
+        rem = 0.0;
+      }
+    }
+  }
+
   Future<int> createStockTransfer(StockTransfer transfer) async {
     requirePermission('inventory.transfer');
     if (transfer.fromLocationId == transfer.toLocationId) {
       throw ArgumentError(
           'Source and destination locations cannot be the same.');
     }
+    final items = transfer.getItems();
+    for (final item in items) {
+      if (!item.quantity.isFinite || item.quantity <= 0) {
+        throw ArgumentError(
+            'Transfer quantity for "${item.productName}" must be greater than zero.');
+      }
+    }
     final transferId = await db.transaction((txn) async {
       await enforceFiscalLock(txn, transfer.date);
       final id = await txn.insert('stock_transfers', transfer.toMap());
       final affectedProductIds = <int>{};
-      // Deduct stock from source location BEFORE mutating global stock (prevents Branch 1 2x deduction).
-      // Global `products.stock_quantity` represents available company stock across all branches:
-      // - While 'in_transit': source branch decreases by qty, global available decreases by qty.
-      // - When 'completed': source branch decreases by qty, destination branch increases by qty,
-      //   so net company-wide stock remains unchanged (SUM(product_locations) == products.stock_quantity).
       if (transfer.status == 'completed' || transfer.status == 'in_transit') {
-        for (final item in transfer.getItems()) {
+        for (final item in items) {
+          final available = await _getBranchAvailableStock(
+              txn, item.productId, transfer.fromLocationId);
+          if (available + 0.0001 < item.quantity) {
+            throw StateError(
+              'Insufficient stock for "${item.productName}" at ${transfer.fromLocationName} '
+              '(available: ${available.toStringAsFixed(2)}, requested: ${item.quantity.toStringAsFixed(2)}).',
+            );
+          }
           affectedProductIds.add(item.productId);
-          await adjustLocationStock(
-            txn,
-            productId: item.productId,
-            locationId: transfer.fromLocationId,
-            delta: -item.quantity,
-          );
           if (transfer.status == 'completed') {
+            // When crediting Location 1 (HQ), adjust Location 1 BEFORE debiting the
+            // source branch so unseeded Location 1 baseline (`global - otherLocSum`)
+            // never double-counts the transferred quantity!
+            if (transfer.toLocationId <= 1) {
+              await adjustLocationStock(
+                txn,
+                productId: item.productId,
+                locationId: transfer.toLocationId,
+                delta: item.quantity,
+              );
+              await adjustLocationStock(
+                txn,
+                productId: item.productId,
+                locationId: transfer.fromLocationId,
+                delta: -item.quantity,
+              );
+            } else {
+              await adjustLocationStock(
+                txn,
+                productId: item.productId,
+                locationId: transfer.fromLocationId,
+                delta: -item.quantity,
+              );
+              await adjustLocationStock(
+                txn,
+                productId: item.productId,
+                locationId: transfer.toLocationId,
+                delta: item.quantity,
+              );
+            }
+            await _moveBatchesBetweenLocations(
+              txn,
+              productId: item.productId,
+              fromLocationId: transfer.fromLocationId,
+              toLocationId: transfer.toLocationId,
+              qty: item.quantity,
+            );
+          } else {
             await adjustLocationStock(
               txn,
               productId: item.productId,
-              locationId: transfer.toLocationId,
-              delta: item.quantity,
+              locationId: transfer.fromLocationId,
+              delta: -item.quantity,
             );
-          } else {
             // 'in_transit': stock left source and has not yet arrived at destination
             await adjustProductAndVariationStock(
               txn,
@@ -265,20 +396,56 @@ class InventoryRepository extends BaseRepository
       if (oldStatus == 'pending' &&
           (newStatus == 'in_transit' || newStatus == 'completed')) {
         for (final item in items) {
-          await adjustLocationStock(
-            txn,
-            productId: item.productId,
-            locationId: transfer.fromLocationId,
-            delta: -item.quantity,
-          );
+          final available = await _getBranchAvailableStock(
+              txn, item.productId, transfer.fromLocationId);
+          if (available + 0.0001 < item.quantity) {
+            throw StateError(
+              'Insufficient stock for "${item.productName}" at ${transfer.fromLocationName} '
+              '(available: ${available.toStringAsFixed(2)}, requested: ${item.quantity.toStringAsFixed(2)}).',
+            );
+          }
           if (newStatus == 'completed') {
+            if (transfer.toLocationId <= 1) {
+              await adjustLocationStock(
+                txn,
+                productId: item.productId,
+                locationId: transfer.toLocationId,
+                delta: item.quantity,
+              );
+              await adjustLocationStock(
+                txn,
+                productId: item.productId,
+                locationId: transfer.fromLocationId,
+                delta: -item.quantity,
+              );
+            } else {
+              await adjustLocationStock(
+                txn,
+                productId: item.productId,
+                locationId: transfer.fromLocationId,
+                delta: -item.quantity,
+              );
+              await adjustLocationStock(
+                txn,
+                productId: item.productId,
+                locationId: transfer.toLocationId,
+                delta: item.quantity,
+              );
+            }
+            await _moveBatchesBetweenLocations(
+              txn,
+              productId: item.productId,
+              fromLocationId: transfer.fromLocationId,
+              toLocationId: transfer.toLocationId,
+              qty: item.quantity,
+            );
+          } else {
             await adjustLocationStock(
               txn,
               productId: item.productId,
-              locationId: transfer.toLocationId,
-              delta: item.quantity,
+              locationId: transfer.fromLocationId,
+              delta: -item.quantity,
             );
-          } else {
             await adjustProductAndVariationStock(
               txn,
               productId: item.productId,
@@ -302,6 +469,13 @@ class InventoryRepository extends BaseRepository
             productId: item.productId,
             variationId: item.variationId,
             delta: item.quantity,
+          );
+          await _moveBatchesBetweenLocations(
+            txn,
+            productId: item.productId,
+            fromLocationId: transfer.fromLocationId,
+            toLocationId: transfer.toLocationId,
+            qty: item.quantity,
           );
         }
       }
@@ -450,30 +624,52 @@ class InventoryRepository extends BaseRepository
     requirePermission('inventory.adjust');
     final adjType = adjustment.adjustmentType.toLowerCase();
     final isAddition = adjType == 'increase' || adjType == 'addition';
+    final isQuarantineOnly = adjType == 'damaged_return_quarantine' ||
+        adjustment.locationName.trim().toLowerCase() ==
+            'damaged stock quarantine';
+    final safeLocId = adjustment.locationId > 0 ? adjustment.locationId : 1;
+    final items = adjustment.getItems();
     final adjId = await db.transaction((txn) async {
       await enforceFiscalLock(txn, adjustment.date);
+      if (!isAddition && !isQuarantineOnly) {
+        for (final item in items) {
+          final deductQty = item.quantity.abs();
+          if (deductQty <= 0) continue;
+          final available =
+              await _getBranchAvailableStock(txn, item.productId, safeLocId);
+          if (available + 0.0001 < deductQty) {
+            throw StateError(
+              'Insufficient stock for "${item.productName}" at ${adjustment.locationName} '
+              '(available: ${available.toStringAsFixed(2)}, adjustment: ${deductQty.toStringAsFixed(2)}).',
+            );
+          }
+        }
+      }
       final id = await txn.insert('stock_adjustments', adjustment.toMap());
       final affectedProductIds = <int>{};
-      for (final item in adjustment.getItems()) {
-        final delta = isAddition ? item.quantity.abs() : -item.quantity.abs();
-        affectedProductIds.add(item.productId);
-        // Adjust location stock FIRST before mutating products.stock_quantity
-        await adjustLocationStock(
-          txn,
-          productId: item.productId,
-          locationId: adjustment.locationId > 0 ? adjustment.locationId : 1,
-          delta: delta,
-        );
-        await adjustProductAndVariationStock(
-          txn,
-          productId: item.productId,
-          variationId: item.variationId,
-          delta: delta,
-        );
+      if (!isQuarantineOnly) {
+        for (final item in items) {
+          final delta = isAddition ? item.quantity.abs() : -item.quantity.abs();
+          affectedProductIds.add(item.productId);
+          // Adjust location stock FIRST before mutating products.stock_quantity
+          await adjustLocationStock(
+            txn,
+            productId: item.productId,
+            locationId: safeLocId,
+            delta: delta,
+          );
+          await adjustProductAndVariationStock(
+            txn,
+            productId: item.productId,
+            variationId: item.variationId,
+            delta: delta,
+          );
+        }
       }
       await queueProductSnapshotsInTxn(txn, affectedProductIds);
       return id;
     });
+    dbService.invalidateReportCache();
     notifySyncAndRealtime(
       stockChanged: true,
       source: 'stock_adjustment_create',
@@ -503,23 +699,27 @@ class InventoryRepository extends BaseRepository
         final adj = StockAdjustment.fromMap(rows.first);
         await enforceFiscalLock(txn, adj.date);
         final adjType = adj.adjustmentType.toLowerCase();
-        final wasAddition = adjType == 'increase' || adjType == 'addition';
-        for (final item in adj.getItems()) {
-          final reverseDelta =
-              wasAddition ? -item.quantity.abs() : item.quantity.abs();
-          affectedProductIds.add(item.productId);
-          await adjustLocationStock(
-            txn,
-            productId: item.productId,
-            locationId: adj.locationId > 0 ? adj.locationId : 1,
-            delta: reverseDelta,
-          );
-          await adjustProductAndVariationStock(
-            txn,
-            productId: item.productId,
-            variationId: item.variationId,
-            delta: reverseDelta,
-          );
+        final isQuarantineOnly = adjType == 'damaged_return_quarantine' ||
+            adj.locationName.trim().toLowerCase() == 'damaged stock quarantine';
+        if (!isQuarantineOnly) {
+          final wasAddition = adjType == 'increase' || adjType == 'addition';
+          for (final item in adj.getItems()) {
+            final reverseDelta =
+                wasAddition ? -item.quantity.abs() : item.quantity.abs();
+            affectedProductIds.add(item.productId);
+            await adjustLocationStock(
+              txn,
+              productId: item.productId,
+              locationId: adj.locationId > 0 ? adj.locationId : 1,
+              delta: reverseDelta,
+            );
+            await adjustProductAndVariationStock(
+              txn,
+              productId: item.productId,
+              variationId: item.variationId,
+              delta: reverseDelta,
+            );
+          }
         }
         await queueProductSnapshotsInTxn(txn, affectedProductIds);
       }
@@ -527,6 +727,7 @@ class InventoryRepository extends BaseRepository
           .delete('stock_adjustments', where: 'id = ?', whereArgs: [id]);
     });
     if (deleted > 0) {
+      dbService.invalidateReportCache();
       notifySyncAndRealtime(
         stockChanged: true,
         source: 'stock_adjustment_delete',
@@ -592,17 +793,8 @@ class InventoryRepository extends BaseRepository
         final p = pRows.first;
         final manageStock = (p['manage_stock'] as int? ?? 1) != 0;
         if (!manageStock) continue;
-        final globalQty = (p['stock_quantity'] as num?)?.toDouble() ?? 0.0;
-        final locRows = await txn.query(
-          'product_locations',
-          columns: ['qty_available'],
-          where: 'product_id = ? AND location_id = ?',
-          whereArgs: [productId, safeLocId],
-          limit: 1,
-        );
-        final systemQty = locRows.isNotEmpty
-            ? ((locRows.first['qty_available'] as num?)?.toDouble() ?? 0.0)
-            : (safeLocId <= 1 ? globalQty : 0.0);
+        final systemQty =
+            await _getBranchAvailableStock(txn, productId, safeLocId);
         final costPrice = (p['purchase_price'] as num?)?.toDouble() ?? 0.0;
         final pName = p['name'] as String? ?? 'Item #$productId';
         final pSku = p['sku'] as String? ?? '';

@@ -2,6 +2,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'package:desktop_starter/repositories/base_repository.dart';
 import 'package:desktop_starter/models/models.dart';
 import 'package:desktop_starter/services/auth_service.dart';
 import 'package:desktop_starter/services/database_encryption_service.dart';
@@ -10,6 +11,7 @@ import 'package:desktop_starter/services/windows_credential_store.dart';
 
 void main() {
   setUpAll(() {
+    BaseRepository.enforceAccountBalanceGuard = false;
     sqfliteFfiInit();
     WindowsCredentialStore.useInMemoryForTest = true;
   });
@@ -31,6 +33,7 @@ void main() {
     });
 
     tearDownAll(() async {
+      BaseRepository.enforceAccountBalanceGuard = true;
       await db.db.close();
       if (tempDir.existsSync()) {
         tempDir.deleteSync(recursive: true);

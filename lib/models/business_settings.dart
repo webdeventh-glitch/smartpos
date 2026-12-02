@@ -399,7 +399,9 @@ class BusinessSettings {
       isMobileElectronicsEnabled || isModuleEnabled('imei_serial');
 
   bool get isPrimaryServer =>
-      deploymentMode == 'offline_server' || deploymentMode.isEmpty;
+      deploymentMode == 'offline_server' ||
+      deploymentMode == 'cloud_hybrid' ||
+      deploymentMode.isEmpty;
   bool get isLanSecondaryTerminal => deploymentMode == 'lan_secondary';
   bool get isHybridPrimary => deploymentMode == 'cloud_hybrid';
 

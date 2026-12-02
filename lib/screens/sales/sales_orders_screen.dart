@@ -9,6 +9,7 @@ import '../../widgets/searchable_select_dialog.dart';
 import '../../widgets/smart_menu_dropdown.dart';
 import '../../services/localization_service.dart';
 import '../../utils/currency_formatter.dart';
+import '../../utils/input_validators.dart';
 
 /// Step 6.1: Sales Orders Management Screen (Ordered -> Partial -> Completed).
 class SalesOrdersScreen extends StatefulWidget {
@@ -250,11 +251,15 @@ class _SalesOrdersScreenState extends State<SalesOrdersScreen> {
                               ? null
                               : () {
                                   final q =
-                                      double.tryParse(qtyCtrl.text.trim()) ?? 0;
-                                  final p =
-                                      double.tryParse(priceCtrl.text.trim()) ??
-                                          0;
-                                  if (q <= 0) return;
+                                      InputValidators.parseAmount(qtyCtrl.text);
+                                  final p = InputValidators.parseAmount(
+                                      priceCtrl.text);
+                                  if (q <= 0 ||
+                                      !q.isFinite ||
+                                      p < 0 ||
+                                      !p.isFinite) {
+                                    return;
+                                  }
                                   setDlg(() {
                                     draftLines.add({
                                       'product': pickerProduct!,
@@ -454,7 +459,7 @@ class _SalesOrdersScreenState extends State<SalesOrdersScreen> {
       double invoiceSubtotal = 0.0;
       double invoiceTax = 0.0;
       for (final item in pendingItems) {
-        final q = double.tryParse(qtyCtrls[item.id!]!.text.trim()) ?? 0.0;
+        final q = InputValidators.parseAmount(qtyCtrls[item.id!]!.text);
         final clamped = q.clamp(0.0, item.remainingQuantity);
         if (clamped <= 0) continue;
         final ratio = item.quantity > 0 ? (clamped / item.quantity) : 0.0;
@@ -637,6 +642,8 @@ class _SalesOrdersScreenState extends State<SalesOrdersScreen> {
                             controller: paidCtrl,
                             keyboardType: const TextInputType.numberWithOptions(
                                 decimal: true),
+                            inputFormatters:
+                                InputValidators.currencyInputFormatters,
                             decoration: InputDecoration(
                               labelText:
                                   'Paid (${CurrencyFormatter.exact((planned).toDouble(), currency: cur)})',
@@ -719,17 +726,19 @@ class _SalesOrdersScreenState extends State<SalesOrdersScreen> {
                         setDlg(() => converting = true);
                         final map = <int, double>{};
                         for (final item in pendingItems) {
-                          map[item.id!] = double.tryParse(
-                                  qtyCtrls[item.id!]!.text.trim()) ??
-                              0.0;
+                          map[item.id!] = InputValidators.parseAmount(
+                              qtyCtrls[item.id!]!.text);
                         }
+                        final rawPaid = paidCtrl.text.trim();
+                        final resolvedPaid = rawPaid.isEmpty
+                            ? 0.0
+                            : InputValidators.parseAmount(rawPaid);
                         try {
                           final inv = await db.convertSalesOrderToInvoice(
                             orderId: order.id!,
                             fulfillQuantitiesByItemId: map,
                             paymentMethod: paymentMethod,
-                            paidAmount: double.tryParse(paidCtrl.text.trim()) ??
-                                planned,
+                            paidAmount: resolvedPaid < 0 ? 0.0 : resolvedPaid,
                             note: noteCtrl.text.trim(),
                             chequeNumber: chequeNoCtrl.text.trim(),
                             bankName: bankNameCtrl.text.trim(),

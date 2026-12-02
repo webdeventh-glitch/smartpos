@@ -2,6 +2,7 @@ import 'dart:io';
 import 'package:path/path.dart' as path;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'package:desktop_starter/repositories/base_repository.dart';
 import 'package:desktop_starter/models/models.dart';
 import 'package:desktop_starter/providers/cart_provider.dart';
 import 'package:desktop_starter/services/database_service.dart';
@@ -9,6 +10,8 @@ import 'package:desktop_starter/services/regional_data_service.dart';
 
 void main() {
   setUpAll(() {
+    BaseRepository.enforceAccountBalanceGuard = false;
+    addTearDown(() => BaseRepository.enforceAccountBalanceGuard = true);
     sqfliteFfiInit();
   });
 
@@ -196,10 +199,11 @@ void main() {
       expect((await dbService.getProductById(prodId))!.stockQuantity,
           21.0); // 32 - 11
 
-      // P&L COGS must reflect 11 units * Rs 100 = 1100
+      // Purchase of 20 paid + 2 bonus @ Rs 100 = Rs 2000 total / 22 units = Rs 90.91 effective unit cost.
+      // P&L COGS must reflect 11 units (10 + 1 bonus) * Rs 90.91 = 1000.01
       final pnl = await dbService.getProfitAndLossReport();
-      expect(pnl['cogs'], 1100.0);
-      expect(pnl['grossProfit'], 200.0); // 1300 - 1100
+      expect(pnl['cogs'], closeTo(1000.01, 0.01));
+      expect(pnl['grossProfit'], closeTo(299.99, 0.01)); // 1300 - 1000.01
 
       // Deleting sale restores full 11 units (10 + 1 bonus) -> back to 32.0
       await dbService.deleteSale(savedSale.id!);

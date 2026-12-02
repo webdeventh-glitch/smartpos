@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'package:flutter/foundation.dart' hide Category;
 import 'package:path/path.dart' as p;
@@ -18,7 +19,7 @@ class DatabaseService {
   final String? dbFilePath;
   DatabaseService(this.db, {this.dbFilePath});
 
-  static const int currentSchemaVersion = 26;
+  static const int currentSchemaVersion = 27;
   static DatabaseService? _instance;
   static DatabaseService? get instanceOrNull => _instance;
   static DatabaseService get instance =>
@@ -28,7 +29,25 @@ class DatabaseService {
 
   static VoidCallback? onSyncQueueUpdated;
   static void Function(String type, Map<String, dynamic> data)? onRealtimeEvent;
-  static bool suppressSync = false;
+
+  static final Object _syncSuppressedZoneKey = Object();
+  static bool _globalSuppressSync = false;
+
+  /// True when sync is suppressed either in the current async [Zone] (via
+  /// [runWithSyncSuppressed]) or via the global flag (legacy/tests).
+  static bool get suppressSync =>
+      Zone.current[_syncSuppressedZoneKey] == true || _globalSuppressSync;
+
+  static set suppressSync(bool value) {
+    _globalSuppressSync = value;
+  }
+
+  /// Executes [action] with sync suppression scoped strictly to this async [Zone]
+  /// so concurrent foreground UI operations never bypass RBAC, fiscal locks,
+  /// activity logging, or outbound sync queueing while a background sync runs.
+  static Future<T> runWithSyncSuppressed<T>(Future<T> Function() action) {
+    return runZoned(action, zoneValues: {_syncSuppressedZoneKey: true});
+  }
 
   // Domain repositories bound to this database coordinator
   late final SettingsRepository settingsRepo = SettingsRepository(this);
@@ -89,7 +108,8 @@ class DatabaseService {
     if (dbPath.isEmpty) {
       final base = Platform.environment['LOCALAPPDATA'] ??
           Platform.environment['APPDATA'] ??
-          Directory.current.path;
+          Platform.environment['USERPROFILE'] ??
+          Directory.systemTemp.path;
       final folder = Directory(p.join(base, 'SmartPOS'));
       await folder.create(recursive: true);
       dbPath = p.join(folder.path, 'smart_pos.db');
@@ -327,7 +347,8 @@ class DatabaseService {
           categoryId: categoryId, brandId: brandId, search: search);
   Future<Product?> getProductByCode(String code) =>
       productRepo.getProductByCode(code);
-  Future<int> addProduct(Product product) => productRepo.addProduct(product);
+  Future<int> addProduct(Product product, {bool allowAutoSuffix = false}) =>
+      productRepo.addProduct(product, allowAutoSuffix: allowAutoSuffix);
   Future<int> insertProduct(Product product) =>
       productRepo.insertProduct(product);
   Future<Product?> getProduct(int id) => productRepo.getProduct(id);
@@ -425,7 +446,7 @@ class DatabaseService {
     String chequeDueDate = '',
     int pointsRedeemed = 0,
     int pointsEarned = 0,
-    bool enforceStock = false,
+    bool? enforceStock,
     double netExchangeRefund = 0.0,
     String exchangeRefundMethod = '',
   }) =>
@@ -451,6 +472,9 @@ class DatabaseService {
     int pointsEarned = 0,
     double netExchangeRefund = 0.0,
     String exchangeRefundMethod = '',
+    String chequeNumber = '',
+    String bankName = '',
+    String chequeDueDate = '',
   }) =>
       salesRepo.updateSale(
         saleId: saleId,
@@ -461,6 +485,9 @@ class DatabaseService {
         pointsEarned: pointsEarned,
         netExchangeRefund: netExchangeRefund,
         exchangeRefundMethod: exchangeRefundMethod,
+        chequeNumber: chequeNumber,
+        bankName: bankName,
+        chequeDueDate: chequeDueDate,
       );
   Future<void> deleteSale(int saleId) => salesRepo.deleteSale(saleId);
   Future<List<Sale>> getSales(
@@ -481,6 +508,9 @@ class DatabaseService {
     String refNo = '',
     String note = '',
     String createdBy = 'Cashier',
+    String chequeNumber = '',
+    String bankName = '',
+    String chequeDueDate = '',
   }) =>
       salesRepo.settleSalePayment(
           saleId: saleId,
@@ -489,7 +519,10 @@ class DatabaseService {
           accountName: accountName,
           refNo: refNo,
           note: note,
-          createdBy: createdBy);
+          createdBy: createdBy,
+          chequeNumber: chequeNumber,
+          bankName: bankName,
+          chequeDueDate: chequeDueDate);
   Future<void> transferSaleToCustomer({
     required int saleId,
     required Contact contact,

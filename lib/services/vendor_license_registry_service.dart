@@ -271,8 +271,21 @@ class VendorLicenseRegistryService {
   }
 
   String buildExportCsv(List<VendorLicenseRecord> records) {
-    String esc(String v) => '"${v.replaceAll('"', '""')}"';
-    final buf = StringBuffer();
+    String esc(String v) {
+      var safe = v;
+      if (safe.isNotEmpty &&
+          (safe.startsWith('=') ||
+              safe.startsWith('+') ||
+              safe.startsWith('-') ||
+              safe.startsWith('@') ||
+              safe.startsWith('\t') ||
+              safe.startsWith('\r'))) {
+        safe = "'$safe";
+      }
+      return '"${safe.replaceAll('"', '""')}"';
+    }
+
+    final buf = StringBuffer('\uFEFF');
     buf.writeln(
       'id,client_name,business_type,access_mode,package_tier,enabled_features,contact_info,machine_id,tier_code,tier_label,generated_at,next_renewal_date,allow_updates,status,license_key',
     );

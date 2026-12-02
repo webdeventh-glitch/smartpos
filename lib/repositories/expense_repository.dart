@@ -113,6 +113,11 @@ class ExpenseRepository extends BaseRepository {
         origRegisterId = existingRows.first['cash_register_id'] as int?;
         final prev = Expense.fromMap(existingRows.first);
         await enforceFiscalLock(txn, prev.date);
+        await enforceRegisterNotClosed(
+          txn,
+          origRegisterId,
+          entityLabel: 'expense "${prev.refNo}"',
+        );
         final prevTxns = await txn.query(
           'payment_transactions',
           where:
@@ -308,6 +313,18 @@ class ExpenseRepository extends BaseRepository {
       if (rows.isEmpty) return;
       final exp = Expense.fromMap(rows.first);
       int? activeRegisterId = rows.first['cash_register_id'] as int?;
+      if (activeRegisterId != null) {
+        final regCheck = await txn.query(
+          'cash_registers',
+          columns: ['status'],
+          where: 'id = ?',
+          whereArgs: [activeRegisterId],
+          limit: 1,
+        );
+        if (regCheck.isEmpty || regCheck.first['status'] != 'open') {
+          activeRegisterId = null;
+        }
+      }
       if (activeRegisterId == null) {
         final openReg = await txn.query(
           'cash_registers',
@@ -572,6 +589,7 @@ class ExpenseRepository extends BaseRepository {
         : (expense.contactName.isNotEmpty
             ? expense.contactName
             : expense.category);
+    final methodLower = paymentMethod.toLowerCase();
     await txn.insert('payment_transactions', {
       'transaction_type': expense.isRefund ? 'expense_refund' : 'expense',
       'parent_id': expenseId,
@@ -579,13 +597,14 @@ class ExpenseRepository extends BaseRepository {
       'cash_register_id': cashRegisterId,
       'contact_id': expense.contactId,
       'contact_name': payee,
-      'payment_method': paymentMethod.toLowerCase(),
+      'payment_method': methodLower,
       'amount': amount,
       'account_id': accountId,
       'account_name': accountName,
       'transaction_date': paidOn,
       'ref_no': expense.refNo,
       'note': note,
+      if (methodLower == 'cheque') 'cheque_status': 'pending',
       'created_by': AuthService.currentUser?.name ?? 'Cashier',
       'created_at': DateTime.now().toIso8601String(),
     });

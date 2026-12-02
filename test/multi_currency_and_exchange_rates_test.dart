@@ -218,7 +218,7 @@ void main() {
 
       // Check header and grand total
       expect(find.text('TOTAL PAYABLE AMOUNT'), findsOneWidget);
-      expect(find.text('Rs2800.00'), findsOneWidget);
+      expect(find.text('Rs 2,800.00'), findsOneWidget);
       expect(find.textContaining('PAYMENT CURRENCY'), findsOneWidget);
 
       // Select USD Chip
@@ -237,8 +237,8 @@ void main() {
       await tester.tap(btn20);
       await tester.pumpAndSettle();
 
-      // Change in PKR: Rs 2800.00; Change in USD: $10.00
-      expect(find.text('Rs2800.00'), findsWidgets);
+      // Change in PKR: Rs 2,800.00; Change in USD: $10.00
+      expect(find.text('Rs 2,800.00'), findsWidgets);
       expect(find.text('or \$10.00 USD'), findsOneWidget);
 
       // Confirm payment

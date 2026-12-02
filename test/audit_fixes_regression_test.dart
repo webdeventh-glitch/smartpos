@@ -5,6 +5,7 @@ import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:desktop_starter/models/models.dart';
 import 'package:desktop_starter/providers/cart_provider.dart';
+import 'package:desktop_starter/repositories/base_repository.dart';
 import 'package:desktop_starter/services/database_service.dart';
 import 'package:desktop_starter/services/theme_service.dart';
 import 'package:desktop_starter/utils/input_validators.dart';
@@ -23,6 +24,7 @@ void main() {
     late DatabaseService db;
 
     setUp(() async {
+      BaseRepository.enforceAccountBalanceGuard = false;
       dbPath = p.join(
         Directory.systemTemp.path,
         'smartpos_audit_reg_${DateTime.now().microsecondsSinceEpoch}.db',
@@ -31,6 +33,7 @@ void main() {
     });
 
     tearDown(() async {
+      BaseRepository.enforceAccountBalanceGuard = true;
       await DatabaseService.closeOpenInstanceIfPathMatches(dbPath);
       final file = File(dbPath);
       if (file.existsSync()) {

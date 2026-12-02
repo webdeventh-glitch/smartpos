@@ -318,212 +318,231 @@ class _NativePrintDialogState extends State<NativePrintDialog> {
                 child: Row(
                   children: [
                     // Left Controls Sidebar
-                    Container(
+                    SizedBox(
                       width: 316,
-                      padding: const EdgeInsets.all(16),
-                      decoration: BoxDecoration(
+                      child: Material(
                         color: sideBg,
-                        border: Border(right: BorderSide(color: borderColor)),
-                        borderRadius: const BorderRadius.only(
-                          bottomLeft: Radius.circular(13),
+                        shape: const RoundedRectangleBorder(
+                          borderRadius: BorderRadius.only(
+                            bottomLeft: Radius.circular(13),
+                          ),
                         ),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Text(
-                            PosLocalization.tr('Printer',
-                                settings: widget.settings),
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.bold,
-                              color: textSecondary,
-                            ),
+                        clipBehavior: Clip.antiAlias,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            border:
+                                Border(right: BorderSide(color: borderColor)),
                           ),
-                          const SizedBox(height: 6),
-                          SmartMenuDropdown<String>(
-                            value: (_bundle?.printers ?? const <String>[])
-                                    .contains(_selectedPrinter)
-                                ? _selectedPrinter
-                                : null,
-                            items: _bundle?.printers ?? const <String>[],
-                            enabled: !(_loading || _printing),
-                            textStyle:
-                                TextStyle(fontSize: 12.5, color: textPrimary),
-                            decoration: InputDecoration(
-                              isDense: true,
-                              filled: true,
-                              fillColor: cardBg,
-                              contentPadding: const EdgeInsets.symmetric(
-                                  horizontal: 10, vertical: 10),
-                              border: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(8),
-                                borderSide: BorderSide(color: borderColor),
-                              ),
-                            ),
-                            hintText: 'Select Windows Printer',
-                            labelBuilder: (p) => p,
-                            onChanged: _loading || _printing
-                                ? null
-                                : (val) =>
-                                    setState(() => _selectedPrinter = val),
-                          ),
-                          const SizedBox(height: 16),
-                          Text(
-                            PosLocalization.tr('Copies',
-                                settings: widget.settings),
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.bold,
-                              color: textSecondary,
-                            ),
-                          ),
-                          const SizedBox(height: 6),
-                          Row(
-                            children: [
-                              OutlinedButton(
-                                style: OutlinedButton.styleFrom(
-                                  minimumSize: const Size(38, 36),
-                                  padding: EdgeInsets.zero,
-                                ),
-                                onPressed:
-                                    (_loading || _printing || _copies <= 1)
-                                        ? null
-                                        : () => setState(() => _copies--),
-                                child: const Icon(Icons.remove, size: 16),
-                              ),
-                              Expanded(
-                                child: Text(
-                                  '$_copies',
-                                  textAlign: TextAlign.center,
+                          child: Padding(
+                            padding: const EdgeInsets.all(16),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Text(
+                                  PosLocalization.tr('Printer',
+                                      settings: widget.settings),
                                   style: TextStyle(
-                                    fontSize: 15,
+                                    fontSize: 12,
                                     fontWeight: FontWeight.bold,
-                                    color: textPrimary,
+                                    color: textSecondary,
                                   ),
                                 ),
-                              ),
-                              OutlinedButton(
-                                style: OutlinedButton.styleFrom(
-                                  minimumSize: const Size(38, 36),
-                                  padding: EdgeInsets.zero,
+                                const SizedBox(height: 6),
+                                SmartMenuDropdown<String>(
+                                  value: (_bundle?.printers ?? const <String>[])
+                                          .contains(_selectedPrinter)
+                                      ? _selectedPrinter
+                                      : null,
+                                  items: _bundle?.printers ?? const <String>[],
+                                  enabled: !(_loading || _printing),
+                                  textStyle: TextStyle(
+                                      fontSize: 12.5, color: textPrimary),
+                                  decoration: InputDecoration(
+                                    isDense: true,
+                                    filled: true,
+                                    fillColor: cardBg,
+                                    contentPadding: const EdgeInsets.symmetric(
+                                        horizontal: 10, vertical: 10),
+                                    border: OutlineInputBorder(
+                                      borderRadius: BorderRadius.circular(8),
+                                      borderSide:
+                                          BorderSide(color: borderColor),
+                                    ),
+                                  ),
+                                  hintText: 'Select Windows Printer',
+                                  labelBuilder: (p) => p,
+                                  onChanged: _loading || _printing
+                                      ? null
+                                      : (val) => setState(
+                                          () => _selectedPrinter = val),
                                 ),
-                                onPressed:
-                                    (_loading || _printing || _copies >= 99)
-                                        ? null
-                                        : () => setState(() => _copies++),
-                                child: const Icon(Icons.add, size: 16),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 16),
-                          Text(
-                            'Orientation',
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.bold,
-                              color: textSecondary,
-                            ),
-                          ),
-                          const SizedBox(height: 6),
-                          SegmentedButton<bool>(
-                            segments: const [
-                              ButtonSegment(
-                                value: false,
-                                label: Text('Portrait',
-                                    style: TextStyle(fontSize: 11.5)),
-                              ),
-                              ButtonSegment(
-                                value: true,
-                                label: Text('Landscape',
-                                    style: TextStyle(fontSize: 11.5)),
-                              ),
-                            ],
-                            selected: {_landscape},
-                            onSelectionChanged: _loading || _printing
-                                ? null
-                                : (s) => setState(() => _landscape = s.first),
-                          ),
-                          const SizedBox(height: 12),
-                          SwitchListTile(
-                            dense: true,
-                            contentPadding: EdgeInsets.zero,
-                            title: Text(
-                              'Monochrome / B&W',
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                                color: textPrimary,
-                              ),
-                            ),
-                            value: _grayscale,
-                            onChanged: _loading || _printing
-                                ? null
-                                : (v) => setState(() => _grayscale = v),
-                          ),
-                          const Spacer(),
-                          SizedBox(
-                            width: double.infinity,
-                            child: ElevatedButton.icon(
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: const Color(0xFF4F46E5),
-                                foregroundColor: Colors.white,
-                                padding:
-                                    const EdgeInsets.symmetric(vertical: 13),
-                                shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(8)),
-                              ),
-                              icon: _printing
-                                  ? const SizedBox(
-                                      width: 16,
-                                      height: 16,
-                                      child: CircularProgressIndicator(
-                                          strokeWidth: 2, color: Colors.white),
-                                    )
-                                  : const Icon(Icons.print_rounded, size: 17),
-                              label: Text(
-                                _printing
-                                    ? 'Printing...'
-                                    : PosLocalization.tr('Print',
-                                        settings: widget.settings),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                    fontWeight: FontWeight.bold),
-                              ),
-                              onPressed: (_loading ||
-                                      _printing ||
-                                      _bundle == null ||
-                                      _selectedPrinter == null)
-                                  ? null
-                                  : () => _printDirect(),
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          SizedBox(
-                            width: double.infinity,
-                            child: OutlinedButton(
-                              style: OutlinedButton.styleFrom(
-                                padding:
-                                    const EdgeInsets.symmetric(vertical: 11),
-                                shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(8)),
-                              ),
-                              onPressed: _printing
-                                  ? null
-                                  : () => Navigator.of(context).pop(
-                                        const PrintDispatchResult(
-                                            printed: false, cancelled: true),
+                                const SizedBox(height: 16),
+                                Text(
+                                  PosLocalization.tr('Copies',
+                                      settings: widget.settings),
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.bold,
+                                    color: textSecondary,
+                                  ),
+                                ),
+                                const SizedBox(height: 6),
+                                Row(
+                                  children: [
+                                    OutlinedButton(
+                                      style: OutlinedButton.styleFrom(
+                                        minimumSize: const Size(38, 36),
+                                        padding: EdgeInsets.zero,
                                       ),
-                              child: Text(
-                                PosLocalization.tr('Cancel',
-                                    settings: widget.settings),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
+                                      onPressed: (_loading ||
+                                              _printing ||
+                                              _copies <= 1)
+                                          ? null
+                                          : () => setState(() => _copies--),
+                                      child: const Icon(Icons.remove, size: 16),
+                                    ),
+                                    Expanded(
+                                      child: Text(
+                                        '$_copies',
+                                        textAlign: TextAlign.center,
+                                        style: TextStyle(
+                                          fontSize: 15,
+                                          fontWeight: FontWeight.bold,
+                                          color: textPrimary,
+                                        ),
+                                      ),
+                                    ),
+                                    OutlinedButton(
+                                      style: OutlinedButton.styleFrom(
+                                        minimumSize: const Size(38, 36),
+                                        padding: EdgeInsets.zero,
+                                      ),
+                                      onPressed: (_loading ||
+                                              _printing ||
+                                              _copies >= 99)
+                                          ? null
+                                          : () => setState(() => _copies++),
+                                      child: const Icon(Icons.add, size: 16),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 16),
+                                Text(
+                                  'Orientation',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.bold,
+                                    color: textSecondary,
+                                  ),
+                                ),
+                                const SizedBox(height: 6),
+                                SegmentedButton<bool>(
+                                  segments: const [
+                                    ButtonSegment(
+                                      value: false,
+                                      label: Text('Portrait',
+                                          style: TextStyle(fontSize: 11.5)),
+                                    ),
+                                    ButtonSegment(
+                                      value: true,
+                                      label: Text('Landscape',
+                                          style: TextStyle(fontSize: 11.5)),
+                                    ),
+                                  ],
+                                  selected: {_landscape},
+                                  onSelectionChanged: _loading || _printing
+                                      ? null
+                                      : (s) =>
+                                          setState(() => _landscape = s.first),
+                                ),
+                                const SizedBox(height: 12),
+                                SwitchListTile(
+                                  dense: true,
+                                  contentPadding: EdgeInsets.zero,
+                                  title: Text(
+                                    'Monochrome / B&W',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                      color: textPrimary,
+                                    ),
+                                  ),
+                                  value: _grayscale,
+                                  onChanged: _loading || _printing
+                                      ? null
+                                      : (v) => setState(() => _grayscale = v),
+                                ),
+                                const Spacer(),
+                                SizedBox(
+                                  width: double.infinity,
+                                  child: ElevatedButton.icon(
+                                    style: ElevatedButton.styleFrom(
+                                      backgroundColor: const Color(0xFF4F46E5),
+                                      foregroundColor: Colors.white,
+                                      padding: const EdgeInsets.symmetric(
+                                          vertical: 13),
+                                      shape: RoundedRectangleBorder(
+                                          borderRadius:
+                                              BorderRadius.circular(8)),
+                                    ),
+                                    icon: _printing
+                                        ? const SizedBox(
+                                            width: 16,
+                                            height: 16,
+                                            child: CircularProgressIndicator(
+                                                strokeWidth: 2,
+                                                color: Colors.white),
+                                          )
+                                        : const Icon(Icons.print_rounded,
+                                            size: 17),
+                                    label: Text(
+                                      _printing
+                                          ? 'Printing...'
+                                          : PosLocalization.tr('Print',
+                                              settings: widget.settings),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                          fontWeight: FontWeight.bold),
+                                    ),
+                                    onPressed: (_loading ||
+                                            _printing ||
+                                            _bundle == null ||
+                                            _selectedPrinter == null)
+                                        ? null
+                                        : () => _printDirect(),
+                                  ),
+                                ),
+                                const SizedBox(height: 8),
+                                SizedBox(
+                                  width: double.infinity,
+                                  child: OutlinedButton(
+                                    style: OutlinedButton.styleFrom(
+                                      padding: const EdgeInsets.symmetric(
+                                          vertical: 11),
+                                      shape: RoundedRectangleBorder(
+                                          borderRadius:
+                                              BorderRadius.circular(8)),
+                                    ),
+                                    onPressed: _printing
+                                        ? null
+                                        : () => Navigator.of(context).pop(
+                                              const PrintDispatchResult(
+                                                  printed: false,
+                                                  cancelled: true),
+                                            ),
+                                    child: Text(
+                                      PosLocalization.tr('Cancel',
+                                          settings: widget.settings),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
-                        ],
+                        ),
                       ),
                     ),
 

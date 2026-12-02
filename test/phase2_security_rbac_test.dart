@@ -16,6 +16,8 @@ void main() {
   late DatabaseService db;
 
   setUpAll(() {
+    BaseRepository.enforceAccountBalanceGuard = false;
+    addTearDown(() => BaseRepository.enforceAccountBalanceGuard = true);
     sqfliteFfiInit();
     WindowsCredentialStore.useInMemoryForTest = true;
   });

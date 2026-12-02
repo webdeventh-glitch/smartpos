@@ -44,6 +44,8 @@ class PdfExportService {
     } catch (_) {}
   }
 
+  static pw.ThemeData? resolveUnicodeTheme() => _resolveUnicodeTheme();
+
   static pw.ThemeData? _resolveUnicodeTheme() {
     if (!_fontLoadAttempted) {
       _fontLoadAttempted = true;
@@ -648,102 +650,109 @@ class PdfExportService {
             ),
           );
 
+      final totalsBox = pw.Container(
+        width: isThermalRoll ? double.infinity : 210,
+        padding: const pw.EdgeInsets.all(8),
+        decoration: pw.BoxDecoration(
+          color: PdfColors.grey50,
+          border: pw.Border.all(color: PdfColors.grey300),
+        ),
+        child: pw.Column(
+          children: [
+            totalLine(
+                activeLayout.subTotalLabel,
+                CurrencyFormatter.exact((sale.subtotal).toDouble(),
+                    currency: cur)),
+            if (sale.discount > 0)
+              totalLine(activeLayout.discountLabel,
+                  '-${CurrencyFormatter.exact((sale.discount).toDouble(), currency: cur)}'),
+            if (settings.enableTax && sale.taxAmount > 0) ...[
+              if (sale.taxBreakdownMap.isNotEmpty)
+                for (final entry in sale.taxBreakdownMap.entries)
+                  totalLine(entry.key,
+                      '+${CurrencyFormatter.exact((entry.value).toDouble(), currency: cur)}')
+              else
+                totalLine(activeLayout.taxLabel,
+                    '+${CurrencyFormatter.exact((sale.taxAmount).toDouble(), currency: cur)}'),
+            ],
+            if (sale.shipping > 0)
+              totalLine('Shipping / Delivery',
+                  '+${CurrencyFormatter.exact((sale.shipping).toDouble(), currency: cur)}'),
+            pw.Divider(),
+            totalLine(
+              activeLayout.totalLabel,
+              CurrencyFormatter.exact((sale.totalAmount).toDouble(),
+                  currency: cur),
+              bold: true,
+            ),
+            totalLine(
+                'Paid',
+                CurrencyFormatter.exact((sale.paidAmount).toDouble(),
+                    currency: cur)),
+            if (sale.dueAmount > 0)
+              totalLine(
+                  'Balance Due',
+                  CurrencyFormatter.exact((sale.dueAmount).toDouble(),
+                      currency: cur),
+                  bold: true),
+          ],
+        ),
+      );
+
+      final notesAndQrColumn = pw.Column(
+        crossAxisAlignment: pw.CrossAxisAlignment.start,
+        children: [
+          if (words.isNotEmpty)
+            pw.Text(
+              _safeText('In Words: $words'),
+              style: pw.TextStyle(
+                  fontSize: baseFont - 1, fontStyle: pw.FontStyle.italic),
+            ),
+          if (activeLayout.showCustomerBalance &&
+              customerPreviousBalance != null &&
+              customerPreviousBalance > 0) ...[
+            pw.SizedBox(height: 4),
+            pw.Text(
+              _safeText(
+                'Previous Khata Balance: ${CurrencyFormatter.exact((customerPreviousBalance).toDouble(), currency: cur)}',
+              ),
+              style: pw.TextStyle(
+                  fontSize: baseFont - 0.5, fontWeight: pw.FontWeight.bold),
+            ),
+          ],
+          if (activeLayout.showQrCode) ...[
+            pw.SizedBox(height: 8),
+            pw.BarcodeWidget(
+              barcode: pw.Barcode.qrCode(),
+              data: FiscalEInvoiceService.getQrPayloadForSale(
+                sale: sale,
+                settings: settings,
+              ),
+              width: isThermalRoll ? 48 : 58,
+              height: isThermalRoll ? 48 : 58,
+            ),
+          ],
+        ],
+      );
+
       return pw.Column(
         crossAxisAlignment: pw.CrossAxisAlignment.stretch,
         children: [
           pw.SizedBox(height: 10),
-          pw.Row(
-            crossAxisAlignment: pw.CrossAxisAlignment.start,
-            mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-            children: [
-              pw.Expanded(
-                child: pw.Column(
-                  crossAxisAlignment: pw.CrossAxisAlignment.start,
-                  children: [
-                    if (words.isNotEmpty)
-                      pw.Text(
-                        _safeText('In Words: $words'),
-                        style: pw.TextStyle(
-                            fontSize: baseFont - 1,
-                            fontStyle: pw.FontStyle.italic),
-                      ),
-                    if (activeLayout.showCustomerBalance &&
-                        customerPreviousBalance != null &&
-                        customerPreviousBalance > 0) ...[
-                      pw.SizedBox(height: 4),
-                      pw.Text(
-                        _safeText(
-                          'Previous Khata Balance: ${CurrencyFormatter.exact((customerPreviousBalance).toDouble(), currency: cur)}',
-                        ),
-                        style: pw.TextStyle(
-                            fontSize: baseFont - 0.5,
-                            fontWeight: pw.FontWeight.bold),
-                      ),
-                    ],
-                    if (activeLayout.showQrCode) ...[
-                      pw.SizedBox(height: 8),
-                      pw.BarcodeWidget(
-                        barcode: pw.Barcode.qrCode(),
-                        data: FiscalEInvoiceService.getQrPayloadForSale(
-                          sale: sale,
-                          settings: settings,
-                        ),
-                        width: isThermalRoll ? 48 : 58,
-                        height: isThermalRoll ? 48 : 58,
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-              pw.SizedBox(width: 16),
-              pw.Container(
-                width: isThermalRoll ? 130 : 210,
-                padding: const pw.EdgeInsets.all(8),
-                decoration: pw.BoxDecoration(
-                  color: PdfColors.grey50,
-                  border: pw.Border.all(color: PdfColors.grey300),
-                ),
-                child: pw.Column(
-                  children: [
-                    totalLine(
-                        activeLayout.subTotalLabel,
-                        CurrencyFormatter.exact((sale.subtotal).toDouble(),
-                            currency: cur)),
-                    if (sale.discount > 0)
-                      totalLine(activeLayout.discountLabel,
-                          '-${CurrencyFormatter.exact((sale.discount).toDouble(), currency: cur)}'),
-                    if (settings.enableTax && sale.taxAmount > 0) ...[
-                      for (final entry in sale.taxBreakdownMap.entries)
-                        totalLine(entry.key,
-                            '+${CurrencyFormatter.exact((entry.value).toDouble(), currency: cur)}'),
-                      totalLine(activeLayout.taxLabel,
-                          '+${CurrencyFormatter.exact((sale.taxAmount).toDouble(), currency: cur)}'),
-                    ],
-                    if (sale.shipping > 0)
-                      totalLine('Shipping / Delivery',
-                          '+${CurrencyFormatter.exact((sale.shipping).toDouble(), currency: cur)}'),
-                    pw.Divider(),
-                    totalLine(
-                      activeLayout.totalLabel,
-                      CurrencyFormatter.exact((sale.totalAmount).toDouble(),
-                          currency: cur),
-                      bold: true,
-                    ),
-                    totalLine(
-                        'Paid',
-                        CurrencyFormatter.exact((sale.paidAmount).toDouble(),
-                            currency: cur)),
-                    if (sale.dueAmount > 0)
-                      totalLine(
-                          'Balance Due',
-                          CurrencyFormatter.exact((sale.dueAmount).toDouble(),
-                              currency: cur),
-                          bold: true),
-                  ],
-                ),
-              ),
-            ],
-          ),
+          if (isThermalRoll) ...[
+            totalsBox,
+            pw.SizedBox(height: 8),
+            notesAndQrColumn,
+          ] else
+            pw.Row(
+              crossAxisAlignment: pw.CrossAxisAlignment.start,
+              mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+              children: [
+                pw.Expanded(child: notesAndQrColumn),
+                pw.SizedBox(width: 16),
+                totalsBox,
+              ],
+            ),
           if (activeLayout.showBarcode && sale.invoiceNo.trim().isNotEmpty) ...[
             pw.SizedBox(height: 8),
             pw.Center(

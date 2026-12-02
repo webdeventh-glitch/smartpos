@@ -7,11 +7,14 @@ import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as path;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import '../models/models.dart';
+import '../repositories/base_repository.dart';
 import 'app_logger.dart';
 import 'auth_service.dart';
+import 'cloud_sync_service.dart';
 import 'database_encryption_service.dart';
 import 'database_service.dart';
 import 'embedded_database_service.dart';
+import 'local_api_service.dart';
 import 'localization_service.dart';
 import 'mysql_service.dart';
 import 'qulop_service.dart';
@@ -19,7 +22,7 @@ import 'qulop_service.dart';
 /// Enterprise Software Update & Encrypted Database Backup Center Service
 class BackupUpdateService {
   static const String currentAppVersion = '1.2.0';
-  static const int currentBuildNumber = 3;
+  static const int currentBuildNumber = 4;
 
   static BackupUpdateService? _instance;
   static BackupUpdateService get instance =>
@@ -183,7 +186,10 @@ class BackupUpdateService {
     final files = dir
         .listSync()
         .whereType<File>()
-        .where((f) => f.path.endsWith('.db.enc') || f.path.endsWith('.db'))
+        .where((f) =>
+            f.path.endsWith('.db.enc') ||
+            f.path.endsWith('.db') ||
+            f.path.endsWith('.sql'))
         .toList();
     if (files.length <= keepCount) return 0;
     files
@@ -224,9 +230,13 @@ class BackupUpdateService {
     final updated =
         settings.copyWith(lastAutoBackupAt: checkNow.toIso8601String());
     if (db != null) {
-      await db.updateBusinessSettings(updated);
+      await BaseRepository.runWithSystemServiceAuth(
+        () => db.updateBusinessSettings(updated),
+      );
     } else if (DatabaseService.instanceOrNull != null) {
-      await DatabaseService.instance.updateBusinessSettings(updated);
+      await BaseRepository.runWithSystemServiceAuth(
+        () => DatabaseService.instance.updateBusinessSettings(updated),
+      );
     }
     return file;
   }
@@ -257,7 +267,8 @@ class BackupUpdateService {
   String _getBaseDir() {
     return Platform.environment['LOCALAPPDATA'] ??
         Platform.environment['APPDATA'] ??
-        Directory.current.path;
+        Platform.environment['USERPROFILE'] ??
+        Directory.systemTemp.path;
   }
 
   /// Active SQLite Database path matching DatabaseService
@@ -441,12 +452,15 @@ class BackupUpdateService {
     }
   }
 
-  /// Lists all stored database backups (both `.db.enc` encrypted and legacy `.db`)
+  /// Lists all stored database backups (`.db.enc` encrypted, legacy `.db`, and `.sql`)
   Future<List<FileSystemEntity>> listBackups() async {
     final dir = await getBackupDirectory();
     final list = dir
         .listSync()
-        .where((f) => f.path.endsWith('.db.enc') || f.path.endsWith('.db'))
+        .where((f) =>
+            f.path.endsWith('.db.enc') ||
+            f.path.endsWith('.db') ||
+            f.path.endsWith('.sql'))
         .toList();
     list.sort((a, b) => b.statSync().modified.compareTo(a.statSync().modified));
     return list;
@@ -502,7 +516,15 @@ class BackupUpdateService {
         return false;
       }
 
-      // 3. Close live SQLite handle, preserve rollback copy, and atomically swap verified DB
+      // 3. Pause background DB consumers, close live SQLite handle, preserve rollback copy, and atomically swap verified DB
+      final wasLanRunning = LocalApiService.instance.isRunning;
+      final lanPort = LocalApiService.instance.port;
+      final wasSchedulerRunning = isSchedulerRunning;
+      if (wasSchedulerRunning) stopAutoBackupScheduler();
+      CloudSyncService.stopPeriodicSync();
+      if (wasLanRunning) {
+        await LocalApiService.instance.stopServer();
+      }
       await DatabaseService.closeOpenInstanceIfPathMatches(targetPath);
       for (final suffix in ['-wal', '-shm']) {
         final sidecar = File('$targetPath$suffix');
@@ -529,6 +551,11 @@ class BackupUpdateService {
       await AuthService.logout(
         reason: 'Database was restored from backup. Please sign in again.',
       );
+      if (wasLanRunning) {
+        await LocalApiService.instance.startServer(port: lanPort);
+      }
+      await CloudSyncService.initialize(restoredSettings);
+      if (wasSchedulerRunning) startAutoBackupScheduler();
       if (preRestoreBak.existsSync()) {
         try {
           await preRestoreBak.delete();
@@ -578,6 +605,18 @@ class BackupUpdateService {
     return exeName;
   }
 
+  Future<String> _resolveEffectiveMySqlPassword(
+      BusinessSettings settings) async {
+    if (settings.dbPassword.isNotEmpty) return settings.dbPassword;
+    final host = MySqlService.normalizeHost(settings.dbHost).toLowerCase();
+    final port = settings.dbPort > 0 ? settings.dbPort : 3307;
+    if ((host == '127.0.0.1' || host == 'localhost') && port != 3306) {
+      final stored = await EmbeddedDatabaseService.getStoredRootPassword();
+      if (stored != null && stored.isNotEmpty) return stored;
+    }
+    return '';
+  }
+
   /// Creates a SQL dump backup when `primaryDbType == 'mysql'` using `mysqldump`.
   Future<File> createMySqlSqlBackup(
     BusinessSettings settings, {
@@ -594,7 +633,10 @@ class BackupUpdateService {
         path.join(backupDir.path, 'smartpos_mysql_${safeDbName}_$stamp.sql'));
 
     final tool = _resolveMySqlCliTool('mysqldump')!;
+    final effectivePassword = await _resolveEffectiveMySqlPassword(settings);
     final args = <String>[
+      '--protocol=TCP',
+      '--default-character-set=utf8mb4',
       '-h',
       MySqlService.normalizeHost(settings.dbHost),
       '-P',
@@ -607,14 +649,21 @@ class BackupUpdateService {
       safeDbName,
     ];
     final env = <String, String>{
-      if (settings.dbPassword.isNotEmpty) 'MYSQL_PWD': settings.dbPassword,
+      if (effectivePassword.isNotEmpty) 'MYSQL_PWD': effectivePassword,
     };
-    final res = await Process.run(tool, args, environment: env);
+    final res = await Process.run(
+      tool,
+      args,
+      environment: env,
+      stdoutEncoding: utf8,
+      stderrEncoding: utf8,
+    );
     if (res.exitCode != 0) {
       throw StateError(
           'mysqldump failed (exit ${res.exitCode}): ${res.stderr}');
     }
-    await dest.writeAsString(res.stdout.toString(), flush: true);
+    await dest.writeAsString(res.stdout.toString(),
+        encoding: utf8, flush: true);
     AppLogger.info(
         'BackupUpdateService', 'MySQL SQL backup saved: ${dest.path}');
     return dest;
@@ -629,7 +678,10 @@ class BackupUpdateService {
     if (!sqlFile.existsSync()) return false;
     final safeDbName = MySqlService.sanitizeDbIdentifier(settings.dbName);
     final tool = _resolveMySqlCliTool('mysql')!;
+    final effectivePassword = await _resolveEffectiveMySqlPassword(settings);
     final args = <String>[
+      '--protocol=TCP',
+      '--default-character-set=utf8mb4',
       '-h',
       MySqlService.normalizeHost(settings.dbHost),
       '-P',
@@ -639,14 +691,25 @@ class BackupUpdateService {
       safeDbName,
     ];
     final env = <String, String>{
-      if (settings.dbPassword.isNotEmpty) 'MYSQL_PWD': settings.dbPassword,
+      if (effectivePassword.isNotEmpty) 'MYSQL_PWD': effectivePassword,
     };
     final proc = await Process.start(tool, args, environment: env);
-    await proc.stdin.addStream(sqlFile.openRead());
-    await proc.stdin.close();
+    final stdoutFuture = proc.stdout.drain<void>();
+    final stderrFuture = utf8.decodeStream(proc.stderr);
+    try {
+      await proc.stdin.addStream(sqlFile.openRead());
+      await proc.stdin.close();
+    } catch (e, st) {
+      AppLogger.warning(
+          'BackupUpdateService', 'Error streaming SQL into mysql stdin', e, st);
+      try {
+        await proc.stdin.close();
+      } catch (_) {}
+    }
+    await stdoutFuture;
+    final err = await stderrFuture;
     final exitCode = await proc.exitCode;
     if (exitCode != 0) {
-      final err = await utf8.decodeStream(proc.stderr);
       AppLogger.error(
           'BackupUpdateService', 'MySQL restore failed (exit $exitCode): $err');
       return false;
@@ -753,7 +816,8 @@ class BackupUpdateService {
         final verifyUri = Uri.tryParse(licenseVerifyUrl);
         if (verifyUri != null &&
             verifyUri.hasScheme &&
-            verifyUri.hasAuthority) {
+            verifyUri.hasAuthority &&
+            _isSecureUpdateUri(verifyUri)) {
           try {
             final hwId = await QulopService.getHardwareId();
             final mac = await QulopService.getDeviceMacAddress();

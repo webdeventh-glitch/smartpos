@@ -394,28 +394,42 @@ class _VariationTemplatesScreenState extends State<VariationTemplatesScreen> {
         ? filtered.sublist(startIndex, endIndex)
         : <VariationTemplate>[];
 
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final scaffoldBg = Theme.of(context).scaffoldBackgroundColor;
+    final cardBg = isDark ? const Color(0xFF1E293B) : Colors.white;
+    final subtleBg = isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC);
+    final borderColor =
+        isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0);
+    final textPrimary = isDark ? Colors.white : const Color(0xFF0F172A);
+    final textSecondary =
+        isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B);
+
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: scaffoldBg,
       body: SingleChildScrollView(
         padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             // Page Header
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            Wrap(
+              spacing: 12,
+              runSpacing: 12,
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                Expanded(
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 680),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
                         PosLocalization.tr('Variation Templates',
                             settings: widget.settings),
-                        style: const TextStyle(
+                        style: TextStyle(
                             fontSize: 22,
                             fontWeight: FontWeight.w900,
-                            color: Color(0xFF0F172A),
+                            color: textPrimary,
                             letterSpacing: -0.3),
                       ),
                       const SizedBox(height: 4),
@@ -425,13 +439,12 @@ class _VariationTemplatesScreenState extends State<VariationTemplatesScreen> {
                             settings: widget.settings),
                         style: TextStyle(
                             fontSize: 13,
-                            color: Colors.grey.shade600,
+                            color: textSecondary,
                             fontWeight: FontWeight.w500),
                       ),
                     ],
                   ),
                 ),
-                const SizedBox(width: 12),
                 ElevatedButton.icon(
                   style: ElevatedButton.styleFrom(
                     backgroundColor: const Color(0xFF4F46E5),
@@ -457,14 +470,15 @@ class _VariationTemplatesScreenState extends State<VariationTemplatesScreen> {
             Container(
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
-                color: Colors.white,
+                color: cardBg,
                 borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: const Color(0xFFE2E8F0)),
+                border: Border.all(color: borderColor),
               ),
               child: Row(
                 children: [
                   Expanded(
                     child: TextField(
+                      style: TextStyle(color: textPrimary, fontSize: 13),
                       onChanged: (val) => setState(() {
                         _search = val.trim().toLowerCase();
                         _currentPage = 1;
@@ -473,21 +487,21 @@ class _VariationTemplatesScreenState extends State<VariationTemplatesScreen> {
                         hintText: PosLocalization.tr(
                             'Search variation templates...',
                             settings: widget.settings),
-                        hintStyle: const TextStyle(
-                            fontSize: 13, color: Color(0xFF94A3B8)),
-                        prefixIcon: const Icon(Icons.search,
-                            size: 18, color: Color(0xFF94A3B8)),
+                        hintStyle:
+                            TextStyle(fontSize: 13, color: textSecondary),
+                        prefixIcon:
+                            Icon(Icons.search, size: 18, color: textSecondary),
                         isDense: true,
+                        filled: true,
+                        fillColor: subtleBg,
                         contentPadding:
                             const EdgeInsets.symmetric(vertical: 10),
                         border: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(8),
-                            borderSide:
-                                const BorderSide(color: Color(0xFFE2E8F0))),
+                            borderSide: BorderSide(color: borderColor)),
                         enabledBorder: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(8),
-                            borderSide:
-                                const BorderSide(color: Color(0xFFE2E8F0))),
+                            borderSide: BorderSide(color: borderColor)),
                       ),
                     ),
                   ),
@@ -496,17 +510,21 @@ class _VariationTemplatesScreenState extends State<VariationTemplatesScreen> {
                     padding:
                         const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                     decoration: BoxDecoration(
-                      color: const Color(0xFFEEF2FF),
+                      color: isDark
+                          ? const Color(0xFF312E81).withValues(alpha: 0.45)
+                          : const Color(0xFFEEF2FF),
                       borderRadius: BorderRadius.circular(8),
                     ),
                     child: Text(
                       PosLocalization.trParams('{count} Templates defined',
                           {'count': '${filtered.length}'},
                           settings: widget.settings),
-                      style: const TextStyle(
+                      style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.bold,
-                          color: Color(0xFF4F46E5)),
+                          color: isDark
+                              ? const Color(0xFFA5B4FC)
+                              : const Color(0xFF4F46E5)),
                     ),
                   ),
                 ],
@@ -525,36 +543,36 @@ class _VariationTemplatesScreenState extends State<VariationTemplatesScreen> {
                 padding: const EdgeInsets.all(40),
                 width: double.infinity,
                 decoration: BoxDecoration(
-                  color: Colors.white,
+                  color: cardBg,
                   borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: const Color(0xFFE2E8F0)),
+                  border: Border.all(color: borderColor),
                 ),
                 child: Column(
                   children: [
-                    Icon(Icons.style_outlined,
-                        size: 48, color: Colors.grey.shade400),
+                    Icon(Icons.style_outlined, size: 48, color: textSecondary),
                     const SizedBox(height: 12),
                     Text(
                         PosLocalization.tr('No Variation Templates Found',
                             settings: widget.settings),
-                        style: const TextStyle(
-                            fontSize: 16, fontWeight: FontWeight.bold)),
+                        style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.bold,
+                            color: textPrimary)),
                     const SizedBox(height: 4),
                     Text(
                         PosLocalization.tr(
                             'Click "Add Template" to configure variation templates.',
                             settings: widget.settings),
-                        style: TextStyle(
-                            color: Colors.grey.shade600, fontSize: 13)),
+                        style: TextStyle(color: textSecondary, fontSize: 13)),
                   ],
                 ),
               )
             else
               Container(
                 decoration: BoxDecoration(
-                  color: Colors.white,
+                  color: cardBg,
                   borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: const Color(0xFFE2E8F0)),
+                  border: Border.all(color: borderColor),
                   boxShadow: const [
                     BoxShadow(
                         color: Color(0x04000000),
@@ -582,25 +600,29 @@ class _VariationTemplatesScreenState extends State<VariationTemplatesScreen> {
                                 },
                                 children: [
                                   TableRow(
-                                    decoration: const BoxDecoration(
-                                        color: Color(0xFFF8FAFC)),
+                                    decoration: BoxDecoration(color: subtleBg),
                                     children: [
-                                      _th(PosLocalization.tr('Template Name',
-                                          settings: widget.settings)),
-                                      _th(PosLocalization.tr('Variation Values',
-                                          settings: widget.settings)),
+                                      _th(
+                                          PosLocalization.tr('Template Name',
+                                              settings: widget.settings),
+                                          isDark: isDark),
+                                      _th(
+                                          PosLocalization.tr('Variation Values',
+                                              settings: widget.settings),
+                                          isDark: isDark),
                                       _th(
                                           PosLocalization.tr('Actions',
                                               settings: widget.settings),
-                                          alignRight: true),
+                                          alignRight: true,
+                                          isDark: isDark),
                                     ],
                                   ),
                                   ...paginatedTemplates.map((t) {
                                     return TableRow(
-                                      decoration: const BoxDecoration(
+                                      decoration: BoxDecoration(
                                         border: Border(
-                                            top: BorderSide(
-                                                color: Color(0xFFE2E8F0))),
+                                            top:
+                                                BorderSide(color: borderColor)),
                                       ),
                                       children: [
                                         Padding(
@@ -608,10 +630,10 @@ class _VariationTemplatesScreenState extends State<VariationTemplatesScreen> {
                                               horizontal: 16, vertical: 14),
                                           child: Text(
                                             t.name,
-                                            style: const TextStyle(
+                                            style: TextStyle(
                                                 fontWeight: FontWeight.w700,
                                                 fontSize: 13,
-                                                color: Color(0xFF0F172A)),
+                                                color: textPrimary),
                                           ),
                                         ),
                                         Padding(
@@ -628,23 +650,34 @@ class _VariationTemplatesScreenState extends State<VariationTemplatesScreen> {
                                                         horizontal: 8,
                                                         vertical: 3),
                                                     decoration: BoxDecoration(
-                                                      color: const Color(
-                                                          0xFFEEF2FF),
+                                                      color: isDark
+                                                          ? const Color(
+                                                                  0xFF312E81)
+                                                              .withValues(
+                                                                  alpha: 0.45)
+                                                          : const Color(
+                                                              0xFFEEF2FF),
                                                       borderRadius:
                                                           BorderRadius.circular(
                                                               6),
                                                       border: Border.all(
-                                                          color: const Color(
-                                                              0xFFC7D2FE)),
+                                                          color: isDark
+                                                              ? const Color(
+                                                                  0xFF4338CA)
+                                                              : const Color(
+                                                                  0xFFC7D2FE)),
                                                     ),
                                                     child: Text(
                                                       v,
-                                                      style: const TextStyle(
+                                                      style: TextStyle(
                                                           fontSize: 11,
                                                           fontWeight:
                                                               FontWeight.w700,
-                                                          color: Color(
-                                                              0xFF4F46E5)),
+                                                          color: isDark
+                                                              ? const Color(
+                                                                  0xFFA5B4FC)
+                                                              : const Color(
+                                                                  0xFF4F46E5)),
                                                     ),
                                                   ),
                                                 )
@@ -662,10 +695,13 @@ class _VariationTemplatesScreenState extends State<VariationTemplatesScreen> {
                                                 tooltip: PosLocalization.tr(
                                                     'Edit Template',
                                                     settings: widget.settings),
-                                                icon: const Icon(
-                                                    Icons.edit_outlined,
+                                                icon: Icon(Icons.edit_outlined,
                                                     size: 18,
-                                                    color: Color(0xFF4F46E5)),
+                                                    color: isDark
+                                                        ? const Color(
+                                                            0xFF818CF8)
+                                                        : const Color(
+                                                            0xFF4F46E5)),
                                                 onPressed: () =>
                                                     _openTemplateDialog(t),
                                               ),
@@ -714,16 +750,16 @@ class _VariationTemplatesScreenState extends State<VariationTemplatesScreen> {
     );
   }
 
-  Widget _th(String text, {bool alignRight = false}) {
+  Widget _th(String text, {bool alignRight = false, bool isDark = false}) {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       child: Text(
         text,
         textAlign: alignRight ? TextAlign.right : TextAlign.left,
-        style: const TextStyle(
+        style: TextStyle(
             fontSize: 11,
             fontWeight: FontWeight.w700,
-            color: Color(0xFF475569)),
+            color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF475569)),
       ),
     );
   }

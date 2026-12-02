@@ -76,6 +76,13 @@ void main() {
       expect(updated!.sellingPrice, 55.0);
       expect(updated.stockQuantity, 85.0);
 
+      // Strict stock guard blocks deleting product with remaining on-hand stock
+      await expectLater(
+        () => db.deleteProduct(id),
+        throwsA(isA<StateError>()),
+      );
+
+      await db.updateProduct(updated.copyWith(stockQuantity: 0.0));
       await db.deleteProduct(id);
       expect(await db.getProductById(id), isNull);
     });
@@ -92,6 +99,19 @@ void main() {
           stockQuantity: 10.0,
         ),
       );
+      await expectLater(
+        () => db.addProduct(
+          Product(
+            name: 'Duplicate Blocked Soap',
+            sku: 'DUP-SKU',
+            barcode: '896111222333',
+            purchasePrice: 90.0,
+            sellingPrice: 130.0,
+            stockQuantity: 20.0,
+          ),
+        ),
+        throwsA(isA<StateError>()),
+      );
       final secondId = await db.addProduct(
         Product(
           name: 'Second Soap',
@@ -101,6 +121,7 @@ void main() {
           sellingPrice: 130.0,
           stockQuantity: 20.0,
         ),
+        allowAutoSuffix: true,
       );
 
       final first = await db.getProductById(firstId);

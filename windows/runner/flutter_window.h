@@ -26,6 +26,8 @@ class FlutterWindow : public Win32Window {
                          LPARAM const lparam) noexcept override;
 
  private:
+  void ForceRestoreFlutterFocus(bool bounce_view_focus);
+
   // The project to run.
   flutter::DartProject project_;
 
@@ -38,6 +40,8 @@ class FlutterWindow : public Win32Window {
       pending_pick_result_;
   std::string pending_pick_title_;
   std::string pending_pick_filter_;
+  bool restoring_focus_ = false;
+  bool window_shown_ = false;
 };
 
 #endif  // RUNNER_FLUTTER_WINDOW_H_

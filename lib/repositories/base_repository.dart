@@ -198,6 +198,7 @@ abstract class BaseRepository {
     required int productId,
     required int locationId,
     required double delta,
+    bool bootstrapFromGlobal = true,
   }) async {
     final safeLocId = locationId > 0 ? locationId : 1;
     final nowStr = DateTime.now().toIso8601String();
@@ -209,7 +210,7 @@ abstract class BaseRepository {
     );
     if (existing.isEmpty) {
       double baseQty = 0.0;
-      if (safeLocId == 1) {
+      if (safeLocId == 1 && bootstrapFromGlobal) {
         final anyLocRows = await txn.query(
           'product_locations',
           columns: ['qty_available'],

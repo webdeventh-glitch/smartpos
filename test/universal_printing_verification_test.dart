@@ -166,7 +166,7 @@ void main() {
       expect(html, contains('Chaudhry Traders &amp; Co'));
       expect(html, contains('0321-9876543'));
       expect(html, contains('Grain Market Shop 45, Gujranwala'));
-      expect(html, contains('Rs. 24500.00'));
+      expect(html, contains('Rs. 24,500.00'));
       expect(html, contains('Recovery Officer Signature:'));
     });
 

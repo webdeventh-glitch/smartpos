@@ -158,39 +158,54 @@ class _InventoryAuditScreenState extends State<InventoryAuditScreen>
         .where((p) => p.manageStock && p.stockQuantity > 0)
         .fold(0.0, (sum, p) => sum + (p.stockQuantity * p.purchasePrice));
 
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final cardBg = isDark ? const Color(0xFF1E293B) : Colors.white;
+    final borderColor =
+        isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0);
+    final textPrimary = isDark ? Colors.white : const Color(0xFF0F172A);
+    final textSecondary =
+        isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B);
+
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: SingleChildScrollView(
         padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             // Header
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            Wrap(
+              spacing: 12,
+              runSpacing: 12,
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      PosLocalization.tr(
-                          'Stock Audit, Dead Stock & Expiry Center'),
-                      style: const TextStyle(
-                          fontSize: 22,
-                          fontWeight: FontWeight.w900,
-                          color: Color(0xFF0F172A),
-                          letterSpacing: -0.3),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      PosLocalization.tr(
-                          'Track current on-hand quantities, stagnant/dead inventory, and impending batch expiries.'),
-                      style:
-                          TextStyle(fontSize: 13, color: Colors.grey.shade600),
-                    ),
-                  ],
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 640),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        PosLocalization.tr(
+                            'Stock Audit, Dead Stock & Expiry Center'),
+                        style: TextStyle(
+                            fontSize: 22,
+                            fontWeight: FontWeight.w900,
+                            color: textPrimary,
+                            letterSpacing: -0.3),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        PosLocalization.tr(
+                            'Track current on-hand quantities, stagnant/dead inventory, and impending batch expiries.'),
+                        style: TextStyle(fontSize: 13, color: textSecondary),
+                      ),
+                    ],
+                  ),
                 ),
-                Row(
+                Wrap(
+                  spacing: 10,
+                  runSpacing: 8,
                   children: [
                     OutlinedButton.icon(
                       style: OutlinedButton.styleFrom(
@@ -211,7 +226,6 @@ class _InventoryAuditScreenState extends State<InventoryAuditScreen>
                         });
                       },
                     ),
-                    const SizedBox(width: 10),
                     OutlinedButton.icon(
                       style: OutlinedButton.styleFrom(
                         foregroundColor: const Color(0xFFDC2626),
@@ -228,7 +242,6 @@ class _InventoryAuditScreenState extends State<InventoryAuditScreen>
                           style: const TextStyle(fontWeight: FontWeight.bold)),
                       onPressed: _openRecordDamageLossDialog,
                     ),
-                    const SizedBox(width: 10),
                     ElevatedButton.icon(
                       style: ElevatedButton.styleFrom(
                         backgroundColor: const Color(0xFF4F46E5),
@@ -300,13 +313,15 @@ class _InventoryAuditScreenState extends State<InventoryAuditScreen>
 
             // Tabs Header
             Container(
-              decoration: const BoxDecoration(
-                border: Border(bottom: BorderSide(color: Color(0xFFE2E8F0))),
+              decoration: BoxDecoration(
+                border: Border(bottom: BorderSide(color: borderColor)),
               ),
               child: TabBar(
                 controller: _tabController,
+                isScrollable: true,
+                tabAlignment: TabAlignment.start,
                 labelColor: const Color(0xFF4F46E5),
-                unselectedLabelColor: const Color(0xFF64748B),
+                unselectedLabelColor: textSecondary,
                 indicatorColor: const Color(0xFF4F46E5),
                 indicatorWeight: 3,
                 tabs: [
@@ -336,20 +351,19 @@ class _InventoryAuditScreenState extends State<InventoryAuditScreen>
               height: 42,
               padding: const EdgeInsets.symmetric(horizontal: 14),
               decoration: BoxDecoration(
-                color: Colors.white,
+                color: cardBg,
                 borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: const Color(0xFFE2E8F0)),
+                border: Border.all(color: borderColor),
               ),
               child: TextField(
+                style: TextStyle(fontSize: 13, color: textPrimary),
                 onChanged: (val) =>
                     setState(() => _searchQuery = val.trim().toLowerCase()),
                 decoration: InputDecoration(
-                  icon: const Icon(Icons.search,
-                      size: 18, color: Color(0xFF94A3B8)),
+                  icon: Icon(Icons.search, size: 18, color: textSecondary),
                   hintText: PosLocalization.tr(
                       'Search product by name, SKU, or batch number...'),
-                  hintStyle:
-                      const TextStyle(fontSize: 13, color: Color(0xFF94A3B8)),
+                  hintStyle: TextStyle(fontSize: 13, color: textSecondary),
                   border: InputBorder.none,
                 ),
               ),
@@ -395,16 +409,38 @@ class _InventoryAuditScreenState extends State<InventoryAuditScreen>
     );
   }
 
-  void _handleBarcodeScan(String rawCode) {
+  Future<void> _handleBarcodeScan(String rawCode) async {
     final code = rawCode.trim().toLowerCase();
     if (code.isEmpty) return;
-    final match = _allProducts
+    Product? match = _allProducts
         .where((p) =>
             p.id != null &&
             p.manageStock &&
             (p.barcode.toLowerCase() == code || p.sku.toLowerCase() == code))
         .cast<Product?>()
         .firstOrNull;
+    if (match == null) {
+      try {
+        final db = await DatabaseService.initialize();
+        final varRows = await db.db.query(
+          'variations',
+          columns: ['product_id'],
+          where: 'LOWER(sub_sku) = ?',
+          whereArgs: [code],
+          limit: 1,
+        );
+        if (varRows.isNotEmpty) {
+          final parentId = varRows.first['product_id'] as int?;
+          if (parentId != null) {
+            match = _allProducts
+                .where((p) => p.id == parentId && p.manageStock)
+                .cast<Product?>()
+                .firstOrNull;
+          }
+        }
+      } catch (_) {}
+    }
+    if (!mounted) return;
     if (match == null) {
       AppToast.of(context).showSnackBar(
         SnackBar(
@@ -509,46 +545,55 @@ class _InventoryAuditScreenState extends State<InventoryAuditScreen>
       }
     }
 
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final cardBg = isDark ? const Color(0xFF1E293B) : Colors.white;
+    final borderColor =
+        isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0);
+    final textPrimary = isDark ? Colors.white : const Color(0xFF334155);
+    final textSecondary =
+        isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B);
+
     return Container(
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: cardBg,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        border: Border.all(color: borderColor),
       ),
       padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
+          Wrap(
+            spacing: 10,
+            runSpacing: 10,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              if (_locations.length > 1) ...[
+              if (_locations.length > 1)
                 SizedBox(
-                  width: 190,
-                  child: DropdownButtonFormField<int>(
-                    initialValue: _selectedLocationId,
-                    isExpanded: true,
+                  width: 200,
+                  child: SmartMenuDropdown<int>(
+                    value: _locations
+                            .any((l) => (l.id ?? 1) == _selectedLocationId)
+                        ? _selectedLocationId
+                        : (_locations.first.id ?? 1),
+                    items: _locations.map((l) => l.id ?? 1).toList(),
                     decoration: InputDecoration(
                       labelText: 'Branch',
                       isDense: true,
                       border: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(8)),
                     ),
-                    items: _locations
-                        .map((l) => DropdownMenuItem<int>(
-                              value: l.id ?? 1,
-                              child:
-                                  Text(l.name, overflow: TextOverflow.ellipsis),
-                            ))
-                        .toList(),
-                    onChanged: (v) {
-                      if (v != null) _onLocationChanged(v);
-                    },
+                    labelBuilder: (id) =>
+                        _locations
+                            .where((l) => (l.id ?? 1) == id)
+                            .map((l) => l.name)
+                            .firstOrNull ??
+                        'Branch #$id',
+                    onChanged: _onLocationChanged,
                   ),
                 ),
-                const SizedBox(width: 10),
-              ],
-              Expanded(
-                flex: 3,
+              SizedBox(
+                width: 300,
                 child: TextField(
                   controller: _barcodeScanCtrl,
                   focusNode: _barcodeFocusNode,
@@ -564,9 +609,8 @@ class _InventoryAuditScreenState extends State<InventoryAuditScreen>
                   ),
                 ),
               ),
-              const SizedBox(width: 10),
-              Expanded(
-                flex: 2,
+              SizedBox(
+                width: 220,
                 child: TextField(
                   controller: _countReasonCtrl,
                   decoration: InputDecoration(
@@ -577,7 +621,6 @@ class _InventoryAuditScreenState extends State<InventoryAuditScreen>
                   ),
                 ),
               ),
-              const SizedBox(width: 10),
               OutlinedButton.icon(
                 onPressed: () {
                   setState(() {
@@ -597,7 +640,6 @@ class _InventoryAuditScreenState extends State<InventoryAuditScreen>
                 icon: const Icon(Icons.playlist_add_check_rounded, size: 18),
                 label: const Text('Load Filtered'),
               ),
-              const SizedBox(width: 8),
               if (_countedQuantities.isNotEmpty)
                 TextButton(
                   onPressed: () => setState(() {
@@ -613,16 +655,19 @@ class _InventoryAuditScreenState extends State<InventoryAuditScreen>
             ],
           ),
           const SizedBox(height: 12),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          Wrap(
+            spacing: 12,
+            runSpacing: 8,
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               Text(
                 'Counted Items: ${countedProducts.length}  •  Variances: $varianceLines'
                 '${canViewCost ? '  •  Shrinkage: -${CurrencyFormatter.exact((shrinkageVal).toDouble(), currency: currency)}  •  Surplus: +${CurrencyFormatter.exact((surplusVal).toDouble(), currency: currency)}' : ''}',
-                style: const TextStyle(
+                style: TextStyle(
                     fontSize: 12.5,
                     fontWeight: FontWeight.w700,
-                    color: Color(0xFF334155)),
+                    color: textPrimary),
               ),
               ElevatedButton.icon(
                 style: ElevatedButton.styleFrom(
@@ -643,10 +688,10 @@ class _InventoryAuditScreenState extends State<InventoryAuditScreen>
           const Divider(height: 20),
           Expanded(
             child: countedProducts.isEmpty
-                ? const Center(
+                ? Center(
                     child: Text(
                       'Scan product barcodes above or click "Load Filtered" to begin physical cycle counting.',
-                      style: TextStyle(color: Color(0xFF64748B), fontSize: 13),
+                      style: TextStyle(color: textSecondary, fontSize: 13),
                     ),
                   )
                 : Scrollbar(
@@ -704,8 +749,17 @@ class _InventoryAuditScreenState extends State<InventoryAuditScreen>
                                       const TextInputType.numberWithOptions(
                                           decimal: true),
                                   onChanged: (v) {
-                                    final parsed = double.tryParse(v.trim());
-                                    if (parsed != null && parsed >= 0) {
+                                    final trimmed = v.trim();
+                                    if (trimmed.isEmpty) {
+                                      setState(
+                                          () => _countedQuantities[pid] = 0.0);
+                                      return;
+                                    }
+                                    final parsed = double.tryParse(
+                                        trimmed.replaceAll(',', ''));
+                                    if (parsed != null &&
+                                        parsed.isFinite &&
+                                        parsed >= 0) {
                                       setState(() =>
                                           _countedQuantities[pid] = parsed);
                                     }
@@ -768,12 +822,15 @@ class _InventoryAuditScreenState extends State<InventoryAuditScreen>
     bool isExpiringTab = false,
     bool isOutOfStockTab = false,
   }) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     if (products.isEmpty) {
       return Container(
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: Theme.of(context).colorScheme.surface,
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: const Color(0xFFE2E8F0)),
+          border: Border.all(
+              color:
+                  isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0)),
         ),
         padding: const EdgeInsets.all(40),
         child: Center(
@@ -796,10 +853,12 @@ class _InventoryAuditScreenState extends State<InventoryAuditScreen>
                     : (isExpiringTab
                         ? 'No Products Expiring within 6 months! Shelf life is healthy.'
                         : 'No Products in this category.'),
-                style: const TextStyle(
+                style: TextStyle(
                     fontWeight: FontWeight.bold,
                     fontSize: 14,
-                    color: Color(0xFF334155)),
+                    color: isDark
+                        ? const Color(0xFFCBD5E1)
+                        : const Color(0xFF334155)),
               ),
             ],
           ),
@@ -809,11 +868,10 @@ class _InventoryAuditScreenState extends State<InventoryAuditScreen>
 
     final scrollCtrl = _tabScrollControllers[
         isDeadTab ? 1 : (isExpiringTab ? 2 : (isOutOfStockTab ? 3 : 0))];
-    final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Container(
       decoration: BoxDecoration(
-        color: Theme.of(context).cardColor,
+        color: Theme.of(context).colorScheme.surface,
         borderRadius: BorderRadius.circular(12),
         border: Border.all(color: Theme.of(context).dividerColor),
       ),
@@ -830,6 +888,7 @@ class _InventoryAuditScreenState extends State<InventoryAuditScreen>
             scrollDirection: Axis.horizontal,
             physics: const AlwaysScrollableScrollPhysics(),
             child: SingleChildScrollView(
+              primary: false,
               child: DataTable(
                 columnSpacing: 22,
                 horizontalMargin: 16,
@@ -1139,7 +1198,7 @@ class _InventoryAuditScreenState extends State<InventoryAuditScreen>
                       selectedItem: selected,
                       items: inStock,
                       labelBuilder: (p) =>
-                          '${p.name} (Stock: ${CurrencyFormatter.count(p.stockQuantity.toInt())} ${p.unit})',
+                          '${p.name} (Stock: ${_fmtQty(_systemQtyForProduct(p))} ${p.unit})',
                       placeholder: 'Select Product...',
                       searchHint: 'Search product by name or SKU...',
                       prefixIcon: Icons.inventory_2_outlined,
@@ -1156,8 +1215,7 @@ class _InventoryAuditScreenState extends State<InventoryAuditScreen>
                             inputFormatters: InputValidators.decimalFormatters,
                             onChanged: (_) => setDlg(() {}),
                             decoration: InputDecoration(
-                              labelText:
-                                  'Lost Qty * (Max: ${CurrencyFormatter.count(maxQty.toInt())})',
+                              labelText: 'Lost Qty * (Max: ${_fmtQty(maxQty)})',
                               isDense: true,
                               border: const OutlineInputBorder(),
                               errorText: qty > maxQty
@@ -1258,9 +1316,16 @@ class _InventoryAuditScreenState extends State<InventoryAuditScreen>
                             final fullReason = noteCtrl.text.trim().isNotEmpty
                                 ? '$reason — ${noteCtrl.text.trim()}'
                                 : reason;
+                            final locName = _locations
+                                    .where((l) =>
+                                        (l.id ?? 1) == _selectedLocationId)
+                                    .map((l) => l.name)
+                                    .firstOrNull ??
+                                widget.settings.branchName;
                             await db.createStockAdjustment(StockAdjustment(
                               refNo: refNo,
-                              locationName: widget.settings.branchName,
+                              locationId: _selectedLocationId,
+                              locationName: locName,
                               adjustmentType: 'abnormal',
                               totalAmount: costLoss,
                               reason: fullReason,
@@ -1275,7 +1340,7 @@ class _InventoryAuditScreenState extends State<InventoryAuditScreen>
                                 SnackBar(
                                   backgroundColor: const Color(0xFF10B981),
                                   content: Text(
-                                    'Stock loss recorded ($refNo): ${CurrencyFormatter.count(qty.toInt())} ${prod.unit} of "${prod.name}" deducted ($fullReason).',
+                                    'Stock loss recorded ($refNo): ${_fmtQty(qty)} ${prod.unit} of "${prod.name}" deducted ($fullReason).',
                                   ),
                                 ),
                               );

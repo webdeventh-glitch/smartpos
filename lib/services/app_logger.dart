@@ -60,12 +60,22 @@ class AppLogger {
     }
     final base = Platform.environment['LOCALAPPDATA'] ??
         Platform.environment['APPDATA'] ??
-        Directory.current.path;
+        Platform.environment['USERPROFILE'] ??
+        Directory.systemTemp.path;
     final dir = Directory(p.join(base, 'SmartPOS', 'logs'));
-    if (!dir.existsSync()) {
-      dir.createSync(recursive: true);
+    try {
+      if (!dir.existsSync()) {
+        dir.createSync(recursive: true);
+      }
+      return dir;
+    } catch (_) {
+      final fallback =
+          Directory(p.join(Directory.systemTemp.path, 'SmartPOS', 'logs'));
+      if (!fallback.existsSync()) {
+        fallback.createSync(recursive: true);
+      }
+      return fallback;
     }
-    return dir;
   }
 
   static void debug(String tag, String message) {
@@ -138,8 +148,18 @@ class AppLogger {
       return;
     }
 
-    // Rate-limit identical back-to-back log spam in production (2s window)
+    // Rate-limit identical back-to-back non-fatal log spam in production (2s window).
+    // Always flush ERROR & CRITICAL entries synchronously so crashes right after
+    // logging never lose their diagnostics in an unawaited async queue.
     if (_overrideLogsDir == null) {
+      if (level == LogLevel.error || level == LogLevel.critical) {
+        try {
+          _writeWithRotation(now, entry);
+        } catch (ioError) {
+          debugPrint('[AppLogger] Sync fatal log write failed: $ioError');
+        }
+        return;
+      }
       final dedupeKey = '$tag:$message';
       if (_lastLogKey == dedupeKey &&
           _lastLogTime != null &&
@@ -339,16 +359,24 @@ class AppErrorHandler {
                         width: double.infinity,
                         padding: const EdgeInsets.all(10),
                         decoration: BoxDecoration(
-                          color: const Color(0xFFF8FAFC),
+                          color: Theme.of(ctx).brightness == Brightness.dark
+                              ? const Color(0xFF0F172A)
+                              : const Color(0xFFF8FAFC),
                           borderRadius: BorderRadius.circular(8),
-                          border: Border.all(color: const Color(0xFFE2E8F0)),
+                          border: Border.all(
+                            color: Theme.of(ctx).brightness == Brightness.dark
+                                ? const Color(0xFF334155)
+                                : const Color(0xFFE2E8F0),
+                          ),
                         ),
                         child: SelectableText(
                           details,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 11,
                             fontFamily: 'monospace',
-                            color: Color(0xFF334155),
+                            color: Theme.of(ctx).brightness == Brightness.dark
+                                ? const Color(0xFFCBD5E1)
+                                : const Color(0xFF334155),
                           ),
                         ),
                       ),

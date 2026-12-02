@@ -14,6 +14,7 @@ class ParkedSale {
   final double orderTax;
   final double shippingCharge;
   final bool isWholesale;
+  final bool isTaxInclusive;
   final int? commissionAgentId;
   final String commissionAgentName;
   final String createdAt;
@@ -30,6 +31,7 @@ class ParkedSale {
     this.orderTax = 0.0,
     this.shippingCharge = 0.0,
     this.isWholesale = false,
+    this.isTaxInclusive = false,
     this.commissionAgentId,
     this.commissionAgentName = '',
     required this.createdAt,
@@ -59,6 +61,7 @@ class ParkedSale {
         'order_tax': orderTax,
         'shipping_charge': shippingCharge,
         'is_wholesale': isWholesale ? 1 : 0,
+        'is_tax_inclusive': isTaxInclusive ? 1 : 0,
         'commission_agent_id': commissionAgentId,
         'commission_agent_name': commissionAgentName,
         'created_at': createdAt,
@@ -76,6 +79,7 @@ class ParkedSale {
         orderTax: (map['order_tax'] as num?)?.toDouble() ?? 0.0,
         shippingCharge: (map['shipping_charge'] as num?)?.toDouble() ?? 0.0,
         isWholesale: (map['is_wholesale'] as int? ?? 0) == 1,
+        isTaxInclusive: (map['is_tax_inclusive'] as int? ?? 0) == 1,
         commissionAgentId: map['commission_agent_id'] as int?,
         commissionAgentName: map['commission_agent_name'] as String? ?? '',
         createdAt: map['created_at'] as String,

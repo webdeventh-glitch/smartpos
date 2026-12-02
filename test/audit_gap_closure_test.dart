@@ -15,6 +15,8 @@ void main() {
   late Directory tempDir;
 
   setUpAll(() {
+    BaseRepository.enforceAccountBalanceGuard = false;
+    addTearDown(() => BaseRepository.enforceAccountBalanceGuard = true);
     TestWidgetsFlutterBinding.ensureInitialized();
     sqfliteFfiInit();
     WindowsCredentialStore.useInMemoryForTest = true;

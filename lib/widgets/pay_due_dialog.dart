@@ -49,6 +49,10 @@ class _PayDueDialogState extends State<PayDueDialog> {
   late TextEditingController _amountController;
   final TextEditingController _refController = TextEditingController();
   final TextEditingController _noteController = TextEditingController();
+  final TextEditingController _chequeNoController = TextEditingController();
+  final TextEditingController _chequeBankController = TextEditingController();
+  final TextEditingController _chequeDueDateController =
+      TextEditingController();
 
   String _paymentMethod = 'cash'; // 'cash', 'card', 'bank_transfer', 'cheque'
   String _accountName = 'Cash Register';
@@ -72,9 +76,7 @@ class _PayDueDialogState extends State<PayDueDialog> {
       if (mounted && accounts.isNotEmpty) {
         setState(() {
           _paymentAccounts = accounts;
-          if (!accounts.any((a) => a.name == _accountName)) {
-            _accountName = accounts.first.name;
-          }
+          _syncAccountForMethod(_paymentMethod);
         });
       }
     } catch (_) {}
@@ -85,6 +87,9 @@ class _PayDueDialogState extends State<PayDueDialog> {
     _amountController.dispose();
     _refController.dispose();
     _noteController.dispose();
+    _chequeNoController.dispose();
+    _chequeBankController.dispose();
+    _chequeDueDateController.dispose();
     super.dispose();
   }
 
@@ -139,7 +144,7 @@ class _PayDueDialogState extends State<PayDueDialog> {
           settings: widget.settings));
       return;
     }
-    if (amt > widget.dueAmount) {
+    if (amt > widget.dueAmount + 0.005) {
       setState(() => _errorMessage = PosLocalization.trParams(
             'Entered amount exceeds the outstanding balance ({currency}{due}).',
             {
@@ -149,6 +154,25 @@ class _PayDueDialogState extends State<PayDueDialog> {
             settings: widget.settings,
           ));
       return;
+    }
+
+    final isCheque = _paymentMethod == 'cheque';
+    final chequeNo = _chequeNoController.text.trim();
+    final chequeBank = _chequeBankController.text.trim();
+    final chequeDue = _chequeDueDateController.text.trim();
+    if (isCheque) {
+      if (chequeNo.isEmpty || chequeBank.isEmpty || chequeDue.isEmpty) {
+        setState(() => _errorMessage = PosLocalization.tr(
+            'Please enter Cheque Number, Bank Name, and Due Date (YYYY-MM-DD).',
+            settings: widget.settings));
+        return;
+      }
+      if (DateTime.tryParse(chequeDue) == null) {
+        setState(() => _errorMessage = PosLocalization.tr(
+            'Invalid Cheque Due Date. Please use YYYY-MM-DD format.',
+            settings: widget.settings));
+        return;
+      }
     }
 
     setState(() => _submitting = true);
@@ -165,6 +189,9 @@ class _PayDueDialogState extends State<PayDueDialog> {
             accountName: _accountName,
             refNo: _refController.text.trim(),
             note: _noteController.text.trim(),
+            chequeNumber: isCheque ? chequeNo : '',
+            bankName: isCheque ? chequeBank : '',
+            chequeDueDate: isCheque ? chequeDue : '',
           );
           break;
         case DuePaymentType.purchase:
@@ -175,6 +202,9 @@ class _PayDueDialogState extends State<PayDueDialog> {
             accountName: _accountName,
             refNo: _refController.text.trim(),
             note: _noteController.text.trim(),
+            chequeNumber: isCheque ? chequeNo : '',
+            bankName: isCheque ? chequeBank : '',
+            chequeDueDate: isCheque ? chequeDue : '',
           );
           break;
         case DuePaymentType.contactCustomer:
@@ -190,6 +220,9 @@ class _PayDueDialogState extends State<PayDueDialog> {
               accountName: _accountName,
               refNo: _refController.text.trim(),
               note: _noteController.text.trim(),
+              chequeNumber: isCheque ? chequeNo : '',
+              bankName: isCheque ? chequeBank : '',
+              chequeDueDate: isCheque ? chequeDue : '',
             );
           }
           break;
@@ -205,15 +238,19 @@ class _PayDueDialogState extends State<PayDueDialog> {
               children: [
                 const Icon(Icons.check_circle, color: Colors.white),
                 const SizedBox(width: 8),
-                Text(PosLocalization.trParams(
-                  'Successfully collected {currency}{amount} for {name}!',
-                  {
-                    'currency': widget.settings.currencySymbol,
-                    'amount': amt.toStringAsFixed(2),
-                    'name': widget.contactName,
-                  },
-                  settings: widget.settings,
-                )),
+                Expanded(
+                  child: Text(PosLocalization.trParams(
+                    _isOutgoing
+                        ? 'Successfully paid {currency}{amount} to {name}!'
+                        : 'Successfully collected {currency}{amount} for {name}!',
+                    {
+                      'currency': widget.settings.currencySymbol,
+                      'amount': amt.toStringAsFixed(2),
+                      'name': widget.contactName,
+                    },
+                    settings: widget.settings,
+                  )),
+                ),
               ],
             ),
           ),
@@ -417,9 +454,12 @@ class _PayDueDialogState extends State<PayDueDialog> {
                 const SizedBox(height: 14),
               ],
 
-              // Amount to Collect Input
+              // Amount to Collect / Pay Input
               Text(
-                PosLocalization.tr('AMOUNT TO COLLECT / SETTLE',
+                PosLocalization.tr(
+                    _isOutgoing
+                        ? 'AMOUNT TO PAY / SETTLE'
+                        : 'AMOUNT TO COLLECT / SETTLE',
                     settings: widget.settings),
                 style: TextStyle(
                   fontSize: 11,
@@ -632,6 +672,74 @@ class _PayDueDialogState extends State<PayDueDialog> {
                       ),
                     ],
                   ),
+                ),
+              ],
+              if (_paymentMethod == 'cheque') ...[
+                const SizedBox(height: 12),
+                Text(
+                  PosLocalization.tr('CHEQUE DETAILS (REQUIRED FOR CLEARING)',
+                      settings: widget.settings),
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    color: isDark
+                        ? const Color(0xFF94A3B8)
+                        : const Color(0xFF64748B),
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: _chequeNoController,
+                        onChanged: (_) => setState(() => _errorMessage = null),
+                        decoration: InputDecoration(
+                          hintText: PosLocalization.tr('Cheque No.',
+                              settings: widget.settings),
+                          isDense: true,
+                          filled: true,
+                          fillColor:
+                              isDark ? const Color(0xFF0F172A) : Colors.white,
+                          border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(8)),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: TextField(
+                        controller: _chequeBankController,
+                        onChanged: (_) => setState(() => _errorMessage = null),
+                        decoration: InputDecoration(
+                          hintText: PosLocalization.tr('Bank Name',
+                              settings: widget.settings),
+                          isDense: true,
+                          filled: true,
+                          fillColor:
+                              isDark ? const Color(0xFF0F172A) : Colors.white,
+                          border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(8)),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: TextField(
+                        controller: _chequeDueDateController,
+                        onChanged: (_) => setState(() => _errorMessage = null),
+                        decoration: InputDecoration(
+                          hintText: 'YYYY-MM-DD',
+                          isDense: true,
+                          filled: true,
+                          fillColor:
+                              isDark ? const Color(0xFF0F172A) : Colors.white,
+                          border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(8)),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ],
               const SizedBox(height: 14),

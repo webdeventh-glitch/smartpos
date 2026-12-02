@@ -87,6 +87,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
   List<TaxGroup> _taxGroups = [];
   int? _selectedTaxRateId;
   int? _selectedTaxGroupId;
+  bool _taxInclusive = false;
 
   String? _selectedSubCategory;
 
@@ -261,6 +262,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
                   (wars.isNotEmpty ? wars.first : null);
           _selectedTaxRateId = p.taxRateId;
           _selectedTaxGroupId = p.taxGroupId;
+          _taxInclusive = p.taxInclusive;
           _variations = isDup
               ? loadedVars
                   .map((v) => ProductVariation(
@@ -1532,6 +1534,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
             : null,
         taxRateId: _selectedTaxRateId,
         taxGroupId: _selectedTaxGroupId,
+        taxInclusive: _taxInclusive,
         isFeatured: _isFeatured,
         manageStock: _manageStock,
         isExpirable: _isExpirable,
@@ -1589,6 +1592,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
               : null,
           taxRateId: _selectedTaxRateId,
           taxGroupId: _selectedTaxGroupId,
+          taxInclusive: _taxInclusive,
           isFeatured: _isFeatured,
           isExpirable: _isExpirable,
           manageStock: _manageStock,
@@ -1681,6 +1685,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
 
   Widget _buildFieldLabel(String label,
       {bool isRequired = false, bool hasInfo = false, String info = ''}) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Padding(
       padding: const EdgeInsets.only(bottom: 6),
       child: Row(
@@ -1691,10 +1696,12 @@ class _AddProductScreenState extends State<AddProductScreen> {
               label,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
+              style: TextStyle(
                   fontSize: 13,
                   fontWeight: FontWeight.w700,
-                  color: Color(0xFF1E293B)),
+                  color: isDark
+                      ? const Color(0xFFE2E8F0)
+                      : const Color(0xFF1E293B)),
             ),
           ),
           if (isRequired)
@@ -1718,19 +1725,24 @@ class _AddProductScreenState extends State<AddProductScreen> {
   }
 
   InputDecoration _inputDecor(String hint) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final borderCol =
+        isDark ? const Color(0xFF334155) : const Color(0xFFCBD5E1);
     return InputDecoration(
       hintText: hint,
-      hintStyle: const TextStyle(fontSize: 13, color: Color(0xFF94A3B8)),
+      hintStyle: TextStyle(
+          fontSize: 13,
+          color: isDark ? const Color(0xFF64748B) : const Color(0xFF94A3B8)),
       filled: true,
-      fillColor: Colors.white,
+      fillColor: isDark ? const Color(0xFF0F172A) : Colors.white,
       contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(6),
-        borderSide: const BorderSide(color: Color(0xFFCBD5E1)),
+        borderSide: BorderSide(color: borderCol),
       ),
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(6),
-        borderSide: const BorderSide(color: Color(0xFFCBD5E1)),
+        borderSide: BorderSide(color: borderCol),
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(6),
@@ -2235,10 +2247,17 @@ class _AddProductScreenState extends State<AddProductScreen> {
                                       padding: const EdgeInsets.symmetric(
                                           horizontal: 10),
                                       decoration: BoxDecoration(
-                                        color: Colors.white,
+                                        color: Theme.of(context).brightness ==
+                                                Brightness.dark
+                                            ? const Color(0xFF0F172A)
+                                            : Colors.white,
                                         borderRadius: BorderRadius.circular(6),
                                         border: Border.all(
-                                            color: const Color(0xFFCBD5E1)),
+                                            color:
+                                                Theme.of(context).brightness ==
+                                                        Brightness.dark
+                                                    ? const Color(0xFF334155)
+                                                    : const Color(0xFFCBD5E1)),
                                       ),
                                       child: Row(
                                         children: [
@@ -2850,9 +2869,10 @@ class _AddProductScreenState extends State<AddProductScreen> {
                 // Pricing & Stock Card
                 Container(
                   decoration: BoxDecoration(
-                    color: Colors.white,
+                    color: Theme.of(context).colorScheme.surface,
                     borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: const Color(0xFFE2E8F0)),
+                    border: Border.all(
+                        color: Theme.of(context).colorScheme.outlineVariant),
                     boxShadow: [
                       BoxShadow(
                         color: Colors.black.withValues(alpha: 0.02),
@@ -2868,21 +2888,29 @@ class _AddProductScreenState extends State<AddProductScreen> {
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          const Text(
+                          Text(
                             'Product Type & Pricing Engine',
                             style: TextStyle(
                                 fontSize: 16,
                                 fontWeight: FontWeight.bold,
-                                color: Color(0xFF0F172A)),
+                                color: Theme.of(context).brightness ==
+                                        Brightness.dark
+                                    ? Colors.white
+                                    : const Color(0xFF0F172A)),
                           ),
                           // Segmented Button Toggle for Single vs Variable Product
                           Container(
                             padding: const EdgeInsets.all(3),
                             decoration: BoxDecoration(
-                              color: const Color(0xFFF1F5F9),
+                              color: Theme.of(context).brightness ==
+                                      Brightness.dark
+                                  ? const Color(0xFF0F172A)
+                                  : const Color(0xFFF1F5F9),
                               borderRadius: BorderRadius.circular(8),
-                              border:
-                                  Border.all(color: const Color(0xFFE2E8F0)),
+                              border: Border.all(
+                                  color: Theme.of(context)
+                                      .colorScheme
+                                      .outlineVariant),
                             ),
                             child: Row(
                               children: [
@@ -3024,8 +3052,33 @@ class _AddProductScreenState extends State<AddProductScreen> {
                             ),
                           ],
                         ),
-                        const SizedBox(height: 16),
+                        const SizedBox(height: 12),
                       ],
+                      Material(
+                        type: MaterialType.transparency,
+                        child: CheckboxListTile(
+                          value: _taxInclusive,
+                          onChanged: (v) =>
+                              setState(() => _taxInclusive = v ?? false),
+                          contentPadding: EdgeInsets.zero,
+                          controlAffinity: ListTileControlAffinity.leading,
+                          dense: true,
+                          title: Text(
+                            PosLocalization.tr(
+                                'Selling Price Includes Tax (Tax-Inclusive)',
+                                settings: widget.settings),
+                            style: const TextStyle(
+                                fontSize: 13, fontWeight: FontWeight.w600),
+                          ),
+                          subtitle: Text(
+                            PosLocalization.tr(
+                                'When enabled, applicable tax is extracted from the selling price instead of added on top.',
+                                settings: widget.settings),
+                            style: const TextStyle(fontSize: 11.5),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
                       if (_productType == 'single') ...[
                         Builder(builder: (context) {
                           final canViewCost = RoutePermissions.canViewCostPrice(
@@ -3200,27 +3253,39 @@ class _AddProductScreenState extends State<AddProductScreen> {
                             width: double.infinity,
                             padding: const EdgeInsets.all(24),
                             decoration: BoxDecoration(
-                              color: const Color(0xFFF8FAFC),
+                              color: Theme.of(context).brightness ==
+                                      Brightness.dark
+                                  ? const Color(0xFF0F172A)
+                                  : const Color(0xFFF8FAFC),
                               borderRadius: BorderRadius.circular(8),
-                              border:
-                                  Border.all(color: const Color(0xFFE2E8F0)),
+                              border: Border.all(
+                                  color: Theme.of(context)
+                                      .colorScheme
+                                      .outlineVariant),
                             ),
-                            child: const Column(
+                            child: Column(
                               children: [
-                                Icon(Icons.style_outlined,
+                                const Icon(Icons.style_outlined,
                                     size: 36, color: Color(0xFF94A3B8)),
-                                SizedBox(height: 8),
+                                const SizedBox(height: 8),
                                 Text(
                                   'No variations added yet.',
                                   style: TextStyle(
                                       fontWeight: FontWeight.bold,
-                                      color: Color(0xFF475569)),
+                                      color: Theme.of(context).brightness ==
+                                              Brightness.dark
+                                          ? const Color(0xFFCBD5E1)
+                                          : const Color(0xFF475569)),
                                 ),
-                                SizedBox(height: 4),
+                                const SizedBox(height: 4),
                                 Text(
                                   'Click "+ Add Variation Option" to define variants like Small, Medium, Large or Color choices.',
                                   style: TextStyle(
-                                      fontSize: 12, color: Color(0xFF64748B)),
+                                      fontSize: 12,
+                                      color: Theme.of(context).brightness ==
+                                              Brightness.dark
+                                          ? const Color(0xFF94A3B8)
+                                          : const Color(0xFF64748B)),
                                 ),
                               ],
                             ),
@@ -3228,7 +3293,9 @@ class _AddProductScreenState extends State<AddProductScreen> {
                         else
                           Table(
                             border: TableBorder.all(
-                                color: const Color(0xFFE2E8F0),
+                                color: Theme.of(context)
+                                    .colorScheme
+                                    .outlineVariant,
                                 borderRadius: BorderRadius.circular(6)),
                             columnWidths: const {
                               0: FlexColumnWidth(2),
@@ -3240,8 +3307,11 @@ class _AddProductScreenState extends State<AddProductScreen> {
                             },
                             children: [
                               TableRow(
-                                decoration: const BoxDecoration(
-                                    color: Color(0xFFF1F5F9)),
+                                decoration: BoxDecoration(
+                                    color: Theme.of(context).brightness ==
+                                            Brightness.dark
+                                        ? const Color(0xFF0F172A)
+                                        : const Color(0xFFF1F5F9)),
                                 children: [
                                   const Padding(
                                       padding: EdgeInsets.all(10),
@@ -3477,120 +3547,140 @@ class _AddProductScreenState extends State<AddProductScreen> {
         const SizedBox(height: 6),
 
         // Rich Editor Simulation (matching Screenshot 4 WYSIWYG)
-        Container(
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(6),
-            border: Border.all(color: const Color(0xFFCBD5E1)),
-          ),
-          child: Column(
-            children: [
-              // WYSIWYG Menus (My Favorites | File | Edit | View | Insert | Format | Tools | Table | Help)
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                decoration: const BoxDecoration(
-                  color: Color(0xFFF8FAFC),
-                  border: Border(bottom: BorderSide(color: Color(0xFFE2E8F0))),
-                ),
-                child: SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
-                    children: [
-                      for (final m in [
-                        'My Favorites',
-                        'File',
-                        'Edit',
-                        'View',
-                        'Insert',
-                        'Format',
-                        'Tools',
-                        'Table',
-                        'Help'
-                      ])
-                        Padding(
-                          padding: const EdgeInsets.only(right: 12),
-                          child: Text(
-                            m,
-                            style: const TextStyle(
-                                fontSize: 11, color: Color(0xFF64748B)),
+        Builder(builder: (context) {
+          final isDark = Theme.of(context).brightness == Brightness.dark;
+          final borderCol =
+              isDark ? const Color(0xFF334155) : const Color(0xFFCBD5E1);
+          final barBg1 =
+              isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC);
+          final barBg2 =
+              isDark ? const Color(0xFF1E293B) : const Color(0xFFF1F5F9);
+          final iconCol =
+              isDark ? const Color(0xFF94A3B8) : const Color(0xFF475569);
+          return Container(
+            decoration: BoxDecoration(
+              color: isDark ? const Color(0xFF0F172A) : Colors.white,
+              borderRadius: BorderRadius.circular(6),
+              border: Border.all(color: borderCol),
+            ),
+            child: Column(
+              children: [
+                // WYSIWYG Menus (My Favorites | File | Edit | View | Insert | Format | Tools | Table | Help)
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: barBg1,
+                    border: Border(bottom: BorderSide(color: borderCol)),
+                  ),
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: [
+                        for (final m in [
+                          'My Favorites',
+                          'File',
+                          'Edit',
+                          'View',
+                          'Insert',
+                          'Format',
+                          'Tools',
+                          'Table',
+                          'Help'
+                        ])
+                          Padding(
+                            padding: const EdgeInsets.only(right: 12),
+                            child: Text(
+                              m,
+                              style: TextStyle(fontSize: 11, color: iconCol),
+                            ),
                           ),
-                        ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
-              ),
 
-              // WYSIWYG Icons Bar (Undo, Redo, Paragraph, B, I, Alignments, etc.)
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                decoration: const BoxDecoration(
-                  color: Color(0xFFF1F5F9),
-                  border: Border(bottom: BorderSide(color: Color(0xFFE2E8F0))),
-                ),
-                child: Row(
-                  children: [
-                    const Icon(Icons.undo, size: 16, color: Color(0xFF475569)),
-                    const SizedBox(width: 8),
-                    const Icon(Icons.redo, size: 16, color: Color(0xFF475569)),
-                    const SizedBox(width: 12),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 6, vertical: 2),
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(4),
-                        border: Border.all(color: const Color(0xFFCBD5E1)),
-                      ),
-                      child: const Row(
-                        children: [
-                          Text('Paragraph',
-                              style: TextStyle(
-                                  fontSize: 11, color: Color(0xFF334155))),
-                          Icon(Icons.arrow_drop_down, size: 14),
-                        ],
-                      ),
+                // WYSIWYG Icons Bar (Undo, Redo, Paragraph, B, I, Alignments, etc.)
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: barBg2,
+                    border: Border(bottom: BorderSide(color: borderCol)),
+                  ),
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: [
+                        Icon(Icons.undo, size: 16, color: iconCol),
+                        const SizedBox(width: 8),
+                        Icon(Icons.redo, size: 16, color: iconCol),
+                        const SizedBox(width: 12),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 6, vertical: 2),
+                          decoration: BoxDecoration(
+                            color:
+                                isDark ? const Color(0xFF0F172A) : Colors.white,
+                            borderRadius: BorderRadius.circular(4),
+                            border: Border.all(color: borderCol),
+                          ),
+                          child: Row(
+                            children: [
+                              Text('Paragraph',
+                                  style: TextStyle(
+                                      fontSize: 11,
+                                      color: isDark
+                                          ? const Color(0xFFCBD5E1)
+                                          : const Color(0xFF334155))),
+                              Icon(Icons.arrow_drop_down,
+                                  size: 14, color: iconCol),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Icon(Icons.format_bold,
+                            size: 16,
+                            color: isDark
+                                ? Colors.white
+                                : const Color(0xFF0F172A)),
+                        const SizedBox(width: 8),
+                        Icon(Icons.format_italic, size: 16, color: iconCol),
+                        const SizedBox(width: 12),
+                        Icon(Icons.format_align_left, size: 16, color: iconCol),
+                        const SizedBox(width: 8),
+                        Icon(Icons.format_align_center,
+                            size: 16, color: iconCol),
+                        const SizedBox(width: 8),
+                        Icon(Icons.format_align_right,
+                            size: 16, color: iconCol),
+                        const SizedBox(width: 8),
+                        Icon(Icons.format_align_justify,
+                            size: 16, color: iconCol),
+                        const SizedBox(width: 12),
+                        Icon(Icons.more_horiz, size: 16, color: iconCol),
+                      ],
                     ),
-                    const SizedBox(width: 12),
-                    const Icon(Icons.format_bold,
-                        size: 16, color: Color(0xFF0F172A)),
-                    const SizedBox(width: 8),
-                    const Icon(Icons.format_italic,
-                        size: 16, color: Color(0xFF475569)),
-                    const SizedBox(width: 12),
-                    const Icon(Icons.format_align_left,
-                        size: 16, color: Color(0xFF475569)),
-                    const SizedBox(width: 8),
-                    const Icon(Icons.format_align_center,
-                        size: 16, color: Color(0xFF475569)),
-                    const SizedBox(width: 8),
-                    const Icon(Icons.format_align_right,
-                        size: 16, color: Color(0xFF475569)),
-                    const SizedBox(width: 8),
-                    const Icon(Icons.format_align_justify,
-                        size: 16, color: Color(0xFF475569)),
-                    const SizedBox(width: 12),
-                    const Icon(Icons.more_horiz,
-                        size: 16, color: Color(0xFF475569)),
-                  ],
+                  ),
                 ),
-              ),
 
-              // Actual text field area
-              TextFormField(
-                controller: _descCtrl,
-                maxLines: 4,
-                decoration: const InputDecoration(
-                  hintText:
-                      'Enter product description, key highlights, specifications...',
-                  hintStyle: TextStyle(fontSize: 12, color: Color(0xFF94A3B8)),
-                  contentPadding: EdgeInsets.all(12),
-                  border: InputBorder.none,
+                // Actual text field area
+                TextFormField(
+                  controller: _descCtrl,
+                  maxLines: 4,
+                  decoration: const InputDecoration(
+                    hintText:
+                        'Enter product description, key highlights, specifications...',
+                    hintStyle:
+                        TextStyle(fontSize: 12, color: Color(0xFF94A3B8)),
+                    contentPadding: EdgeInsets.all(12),
+                    border: InputBorder.none,
+                  ),
                 ),
-              ),
-            ],
-          ),
-        ),
+              ],
+            ),
+          );
+        }),
       ],
     );
   }
@@ -3640,10 +3730,15 @@ class _AddProductScreenState extends State<AddProductScreen> {
                 height: 42,
                 padding: const EdgeInsets.symmetric(horizontal: 12),
                 decoration: BoxDecoration(
-                  color: Colors.white,
+                  color: Theme.of(context).brightness == Brightness.dark
+                      ? const Color(0xFF0F172A)
+                      : Colors.white,
                   borderRadius:
                       const BorderRadius.horizontal(left: Radius.circular(6)),
-                  border: Border.all(color: const Color(0xFFCBD5E1)),
+                  border: Border.all(
+                      color: Theme.of(context).brightness == Brightness.dark
+                          ? const Color(0xFF334155)
+                          : const Color(0xFFCBD5E1)),
                 ),
                 alignment: Alignment.centerLeft,
                 child: Text(

@@ -115,7 +115,7 @@ class _PaymentModalState extends State<PaymentModal> {
 
   bool get _isForeign => _selectedRate != null;
   double get _foreignTendered =>
-      double.tryParse(_foreignTenderedCtrl.text.trim()) ?? 0.0;
+      InputValidators.parseAmount(_foreignTenderedCtrl.text);
   double get _effectiveRate => _selectedRate?.effectiveRate ?? 1.0;
   double get _foreignTotal => _selectedRate != null && _effectiveRate > 0
       ? double.parse((payableTotal / _effectiveRate).toStringAsFixed(2))
@@ -126,7 +126,7 @@ class _PaymentModalState extends State<PaymentModal> {
       return double.parse(
           (_foreignTendered * _effectiveRate).toStringAsFixed(2));
     }
-    return double.tryParse(_tenderedController.text.trim()) ?? 0.0;
+    return InputValidators.parseAmount(_tenderedController.text);
   }
 
   double get _changeReturn => Money.gt(_tendered, payableTotal)
@@ -141,11 +141,11 @@ class _PaymentModalState extends State<PaymentModal> {
 
   // Split calculation getters
   double get _splitCash =>
-      double.tryParse(_splitCashController.text.trim()) ?? 0.0;
+      InputValidators.parseAmount(_splitCashController.text);
   double get _splitCard =>
-      double.tryParse(_splitCardController.text.trim()) ?? 0.0;
+      InputValidators.parseAmount(_splitCardController.text);
   double get _splitBank =>
-      double.tryParse(_splitBankController.text.trim()) ?? 0.0;
+      InputValidators.parseAmount(_splitBankController.text);
   double get _splitTotalPaid => Money.fromPaisa(
       _toCents(_splitCash) + _toCents(_splitCard) + _toCents(_splitBank));
   double get _splitBalanceDue => Money.lt(_splitTotalPaid, payableTotal)
@@ -404,7 +404,7 @@ class _PaymentModalState extends State<PaymentModal> {
         return;
       }
 
-      if (totalSplitCents <= 0 && widget.isWalkIn) {
+      if (payableCents > 0 && totalSplitCents <= 0 && widget.isWalkIn) {
         setState(() {
           _validationError =
               'Please allocate payment amounts across Cash, Card, or Bank.';
@@ -526,10 +526,38 @@ class _PaymentModalState extends State<PaymentModal> {
         return;
       }
 
+      if (_selectedMethod == 'cheque') {
+        setState(() {
+          _validationError =
+              'Strict Walk-in Rule: Walk-in customers cannot pay by cheque. Please select a registered customer account.';
+        });
+        return;
+      }
+
       if (tenderedCents < payableCents) {
         setState(() {
           _validationError =
               'Strict Walk-in Rule: Walk-in customers must pay 100% upfront (${widget.currencySymbol}${payableTotal.toStringAsFixed(2)}). Partial balance due is strictly restricted.';
+        });
+        return;
+      }
+    }
+
+    if (_selectedMethod == 'cheque') {
+      final chqNo = _chequeNoController.text.trim();
+      final chqBank = _chequeBankController.text.trim();
+      final chqDue = _chequeDueDateController.text.trim();
+      if (chqNo.isEmpty || chqBank.isEmpty || chqDue.isEmpty) {
+        setState(() {
+          _validationError =
+              'Cheque Details Required: Please enter Cheque Number, Bank Name, and Due Date (YYYY-MM-DD).';
+        });
+        return;
+      }
+      if (DateTime.tryParse(chqDue) == null) {
+        setState(() {
+          _validationError =
+              'Invalid Cheque Due Date: Please use YYYY-MM-DD format (e.g. 2026-12-31).';
         });
         return;
       }
@@ -570,12 +598,16 @@ class _PaymentModalState extends State<PaymentModal> {
     final foreignChangeVal = isForeign ? _foreignChangeReturn : 0.0;
     final tenderCode = isForeign ? _selectedRate!.code : widget.currencyCode;
 
+    final isCreditSale = _selectedMethod == 'credit';
+    final returnedTendered = isCreditSale ? 0.0 : _tendered;
+    final returnedChange = isCreditSale ? 0.0 : _changeReturn;
+
     _isSubmittingPayment = true;
     Navigator.of(context).pop({
       'isSplit': false,
       'method': _selectedMethod,
-      'tendered': _tendered,
-      'change': _changeReturn,
+      'tendered': returnedTendered,
+      'change': returnedChange,
       'paidAmount': paid,
       'paymentStatus': paymentStatus,
       'tenderCurrency': tenderCode,
@@ -613,16 +645,22 @@ class _PaymentModalState extends State<PaymentModal> {
 
   Widget _methodTile(String id, String label, IconData icon, bool isDark) {
     final isSelected = _selectedMethod == id;
-    final isCreditDisabled = id == 'credit' && widget.isWalkIn;
+    final isCreditDisabled =
+        (id == 'credit' || id == 'cheque') && widget.isWalkIn;
 
     return Tooltip(
-      message: isCreditDisabled ? 'Credit disabled for Walk-in customers' : '',
+      message: isCreditDisabled
+          ? (id == 'cheque'
+              ? 'Cheque disabled for Walk-in customers'
+              : 'Credit disabled for Walk-in customers')
+          : '',
       child: InkWell(
         onTap: isCreditDisabled
             ? () {
                 setState(() {
-                  _validationError =
-                      'Credit/Due sales are strictly reserved for registered account holders.';
+                  _validationError = id == 'cheque'
+                      ? 'Cheque payments are strictly reserved for registered account holders.'
+                      : 'Credit/Due sales are strictly reserved for registered account holders.';
                 });
               }
             : () => setState(() {
@@ -1311,9 +1349,11 @@ class _PaymentModalState extends State<PaymentModal> {
                           onPressed: () {
                             final effectivePaid = _isSplitMode
                                 ? _splitTotalPaid
-                                : (_tendered > payableTotal
-                                    ? payableTotal
-                                    : _tendered);
+                                : (_selectedMethod == 'credit'
+                                    ? 0.0
+                                    : (_tendered > payableTotal
+                                        ? payableTotal
+                                        : _tendered));
                             final due = payableTotal - effectivePaid;
                             final proj = widget.customerCurrentBalance + due;
                             _showSupervisorOverrideDialog(
@@ -1527,9 +1567,10 @@ class _PaymentModalState extends State<PaymentModal> {
                             controller: _foreignTenderedCtrl,
                             keyboardType: const TextInputType.numberWithOptions(
                                 decimal: true),
-                            inputFormatters: InputValidators.decimalFormatters,
+                            inputFormatters:
+                                InputValidators.currencyInputFormatters,
                             onChanged: (val) {
-                              final f = double.tryParse(val.trim()) ?? 0.0;
+                              final f = InputValidators.parseAmount(val);
                               setState(() {
                                 _tenderedController.text =
                                     (f * _effectiveRate).toStringAsFixed(2);
@@ -1639,6 +1680,7 @@ class _PaymentModalState extends State<PaymentModal> {
                       controller: _tenderedController,
                       keyboardType:
                           const TextInputType.numberWithOptions(decimal: true),
+                      inputFormatters: InputValidators.currencyInputFormatters,
                       onChanged: (_) => setState(() => _validationError = null),
                       onSubmitted: (_) => _confirmPayment(),
                       style: TextStyle(
@@ -1864,7 +1906,8 @@ class _PaymentModalState extends State<PaymentModal> {
                         controller: _splitCashController,
                         keyboardType: const TextInputType.numberWithOptions(
                             decimal: true),
-                        inputFormatters: InputValidators.decimalFormatters,
+                        inputFormatters:
+                            InputValidators.currencyInputFormatters,
                         onChanged: (_) =>
                             setState(() => _validationError = null),
                         decoration: InputDecoration(
@@ -1903,7 +1946,8 @@ class _PaymentModalState extends State<PaymentModal> {
                         controller: _splitCardController,
                         keyboardType: const TextInputType.numberWithOptions(
                             decimal: true),
-                        inputFormatters: InputValidators.decimalFormatters,
+                        inputFormatters:
+                            InputValidators.currencyInputFormatters,
                         onChanged: (_) =>
                             setState(() => _validationError = null),
                         decoration: InputDecoration(
@@ -1942,7 +1986,8 @@ class _PaymentModalState extends State<PaymentModal> {
                         controller: _splitBankController,
                         keyboardType: const TextInputType.numberWithOptions(
                             decimal: true),
-                        inputFormatters: InputValidators.decimalFormatters,
+                        inputFormatters:
+                            InputValidators.currencyInputFormatters,
                         onChanged: (_) =>
                             setState(() => _validationError = null),
                         decoration: InputDecoration(

@@ -164,26 +164,29 @@ class CartItem {
         'tax_inclusive': taxInclusive ? 1 : 0,
       };
 
+  static String? _nonEmptyOrNull(dynamic raw) {
+    final s = raw?.toString().trim() ?? '';
+    return s.isEmpty ? null : s;
+  }
+
   factory CartItem.fromSavedStateMap(Map<String, dynamic> map) => CartItem(
         product: Product.fromMap(map['product'] as Map<String, dynamic>),
         variationId: map['variation_id'] as int?,
-        variationName: (map['variation_name'] as String?)?.isNotEmpty == true
-            ? map['variation_name'] as String
-            : null,
+        variationName: _nonEmptyOrNull(map['variation_name']),
         basePrice: (map['base_price'] as num?)?.toDouble(),
         quantity: (map['quantity'] as num).toDouble(),
         unitPrice: (map['unit_price'] as num).toDouble(),
         discount: (map['discount'] as num?)?.toDouble() ?? 0.0,
-        batchNumber: map['batch_number'] as String?,
-        expiryDate: map['expiry_date'] as String?,
+        batchNumber: _nonEmptyOrNull(map['batch_number']),
+        expiryDate: _nonEmptyOrNull(map['expiry_date']),
         bonusQuantity: (map['bonus_quantity'] as num?)?.toDouble() ?? 0.0,
         packDiscount: (map['pack_discount'] as num?)?.toDouble() ?? 0.0,
-        selectedUnitName: map['selected_unit_name'] as String?,
+        selectedUnitName: _nonEmptyOrNull(map['selected_unit_name']),
         unitMultiplier: (map['unit_multiplier'] as num?)?.toDouble() ?? 1.0,
-        discountType: map['discount_type'] as String?,
+        discountType: _nonEmptyOrNull(map['discount_type']),
         discountValue: (map['discount_value'] as num?)?.toDouble(),
         taxAmount: (map['tax_amount'] as num?)?.toDouble() ?? 0.0,
-        taxName: map['tax_name'] as String?,
+        taxName: _nonEmptyOrNull(map['tax_name']),
         unitCostAtSale: (map['unit_cost_at_sale'] as num?)?.toDouble(),
         netTaxAmount: (map['net_tax_amount'] as num?)?.toDouble(),
         taxInclusive: map.containsKey('tax_inclusive')

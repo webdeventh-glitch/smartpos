@@ -57,7 +57,10 @@ class PosSoundService {
   }
 
   static void _playClip(String fileName, Uint8List Function() builder) {
-    if (!Platform.isWindows) return;
+    if (!Platform.isWindows ||
+        Platform.environment.containsKey('FLUTTER_TEST')) {
+      return;
+    }
     _ensureWinmm();
     final fn = _playSoundW;
     if (fn == null) return;
@@ -65,8 +68,8 @@ class PosSoundService {
     try {
       String? filePath = _cachedPaths[fileName];
       if (filePath == null || !File(filePath).existsSync()) {
-        final dir =
-            Directory(p.join(Directory.systemTemp.path, 'SmartPOS', 'sounds'));
+        final dir = Directory(
+            p.join(Directory.systemTemp.path, 'SmartPOS', 'sounds_$pid'));
         if (!dir.existsSync()) {
           dir.createSync(recursive: true);
         }

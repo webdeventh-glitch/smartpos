@@ -152,6 +152,17 @@ class _AddExpenseDialogState extends State<AddExpenseDialog> {
     }
   }
 
+  String _canonicalMethod(String label) {
+    final l = label.trim().toLowerCase();
+    if (l == 'cash') return 'cash';
+    if (l.contains('bank')) return 'bank_transfer';
+    if (l.contains('card')) return 'card';
+    if (l.contains('cheque')) return 'cheque';
+    if (l.contains('easypaisa')) return 'easypaisa';
+    if (l.contains('jazzcash')) return 'jazzcash';
+    return l.replaceAll(RegExp(r'[^a-z0-9]+'), '_');
+  }
+
   Future<void> _saveExpense() async {
     if (!_formKey.currentState!.validate()) return;
 
@@ -178,6 +189,7 @@ class _AddExpenseDialogState extends State<AddExpenseDialog> {
       final now = DateFormat('yyyy-MM-dd HH:mm:ss').format(DateTime.now());
       final cur = '${widget.settings.currencySymbol} ';
 
+      final canonicalMethod = _canonicalMethod(_paymentMethod);
       await db.addExpense(
         Expense(
           title: InputValidators.toTitleCase(_titleCtrl.text),
@@ -190,10 +202,10 @@ class _AddExpenseDialogState extends State<AddExpenseDialog> {
               : 'EXP-${DateTime.now().millisecondsSinceEpoch % 100000}',
           note: _noteCtrl.text.trim(),
           date: now,
-          paymentMethod: _paymentMethod.toLowerCase(),
+          paymentMethod: canonicalMethod,
         ),
         accountName:
-            _paymentMethod == 'Cash' ? 'Cash Register' : _paymentMethod,
+            canonicalMethod == 'cash' ? 'Cash Register' : _paymentMethod,
       );
 
       if (mounted) {

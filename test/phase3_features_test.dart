@@ -657,7 +657,7 @@ void main() {
           barcode: 'PCM-500',
           purchasePrice: 20.0,
           sellingPrice: 40.0,
-          stockQuantity: 200.0,
+          stockQuantity: 0.0,
         ),
       );
       await dbService.deleteProduct(prodId);
@@ -754,7 +754,14 @@ void main() {
       final dbMgr = rawUsers.firstWhere((u) => u.username == 'mgr_audit');
       expect(dbMgr.permissions.contains('__rbac__'), isFalse);
 
-      // Revoke sale.delete from manager role
+      // Revoke sale.delete from manager role as Superadmin (role.manage required)
+      AuthService.switchUser(User(
+        id: 1,
+        name: 'Superadmin',
+        username: 'superadmin_audit',
+        password: 'x',
+        role: 'Superadmin',
+      ));
       await dbService.saveRole(AppRole(
         id: managerRole.id,
         name: managerRole.name,

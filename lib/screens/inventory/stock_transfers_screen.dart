@@ -10,6 +10,7 @@ import '../../services/localization_service.dart';
 import '../../widgets/searchable_select_dialog.dart';
 import '../../widgets/smart_menu_dropdown.dart';
 import '../../utils/currency_formatter.dart';
+import '../../utils/input_validators.dart';
 
 class StockTransfersScreen extends StatefulWidget {
   final BusinessSettings settings;
@@ -133,9 +134,9 @@ class _StockTransfersScreenState extends State<StockTransfersScreen>
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDlgState) {
-          final qty = double.tryParse(qtyCtrl.text.trim()) ?? 0.0;
-          final unitPrice = double.tryParse(unitPriceCtrl.text.trim()) ?? 0.0;
-          final shipping = double.tryParse(shippingCtrl.text.trim()) ?? 0.0;
+          final qty = InputValidators.parseAmount(qtyCtrl.text);
+          final unitPrice = InputValidators.parseAmount(unitPriceCtrl.text);
+          final shipping = InputValidators.parseAmount(shippingCtrl.text);
           final totalGoods = qty * unitPrice;
           final grandTotal = totalGoods + shipping;
           final currency = widget.settings.currencySymbol;
@@ -737,9 +738,9 @@ class _StockTransfersScreenState extends State<StockTransfersScreen>
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDlgState) {
-          final qty = double.tryParse(qtyCtrl.text.trim()) ?? 0.0;
-          final unitPrice = double.tryParse(unitPriceCtrl.text.trim()) ?? 0.0;
-          final recovered = double.tryParse(recoveredCtrl.text.trim()) ?? 0.0;
+          final qty = InputValidators.parseAmount(qtyCtrl.text);
+          final unitPrice = InputValidators.parseAmount(unitPriceCtrl.text);
+          final recovered = InputValidators.parseAmount(recoveredCtrl.text);
           final totalAmount = qty * unitPrice;
           final currency = widget.settings.currencySymbol;
 
@@ -1193,18 +1194,30 @@ class _StockTransfersScreenState extends State<StockTransfersScreen>
                                   items.map((e) => e.toMap()).toList()),
                             );
 
-                            await db.createStockAdjustment(adjustment);
-                            if (ctx.mounted) Navigator.pop(ctx);
-                            _loadData();
+                            try {
+                              await db.createStockAdjustment(adjustment);
+                              if (ctx.mounted) Navigator.pop(ctx);
+                              _loadData();
 
-                            if (mounted) {
-                              AppToast.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Text(
-                                      'Stock adjustment ${adjustment.refNo} recorded and deducted from stock!'),
-                                  backgroundColor: const Color(0xFF10B981),
-                                ),
-                              );
+                              if (mounted) {
+                                AppToast.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text(
+                                        'Stock adjustment ${adjustment.refNo} recorded and deducted from stock!'),
+                                    backgroundColor: const Color(0xFF10B981),
+                                  ),
+                                );
+                              }
+                            } catch (e) {
+                              if (mounted) {
+                                AppToast.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text(
+                                        'Failed to record stock adjustment: $e'),
+                                    backgroundColor: const Color(0xFFDC2626),
+                                  ),
+                                );
+                              }
                             }
                           },
                         ),
@@ -1477,43 +1490,69 @@ class _StockTransfersScreenState extends State<StockTransfersScreen>
     );
 
     if (confirmed == true && adjustment.id != null) {
-      final db = await DatabaseService.initialize();
-      await db.deleteStockAdjustment(adjustment.id!);
-      _loadData();
+      try {
+        final db = await DatabaseService.initialize();
+        await db.deleteStockAdjustment(adjustment.id!);
+        _loadData();
+      } catch (e) {
+        if (mounted) {
+          AppToast.of(context).showSnackBar(
+            SnackBar(
+              content: Text('Failed to delete adjustment: $e'),
+              backgroundColor: const Color(0xFFDC2626),
+            ),
+          );
+        }
+      }
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final currency = widget.settings.currencySymbol;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final cardBg = isDark ? const Color(0xFF1E293B) : Colors.white;
+    final headerBg = isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC);
+    final borderColor =
+        isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0);
+    final textPrimary = isDark ? Colors.white : const Color(0xFF0F172A);
+    final textSecondary =
+        isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B);
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(24),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            Wrap(
+              spacing: 12,
+              runSpacing: 12,
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(PosLocalization.tr('Stock Transfers & Adjustments'),
-                        style: const TextStyle(
-                            fontSize: 22,
-                            fontWeight: FontWeight.w900,
-                            color: Color(0xFF0F172A))),
-                    const SizedBox(height: 4),
-                    Text(
-                        PosLocalization.tr(
-                            'Transfer stock between branches, warehouses, or record inventory shrinkage/damage.'),
-                        style: const TextStyle(
-                            fontSize: 13, color: Color(0xFF64748B))),
-                  ],
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 660),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(PosLocalization.tr('Stock Transfers & Adjustments'),
+                          style: TextStyle(
+                              fontSize: 22,
+                              fontWeight: FontWeight.w900,
+                              color: textPrimary)),
+                      const SizedBox(height: 4),
+                      Text(
+                          PosLocalization.tr(
+                              'Transfer stock between branches, warehouses, or record inventory shrinkage/damage.'),
+                          style: TextStyle(fontSize: 13, color: textSecondary)),
+                    ],
+                  ),
                 ),
-                Row(
+                Wrap(
+                  spacing: 10,
+                  runSpacing: 8,
                   children: [
                     if (_canTransfer)
                       ElevatedButton.icon(
@@ -1531,7 +1570,6 @@ class _StockTransfersScreenState extends State<StockTransfersScreen>
                                 const TextStyle(fontWeight: FontWeight.bold)),
                         onPressed: _showAddTransferDialog,
                       ),
-                    if (_canTransfer && _canAdjust) const SizedBox(width: 10),
                     if (_canAdjust)
                       ElevatedButton.icon(
                         style: ElevatedButton.styleFrom(
@@ -1556,7 +1594,7 @@ class _StockTransfersScreenState extends State<StockTransfersScreen>
             TabBar(
               controller: _tabController,
               labelColor: const Color(0xFF4F46E5),
-              unselectedLabelColor: const Color(0xFF64748B),
+              unselectedLabelColor: textSecondary,
               indicatorColor: const Color(0xFF4F46E5),
               indicatorWeight: 3,
               tabs: const [
@@ -1581,9 +1619,9 @@ class _StockTransfersScreenState extends State<StockTransfersScreen>
                         // Tab 1: Transfers Table
                         Container(
                           decoration: BoxDecoration(
-                            color: Colors.white,
+                            color: cardBg,
                             borderRadius: BorderRadius.circular(10),
-                            border: Border.all(color: const Color(0xFFE2E8F0)),
+                            border: Border.all(color: borderColor),
                           ),
                           child: _transfers.isEmpty
                               ? Center(
@@ -1592,8 +1630,8 @@ class _StockTransfersScreenState extends State<StockTransfersScreen>
                               : SingleChildScrollView(
                                   scrollDirection: Axis.horizontal,
                                   child: DataTable(
-                                    headingRowColor: WidgetStateProperty.all(
-                                        const Color(0xFFF8FAFC)),
+                                    headingRowColor:
+                                        WidgetStateProperty.all(headerBg),
                                     columns: [
                                       DataColumn(
                                           label: Text(
@@ -1750,25 +1788,40 @@ class _StockTransfersScreenState extends State<StockTransfersScreen>
                                                   tooltip: PosLocalization.tr(
                                                       'Approve & Dispatch Stock (Move to In-Transit)'),
                                                   onPressed: () async {
-                                                    final db =
-                                                        await DatabaseService
-                                                            .initialize();
-                                                    await db
-                                                        .updateStockTransferStatus(
-                                                            t.id!,
-                                                            'in_transit');
-                                                    _loadData();
-                                                    if (context.mounted) {
-                                                      AppToast.of(context)
-                                                          .showSnackBar(
-                                                        SnackBar(
-                                                          content: Text(
-                                                              'Transfer ${t.refNo} dispatched! Stock deducted from ${t.fromLocationName} and moved In-Transit.'),
-                                                          backgroundColor:
-                                                              const Color(
-                                                                  0xFF3B82F6),
-                                                        ),
-                                                      );
+                                                    try {
+                                                      final db =
+                                                          await DatabaseService
+                                                              .initialize();
+                                                      await db
+                                                          .updateStockTransferStatus(
+                                                              t.id!,
+                                                              'in_transit');
+                                                      _loadData();
+                                                      if (context.mounted) {
+                                                        AppToast.of(context)
+                                                            .showSnackBar(
+                                                          SnackBar(
+                                                            content: Text(
+                                                                'Transfer ${t.refNo} dispatched! Stock deducted from ${t.fromLocationName} and moved In-Transit.'),
+                                                            backgroundColor:
+                                                                const Color(
+                                                                    0xFF3B82F6),
+                                                          ),
+                                                        );
+                                                      }
+                                                    } catch (e) {
+                                                      if (context.mounted) {
+                                                        AppToast.of(context)
+                                                            .showSnackBar(
+                                                          SnackBar(
+                                                            content: Text(
+                                                                'Dispatch failed: $e'),
+                                                            backgroundColor:
+                                                                const Color(
+                                                                    0xFFDC2626),
+                                                          ),
+                                                        );
+                                                      }
                                                     }
                                                   },
                                                 ),
@@ -1783,24 +1836,40 @@ class _StockTransfersScreenState extends State<StockTransfersScreen>
                                                   tooltip: PosLocalization.tr(
                                                       'Verify & Receive Stock at Destination'),
                                                   onPressed: () async {
-                                                    final db =
-                                                        await DatabaseService
-                                                            .initialize();
-                                                    await db
-                                                        .updateStockTransferStatus(
-                                                            t.id!, 'completed');
-                                                    _loadData();
-                                                    if (context.mounted) {
-                                                      AppToast.of(context)
-                                                          .showSnackBar(
-                                                        SnackBar(
-                                                          content: Text(
-                                                              'Transfer ${t.refNo} verified and received! Stock credited to ${t.toLocationName}.'),
-                                                          backgroundColor:
-                                                              const Color(
-                                                                  0xFF10B981),
-                                                        ),
-                                                      );
+                                                    try {
+                                                      final db =
+                                                          await DatabaseService
+                                                              .initialize();
+                                                      await db
+                                                          .updateStockTransferStatus(
+                                                              t.id!,
+                                                              'completed');
+                                                      _loadData();
+                                                      if (context.mounted) {
+                                                        AppToast.of(context)
+                                                            .showSnackBar(
+                                                          SnackBar(
+                                                            content: Text(
+                                                                'Transfer ${t.refNo} verified and received! Stock credited to ${t.toLocationName}.'),
+                                                            backgroundColor:
+                                                                const Color(
+                                                                    0xFF10B981),
+                                                          ),
+                                                        );
+                                                      }
+                                                    } catch (e) {
+                                                      if (context.mounted) {
+                                                        AppToast.of(context)
+                                                            .showSnackBar(
+                                                          SnackBar(
+                                                            content: Text(
+                                                                'Receive failed: $e'),
+                                                            backgroundColor:
+                                                                const Color(
+                                                                    0xFFDC2626),
+                                                          ),
+                                                        );
+                                                      }
                                                     }
                                                   },
                                                 ),
@@ -1839,9 +1908,9 @@ class _StockTransfersScreenState extends State<StockTransfersScreen>
                         // Tab 2: Adjustments Table
                         Container(
                           decoration: BoxDecoration(
-                            color: Colors.white,
+                            color: cardBg,
                             borderRadius: BorderRadius.circular(10),
-                            border: Border.all(color: const Color(0xFFE2E8F0)),
+                            border: Border.all(color: borderColor),
                           ),
                           child: _adjustments.isEmpty
                               ? Center(
@@ -1850,8 +1919,8 @@ class _StockTransfersScreenState extends State<StockTransfersScreen>
                               : SingleChildScrollView(
                                   scrollDirection: Axis.horizontal,
                                   child: DataTable(
-                                    headingRowColor: WidgetStateProperty.all(
-                                        const Color(0xFFF8FAFC)),
+                                    headingRowColor:
+                                        WidgetStateProperty.all(headerBg),
                                     columns: [
                                       DataColumn(
                                           label: Text(

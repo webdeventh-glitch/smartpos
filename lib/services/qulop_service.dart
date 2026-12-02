@@ -343,7 +343,8 @@ class QulopService {
     if (_cachedMacAddress != null) return _cachedMacAddress!;
     try {
       if (Platform.isWindows) {
-        final result = await Process.run('getmac', ['/fo', 'csv', '/nh']);
+        final result = await Process.run('getmac', ['/fo', 'csv', '/nh'])
+            .timeout(const Duration(seconds: 4));
         if (result.exitCode == 0 && result.stdout != null) {
           final lines = result.stdout.toString().split('\n');
           for (var line in lines) {

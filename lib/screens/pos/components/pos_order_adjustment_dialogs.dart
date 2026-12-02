@@ -1,12 +1,14 @@
 import 'package:flutter/material.dart';
 import '../../../widgets/app_toast.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/money.dart';
 import '../../../models/models.dart';
 import '../../../providers/providers.dart';
 import '../../../services/auth_service.dart';
 import '../../../services/database_service.dart';
 import '../../../services/localization_service.dart';
 import '../../../utils/currency_formatter.dart';
+import '../../../utils/input_validators.dart';
 
 /// Category/Brand filter dialogs, Order/Item discount modals, Order tax selector,
 /// and shipping charge modal for PosTerminalScreen.
@@ -269,15 +271,16 @@ class PosOrderAdjustmentDialogs {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (context, setDlgState) {
-          final inputVal = double.tryParse(controller.text.trim()) ?? 0.0;
+          final cart = ref.read(cartProvider);
+          final maxDiscBase = cart.subtotal > 0 ? cart.subtotal : 0.0;
+          final inputVal = InputValidators.parseAmount(controller.text);
           double calcDiscAmt = 0.0;
           if (tempType == 'percentage') {
-            calcDiscAmt = (ref.read(cartProvider).subtotal * (inputVal / 100.0))
-                .clamp(0.0, ref.read(cartProvider).subtotal);
+            calcDiscAmt =
+                (maxDiscBase * (inputVal / 100.0)).clamp(0.0, maxDiscBase);
           } else {
-            calcDiscAmt = inputVal.clamp(0.0, ref.read(cartProvider).subtotal);
+            calcDiscAmt = inputVal.clamp(0.0, maxDiscBase);
           }
-          final cart = ref.read(cartProvider);
           final newTotal = (cart.subtotal -
                   calcDiscAmt +
                   (cart.isTaxInclusive ? 0.0 : cart.orderTax) +
@@ -638,9 +641,9 @@ class PosOrderAdjustmentDialogs {
                       borderRadius: BorderRadius.circular(8)),
                 ),
                 onPressed: () {
-                  final parsed = double.tryParse(controller.text.trim()) ?? 0.0;
+                  final parsed = InputValidators.parseAmount(controller.text);
 
-                  if (parsed < 0) {
+                  if (parsed < 0 || !parsed.isFinite) {
                     AppToast.of(context).showSnackBar(
                       const SnackBar(
                         content: Text('Discount cannot be negative.'),
@@ -689,15 +692,19 @@ class PosOrderAdjustmentDialogs {
                   }
 
                   final totalCartCost = ref.read(cartProvider).items.fold(
-                        0.0,
-                        (sum, it) =>
-                            sum +
-                            it.product.purchasePrice *
-                                (it.unitMultiplier > 0
-                                    ? it.unitMultiplier
-                                    : 1.0) *
-                                it.quantity,
-                      );
+                    0.0,
+                    (sum, it) {
+                      if (it.quantity <= 0) return sum;
+                      final mult =
+                          it.unitMultiplier > 0 ? it.unitMultiplier : 1.0;
+                      final baseUnitCost = it.unitCostAtSale > 0
+                          ? it.unitCostAtSale
+                          : it.product.purchasePrice;
+                      final unitCost = baseUnitCost * mult;
+                      final totalUnits = it.quantity + it.bonusQuantity;
+                      return sum + (unitCost * totalUnits);
+                    },
+                  );
                   final netOrderTotal =
                       ref.read(cartProvider).subtotal - calcDiscAmt;
                   if (totalCartCost > 0 &&
@@ -845,16 +852,19 @@ class PosOrderAdjustmentDialogs {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (context, setDlgState) {
-          final curUnitPrice =
-              double.tryParse(priceCtrl.text.trim()) ?? item.unitPrice;
-          final curBonus = double.tryParse(bonusCtrl.text.trim()) ?? 0.0;
-          final curDiscVal = double.tryParse(discCtrl.text.trim()) ?? 0.0;
+          final curUnitPrice = priceCtrl.text.trim().isEmpty
+              ? item.unitPrice
+              : InputValidators.parseAmount(priceCtrl.text);
+          final curBonus = InputValidators.parseAmount(bonusCtrl.text);
+          final curDiscVal = InputValidators.parseAmount(discCtrl.text);
           final packVal = curUnitPrice * item.quantity;
+          final maxLineDisc = packVal > 0 ? packVal : 0.0;
           double lineDiscAmt = 0.0;
           if (lineDiscType == 'percentage') {
-            lineDiscAmt = (packVal * (curDiscVal / 100.0)).clamp(0.0, packVal);
+            lineDiscAmt =
+                (maxLineDisc * (curDiscVal / 100.0)).clamp(0.0, maxLineDisc);
           } else {
-            lineDiscAmt = curDiscVal.clamp(0.0, packVal);
+            lineDiscAmt = curDiscVal.clamp(0.0, maxLineDisc);
           }
           final lineSubtotal = packVal - lineDiscAmt;
 
@@ -1261,6 +1271,8 @@ class PosOrderAdjustmentDialogs {
                     }
                   }
 
+                  final newBonus = InputValidators.parseAmount(bonusCtrl.text)
+                      .clamp(0.0, 99999.0);
                   double effectiveDiscAmt = 0.0;
                   if (lineDiscType == 'percentage') {
                     effectiveDiscAmt = (newPrice * (newDisc / 100.0));
@@ -1269,17 +1281,25 @@ class PosOrderAdjustmentDialogs {
                         item.quantity > 0 ? (newDisc / item.quantity) : newDisc;
                   }
                   final netSellingPerUnit = newPrice - effectiveDiscAmt;
-                  final minCostPrice = item.product.purchasePrice *
-                      (item.unitMultiplier > 0 ? item.unitMultiplier : 1.0);
+                  final mult =
+                      item.unitMultiplier > 0 ? item.unitMultiplier : 1.0;
+                  final baseCostPrice = item.unitCostAtSale > 0
+                      ? item.unitCostAtSale
+                      : item.product.purchasePrice;
+                  final minCostPrice = baseCostPrice * mult;
+                  final totalLineRev = netSellingPerUnit * item.quantity;
+                  final totalLineCost =
+                      minCostPrice * (item.quantity + newBonus);
 
-                  if (minCostPrice > 0 &&
-                      netSellingPerUnit < minCostPrice - 0.01) {
+                  if (item.quantity > 0 &&
+                      minCostPrice > 0 &&
+                      totalLineRev < totalLineCost - 0.01) {
                     final isSuper = currentUser?.isSuperAdmin == true;
                     AppToast.of(context).showSnackBar(
                       SnackBar(
                         content: Text(
                           isSuper
-                              ? 'Loss Guard Blocked: Net selling price (${CurrencyFormatter.exact((netSellingPerUnit).toDouble(), currency: currency)}) cannot be lower than purchase cost (${CurrencyFormatter.exact((minCostPrice).toDouble(), currency: currency)}) to prevent business loss!'
+                              ? 'Loss Guard Blocked: Line net revenue (${CurrencyFormatter.exact(totalLineRev, currency: currency)}) cannot be lower than total cost including bonus qty (${CurrencyFormatter.exact(totalLineCost, currency: currency)})!'
                               : PosLocalization.tr(
                                   'Loss Guard Blocked: Net selling price cannot be lower than purchase cost price!',
                                   settings: settings),
@@ -1291,9 +1311,6 @@ class PosOrderAdjustmentDialogs {
                     return;
                   }
 
-                  final newBonus =
-                      (double.tryParse(bonusCtrl.text.trim()) ?? 0.0)
-                          .clamp(0.0, 99999.0);
                   ref.read(cartProvider.notifier).updateLineItem(
                         index,
                         unitPrice: newPrice,
@@ -1398,10 +1415,34 @@ class PosOrderAdjustmentDialogs {
                           ),
                           selected: selected,
                           onSelected: (_) {
-                            final bd = g.calculateBreakdown(
-                                taxableBase, activeTaxRates);
-                            final tot = g.calculateTotalTax(
-                                taxableBase, activeTaxRates);
+                            final Map<String, double> bd;
+                            final double tot;
+                            if (cartSnap.isTaxInclusive) {
+                              tot = eff > 0
+                                  ? Money.round2(
+                                      taxableBase * eff / (100.0 + eff))
+                                  : 0.0;
+                              final exTaxBase =
+                                  Money.clampNonNegative(taxableBase - tot);
+                              bd = Map<String, double>.from(
+                                g.calculateBreakdown(exTaxBase, activeTaxRates),
+                              );
+                              if (bd.isNotEmpty) {
+                                final sumBk = bd.values.fold<int>(
+                                    0, (s, v) => s + Money.toPaisa(v));
+                                final diff = Money.toPaisa(tot) - sumBk;
+                                if (diff != 0) {
+                                  final lastKey = bd.keys.last;
+                                  bd[lastKey] = Money.fromPaisa(
+                                      Money.toPaisa(bd[lastKey]!) + diff);
+                                }
+                              }
+                            } else {
+                              bd = g.calculateBreakdown(
+                                  taxableBase, activeTaxRates);
+                              tot = g.calculateTotalTax(
+                                  taxableBase, activeTaxRates);
+                            }
                             setDlgState(() {
                               chosenGroup = g;
                               chosenRate = null;
@@ -1433,9 +1474,14 @@ class PosOrderAdjustmentDialogs {
                               style: const TextStyle(fontSize: 11)),
                           selected: selected,
                           onSelected: (_) {
-                            final amt = double.parse(
-                                (taxableBase * (r.amount / 100.0))
-                                    .toStringAsFixed(2));
+                            final amt = cartSnap.isTaxInclusive
+                                ? (r.amount > 0
+                                    ? Money.round2(taxableBase *
+                                        r.amount /
+                                        (100.0 + r.amount))
+                                    : 0.0)
+                                : Money.round2(
+                                    taxableBase * (r.amount / 100.0));
                             setDlgState(() {
                               chosenGroup = null;
                               chosenRate = r;

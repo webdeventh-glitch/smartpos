@@ -8,6 +8,7 @@ import '../../services/localization_service.dart';
 import 'pos_power_dialogs.dart';
 import 'open_register_dialog.dart';
 import '../../utils/currency_formatter.dart';
+import '../../utils/input_validators.dart';
 
 class RegisterDetailsDialog extends StatefulWidget {
   final BusinessSettings settings;
@@ -60,11 +61,15 @@ class _RegisterDetailsDialogState extends State<RegisterDetailsDialog> {
   void _recalculateFromDenominations() {
     double total = 0.0;
     _denomControllers.forEach((val, ctrl) {
-      final count = int.tryParse(ctrl.text.trim()) ?? 0;
-      total += val * count;
+      final parsed = int.tryParse(ctrl.text.trim()) ?? 0;
+      if (parsed > 0) {
+        total += val * parsed;
+      }
     });
-    final coins = double.tryParse(_coinsController.text.trim()) ?? 0.0;
-    total += coins;
+    final coins = InputValidators.parseAmount(_coinsController.text);
+    if (coins > 0 && coins.isFinite) {
+      total += coins;
+    }
     setState(() {
       _closingCashController.text = total.toStringAsFixed(2);
     });
@@ -158,6 +163,7 @@ class _RegisterDetailsDialogState extends State<RegisterDetailsDialog> {
                       autofocus: true,
                       keyboardType:
                           const TextInputType.numberWithOptions(decimal: true),
+                      inputFormatters: InputValidators.currencyInputFormatters,
                       decoration: InputDecoration(
                         labelText: 'Amount ($currency) *',
                         border: OutlineInputBorder(
@@ -196,10 +202,9 @@ class _RegisterDetailsDialogState extends State<RegisterDetailsDialog> {
                   onPressed: isSubmitting
                       ? null
                       : () async {
-                          final amt =
-                              double.tryParse(amtCtrl.text.trim()) ?? 0.0;
+                          final amt = InputValidators.parseAmount(amtCtrl.text);
                           final reason = reasonCtrl.text.trim();
-                          if (amt <= 0) {
+                          if (amt <= 0 || !amt.isFinite) {
                             AppToast.of(context).showSnackBar(
                               const SnackBar(
                                 content: Text('Amount must be greater than 0.'),
@@ -265,10 +270,11 @@ class _RegisterDetailsDialogState extends State<RegisterDetailsDialog> {
   Future<void> _closeRegister() async {
     if (_register == null || _isClosing) return;
     final rawClosing = _closingCashController.text.trim();
-    final parsedClosing = double.tryParse(rawClosing);
-    if ((widget.settings.blindRegisterClosing && rawClosing.isEmpty) ||
-        (rawClosing.isNotEmpty &&
-            (parsedClosing == null || parsedClosing < 0))) {
+    final parsedClosing = double.tryParse(rawClosing.replaceAll(',', ''));
+    if (rawClosing.isEmpty ||
+        parsedClosing == null ||
+        !parsedClosing.isFinite ||
+        parsedClosing < 0) {
       AppToast.of(context).showSnackBar(
         const SnackBar(
           content: Text(
@@ -278,16 +284,43 @@ class _RegisterDetailsDialogState extends State<RegisterDetailsDialog> {
       );
       return;
     }
+    for (final entry in _denomControllers.entries) {
+      final raw = entry.value.text.trim();
+      if (raw.isEmpty) continue;
+      final count = int.tryParse(raw);
+      if (count == null || count < 0) {
+        AppToast.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+                'Invalid denomination count for ${entry.key}. Must be 0 or greater.'),
+            backgroundColor: Colors.red,
+          ),
+        );
+        return;
+      }
+    }
+    final rawCoins = _coinsController.text.trim();
+    final parsedCoins =
+        rawCoins.isEmpty ? 0.0 : double.tryParse(rawCoins.replaceAll(',', ''));
+    if (parsedCoins == null || !parsedCoins.isFinite || parsedCoins < 0) {
+      AppToast.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Coins / loose change amount must be 0 or greater.'),
+          backgroundColor: Colors.red,
+        ),
+      );
+      return;
+    }
     setState(() => _isClosing = true);
     try {
-      final closingAmount = parsedClosing ?? 0.0;
+      final closingAmount = parsedClosing;
       final closeNote = _closeNoteController.text.trim();
       final denomCounts = <int, int>{};
       for (final entry in _denomControllers.entries) {
         final count = int.tryParse(entry.value.text.trim()) ?? 0;
         if (count > 0) denomCounts[entry.key] = count;
       }
-      final coinsAmt = double.tryParse(_coinsController.text.trim()) ?? 0.0;
+      final coinsAmt = parsedCoins;
       final db = await DatabaseService.initialize();
       await db.closeRegister(
         _register!.id!,
@@ -353,8 +386,8 @@ class _RegisterDetailsDialogState extends State<RegisterDetailsDialog> {
       backgroundColor: isDark ? const Color(0xFF1E293B) : Colors.white,
       child: Container(
         width: 520,
-        constraints: BoxConstraints(
-            maxHeight: MediaQuery.of(context).size.height * 0.88),
+        constraints:
+            BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.88),
         padding: const EdgeInsets.all(24),
         child: _loading
             ? const Center(child: CircularProgressIndicator())
@@ -850,6 +883,8 @@ class _RegisterDetailsDialogState extends State<RegisterDetailsDialog> {
                                                         const TextInputType
                                                             .numberWithOptions(
                                                             decimal: true),
+                                                    inputFormatters: InputValidators
+                                                        .currencyInputFormatters,
                                                     style: TextStyle(
                                                         fontSize: 12,
                                                         color: isDark
@@ -898,6 +933,8 @@ class _RegisterDetailsDialogState extends State<RegisterDetailsDialog> {
                               keyboardType:
                                   const TextInputType.numberWithOptions(
                                       decimal: true),
+                              inputFormatters:
+                                  InputValidators.currencyInputFormatters,
                               onChanged: (_) => setState(() {}),
                               style: TextStyle(
                                   fontSize: 13,
@@ -933,9 +970,8 @@ class _RegisterDetailsDialogState extends State<RegisterDetailsDialog> {
                             // Discrepancy Live Status Banner (hidden in Blind Mode!)
                             if (!isBlindMode)
                               Builder(builder: (context) {
-                                final entered = double.tryParse(
-                                        _closingCashController.text.trim()) ??
-                                    0.0;
+                                final entered = InputValidators.parseAmount(
+                                    _closingCashController.text);
                                 final expected = expectedCash;
                                 final diff = entered - expected;
                                 final isMatch = diff.abs() < 0.01;
@@ -1152,6 +1188,7 @@ class _RegisterDetailsDialogState extends State<RegisterDetailsDialog> {
               child: TextField(
                 controller: _denomControllers[value],
                 keyboardType: TextInputType.number,
+                inputFormatters: InputValidators.integerFormatters,
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.bold,

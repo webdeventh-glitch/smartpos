@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../widgets/app_toast.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
+import 'package:pdf/widgets.dart' as pw;
 import '../models/models.dart';
 import '../widgets/native_print_dialog.dart';
 import 'app_logger.dart';
@@ -381,7 +382,7 @@ if (\$pdfDoc.PageCount -le 0) {
 \$landscapeOverride = $landscapeExpr
 if (\$null -ne \$landscapeOverride) {
   \$printDoc.DefaultPageSettings.Landscape = [bool]\$landscapeOverride
-} elseif (\$firstPage.Size.Width -gt \$firstPage.Size.Height) {
+} elseif (\$firstPage.Size.Width -gt 400 -and \$firstPage.Size.Width -gt \$firstPage.Size.Height) {
   \$printDoc.DefaultPageSettings.Landscape = \$true
 }
 \$firstPage.Dispose()
@@ -684,9 +685,9 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
         customerPreviousBalance: customerPreviousBalance,
       );
     }
-    final is58mm = paperSize == '58mm';
+    final is58mm = paperSize.contains('58mm') || paperSize.contains('58 mm');
     final estimatedHeightMm =
-        (115 + ((sale.items?.length ?? 0) * 14)).clamp(120, 297);
+        (115 + ((sale.items?.length ?? 0) * 14)).clamp(120, 3000);
     final pageSizeCss =
         is58mm ? '58mm ${estimatedHeightMm}mm' : '80mm ${estimatedHeightMm}mm';
     final maxWidthCss = is58mm ? '52mm' : '74mm';
@@ -885,13 +886,10 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
       ''' : ''}
     </table>
 
-    <!-- Barcode & QR Code simulation -->
-    ${settings.showBarcodeOnReceipt ? '''
+    <!-- Real Scannable SVG Code 128 Barcode -->
+    ${settings.showBarcodeOnReceipt && sale.invoiceNo.trim().isNotEmpty ? '''
       <div class="barcode-box">
-        <div style="display:inline-block; border-left: 2px solid #000; border-right: 2px solid #000; padding: 2px 8px; font-weight:bold;">
-          ||| |||| | ||||| ||| || ||||
-        </div>
-        <div style="font-size: 10px; letter-spacing: 1px;">*${_escape(sale.invoiceNo)}*</div>
+        ${pw.Barcode.code128().toSvg(sale.invoiceNo.trim(), width: is58mm ? 160 : 210, height: 36, drawText: true, fontHeight: 10)}
       </div>
     ''' : ''}
 
@@ -1509,6 +1507,7 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
     required Sale sale,
     required BusinessSettings settings,
     double? customerPreviousBalance,
+    String? customerAddress,
   }) {
     final cur = settings.currencySymbol;
     final items = sale.items ?? [];
@@ -1760,7 +1759,7 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
         <div class="meta-row"><span class="meta-label">INVOICE NO:</span><span class="meta-val">${_escape(sale.invoiceNo)}</span></div>
         <div class="meta-row"><span class="meta-label">PARTY CODE:</span><span class="meta-val">${sale.customerId ?? 1}</span></div>
         <div class="meta-row"><span class="meta-label">PARTY NAME:</span><span class="meta-val bold">${_escape(sale.customerName)}</span></div>
-        <div class="meta-row"><span class="meta-label">ADDRESS:</span><span class="meta-val">${_escape(settings.address.split(',').first)}</span></div>
+        <div class="meta-row"><span class="meta-label">ADDRESS:</span><span class="meta-val">${_escape((customerAddress != null && customerAddress.trim().isNotEmpty) ? customerAddress.trim() : (isWalkIn ? 'Walk-in Counter' : '-'))}</span></div>
       </div>
       <div class="meta-col">
         <div class="meta-row"><span class="meta-label">DATE:</span><span class="meta-val">${_escape(dateStr)}</span></div>
@@ -1792,7 +1791,7 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
     <!-- Subtotals Row -->
     <div class="subtotals-bar">
       <div>
-        ${(settings.enableTax && ((settings.isTaxEnabled && settings.showTaxBreakdownOnReceipt) || sale.taxAmount > 0)) ? (sale.taxAmount > 0 ? (sale.taxBreakdownMap.isNotEmpty ? 'Tax Breakdown: ${sale.taxBreakdownMap.entries.map((e) => '${_escape(e.key)} (${CurrencyFormatter.exact((e.value).toDouble(), currency: cur)})').join(' + ')} = <b>${CurrencyFormatter.exact((sale.taxAmount).toDouble(), currency: cur)}</b>' : (settings.isPharmacy ? 'Advance Tax Under Section(236H)= 0.50% &nbsp;&nbsp;&nbsp; ${CurrencyFormatter.exact((sale.taxAmount).toDouble(), currency: cur)}' : 'Tax Amount: ${CurrencyFormatter.exact((sale.taxAmount).toDouble(), currency: cur)}')) : 'Tax: Exempt (0.00%)') : ''}${sale.discount > 0 ? ' &nbsp;|&nbsp; Discount: -${CurrencyFormatter.exact((sale.discount).toDouble(), currency: cur)}' : ''}${sale.shipping > 0 ? ' &nbsp;|&nbsp; Shipping: +${CurrencyFormatter.exact((sale.shipping).toDouble(), currency: cur)}' : ''}
+        ${(settings.enableTax && ((settings.isTaxEnabled && settings.showTaxBreakdownOnReceipt) || sale.taxAmount > 0)) ? (sale.taxAmount > 0 ? (sale.taxBreakdownMap.isNotEmpty ? 'Tax Breakdown: ${sale.taxBreakdownMap.entries.map((e) => '${_escape(e.key)} (${CurrencyFormatter.exact((e.value).toDouble(), currency: cur)})').join(' + ')} = <b>${CurrencyFormatter.exact((sale.taxAmount).toDouble(), currency: cur)}</b>' : 'Tax${sale.taxRate > 0 ? ' (${sale.taxRate.toStringAsFixed(sale.taxRate == sale.taxRate.roundToDouble() ? 0 : 2)}%)' : ''}: <b>${CurrencyFormatter.exact((sale.taxAmount).toDouble(), currency: cur)}</b>') : 'Tax: Exempt (0.00%)') : ''}${sale.discount > 0 ? ' &nbsp;|&nbsp; Discount: -${CurrencyFormatter.exact((sale.discount).toDouble(), currency: cur)}' : ''}${sale.shipping > 0 ? ' &nbsp;|&nbsp; Shipping: +${CurrencyFormatter.exact((sale.shipping).toDouble(), currency: cur)}' : ''}
       </div>
       <div>
         TOTAL : <span style="font-size: 13px; font-weight: 900;">${CurrencyFormatter.exact((sale.totalAmount).toDouble(), currency: cur)}</span>

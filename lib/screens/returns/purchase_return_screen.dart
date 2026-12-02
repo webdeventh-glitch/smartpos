@@ -7,6 +7,7 @@ import '../../services/localization_service.dart';
 import '../../widgets/searchable_select_dialog.dart';
 import '../../widgets/smart_menu_dropdown.dart';
 import '../../utils/currency_formatter.dart';
+import '../../utils/input_validators.dart';
 
 class PurchaseReturnScreen extends StatefulWidget {
   final BusinessSettings settings;
@@ -27,8 +28,10 @@ class PurchaseReturnScreen extends StatefulWidget {
 class _PurchaseReturnLine {
   final int productId;
   final int? variationId;
+  final String? variationName;
   final String productName;
   final String sku;
+  final String batchNumber;
   final double purchasedQty;
   final double unitMultiplier;
   final String unitName;
@@ -39,8 +42,10 @@ class _PurchaseReturnLine {
   _PurchaseReturnLine({
     required this.productId,
     this.variationId,
+    this.variationName,
     required this.productName,
     required this.sku,
+    this.batchNumber = '',
     required this.purchasedQty,
     this.unitMultiplier = 1.0,
     this.unitName = 'Pc',
@@ -113,8 +118,10 @@ class _PurchaseReturnScreenState extends State<PurchaseReturnScreen> {
         _parentLines.add(_PurchaseReturnLine(
           productId: pid,
           variationId: vid,
+          variationName: raw['variation_name']?.toString(),
           productName: raw['product_name']?.toString() ?? 'Product',
           sku: raw['sku']?.toString() ?? '',
+          batchNumber: raw['batch_number']?.toString() ?? '',
           purchasedQty: qty,
           unitMultiplier: mult > 0 ? mult : 1.0,
           unitName: raw['unit_name']?.toString().isNotEmpty == true
@@ -143,12 +150,24 @@ class _PurchaseReturnScreenState extends State<PurchaseReturnScreen> {
     final itemsToReturn = <PurchaseReturnItem>[];
     for (final l in _parentLines) {
       if (l.returnQty <= 0) continue;
+      if (l.returnQty > l.purchasedQty + 0.0001) {
+        AppToast.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+                'Return quantity for "${l.productName}" cannot exceed purchased quantity (${l.purchasedQty}).'),
+            backgroundColor: const Color(0xFFDC2626),
+          ),
+        );
+        return;
+      }
       itemsToReturn.add(PurchaseReturnItem(
         returnId: 0,
         productId: l.productId,
         variationId: l.variationId,
+        variationName: l.variationName,
         productName: l.productName,
         sku: l.sku,
+        batchNumber: l.batchNumber,
         quantity: l.returnQty,
         unitMultiplier: l.unitMultiplier,
         unitPrice: l.unitCost,
@@ -243,8 +262,8 @@ class _PurchaseReturnScreenState extends State<PurchaseReturnScreen> {
         builder: (ctx) => StatefulBuilder(
           builder: (ctx, setDlgState) {
             final isDark = Theme.of(ctx).brightness == Brightness.dark;
-            final qty = double.tryParse(qtyCtrl.text.trim()) ?? 1.0;
-            final price = double.tryParse(priceCtrl.text.trim()) ?? 0.0;
+            final qty = InputValidators.parseAmount(qtyCtrl.text);
+            final price = InputValidators.parseAmount(priceCtrl.text);
             final total = qty * price;
             final currency = widget.settings.currencySymbol;
 
@@ -563,6 +582,17 @@ class _PurchaseReturnScreenState extends State<PurchaseReturnScreen> {
                                                 'Debit note $nextRef issued successfully!'),
                                             backgroundColor:
                                                 const Color(0xFF10B981)),
+                                      );
+                                    }
+                                  } catch (e) {
+                                    if (mounted) {
+                                      messenger.showSnackBar(
+                                        SnackBar(
+                                          content: Text(
+                                              'Purchase Return failed: $e'),
+                                          backgroundColor:
+                                              const Color(0xFFDC2626),
+                                        ),
                                       );
                                     }
                                   } finally {
@@ -891,29 +921,25 @@ class _PurchaseReturnScreenState extends State<PurchaseReturnScreen> {
                             ),
                             const SizedBox(width: 14),
                             Expanded(
-                              child: DropdownButtonFormField<String>(
-                                initialValue: _parentRefundMethod,
+                              child: SmartMenuDropdown<String>(
+                                value: _parentRefundMethod,
                                 decoration: const InputDecoration(
                                   labelText: 'Refund Settlement',
                                   border: OutlineInputBorder(),
                                   isDense: true,
                                 ),
                                 items: const [
-                                  DropdownMenuItem(
-                                      value: 'credit_note',
-                                      child: Text('Deduct Supplier Balance')),
-                                  DropdownMenuItem(
-                                      value: 'cash',
-                                      child: Text('Cash Refund')),
-                                  DropdownMenuItem(
-                                      value: 'bank_transfer',
-                                      child: Text('Bank Transfer')),
+                                  'credit_note',
+                                  'cash',
+                                  'bank_transfer',
                                 ],
-                                onChanged: (v) {
-                                  if (v != null) {
-                                    setState(() => _parentRefundMethod = v);
-                                  }
+                                labelBuilder: (v) => switch (v) {
+                                  'cash' => 'Cash Refund',
+                                  'bank_transfer' => 'Bank Transfer',
+                                  _ => 'Deduct Supplier Balance',
                                 },
+                                onChanged: (v) =>
+                                    setState(() => _parentRefundMethod = v),
                               ),
                             ),
                             const SizedBox(width: 18),
@@ -1016,29 +1042,33 @@ class _PurchaseReturnScreenState extends State<PurchaseReturnScreen> {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      PosLocalization.tr('Purchase Returns & Debit Notes'),
-                      style: TextStyle(
-                        fontSize: 22,
-                        fontWeight: FontWeight.w900,
-                        color: isDark ? Colors.white : const Color(0xFF0F172A),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        PosLocalization.tr('Purchase Returns & Debit Notes'),
+                        style: TextStyle(
+                          fontSize: 22,
+                          fontWeight: FontWeight.w900,
+                          color:
+                              isDark ? Colors.white : const Color(0xFF0F172A),
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      PosLocalization.tr(
-                          'Return near-expiry, damaged or recall medicines back to distributors and debit vendor balance'),
-                      style: TextStyle(
-                          fontSize: 12,
-                          color: isDark
-                              ? const Color(0xFF94A3B8)
-                              : const Color(0xFF64748B)),
-                    ),
-                  ],
+                      const SizedBox(height: 4),
+                      Text(
+                        PosLocalization.tr(
+                            'Return near-expiry, damaged or recall medicines back to distributors and debit vendor balance'),
+                        style: TextStyle(
+                            fontSize: 12,
+                            color: isDark
+                                ? const Color(0xFF94A3B8)
+                                : const Color(0xFF64748B)),
+                      ),
+                    ],
+                  ),
                 ),
+                const SizedBox(width: 12),
                 ElevatedButton.icon(
                   style: ElevatedButton.styleFrom(
                     backgroundColor: const Color(0xFF2563EB),

@@ -45,48 +45,169 @@ Sony WH-1000XM5,Electronics,Sony,Pc,ELEC-503,260.00,20,312.00,10,2''';
     super.dispose();
   }
 
-  static List<String> _parseCsvLine(String line) {
-    final fields = <String>[];
-    final buf = StringBuffer();
-    bool inQuotes = false;
-    for (int i = 0; i < line.length; i++) {
-      final ch = line[i];
+  static String _detectDelimiter(String content) {
+    final firstLine = content.split('\n').firstWhere(
+          (l) => l.trim().isNotEmpty,
+          orElse: () => '',
+        );
+    int commas = 0, tabs = 0, semis = 0;
+    bool inQ = false;
+    for (int i = 0; i < firstLine.length; i++) {
+      final ch = firstLine[i];
       if (ch == '"') {
-        if (inQuotes && i + 1 < line.length && line[i + 1] == '"') {
-          buf.write('"');
-          i++;
-        } else {
-          inQuotes = !inQuotes;
-        }
-      } else if (ch == ',' && !inQuotes) {
-        fields.add(buf.toString().trim());
-        buf.clear();
-      } else {
-        buf.write(ch);
+        inQ = !inQ;
+      } else if (!inQ) {
+        if (ch == ',') commas++;
+        if (ch == '\t') tabs++;
+        if (ch == ';') semis++;
       }
     }
-    fields.add(buf.toString().trim());
-    return fields;
+    if (tabs > commas && tabs >= semis) return '\t';
+    if (semis > commas && semis > tabs) return ';';
+    return ',';
+  }
+
+  /// RFC-4180 compliant multi-line CSV parser supporting quoted newlines, escaped quotes,
+  /// UTF-8 BOM stripping, and `,` / `\t` / `;` delimiter auto-detection.
+  static List<List<String>> _parseCsvRecords(String raw) {
+    var text = raw;
+    if (text.startsWith('\uFEFF')) {
+      text = text.substring(1);
+    }
+    text = text.replaceAll('\r\n', '\n').replaceAll('\r', '\n');
+    final delim = _detectDelimiter(text);
+    final records = <List<String>>[];
+    var row = <String>[];
+    final buf = StringBuffer();
+    bool inQuotes = false;
+
+    for (int i = 0; i < text.length; i++) {
+      final ch = text[i];
+      if (inQuotes) {
+        if (ch == '"') {
+          if (i + 1 < text.length && text[i + 1] == '"') {
+            buf.write('"');
+            i++;
+          } else {
+            inQuotes = false;
+          }
+        } else {
+          buf.write(ch);
+        }
+      } else {
+        if (ch == '"') {
+          inQuotes = true;
+        } else if (ch == delim) {
+          row.add(buf.toString().trim());
+          buf.clear();
+        } else if (ch == '\n') {
+          row.add(buf.toString().trim());
+          buf.clear();
+          if (row.any((cell) => cell.isNotEmpty)) {
+            records.add(row);
+          }
+          row = <String>[];
+        } else {
+          buf.write(ch);
+        }
+      }
+    }
+    row.add(buf.toString().trim());
+    if (row.any((cell) => cell.isNotEmpty)) {
+      records.add(row);
+    }
+    return records;
+  }
+
+  static String _canonicalHeaderKey(String raw) {
+    final norm = raw.trim().toLowerCase().replaceAll(RegExp(r'[\s_\-]+'), ' ');
+    switch (norm) {
+      case 'product name':
+      case 'name':
+      case 'item name':
+      case 'title':
+      case 'product':
+        return 'Product Name';
+      case 'category':
+      case 'category name':
+      case 'cat':
+        return 'Category';
+      case 'brand':
+      case 'brand name':
+      case 'manufacturer':
+      case 'company':
+        return 'Brand';
+      case 'unit':
+      case 'uom':
+      case 'unit name':
+        return 'Unit';
+      case 'sku':
+      case 'item code':
+      case 'product code':
+      case 'code':
+        return 'SKU';
+      case 'barcode':
+      case 'bar code':
+      case 'ean':
+      case 'upc':
+      case 'gtin':
+        return 'Barcode';
+      case 'purchase price':
+      case 'cost price':
+      case 'cost':
+      case 'buy price':
+      case 'unit cost':
+        return 'Purchase Price';
+      case 'margin %':
+      case 'margin':
+      case 'profit %':
+      case 'profit margin':
+        return 'Margin %';
+      case 'selling price':
+      case 'sale price':
+      case 'retail price':
+      case 'price':
+      case 'mrp':
+        return 'Selling Price';
+      case 'opening stock':
+      case 'stock':
+      case 'quantity':
+      case 'qty':
+      case 'stock quantity':
+        return 'Opening Stock';
+      case 'alert qty':
+      case 'alert quantity':
+      case 'reorder level':
+      case 'min stock':
+        return 'Alert Qty';
+      default:
+        return raw.trim();
+    }
+  }
+
+  static double? _parseNumericCell(String? raw) {
+    if (raw == null) return null;
+    final cleaned =
+        raw.replaceAll(',', '').replaceAll(RegExp(r'[^0-9.\-]'), '').trim();
+    if (cleaned.isEmpty) return null;
+    final parsed = double.tryParse(cleaned);
+    if (parsed == null || !parsed.isFinite) return null;
+    return parsed;
   }
 
   void _parseCsv(String content) {
-    final lines = content
-        .replaceAll('\r\n', '\n')
-        .replaceAll('\r', '\n')
-        .trim()
-        .split('\n');
-    if (lines.length <= 1) {
+    final records = _parseCsvRecords(content);
+    if (records.length <= 1) {
       setState(() => _parsedRows = []);
       return;
     }
 
-    final headers = _parseCsvLine(lines.first);
+    final headers = records.first.map(_canonicalHeaderKey).toList();
     final List<Map<String, String>> rows = [];
 
-    for (int i = 1; i < lines.length; i++) {
-      final line = lines[i].trim();
-      if (line.isEmpty) continue;
-      final values = _parseCsvLine(line);
+    for (int i = 1; i < records.length; i++) {
+      final values = records[i];
+      if (values.every((v) => v.isEmpty)) continue;
       final map = <String, String>{};
       for (int j = 0; j < headers.length; j++) {
         map[headers[j]] = j < values.length ? values[j] : '';
@@ -111,70 +232,121 @@ Sony WH-1000XM5,Electronics,Sony,Pc,ELEC-503,260.00,20,312.00,10,2''';
       final db = await DatabaseService.initialize();
       final cats = await db.getCategories();
       final brs = await db.getBrands();
+      final catByName = <String, Category>{
+        for (final c in cats) c.name.trim().toLowerCase(): c,
+      };
+      final brandByName = <String, Brand>{
+        for (final b in brs) b.name.trim().toLowerCase(): b,
+      };
 
-      int importedCount = 0;
-      for (var row in _parsedRows) {
-        final name = row['Product Name'] ?? '';
-        if (name.trim().isEmpty) continue;
-
+      // Pre-create any missing categories/brands before atomic product insert
+      for (final row in _parsedRows) {
+        final name = (row['Product Name'] ?? '').trim();
+        if (name.isEmpty) continue;
         final catName = (row['Category']?.trim().isNotEmpty == true)
             ? row['Category']!.trim()
             : 'General';
+        final catKey = catName.toLowerCase();
+        if (!catByName.containsKey(catKey)) {
+          final catCode = catName
+              .replaceAll(RegExp(r'[^A-Za-z0-9]'), '')
+              .toUpperCase()
+              .padRight(3, 'X')
+              .substring(0, 3);
+          final newCatId = await db.addCategory(Category(
+            name: catName,
+            code: catCode,
+          ));
+          catByName[catKey] =
+              Category(id: newCatId, name: catName, code: catCode);
+        }
         final brandName = (row['Brand']?.trim().isNotEmpty == true)
             ? row['Brand']!.trim()
             : 'Standard';
-        final unit = (row['Unit']?.trim().isNotEmpty == true)
-            ? row['Unit']!.trim()
-            : 'Pc';
-        final sku = (row['SKU']?.trim().isNotEmpty == true)
-            ? row['SKU']!.trim()
-            : 'IMP-${Random().nextInt(99999)}';
-        final purchase =
-            (double.tryParse((row['Purchase Price'] ?? '').trim()) ?? 0.0)
-                .clamp(0.0, double.infinity);
-        final marginPct = double.tryParse((row['Margin %'] ?? '').trim()) ??
-            widget.settings.defaultProfitPercent;
-        final rawSell = double.tryParse((row['Selling Price'] ?? '').trim());
-        final sell = (rawSell != null && rawSell > 0)
-            ? rawSell
-            : double.parse(
-                (purchase * (1.0 + (marginPct / 100.0))).toStringAsFixed(2));
-        // Blank Opening Stock defaults strictly to 0.0 (never inject 10.0 phantom units)
-        final stock =
-            (double.tryParse((row['Opening Stock'] ?? '').trim()) ?? 0.0)
-                .clamp(0.0, double.infinity);
-        final alert = (double.tryParse((row['Alert Qty'] ?? '').trim()) ?? 5.0)
-            .clamp(0.0, double.infinity);
-
-        final cat = cats
-            .where((c) => c.name.toLowerCase() == catName.toLowerCase())
-            .firstOrNull;
-        final brand = brs
-            .where((b) => b.name.toLowerCase() == brandName.toLowerCase())
-            .firstOrNull;
-
-        final product = Product(
-          name: name,
-          sku: sku,
-          barcode: sku,
-          type: 'single',
-          barcodeType: 'Code 128',
-          categoryId: cat?.id,
-          categoryName: catName,
-          brandId: brand?.id,
-          brandName: brandName,
-          unit: unit,
-          purchasePrice: purchase,
-          sellingPrice: sell,
-          stockQuantity: stock,
-          alertQuantity: alert,
-          imageColor: '#4F46E5',
-        );
-
-        await db.insertProduct(product);
-        importedCount++;
+        final brandKey = brandName.toLowerCase();
+        if (!brandByName.containsKey(brandKey)) {
+          final newBrandId = await db.addBrand(Brand(name: brandName));
+          brandByName[brandKey] = Brand(id: newBrandId, name: brandName);
+        }
       }
 
+      int importedCount = 0;
+      final rng = Random();
+      final nowStr = DateTime.now().toIso8601String();
+      await db.db.transaction((txn) async {
+        for (var row in _parsedRows) {
+          final name = (row['Product Name'] ?? '').trim();
+          if (name.isEmpty) continue;
+
+          final catName = (row['Category']?.trim().isNotEmpty == true)
+              ? row['Category']!.trim()
+              : 'General';
+          final brandName = (row['Brand']?.trim().isNotEmpty == true)
+              ? row['Brand']!.trim()
+              : 'Standard';
+          final unit = (row['Unit']?.trim().isNotEmpty == true)
+              ? row['Unit']!.trim()
+              : 'Pc';
+          final sku = (row['SKU']?.trim().isNotEmpty == true)
+              ? row['SKU']!.trim()
+              : 'IMP-${10000 + rng.nextInt(89999)}';
+          final barcode = (row['Barcode']?.trim().isNotEmpty == true)
+              ? row['Barcode']!.trim()
+              : sku;
+          final purchase = (_parseNumericCell(row['Purchase Price']) ?? 0.0)
+              .clamp(0.0, double.infinity);
+          final marginPct = _parseNumericCell(row['Margin %']) ??
+              widget.settings.defaultProfitPercent;
+          final rawSell = _parseNumericCell(row['Selling Price']);
+          final sell = (rawSell != null && rawSell > 0)
+              ? rawSell
+              : double.parse(
+                  (purchase * (1.0 + (marginPct / 100.0))).toStringAsFixed(2));
+          // Blank Opening Stock defaults strictly to 0.0 (never inject phantom units)
+          final stock = (_parseNumericCell(row['Opening Stock']) ?? 0.0)
+              .clamp(0.0, double.infinity);
+          final alert = (_parseNumericCell(row['Alert Qty']) ?? 5.0)
+              .clamp(0.0, double.infinity);
+
+          final cat = catByName[catName.toLowerCase()];
+          final brand = brandByName[brandName.toLowerCase()];
+
+          final product = Product(
+            name: name,
+            sku: sku,
+            barcode: barcode,
+            type: 'single',
+            barcodeType: widget.settings.defaultBarcodeType.isNotEmpty
+                ? widget.settings.defaultBarcodeType
+                : 'Code 128',
+            categoryId: cat?.id,
+            categoryName: catName,
+            brandId: brand?.id,
+            brandName: brandName,
+            unit: unit,
+            purchasePrice: purchase,
+            sellingPrice: sell,
+            stockQuantity: stock,
+            alertQuantity: alert,
+            imageColor: '#4F46E5',
+          );
+
+          final prodId = await txn.insert('products', product.toMap());
+          if (stock > 0) {
+            await txn.insert('product_locations', {
+              'product_id': prodId,
+              'location_id': 1,
+              'qty_available': stock,
+              'updated_at': nowStr,
+            });
+          }
+          importedCount++;
+        }
+      });
+      db.invalidateReportCache();
+      db.triggerAsyncMySqlSync();
+
+      if (!mounted) return;
       setState(() {
         _isImporting = false;
         _isSuccess = true;
@@ -186,6 +358,7 @@ Sony WH-1000XM5,Electronics,Sony,Pc,ELEC-503,260.00,20,312.00,10,2''';
         Future.delayed(const Duration(seconds: 1), widget.onImportSuccess!);
       }
     } catch (e) {
+      if (!mounted) return;
       setState(() {
         _isImporting = false;
         _isSuccess = false;

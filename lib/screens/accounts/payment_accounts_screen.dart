@@ -507,6 +507,14 @@ class _PaymentAccountsScreenState extends State<PaymentAccountsScreen>
     final noteCtrl = TextEditingController();
     bool isSubmitting = false;
     final currency = widget.settings.currencySymbol;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final dlgBg = isDark ? const Color(0xFF1E293B) : Colors.white;
+    final inputBg = isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC);
+    final borderCol =
+        isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0);
+    final textPrimary = isDark ? Colors.white : const Color(0xFF0F172A);
+    final textSecondary =
+        isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B);
 
     try {
       await showDialog<void>(
@@ -519,8 +527,9 @@ class _PaymentAccountsScreenState extends State<PaymentAccountsScreen>
             child: Container(
               width: 500,
               decoration: BoxDecoration(
-                color: Colors.white,
+                color: dlgBg,
                 borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: borderCol),
                 boxShadow: const [
                   BoxShadow(
                       color: Color(0x1F000000),
@@ -535,16 +544,18 @@ class _PaymentAccountsScreenState extends State<PaymentAccountsScreen>
                   // Header
                   Container(
                     padding: const EdgeInsets.fromLTRB(22, 18, 16, 16),
-                    decoration: const BoxDecoration(
-                        border: Border(
-                            bottom: BorderSide(color: Color(0xFFF1F5F9)))),
+                    decoration: BoxDecoration(
+                        border: Border(bottom: BorderSide(color: borderCol))),
                     child: Row(
                       children: [
                         Container(
                           width: 40,
                           height: 40,
                           decoration: BoxDecoration(
-                              color: const Color(0xFFECFDF5),
+                              color: isDark
+                                  ? const Color(0xFF064E3B)
+                                      .withValues(alpha: 0.45)
+                                  : const Color(0xFFECFDF5),
                               borderRadius: BorderRadius.circular(10)),
                           child: const Icon(Icons.sync_alt_rounded,
                               color: Color(0xFF059669), size: 22),
@@ -557,22 +568,22 @@ class _PaymentAccountsScreenState extends State<PaymentAccountsScreen>
                               Text(
                                   PosLocalization.tr(
                                       'Transfer Funds Between Accounts'),
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                       fontSize: 17,
                                       fontWeight: FontWeight.w800,
-                                      color: Color(0xFF0F172A))),
+                                      color: textPrimary)),
                               const SizedBox(height: 2),
                               Text(
                                   PosLocalization.tr(
                                       'Double-entry bookkeeping between drawers and banks'),
-                                  style: const TextStyle(
-                                      fontSize: 12, color: Color(0xFF64748B))),
+                                  style: TextStyle(
+                                      fontSize: 12, color: textSecondary)),
                             ],
                           ),
                         ),
                         IconButton(
-                          icon: const Icon(Icons.close_rounded,
-                              size: 20, color: Color(0xFF94A3B8)),
+                          icon: Icon(Icons.close_rounded,
+                              size: 20, color: textSecondary),
                           onPressed: () => Navigator.pop(ctx),
                         ),
                       ],
@@ -626,30 +637,32 @@ class _PaymentAccountsScreenState extends State<PaymentAccountsScreen>
                           controller: amountCtrl,
                           keyboardType: const TextInputType.numberWithOptions(
                               decimal: true),
-                          style: const TextStyle(
-                              fontSize: 14, fontWeight: FontWeight.bold),
+                          inputFormatters:
+                              InputValidators.currencyInputFormatters,
+                          style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.bold,
+                              color: textPrimary),
                           decoration: InputDecoration(
                             isDense: true,
                             prefixText: '$currency ',
                             contentPadding: const EdgeInsets.symmetric(
                                 horizontal: 14, vertical: 12),
                             filled: true,
-                            fillColor: const Color(0xFFF8FAFC),
+                            fillColor: inputBg,
                             border: OutlineInputBorder(
                                 borderRadius: BorderRadius.circular(8),
-                                borderSide:
-                                    const BorderSide(color: Color(0xFFCBD5E1))),
+                                borderSide: BorderSide(color: borderCol)),
                             enabledBorder: OutlineInputBorder(
                                 borderRadius: BorderRadius.circular(8),
-                                borderSide:
-                                    const BorderSide(color: Color(0xFFE2E8F0))),
+                                borderSide: BorderSide(color: borderCol)),
                           ),
                         ),
                         const SizedBox(height: 14),
                         _fieldLabel('Reference Note / Reason'),
                         TextField(
                           controller: noteCtrl,
-                          style: const TextStyle(fontSize: 13),
+                          style: TextStyle(fontSize: 13, color: textPrimary),
                           decoration: InputDecoration(
                             hintText: PosLocalization.tr(
                                 'e.g. Daily cash register deposit to bank...'),
@@ -657,15 +670,13 @@ class _PaymentAccountsScreenState extends State<PaymentAccountsScreen>
                             contentPadding: const EdgeInsets.symmetric(
                                 horizontal: 14, vertical: 12),
                             filled: true,
-                            fillColor: const Color(0xFFF8FAFC),
+                            fillColor: inputBg,
                             border: OutlineInputBorder(
                                 borderRadius: BorderRadius.circular(8),
-                                borderSide:
-                                    const BorderSide(color: Color(0xFFCBD5E1))),
+                                borderSide: BorderSide(color: borderCol)),
                             enabledBorder: OutlineInputBorder(
                                 borderRadius: BorderRadius.circular(8),
-                                borderSide:
-                                    const BorderSide(color: Color(0xFFE2E8F0))),
+                                borderSide: BorderSide(color: borderCol)),
                           ),
                         ),
                       ],
@@ -675,20 +686,20 @@ class _PaymentAccountsScreenState extends State<PaymentAccountsScreen>
                   // Footer
                   Container(
                     padding: const EdgeInsets.fromLTRB(22, 14, 22, 18),
-                    decoration: const BoxDecoration(
-                      color: Color(0xFFF8FAFC),
-                      borderRadius:
-                          BorderRadius.vertical(bottom: Radius.circular(16)),
-                      border: Border(top: BorderSide(color: Color(0xFFE2E8F0))),
+                    decoration: BoxDecoration(
+                      color: inputBg,
+                      borderRadius: const BorderRadius.vertical(
+                          bottom: Radius.circular(16)),
+                      border: Border(top: BorderSide(color: borderCol)),
                     ),
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.end,
                       children: [
                         OutlinedButton(
                           style: OutlinedButton.styleFrom(
-                            backgroundColor: Colors.white,
-                            foregroundColor: const Color(0xFF475569),
-                            side: const BorderSide(color: Color(0xFFCBD5E1)),
+                            backgroundColor: dlgBg,
+                            foregroundColor: textSecondary,
+                            side: BorderSide(color: borderCol),
                             padding: const EdgeInsets.symmetric(
                                 horizontal: 18, vertical: 12),
                             shape: RoundedRectangleBorder(
@@ -727,10 +738,17 @@ class _PaymentAccountsScreenState extends State<PaymentAccountsScreen>
                                     return;
                                   }
 
-                                  final amount =
-                                      double.tryParse(amountCtrl.text.trim()) ??
-                                          0.0;
-                                  if (amount <= 0) return;
+                                  final amount = InputValidators.parseAmount(
+                                      amountCtrl.text);
+                                  if (amount <= 0 || !amount.isFinite) {
+                                    AppToast.of(context).showSnackBar(
+                                      const SnackBar(
+                                          content: Text(
+                                              'Please enter a valid transfer amount greater than 0.'),
+                                          backgroundColor: Colors.red),
+                                    );
+                                    return;
+                                  }
 
                                   setDlgState(() => isSubmitting = true);
                                   try {
@@ -757,6 +775,15 @@ class _PaymentAccountsScreenState extends State<PaymentAccountsScreen>
                                               'Transferred ${CurrencyFormatter.exact((amount).toDouble(), currency: currency)} from ${fromAcc.name} to ${toAcc.name}!'),
                                           backgroundColor:
                                               const Color(0xFF10B981),
+                                        ),
+                                      );
+                                    }
+                                  } catch (e) {
+                                    if (mounted) {
+                                      AppToast.of(context).showSnackBar(
+                                        SnackBar(
+                                          content: Text('Transfer failed: $e'),
+                                          backgroundColor: Colors.red,
                                         ),
                                       );
                                     }
@@ -788,6 +815,14 @@ class _PaymentAccountsScreenState extends State<PaymentAccountsScreen>
     String paymentMethod = 'cash';
     bool isSubmitting = false;
     final currency = widget.settings.currencySymbol;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final dlgBg = isDark ? const Color(0xFF1E293B) : Colors.white;
+    final inputBg = isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC);
+    final borderCol =
+        isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0);
+    final textPrimary = isDark ? Colors.white : const Color(0xFF0F172A);
+    final textSecondary =
+        isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B);
 
     try {
       await showDialog<void>(
@@ -800,8 +835,9 @@ class _PaymentAccountsScreenState extends State<PaymentAccountsScreen>
             child: Container(
               width: 480,
               decoration: BoxDecoration(
-                color: Colors.white,
+                color: dlgBg,
                 borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: borderCol),
                 boxShadow: const [
                   BoxShadow(
                       color: Color(0x1F000000),
@@ -815,16 +851,18 @@ class _PaymentAccountsScreenState extends State<PaymentAccountsScreen>
                 children: [
                   Container(
                     padding: const EdgeInsets.fromLTRB(22, 18, 16, 16),
-                    decoration: const BoxDecoration(
-                        border: Border(
-                            bottom: BorderSide(color: Color(0xFFF1F5F9)))),
+                    decoration: BoxDecoration(
+                        border: Border(bottom: BorderSide(color: borderCol))),
                     child: Row(
                       children: [
                         Container(
                           width: 40,
                           height: 40,
                           decoration: BoxDecoration(
-                              color: const Color(0xFFECFDF5),
+                              color: isDark
+                                  ? const Color(0xFF064E3B)
+                                      .withValues(alpha: 0.45)
+                                  : const Color(0xFFECFDF5),
                               borderRadius: BorderRadius.circular(10)),
                           child: const Icon(Icons.arrow_downward_rounded,
                               color: Color(0xFF059669), size: 22),
@@ -835,21 +873,21 @@ class _PaymentAccountsScreenState extends State<PaymentAccountsScreen>
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text('Deposit Funds into ${acc.name}',
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                       fontSize: 16,
                                       fontWeight: FontWeight.w800,
-                                      color: Color(0xFF0F172A))),
+                                      color: textPrimary)),
                               const SizedBox(height: 2),
                               Text(
                                   'Current Balance: ${CurrencyFormatter.exact((acc.currentBalance).toDouble(), currency: currency)}',
-                                  style: const TextStyle(
-                                      fontSize: 12, color: Color(0xFF64748B))),
+                                  style: TextStyle(
+                                      fontSize: 12, color: textSecondary)),
                             ],
                           ),
                         ),
                         IconButton(
-                          icon: const Icon(Icons.close_rounded,
-                              size: 20, color: Color(0xFF94A3B8)),
+                          icon: Icon(Icons.close_rounded,
+                              size: 20, color: textSecondary),
                           onPressed: () => Navigator.pop(ctx),
                         ),
                       ],
@@ -866,21 +904,24 @@ class _PaymentAccountsScreenState extends State<PaymentAccountsScreen>
                           controller: amountCtrl,
                           keyboardType: const TextInputType.numberWithOptions(
                               decimal: true),
-                          style: const TextStyle(
-                              fontSize: 14, fontWeight: FontWeight.bold),
+                          inputFormatters:
+                              InputValidators.currencyInputFormatters,
+                          style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.bold,
+                              color: textPrimary),
                           decoration: InputDecoration(
                             isDense: true,
                             prefixText: '$currency ',
                             contentPadding: const EdgeInsets.symmetric(
                                 horizontal: 14, vertical: 12),
                             filled: true,
-                            fillColor: const Color(0xFFF8FAFC),
+                            fillColor: inputBg,
                             border: OutlineInputBorder(
                                 borderRadius: BorderRadius.circular(8)),
                             enabledBorder: OutlineInputBorder(
                                 borderRadius: BorderRadius.circular(8),
-                                borderSide:
-                                    const BorderSide(color: Color(0xFFE2E8F0))),
+                                borderSide: BorderSide(color: borderCol)),
                           ),
                         ),
                         const SizedBox(height: 14),
@@ -898,13 +939,12 @@ class _PaymentAccountsScreenState extends State<PaymentAccountsScreen>
                             contentPadding: const EdgeInsets.symmetric(
                                 horizontal: 14, vertical: 12),
                             filled: true,
-                            fillColor: const Color(0xFFF8FAFC),
+                            fillColor: inputBg,
                             border: OutlineInputBorder(
                                 borderRadius: BorderRadius.circular(8)),
                             enabledBorder: OutlineInputBorder(
                                 borderRadius: BorderRadius.circular(8),
-                                borderSide:
-                                    const BorderSide(color: Color(0xFFE2E8F0))),
+                                borderSide: BorderSide(color: borderCol)),
                           ),
                           labelBuilder: (val) =>
                               PosLocalization.tr(switch (val) {
@@ -920,7 +960,7 @@ class _PaymentAccountsScreenState extends State<PaymentAccountsScreen>
                         _fieldLabel('Description / Deposit Note'),
                         TextField(
                           controller: noteCtrl,
-                          style: const TextStyle(fontSize: 13),
+                          style: TextStyle(fontSize: 13, color: textPrimary),
                           decoration: InputDecoration(
                             hintText: PosLocalization.tr(
                                 'e.g. Cash top-up, Director loan, Bank profit...'),
@@ -928,13 +968,12 @@ class _PaymentAccountsScreenState extends State<PaymentAccountsScreen>
                             contentPadding: const EdgeInsets.symmetric(
                                 horizontal: 14, vertical: 12),
                             filled: true,
-                            fillColor: const Color(0xFFF8FAFC),
+                            fillColor: inputBg,
                             border: OutlineInputBorder(
                                 borderRadius: BorderRadius.circular(8)),
                             enabledBorder: OutlineInputBorder(
                                 borderRadius: BorderRadius.circular(8),
-                                borderSide:
-                                    const BorderSide(color: Color(0xFFE2E8F0))),
+                                borderSide: BorderSide(color: borderCol)),
                           ),
                         ),
                       ],
@@ -942,20 +981,20 @@ class _PaymentAccountsScreenState extends State<PaymentAccountsScreen>
                   ),
                   Container(
                     padding: const EdgeInsets.fromLTRB(22, 14, 22, 18),
-                    decoration: const BoxDecoration(
-                      color: Color(0xFFF8FAFC),
-                      borderRadius:
-                          BorderRadius.vertical(bottom: Radius.circular(16)),
-                      border: Border(top: BorderSide(color: Color(0xFFE2E8F0))),
+                    decoration: BoxDecoration(
+                      color: inputBg,
+                      borderRadius: const BorderRadius.vertical(
+                          bottom: Radius.circular(16)),
+                      border: Border(top: BorderSide(color: borderCol)),
                     ),
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.end,
                       children: [
                         OutlinedButton(
                           style: OutlinedButton.styleFrom(
-                            backgroundColor: Colors.white,
-                            foregroundColor: const Color(0xFF475569),
-                            side: const BorderSide(color: Color(0xFFCBD5E1)),
+                            backgroundColor: dlgBg,
+                            foregroundColor: textSecondary,
+                            side: BorderSide(color: borderCol),
                             padding: const EdgeInsets.symmetric(
                                 horizontal: 18, vertical: 12),
                             shape: RoundedRectangleBorder(
@@ -984,10 +1023,17 @@ class _PaymentAccountsScreenState extends State<PaymentAccountsScreen>
                           onPressed: isSubmitting
                               ? null
                               : () async {
-                                  final amt =
-                                      double.tryParse(amountCtrl.text.trim()) ??
-                                          0.0;
-                                  if (amt <= 0) return;
+                                  final amt = InputValidators.parseAmount(
+                                      amountCtrl.text);
+                                  if (amt <= 0 || !amt.isFinite) {
+                                    AppToast.of(context).showSnackBar(
+                                      const SnackBar(
+                                          content: Text(
+                                              'Please enter a valid deposit amount greater than 0.'),
+                                          backgroundColor: Colors.red),
+                                    );
+                                    return;
+                                  }
                                   final noteVal = noteCtrl.text.trim();
                                   setDlgState(() => isSubmitting = true);
                                   try {
@@ -1008,6 +1054,15 @@ class _PaymentAccountsScreenState extends State<PaymentAccountsScreen>
                                               'Deposited ${CurrencyFormatter.exact((amt).toDouble(), currency: currency)} into ${acc.name}!'),
                                           backgroundColor:
                                               const Color(0xFF10B981),
+                                        ),
+                                      );
+                                    }
+                                  } catch (e) {
+                                    if (mounted) {
+                                      AppToast.of(context).showSnackBar(
+                                        SnackBar(
+                                          content: Text('Deposit failed: $e'),
+                                          backgroundColor: Colors.red,
                                         ),
                                       );
                                     }

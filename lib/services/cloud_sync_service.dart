@@ -230,21 +230,24 @@ class CloudSyncService {
       }
 
       final db = await DatabaseService.initialize();
-      final pendingItems = await db.getPendingSyncItems(limit: 100);
+      final initialPending = await db.syncRepo.getPendingCloudSyncCount();
 
       syncNotifier.value = syncNotifier.value.copyWith(
         state: SyncState.syncing,
-        pendingCount: pendingItems.length,
-        message:
-            'Syncing ${pendingItems.length} items with Laravel / MySQL server...',
+        pendingCount: initialPending,
+        message: 'Syncing $initialPending items with Laravel / MySQL server...',
       );
 
       int pushedCount = 0;
       int pulledCount = 0;
 
       try {
-        // 1. PUSH PHASE: Send pending local changes to Laravel API
-        if (pendingItems.isNotEmpty) {
+        // 1. PUSH PHASE: Drain all pending local changes in batches of 100
+        for (int batchIdx = 0; batchIdx < 50; batchIdx++) {
+          final pendingItems =
+              await db.syncRepo.getPendingCloudSyncItems(limit: 100);
+          if (pendingItems.isEmpty) break;
+
           final pushPayload = {
             'branch_id': settings.syncBranchId,
             'timestamp': DateTime.now().toIso8601String(),
@@ -296,7 +299,7 @@ class CloudSyncService {
                   .whereType<int>()
                   .toList();
               await db.markSyncItemsDone(ackedIds);
-              pushedCount = ackedIds.length;
+              pushedCount += ackedIds.length;
 
               if (pushBody['failed_items'] is List<dynamic>) {
                 for (final fail
@@ -311,9 +314,10 @@ class CloudSyncService {
                   }
                 }
               }
+              if (ackedIds.isEmpty) break;
             } else {
               await db.markSyncItemsDone(allIds);
-              pushedCount = allIds.length;
+              pushedCount += allIds.length;
             }
           } else {
             await db.syncRepo.recordSyncAttemptFailure(
@@ -323,6 +327,7 @@ class CloudSyncService {
             throw Exception(
                 'Push failed HTTP ${pushRes.statusCode}: ${pushRes.body}');
           }
+          if (pendingItems.length < 100) break;
         }
 
         // 2. PULL PHASE: Retrieve remote changes since lastSyncTimestamp (paginated)
@@ -348,7 +353,8 @@ class CloudSyncService {
           ).timeout(const Duration(seconds: 15));
 
           if (pullRes.statusCode < 200 || pullRes.statusCode >= 300) {
-            break;
+            throw Exception(
+                'Pull failed HTTP ${pullRes.statusCode}: ${pullRes.body}');
           }
 
           final pullData = jsonDecode(pullRes.body);
@@ -360,11 +366,10 @@ class CloudSyncService {
 
           final data = pullData['data'];
           if (data is Map<String, dynamic>) {
-            // Suppress outbound sync queue while applying pulled remote entities
-            // so pulled records are never echoed back into sync_queue.
-            final prevSuppress = DatabaseService.suppressSync;
-            DatabaseService.suppressSync = true;
-            try {
+            // Suppress outbound sync queue strictly in this Zone while applying
+            // pulled remote entities so pulled records never echo back and
+            // concurrent UI ops are never affected.
+            await DatabaseService.runWithSyncSuppressed(() async {
               if (data['products'] is List) {
                 for (final raw in (data['products'] as List)) {
                   if (raw is Map<String, dynamic>) {
@@ -418,8 +423,8 @@ class CloudSyncService {
                           : Product(
                               name:
                                   (raw['name'] ?? 'Unnamed Product').toString(),
-                              sku: sku,
-                              barcode: barcode,
+                              sku: sku.isNotEmpty ? sku : code,
+                              barcode: barcode.isNotEmpty ? barcode : code,
                               categoryName: (raw['category_name'] ?? 'General')
                                   .toString(),
                               brandName:
@@ -528,9 +533,7 @@ class CloudSyncService {
                   }
                 }
               }
-            } finally {
-              DatabaseService.suppressSync = prevSuppress;
-            }
+            });
           }
 
           final pagination = pullData['pagination'];
@@ -556,17 +559,13 @@ class CloudSyncService {
         // so background sync NEVER overwrites concurrent UI edits to business_settings!
         final nowIso = serverTimestamp ?? DateTime.now().toIso8601String();
         final latestSettings = await db.getBusinessSettings();
-        final prevSuppress = DatabaseService.suppressSync;
-        DatabaseService.suppressSync = true;
-        try {
+        await DatabaseService.runWithSyncSuppressed(() async {
           await db.updateBusinessSettings(
             latestSettings.copyWith(lastSyncTimestamp: nowIso),
           );
-        } finally {
-          DatabaseService.suppressSync = prevSuppress;
-        }
+        });
 
-        final remainingPending = await db.getPendingSyncCount();
+        final remainingPending = await db.syncRepo.getPendingCloudSyncCount();
 
         syncNotifier.value = syncNotifier.value.copyWith(
           state: SyncState.success,

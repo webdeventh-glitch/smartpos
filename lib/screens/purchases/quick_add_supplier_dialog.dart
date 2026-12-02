@@ -3,6 +3,7 @@ import '../../widgets/app_toast.dart';
 import '../../models/models.dart';
 import '../../services/database_service.dart';
 import '../../services/localization_service.dart';
+import '../../utils/input_validators.dart';
 
 class QuickAddSupplierDialog extends StatefulWidget {
   final BusinessSettings settings;
@@ -41,7 +42,7 @@ class _QuickAddSupplierDialogState extends State<QuickAddSupplierDialog> {
 
     try {
       final db = await DatabaseService.initialize();
-      final balance = double.tryParse(_balanceCtrl.text.trim()) ?? 0.0;
+      final balance = InputValidators.parseAmount(_balanceCtrl.text);
 
       final contact = Contact(
         type: 'supplier',
@@ -53,6 +54,9 @@ class _QuickAddSupplierDialogState extends State<QuickAddSupplierDialog> {
         email: _emailCtrl.text.trim(),
         address: _addressCtrl.text.trim(),
         balance: balance,
+        openingBalance: balance,
+        openingBalanceDate:
+            balance != 0.0 ? DateTime.now().toIso8601String() : null,
       );
 
       final id = await db.addContact(contact);
@@ -65,6 +69,8 @@ class _QuickAddSupplierDialogState extends State<QuickAddSupplierDialog> {
         email: contact.email,
         address: contact.address,
         balance: contact.balance,
+        openingBalance: contact.openingBalance,
+        openingBalanceDate: contact.openingBalanceDate,
       );
 
       if (mounted) {
@@ -238,6 +244,10 @@ class _QuickAddSupplierDialogState extends State<QuickAddSupplierDialog> {
                               const SizedBox(height: 5),
                               TextFormField(
                                 controller: _phoneCtrl,
+                                keyboardType: TextInputType.phone,
+                                inputFormatters:
+                                    InputValidators.phoneFormatters,
+                                validator: (v) => InputValidators.phone(v),
                                 style:
                                     TextStyle(fontSize: 13, color: textPrimary),
                                 decoration: inputDeco.copyWith(
@@ -259,6 +269,10 @@ class _QuickAddSupplierDialogState extends State<QuickAddSupplierDialog> {
                               const SizedBox(height: 5),
                               TextFormField(
                                 controller: _emailCtrl,
+                                keyboardType: TextInputType.emailAddress,
+                                inputFormatters:
+                                    InputValidators.emailFormatters,
+                                validator: (v) => InputValidators.email(v),
                                 style:
                                     TextStyle(fontSize: 13, color: textPrimary),
                                 decoration: inputDeco.copyWith(
@@ -310,7 +324,17 @@ class _QuickAddSupplierDialogState extends State<QuickAddSupplierDialog> {
                                 controller: _balanceCtrl,
                                 keyboardType:
                                     const TextInputType.numberWithOptions(
-                                        decimal: true),
+                                        signed: true, decimal: true),
+                                validator: (v) {
+                                  final raw = v?.trim() ?? '';
+                                  if (raw.isEmpty) return null;
+                                  final parsed =
+                                      double.tryParse(raw.replaceAll(',', ''));
+                                  if (parsed == null || !parsed.isFinite) {
+                                    return 'Enter a valid number';
+                                  }
+                                  return null;
+                                },
                                 style:
                                     TextStyle(fontSize: 13, color: textPrimary),
                                 decoration:

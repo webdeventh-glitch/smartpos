@@ -4,6 +4,7 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:pointycastle/export.dart';
 import '../models/models.dart';
+import '../repositories/base_repository.dart';
 import 'app_logger.dart';
 import 'database_encryption_service.dart';
 import 'database_service.dart';
@@ -395,12 +396,19 @@ class AuthService {
                 'Account locked due to $maxFailedAttempts failed attempts. Try again in $remainingMins minute(s).',
           );
         }
-        // Lockout expired — reset counters
+        // Lockout expired — reset counters directly in SQLite (pre-auth safe)
         matched = matched.copyWith(
           failedLoginAttempts: 0,
           clearLockedUntil: true,
         );
-        await db.updateUser(matched);
+        if (matched.id != null) {
+          await db.db.update(
+            'users',
+            {'failed_login_attempts': 0, 'locked_until': null},
+            where: 'id = ?',
+            whereArgs: [matched.id],
+          );
+        }
       }
 
       bool valid = verifyPassword(cleanPass, matched.password);
@@ -417,11 +425,17 @@ class AuthService {
         if (newAttempts >= maxFailedAttempts) {
           lockTime = now.add(lockoutDuration);
         }
-        final updatedUser = matched.copyWith(
-          failedLoginAttempts: newAttempts,
-          lockedUntil: lockTime?.toIso8601String(),
-        );
-        await db.updateUser(updatedUser);
+        if (matched.id != null) {
+          await db.db.update(
+            'users',
+            {
+              'failed_login_attempts': newAttempts,
+              'locked_until': lockTime?.toIso8601String(),
+            },
+            where: 'id = ?',
+            whereArgs: [matched.id],
+          );
+        }
 
         try {
           await db.logAuditAction(
@@ -496,12 +510,23 @@ class AuthService {
         permissions: {'__rbac__', ...effectivePerms}.join(','),
       );
 
-      // Persist only baseUser (without resolved __rbac__ cache) so role updates stay dynamic.
-      if (upgradedFromLegacyHash ||
-          matched.failedLoginAttempts > 0 ||
-          matched.lockedUntil != null ||
-          hadStaleRbacCache) {
-        await db.updateUser(baseUser);
+      // Persist only login-security columns directly (pre-auth safe; never overwrites role/overrides).
+      if (matched.id != null &&
+          (upgradedFromLegacyHash ||
+              matched.failedLoginAttempts > 0 ||
+              matched.lockedUntil != null ||
+              hadStaleRbacCache)) {
+        await db.db.update(
+          'users',
+          {
+            'failed_login_attempts': 0,
+            'locked_until': null,
+            if (upgradedFromLegacyHash) 'password': baseUser.password,
+            if (hadStaleRbacCache) 'permissions': cleanedDbPermissions,
+          },
+          where: 'id = ?',
+          whereArgs: [matched.id],
+        );
       }
 
       _unknownUserAttempts.remove(cleanUser);
@@ -586,7 +611,16 @@ class AuthService {
       passwordChangedAt: DateTime.now().toIso8601String(),
     );
     final db = await DatabaseService.initialize();
-    final id = await db.addUser(user);
+    final existingUsers = await db.getUsers();
+    final int id;
+    if (existingUsers.isEmpty) {
+      // Initial first-run SuperAdmin registration before any authenticated session exists.
+      id = await BaseRepository.runWithSystemServiceAuth(
+        () => db.addUser(user),
+      );
+    } else {
+      id = await db.addUser(user);
+    }
     final persisted = user.copyWith(id: id);
     _loginTime = nowProvider();
     _lastActivityTime = _loginTime;

@@ -4,6 +4,7 @@ import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import '../../models/models.dart';
 import '../../services/database_service.dart';
+import '../../services/pdf_export_service.dart';
 import '../../widgets/barcode_type_badge.dart';
 import '../../widgets/smart_menu_dropdown.dart';
 import '../../widgets/universal_print_preview_dialog.dart';
@@ -157,7 +158,8 @@ class _PrintLabelsScreenState extends State<PrintLabelsScreen> {
     List<Product> selectedProducts,
     String paperSize,
   ) async {
-    final doc = pw.Document();
+    final unicodeTheme = PdfExportService.resolveUnicodeTheme();
+    final doc = pw.Document(theme: unicodeTheme);
     final currency = widget.settings.currencySymbol;
     final expanded = <Product>[];
     for (final p in selectedProducts) {
@@ -167,29 +169,42 @@ class _PrintLabelsScreenState extends State<PrintLabelsScreen> {
       }
     }
 
-    final bool isRoll = _paperSize.contains('Roll') ||
-        _paperSize.contains('Custom') ||
-        _paperSize.contains('Jewelry');
+    final effectiveLayout = paperSize.toLowerCase().contains('a4') &&
+            !_paperSize.contains('A4') &&
+            paperSize != 'a4'
+        ? paperSize
+        : _paperSize;
+    final bool isRoll = effectiveLayout.contains('Roll') ||
+        effectiveLayout.contains('Custom') ||
+        effectiveLayout.contains('Jewelry') ||
+        paperSize.toLowerCase().contains('58') ||
+        paperSize.toLowerCase().contains('80');
 
     if (isRoll) {
       double widthMm = 50.0;
       double heightMm = 25.0;
 
-      if (_paperSize.contains('38mm x 25mm')) {
+      if (effectiveLayout.contains('38mm x 25mm')) {
         widthMm = 38.0;
         heightMm = 25.0;
-      } else if (_paperSize.contains('40mm x 30mm')) {
+      } else if (effectiveLayout.contains('40mm x 30mm')) {
         widthMm = 40.0;
         heightMm = 30.0;
-      } else if (_paperSize.contains('100mm x 50mm')) {
+      } else if (effectiveLayout.contains('100mm x 50mm')) {
         widthMm = 100.0;
         heightMm = 50.0;
-      } else if (_paperSize.contains('38mm x 15mm')) {
+      } else if (effectiveLayout.contains('38mm x 15mm')) {
         widthMm = 38.0;
         heightMm = 15.0;
-      } else if (_paperSize.contains('Custom')) {
+      } else if (effectiveLayout.contains('Custom')) {
         widthMm = _customWidthMm > 10 ? _customWidthMm : 50.0;
         heightMm = _customHeightMm > 10 ? _customHeightMm : 25.0;
+      } else if (paperSize.toLowerCase().contains('58')) {
+        widthMm = 58.0;
+        heightMm = 30.0;
+      } else if (paperSize.toLowerCase().contains('80')) {
+        widthMm = 80.0;
+        heightMm = 40.0;
       }
 
       final pageFormat = PdfPageFormat(
@@ -200,9 +215,9 @@ class _PrintLabelsScreenState extends State<PrintLabelsScreen> {
 
       for (final p in expanded) {
         final code = p.barcode.trim().isEmpty ? p.sku : p.barcode.trim();
-        final barcodeH = (heightMm * 0.40).clamp(10.0, 32.0);
-        final barcodeW = (widthMm * 0.82).clamp(24.0, 220.0);
-        final fontSizeName = (heightMm < 20 || widthMm < 40) ? 6.0 : 8.0;
+        final barcodeH = (heightMm * 0.36 * PdfPageFormat.mm).clamp(14.0, 56.0);
+        final barcodeW = (widthMm * 0.84 * PdfPageFormat.mm).clamp(48.0, 260.0);
+        final fontSizeName = (heightMm < 20 || widthMm < 40) ? 5.5 : 7.5;
 
         doc.addPage(
           pw.Page(
@@ -217,7 +232,7 @@ class _PrintLabelsScreenState extends State<PrintLabelsScreen> {
                     pw.Text(
                       widget.settings.businessName,
                       style: const pw.TextStyle(
-                          fontSize: 6.5, fontWeight: pw.FontWeight.bold),
+                          fontSize: 6.0, fontWeight: pw.FontWeight.bold),
                       maxLines: 1,
                     ),
                   if (_showProductName)
@@ -237,7 +252,7 @@ class _PrintLabelsScreenState extends State<PrintLabelsScreen> {
                     width: barcodeW,
                     height: barcodeH,
                     drawText: _showBarcodeNumber,
-                    fontSize: 6,
+                    fontSize: 5.5,
                   ),
                   if (_showPrice) ...[
                     pw.SizedBox(height: 1),
@@ -254,7 +269,7 @@ class _PrintLabelsScreenState extends State<PrintLabelsScreen> {
                       p.expiryDate!.isNotEmpty) ...[
                     pw.Text(
                       'EXP: ${p.expiryDate}',
-                      style: const pw.TextStyle(fontSize: 5.5),
+                      style: const pw.TextStyle(fontSize: 5.0),
                     ),
                   ],
                   if (_showBatchNo &&
@@ -262,7 +277,7 @@ class _PrintLabelsScreenState extends State<PrintLabelsScreen> {
                       p.batchNumber!.isNotEmpty) ...[
                     pw.Text(
                       'BATCH: ${p.batchNumber}',
-                      style: const pw.TextStyle(fontSize: 5.5),
+                      style: const pw.TextStyle(fontSize: 5.0),
                     ),
                   ],
                 ],
@@ -274,10 +289,22 @@ class _PrintLabelsScreenState extends State<PrintLabelsScreen> {
       return doc.save();
     }
 
-    // A4 Sheet Layout (24, 30, or 40 labels per A4 sheet)
-    final int cols = _paperSize.contains('40') ? 4 : 3;
-    final int perPage =
-        _paperSize.contains('40') ? 40 : (_paperSize.contains('30') ? 30 : 24);
+    // A4 Sheet Layout (24, 30, or 40 labels per A4 sheet) with exact bounded cell height
+    final int cols = effectiveLayout.contains('40') ? 4 : 3;
+    final int perPage = effectiveLayout.contains('40')
+        ? 40
+        : (effectiveLayout.contains('30') ? 30 : 24);
+    final int rowsPerPage = (perPage / cols).ceil();
+    const double margin = 12.0;
+    const double gap = 6.0;
+    final double cellWidth =
+        ((PdfPageFormat.a4.width - (margin * 2)) - ((cols - 1) * gap)) / cols;
+    final double cellHeight =
+        ((PdfPageFormat.a4.height - (margin * 2)) - ((rowsPerPage - 1) * gap)) /
+            rowsPerPage;
+    final double a4BarcodeW = (cellWidth - 16).clamp(64.0, 145.0);
+    final double a4BarcodeH = (cellHeight * 0.34).clamp(14.0, 26.0);
+    final bool isCompactGrid = perPage >= 30;
     final chunks = <List<Product>>[];
     for (int i = 0; i < expanded.length; i += perPage) {
       chunks.add(expanded.sublist(
@@ -288,68 +315,74 @@ class _PrintLabelsScreenState extends State<PrintLabelsScreen> {
       doc.addPage(
         pw.Page(
           pageFormat: PdfPageFormat.a4,
-          margin: const pw.EdgeInsets.all(12),
+          margin: const pw.EdgeInsets.all(margin),
           build: (_) => pw.Wrap(
-            spacing: 8,
-            runSpacing: 8,
+            spacing: gap,
+            runSpacing: gap,
             children: pageItems.map((p) {
               final code = p.barcode.trim().isEmpty ? p.sku : p.barcode.trim();
               return pw.Container(
-                width:
-                    ((PdfPageFormat.a4.width - 24) - ((cols - 1) * 8)) / cols,
-                padding: const pw.EdgeInsets.all(6),
+                width: cellWidth,
+                height: cellHeight,
+                padding: pw.EdgeInsets.all(isCompactGrid ? 3 : 5),
                 decoration: pw.BoxDecoration(
                   border: pw.Border.all(color: PdfColors.grey400, width: 0.6),
-                  borderRadius: pw.BorderRadius.circular(4),
+                  borderRadius: pw.BorderRadius.circular(3),
                 ),
                 child: pw.Column(
                   mainAxisSize: pw.MainAxisSize.min,
+                  mainAxisAlignment: pw.MainAxisAlignment.center,
                   children: [
                     if (_showBusinessName)
                       pw.Text(
                         widget.settings.businessName,
-                        style: const pw.TextStyle(
-                            fontSize: 7.5, fontWeight: pw.FontWeight.bold),
+                        style: pw.TextStyle(
+                            fontSize: isCompactGrid ? 6.0 : 7.0,
+                            fontWeight: pw.FontWeight.bold),
                         maxLines: 1,
                       ),
                     if (_showProductName)
                       pw.Text(
                         p.name,
-                        style: const pw.TextStyle(
-                            fontSize: 8.5, fontWeight: pw.FontWeight.bold),
+                        style: pw.TextStyle(
+                            fontSize: isCompactGrid ? 7.0 : 8.0,
+                            fontWeight: pw.FontWeight.bold),
                         maxLines: 1,
                       ),
-                    pw.SizedBox(height: 2),
+                    pw.SizedBox(height: 1.5),
                     _buildSafePdfBarcode(
                       barcodeType: p.barcodeType.isNotEmpty
                           ? p.barcodeType
                           : widget.settings.defaultBarcodeType,
                       rawCode: code,
-                      width: 130,
-                      height: 26,
+                      width: a4BarcodeW,
+                      height: a4BarcodeH,
                       drawText: _showBarcodeNumber,
-                      fontSize: 6.5,
+                      fontSize: isCompactGrid ? 5.5 : 6.5,
                     ),
                     if (_showPrice) ...[
-                      pw.SizedBox(height: 2),
+                      pw.SizedBox(height: 1.5),
                       pw.Text(
                         CurrencyFormatter.exact((p.sellingPrice).toDouble(),
                             currency: currency),
-                        style: const pw.TextStyle(
-                            fontSize: 9.5, fontWeight: pw.FontWeight.bold),
+                        style: pw.TextStyle(
+                            fontSize: isCompactGrid ? 7.5 : 9.0,
+                            fontWeight: pw.FontWeight.bold),
                       ),
                     ],
                     if (_showExpiryDate &&
                         p.expiryDate != null &&
                         p.expiryDate!.isNotEmpty) ...[
                       pw.Text('EXP: ${p.expiryDate}',
-                          style: const pw.TextStyle(fontSize: 6)),
+                          style: pw.TextStyle(
+                              fontSize: isCompactGrid ? 5.0 : 6.0)),
                     ],
                     if (_showBatchNo &&
                         p.batchNumber != null &&
                         p.batchNumber!.isNotEmpty) ...[
                       pw.Text('BATCH: ${p.batchNumber}',
-                          style: const pw.TextStyle(fontSize: 6)),
+                          style: pw.TextStyle(
+                              fontSize: isCompactGrid ? 5.0 : 6.0)),
                     ],
                   ],
                 ),
@@ -364,6 +397,16 @@ class _PrintLabelsScreenState extends State<PrintLabelsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final scaffoldBg =
+        isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC);
+    final cardBg = isDark ? const Color(0xFF1E293B) : Colors.white;
+    final innerBg = isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC);
+    final borderColor =
+        isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0);
+    final textPrimary = isDark ? Colors.white : const Color(0xFF0F172A);
+    final textSecondary =
+        isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B);
     final currency = widget.settings.currencySymbol;
     final selectedProducts = _allProducts
         .where((p) => _selectedProductQuantities.containsKey(p.id))
@@ -372,7 +415,7 @@ class _PrintLabelsScreenState extends State<PrintLabelsScreen> {
         _selectedProductQuantities.values.fold(0, (sum, q) => sum + q);
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: scaffoldBg,
       body: SingleChildScrollView(
         padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
         child: Column(
@@ -388,10 +431,10 @@ class _PrintLabelsScreenState extends State<PrintLabelsScreen> {
                     children: [
                       Text(
                         PosLocalization.tr('Print Barcode Labels'),
-                        style: const TextStyle(
+                        style: TextStyle(
                             fontSize: 22,
                             fontWeight: FontWeight.w900,
-                            color: Color(0xFF0F172A),
+                            color: textPrimary,
                             letterSpacing: -0.3),
                       ),
                       const SizedBox(height: 4),
@@ -400,7 +443,7 @@ class _PrintLabelsScreenState extends State<PrintLabelsScreen> {
                             'Generate and print custom barcode sticker labels for shelf placement and stock tagging.'),
                         style: TextStyle(
                             fontSize: 13,
-                            color: Colors.grey.shade600,
+                            color: textSecondary,
                             fontWeight: FontWeight.w500),
                       ),
                     ],
@@ -456,19 +499,19 @@ class _PrintLabelsScreenState extends State<PrintLabelsScreen> {
                   child: Container(
                     padding: const EdgeInsets.all(18),
                     decoration: BoxDecoration(
-                      color: Colors.white,
+                      color: cardBg,
                       borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: const Color(0xFFE2E8F0)),
+                      border: Border.all(color: borderColor),
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
                           PosLocalization.tr('1. Products in Print Queue'),
-                          style: const TextStyle(
+                          style: TextStyle(
                               fontSize: 15,
                               fontWeight: FontWeight.w800,
-                              color: Color(0xFF0F172A)),
+                              color: textPrimary),
                         ),
                         const SizedBox(height: 12),
                         // Product Search & Add Dropdown
@@ -534,10 +577,9 @@ class _PrintLabelsScreenState extends State<PrintLabelsScreen> {
                                 padding: const EdgeInsets.symmetric(
                                     horizontal: 12, vertical: 8),
                                 decoration: BoxDecoration(
-                                  color: const Color(0xFFF8FAFC),
+                                  color: innerBg,
                                   borderRadius: BorderRadius.circular(8),
-                                  border: Border.all(
-                                      color: const Color(0xFFE2E8F0)),
+                                  border: Border.all(color: borderColor),
                                 ),
                                 child: Row(
                                   children: [
@@ -615,26 +657,26 @@ class _PrintLabelsScreenState extends State<PrintLabelsScreen> {
                   child: Container(
                     padding: const EdgeInsets.all(18),
                     decoration: BoxDecoration(
-                      color: Colors.white,
+                      color: cardBg,
                       borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: const Color(0xFFE2E8F0)),
+                      border: Border.all(color: borderColor),
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
                           PosLocalization.tr('2. Label Information & Format'),
-                          style: const TextStyle(
+                          style: TextStyle(
                               fontSize: 15,
                               fontWeight: FontWeight.w800,
-                              color: Color(0xFF0F172A)),
+                              color: textPrimary),
                         ),
                         const SizedBox(height: 12),
                         Text(PosLocalization.tr('Sheet / Roll Layout'),
-                            style: const TextStyle(
+                            style: TextStyle(
                                 fontSize: 12,
                                 fontWeight: FontWeight.w600,
-                                color: Color(0xFF475569))),
+                                color: textSecondary)),
                         const SizedBox(height: 6),
                         SmartMenuDropdown<String>(
                           value: _paperSize,
@@ -816,9 +858,9 @@ class _PrintLabelsScreenState extends State<PrintLabelsScreen> {
             Container(
               padding: const EdgeInsets.all(20),
               decoration: BoxDecoration(
-                color: Colors.white,
+                color: cardBg,
                 borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: const Color(0xFFE2E8F0)),
+                border: Border.all(color: borderColor),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -826,33 +868,41 @@ class _PrintLabelsScreenState extends State<PrintLabelsScreen> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Row(
-                        children: [
-                          const Icon(Icons.preview_rounded,
-                              size: 20, color: Color(0xFF4F46E5)),
-                          const SizedBox(width: 8),
-                          Text(
-                            'Live Print Preview ($_paperSize)',
-                            style: const TextStyle(
-                                fontSize: 15,
-                                fontWeight: FontWeight.w800,
-                                color: Color(0xFF0F172A)),
-                          ),
-                        ],
+                      Flexible(
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(Icons.preview_rounded,
+                                size: 20, color: Color(0xFF4F46E5)),
+                            const SizedBox(width: 8),
+                            Flexible(
+                              child: Text(
+                                'Live Print Preview ($_paperSize)',
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w800,
+                                    color: textPrimary),
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
+                      const SizedBox(width: 8),
                       Container(
                         padding: const EdgeInsets.symmetric(
                             horizontal: 10, vertical: 4),
                         decoration: BoxDecoration(
-                          color: const Color(0xFFF1F5F9),
+                          color: innerBg,
                           borderRadius: BorderRadius.circular(6),
+                          border: Border.all(color: borderColor),
                         ),
                         child: Text(
                           '$totalLabelsToPrint Sticker Labels to print',
-                          style: const TextStyle(
+                          style: TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.bold,
-                              color: Color(0xFF475569)),
+                              color: textSecondary),
                         ),
                       ),
                     ],
@@ -914,6 +964,7 @@ class _PrintLabelsScreenState extends State<PrintLabelsScreen> {
                                       style: const TextStyle(
                                           fontSize: 10,
                                           fontWeight: FontWeight.w800,
+                                          color: Color(0xFF0F172A),
                                           letterSpacing: -0.2),
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
@@ -923,6 +974,7 @@ class _PrintLabelsScreenState extends State<PrintLabelsScreen> {
                                       p.name,
                                       style: const TextStyle(
                                           fontSize: 11,
+                                          color: Color(0xFF0F172A),
                                           fontWeight: FontWeight.w700),
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
@@ -935,6 +987,7 @@ class _PrintLabelsScreenState extends State<PrintLabelsScreen> {
                                       p.barcode,
                                       style: const TextStyle(
                                           fontSize: 10,
+                                          color: Color(0xFF0F172A),
                                           fontFamily: 'monospace',
                                           fontWeight: FontWeight.bold),
                                     ),

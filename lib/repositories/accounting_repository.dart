@@ -38,7 +38,8 @@ class AccountingRepository extends BaseRepository {
       // 1. Finalized Sales for this customer (exclude drafts, quotations, sales orders)
       final sales = await db.query(
         'sales',
-        where: "customer_id = ? AND sale_status = 'final'",
+        where:
+            "customer_id = ? AND sale_status = 'final' AND deleted_at IS NULL",
         whereArgs: [contactId],
         orderBy: 'created_at ASC, id ASC',
       );
@@ -214,7 +215,7 @@ class AccountingRepository extends BaseRepository {
       final purchases = await db.query(
         'purchases',
         where:
-            "supplier_id = ? AND COALESCE(is_purchase_order, 0) = 0 AND LOWER(COALESCE(status, '')) IN ('received', 'partial')",
+            "supplier_id = ? AND deleted_at IS NULL AND COALESCE(is_purchase_order, 0) = 0 AND LOWER(COALESCE(status, '')) IN ('received', 'partial')",
         whereArgs: [contactId],
         orderBy: 'created_at ASC, id ASC',
       );
@@ -615,6 +616,7 @@ class AccountingRepository extends BaseRepository {
       final type = (t['transaction_type'] as String? ?? '').toLowerCase();
       final isDeposit = type == 'sale' ||
           type == 'customer_payment' ||
+          type == 'contact_payment' ||
           type == 'deposit' ||
           type == 'journal_debit' ||
           type == 'expense_refund' ||
@@ -760,15 +762,30 @@ class AccountingRepository extends BaseRepository {
         "SELECT SUM(current_balance) as bank_total FROM payment_accounts WHERE LOWER(account_type) != 'cash'");
     final bankTotal = (bankRows.first['bank_total'] as num?)?.toDouble() ?? 0.0;
 
-    // 3. Accounts Receivable (Total customer dues)
+    // 3. Accounts Receivable & Customer Advances (negative customer balances = customer credit/liability)
     final arRows = await db.rawQuery(
-        "SELECT SUM(balance) as ar FROM contacts WHERE deleted_at IS NULL AND type = 'customer' AND balance > 0");
+        "SELECT COALESCE(SUM(CASE WHEN balance > 0 THEN balance ELSE 0 END), 0.0) as ar, "
+        "COALESCE(SUM(CASE WHEN balance < 0 THEN -balance ELSE 0 END), 0.0) as cust_adv "
+        "FROM contacts WHERE deleted_at IS NULL AND type = 'customer'");
     final accountsReceivable = (arRows.first['ar'] as num?)?.toDouble() ?? 0.0;
+    final customerAdvances =
+        (arRows.first['cust_adv'] as num?)?.toDouble() ?? 0.0;
 
-    // 4. Accounts Payable (Total supplier dues)
+    // 4. Accounts Payable & Supplier Prepayments (negative supplier balances = supplier advance/asset)
     final apRows = await db.rawQuery(
-        "SELECT SUM(balance) as ap FROM contacts WHERE deleted_at IS NULL AND type = 'supplier' AND balance > 0");
+        "SELECT COALESCE(SUM(CASE WHEN balance > 0 THEN balance ELSE 0 END), 0.0) as ap, "
+        "COALESCE(SUM(CASE WHEN balance < 0 THEN -balance ELSE 0 END), 0.0) as sup_adv "
+        "FROM contacts WHERE deleted_at IS NULL AND type = 'supplier'");
     final accountsPayable = (apRows.first['ap'] as num?)?.toDouble() ?? 0.0;
+    final supplierAdvances =
+        (apRows.first['sup_adv'] as num?)?.toDouble() ?? 0.0;
+
+    // 4b. Unpaid Operating Expenses (Accrued Expense Liabilities)
+    final unpaidExpRows = await db.rawQuery(
+        "SELECT COALESCE(SUM(MAX(0, amount - COALESCE(paid_amount, 0))), 0.0) as accrued_exp "
+        "FROM expenses WHERE deleted_at IS NULL AND COALESCE(is_refund, 0) = 0");
+    final accruedExpenses =
+        (unpaidExpRows.first['accrued_exp'] as num?)?.toDouble() ?? 0.0;
 
     // 5. Inventory Valuation (Stock Quantity * Purchase Price, managed stock only)
     final invRows = await db.rawQuery(
@@ -776,20 +793,31 @@ class AccountingRepository extends BaseRepository {
     final inventoryValuation =
         (invRows.first['stock_val'] as num?)?.toDouble() ?? 0.0;
 
-    // 6. Net Sales Revenue (Gross Final Sales minus Sale Returns)
+    // 6. Net Sales Revenue Ex-Tax (Gross Final Sales minus Sale Returns minus Net Output Tax)
     final salesRows = await db.rawQuery(
-        "SELECT SUM(total_amount) as total_rev FROM sales WHERE deleted_at IS NULL AND sale_status = 'final'");
+        "SELECT COALESCE(SUM(total_amount), 0.0) as total_rev, COALESCE(SUM(COALESCE(tax_amount, 0)), 0.0) as output_tax "
+        "FROM sales WHERE deleted_at IS NULL AND sale_status = 'final'");
     final grossSalesRev =
         (salesRows.first['total_rev'] as num?)?.toDouble() ?? 0.0;
+    final grossOutputTax =
+        (salesRows.first['output_tax'] as num?)?.toDouble() ?? 0.0;
     double retRev = 0.0;
+    double retTax = 0.0;
     try {
-      final retRows = await db
-          .rawQuery('SELECT SUM(total_amount) as total_ret FROM sale_returns');
+      final retRows = await db.rawQuery(
+          'SELECT COALESCE(SUM(sr.total_amount), 0.0) as total_ret, '
+          'COALESCE(SUM(CASE WHEN COALESCE(s.total_amount, 0) > 0 '
+          'THEN sr.total_amount * (COALESCE(s.tax_amount, 0) / s.total_amount) ELSE 0 END), 0.0) as ret_tax '
+          'FROM sale_returns sr LEFT JOIN sales s ON sr.sale_id = s.id');
       retRev = (retRows.first['total_ret'] as num?)?.toDouble() ?? 0.0;
+      retTax = (retRows.first['ret_tax'] as num?)?.toDouble() ?? 0.0;
     } catch (_) {}
-    final salesRevenue = (grossSalesRev - retRev).clamp(0.0, double.infinity);
+    final netOutputTax =
+        (grossOutputTax - retTax).clamp(0.0, grossOutputTax).toDouble();
+    final salesRevenue =
+        (grossSalesRev - retRev - netOutputTax).clamp(0.0, double.infinity);
 
-    // 7. True Cost of Goods Sold (prefer historical unit_cost_at_sale snapshot, net of sale returns)
+    // 7. True Cost of Goods Sold (prefer historical unit_cost_at_sale snapshot, net of good-stock sale returns)
     final cogsRows = await db.rawQuery(
       "SELECT SUM((si.quantity + COALESCE(si.bonus_quantity, 0)) * (CASE WHEN si.unit_multiplier > 0 THEN si.unit_multiplier ELSE 1.0 END) * "
       "(CASE WHEN COALESCE(si.unit_cost_at_sale, 0) > 0 THEN si.unit_cost_at_sale ELSE COALESCE(p.purchase_price, 0) END)) as cogs "
@@ -800,8 +828,9 @@ class AccountingRepository extends BaseRepository {
     double returnedCogsTotal = 0.0;
     try {
       final retCogsRows = await db.rawQuery(
-        'SELECT COALESCE(SUM(sri.quantity * (CASE WHEN sri.unit_multiplier > 0 THEN sri.unit_multiplier ELSE 1.0 END) * COALESCE(p.purchase_price, 0)), 0) as ret_cogs '
-        "FROM sale_return_items sri LEFT JOIN products p ON sri.product_id = p.id "
+        'SELECT COALESCE(SUM(sri.quantity * (CASE WHEN sri.unit_multiplier > 0 THEN sri.unit_multiplier ELSE 1.0 END) * '
+        '(CASE WHEN COALESCE(si.unit_cost_at_sale, 0) > 0 THEN si.unit_cost_at_sale ELSE COALESCE(p.purchase_price, 0) END)), 0) as ret_cogs '
+        "FROM sale_return_items sri LEFT JOIN sale_items si ON sri.sale_item_id = si.id LEFT JOIN products p ON sri.product_id = p.id "
         "WHERE COALESCE(sri.is_damaged, 0) = 0 AND COALESCE(sri.destination, 'active') != 'damaged'",
       );
       returnedCogsTotal =
@@ -810,6 +839,19 @@ class AccountingRepository extends BaseRepository {
     final cogsTotal =
         (grossCogsTotal - returnedCogsTotal).clamp(0.0, double.infinity);
 
+    // 7b. Net Inventory Shrinkage Loss (exclude increases, edit reconciliations, and damaged return quarantine)
+    double shrinkageLoss = 0.0;
+    try {
+      final shrinkRows = await db.rawQuery(
+        "SELECT COALESCE(SUM(MAX(0, total_amount - COALESCE(recovered_amount, 0))), 0.0) as net_loss "
+        "FROM stock_adjustments "
+        "WHERE LOWER(COALESCE(adjustment_type, 'normal')) NOT IN ('increase', 'damaged_return_quarantine') "
+        "AND COALESCE(location_name, '') != 'Damaged Stock Quarantine' "
+        "AND COALESCE(ref_no, '') NOT LIKE 'ADJ-EDIT-%'",
+      );
+      shrinkageLoss = (shrinkRows.first['net_loss'] as num?)?.toDouble() ?? 0.0;
+    } catch (_) {}
+
     // 8. Operating Expenses (subtracting expense refunds)
     final expRows = await db.rawQuery(
       "SELECT SUM(CASE WHEN COALESCE(is_refund, 0) = 1 THEN -amount ELSE amount END) as total_exp FROM expenses WHERE deleted_at IS NULL",
@@ -817,16 +859,20 @@ class AccountingRepository extends BaseRepository {
     final expensesTotal =
         (expRows.first['total_exp'] as num?)?.toDouble() ?? 0.0;
 
-    // 9. Total Assets
-    final totalAssets =
-        openCash + bankTotal + accountsReceivable + inventoryValuation;
+    // 9. Total Assets (include supplier prepayments/advances)
+    final totalAssets = openCash +
+        bankTotal +
+        accountsReceivable +
+        supplierAdvances +
+        inventoryValuation;
 
-    // 10. Total Liabilities
-    final totalLiabilities = accountsPayable;
+    // 10. Total Liabilities (include customer advances & unpaid accrued expenses)
+    final totalLiabilities =
+        accountsPayable + customerAdvances + accruedExpenses;
 
-    // 11. Gross & Net Profit = Net Revenue - COGS - Expenses
+    // 11. Gross & Net Profit = Net Revenue (Ex-Tax) - COGS - Expenses - Shrinkage
     final grossProfit = salesRevenue - cogsTotal;
-    final netProfit = grossProfit - expensesTotal;
+    final netProfit = grossProfit - expensesTotal - shrinkageLoss;
 
     // 12. Owner Equity = Assets - Liabilities
     final equity = totalAssets - totalLiabilities;
@@ -835,12 +881,18 @@ class AccountingRepository extends BaseRepository {
       'cashInHand': openCash,
       'bankBalances': bankTotal,
       'accountsReceivable': accountsReceivable,
+      'supplierAdvances': supplierAdvances,
       'inventoryValuation': inventoryValuation,
       'totalAssets': totalAssets,
       'accountsPayable': accountsPayable,
+      'customerAdvances': customerAdvances,
+      'accruedExpenses': accruedExpenses,
       'totalLiabilities': totalLiabilities,
       'salesRevenue': salesRevenue,
+      'netSalesExTax': salesRevenue,
+      'netOutputTax': netOutputTax,
       'costOfGoods': cogsTotal,
+      'shrinkageLoss': shrinkageLoss,
       'operatingExpenses': expensesTotal,
       'grossProfit': grossProfit,
       'netProfit': netProfit,
@@ -857,24 +909,64 @@ class AccountingRepository extends BaseRepository {
     String? refNo,
   }) async {
     requirePermission('account.manage');
+    if (!amount.isFinite || amount <= 0) {
+      throw ArgumentError('Journal voucher amount must be greater than zero.');
+    }
+    final cleanDebit = debitAccount.trim();
+    final cleanCredit = creditAccount.trim();
+    if (cleanDebit.isEmpty || cleanCredit.isEmpty) {
+      throw ArgumentError('Both debit and credit accounts are required.');
+    }
+    if (cleanDebit.toLowerCase() == cleanCredit.toLowerCase()) {
+      throw ArgumentError('Debit and credit accounts must be different.');
+    }
     final nowStr = DateTime.now().toIso8601String();
     final voucherRef =
         refNo ?? 'JV-${DateTime.now().millisecondsSinceEpoch % 100000}';
 
-    return await db.transaction((txn) async {
+    final resId = await db.transaction((txn) async {
       await enforceFiscalLock(txn, nowStr);
+
+      final debitAccRows = await txn.query(
+        'payment_accounts',
+        where: 'LOWER(TRIM(name)) = LOWER(TRIM(?))',
+        whereArgs: [cleanDebit],
+        limit: 1,
+      );
+      final creditAccRows = await txn.query(
+        'payment_accounts',
+        where: 'LOWER(TRIM(name)) = LOWER(TRIM(?))',
+        whereArgs: [cleanCredit],
+        limit: 1,
+      );
+      final debitAccId = debitAccRows.isNotEmpty
+          ? (debitAccRows.first['id'] as num?)?.toInt()
+          : null;
+      final creditAccId = creditAccRows.isNotEmpty
+          ? (creditAccRows.first['id'] as num?)?.toInt()
+          : null;
+      if (creditAccId != null) {
+        await assertSufficientAccountBalance(
+          txn,
+          accountId: creditAccId,
+          accountName: cleanCredit,
+          requiredAmount: amount,
+        );
+      }
+
       // 1. Debit Entry
       await txn.insert('payment_transactions', {
         'transaction_type': 'journal_debit',
         'parent_id': 0,
         'contact_id': 0,
-        'contact_name': debitAccount,
+        'contact_name': cleanDebit,
         'payment_method': 'voucher',
         'amount': amount,
-        'account_name': debitAccount,
+        if (debitAccId != null) 'account_id': debitAccId,
+        'account_name': cleanDebit,
         'transaction_date': nowStr,
         'ref_no': voucherRef,
-        'note': 'JV Debit: $narration (Credit to $creditAccount)',
+        'note': 'JV Debit: $narration (Credit to $cleanCredit)',
         'created_by': 'Accountant',
         'created_at': nowStr,
       });
@@ -884,29 +976,52 @@ class AccountingRepository extends BaseRepository {
         'transaction_type': 'journal_credit',
         'parent_id': 0,
         'contact_id': 0,
-        'contact_name': creditAccount,
+        'contact_name': cleanCredit,
         'payment_method': 'voucher',
         'amount': amount,
-        'account_name': creditAccount,
+        if (creditAccId != null) 'account_id': creditAccId,
+        'account_name': cleanCredit,
         'transaction_date': nowStr,
         'ref_no': voucherRef,
-        'note': 'JV Credit: $narration (Debit to $debitAccount)',
+        'note': 'JV Credit: $narration (Debit to $cleanDebit)',
         'created_by': 'Accountant',
         'created_at': nowStr,
       });
 
-      // 3. Update payment_accounts if debitAccount or creditAccount match
-      await txn.rawUpdate(
-        'UPDATE payment_accounts SET current_balance = current_balance + ? WHERE name = ?',
-        [amount, debitAccount],
-      );
-      await txn.rawUpdate(
-        'UPDATE payment_accounts SET current_balance = current_balance - ? WHERE name = ?',
-        [amount, creditAccount],
-      );
+      // 3. Update matching payment_accounts & open cash register if cash account
+      if (debitAccId != null) {
+        await txn.rawUpdate(
+          'UPDATE payment_accounts SET current_balance = current_balance + ? WHERE id = ?',
+          [amount, debitAccId],
+        );
+        if ((debitAccRows.first['account_type'] as String? ?? '')
+                .toLowerCase() ==
+            'cash') {
+          await txn.rawUpdate(
+            "UPDATE cash_registers SET total_cash_in = COALESCE(total_cash_in, 0) + ? WHERE status = 'open'",
+            [amount],
+          );
+        }
+      }
+      if (creditAccId != null) {
+        await txn.rawUpdate(
+          'UPDATE payment_accounts SET current_balance = current_balance - ? WHERE id = ?',
+          [amount, creditAccId],
+        );
+        if ((creditAccRows.first['account_type'] as String? ?? '')
+                .toLowerCase() ==
+            'cash') {
+          await txn.rawUpdate(
+            "UPDATE cash_registers SET total_cash_out = COALESCE(total_cash_out, 0) + ? WHERE status = 'open'",
+            [amount],
+          );
+        }
+      }
 
       return creditId;
     });
+    dbService.invalidateReportCache();
+    return resId;
   }
 
   /// Retrieves all recorded double-entry Journal Vouchers
@@ -973,7 +1088,13 @@ class AccountingRepository extends BaseRepository {
 
   Future<int> transferAccountFunds(AccountTransfer transfer) async {
     requirePermission('account.manage');
-    return await db.transaction((txn) async {
+    if (!transfer.amount.isFinite || transfer.amount <= 0) {
+      throw ArgumentError('Transfer amount must be greater than zero.');
+    }
+    if (transfer.fromAccountId == transfer.toAccountId) {
+      throw ArgumentError('Source and destination accounts must be different.');
+    }
+    final resId = await db.transaction((txn) async {
       await enforceFiscalLock(txn, transfer.date);
       await assertSufficientAccountBalance(
         txn,
@@ -981,6 +1102,17 @@ class AccountingRepository extends BaseRepository {
         accountName: transfer.fromAccountName,
         requiredAmount: transfer.amount,
       );
+      final fromRows = await txn.query('payment_accounts',
+          columns: ['account_type'],
+          where: 'id = ?',
+          whereArgs: [transfer.fromAccountId],
+          limit: 1);
+      final toRows = await txn.query('payment_accounts',
+          columns: ['account_type'],
+          where: 'id = ?',
+          whereArgs: [transfer.toAccountId],
+          limit: 1);
+
       final transferId =
           await txn.insert('account_transfers', transfer.toMap());
 
@@ -989,12 +1121,28 @@ class AccountingRepository extends BaseRepository {
         'UPDATE payment_accounts SET current_balance = current_balance - ? WHERE id = ?',
         [transfer.amount, transfer.fromAccountId],
       );
+      if (fromRows.isNotEmpty &&
+          (fromRows.first['account_type'] as String? ?? '').toLowerCase() ==
+              'cash') {
+        await txn.rawUpdate(
+          "UPDATE cash_registers SET total_cash_out = COALESCE(total_cash_out, 0) + ? WHERE status = 'open'",
+          [transfer.amount],
+        );
+      }
 
       // Add to receiver account
       await txn.rawUpdate(
         'UPDATE payment_accounts SET current_balance = current_balance + ? WHERE id = ?',
         [transfer.amount, transfer.toAccountId],
       );
+      if (toRows.isNotEmpty &&
+          (toRows.first['account_type'] as String? ?? '').toLowerCase() ==
+              'cash') {
+        await txn.rawUpdate(
+          "UPDATE cash_registers SET total_cash_in = COALESCE(total_cash_in, 0) + ? WHERE status = 'open'",
+          [transfer.amount],
+        );
+      }
 
       // Queue for live MySQL sync
       await txn.insert('sync_queue', {
@@ -1009,29 +1157,64 @@ class AccountingRepository extends BaseRepository {
 
       return transferId;
     });
+    dbService.invalidateReportCache();
+    return resId;
   }
 
   /// Reverses and deletes an inter-account fund transfer
   Future<bool> deleteAccountTransfer(int transferId) async {
     requirePermission('account.manage');
-    return await db.transaction((txn) async {
+    final deleted = await db.transaction((txn) async {
       final rows = await txn.query('account_transfers',
           where: 'id = ?', whereArgs: [transferId], limit: 1);
       if (rows.isEmpty) return false;
       final transfer = AccountTransfer.fromMap(rows.first);
       await enforceFiscalLock(txn, transfer.date);
+      await assertSufficientAccountBalance(
+        txn,
+        accountId: transfer.toAccountId,
+        accountName: transfer.toAccountName,
+        requiredAmount: transfer.amount,
+      );
+
+      final fromRows = await txn.query('payment_accounts',
+          columns: ['account_type'],
+          where: 'id = ?',
+          whereArgs: [transfer.fromAccountId],
+          limit: 1);
+      final toRows = await txn.query('payment_accounts',
+          columns: ['account_type'],
+          where: 'id = ?',
+          whereArgs: [transfer.toAccountId],
+          limit: 1);
 
       // Restore sender balance (add back)
       await txn.rawUpdate(
         'UPDATE payment_accounts SET current_balance = current_balance + ? WHERE id = ?',
         [transfer.amount, transfer.fromAccountId],
       );
+      if (fromRows.isNotEmpty &&
+          (fromRows.first['account_type'] as String? ?? '').toLowerCase() ==
+              'cash') {
+        await txn.rawUpdate(
+          "UPDATE cash_registers SET total_cash_out = MAX(0, COALESCE(total_cash_out, 0) - ?) WHERE status = 'open'",
+          [transfer.amount],
+        );
+      }
 
       // Restore receiver balance (subtract back)
       await txn.rawUpdate(
         'UPDATE payment_accounts SET current_balance = current_balance - ? WHERE id = ?',
         [transfer.amount, transfer.toAccountId],
       );
+      if (toRows.isNotEmpty &&
+          (toRows.first['account_type'] as String? ?? '').toLowerCase() ==
+              'cash') {
+        await txn.rawUpdate(
+          "UPDATE cash_registers SET total_cash_in = MAX(0, COALESCE(total_cash_in, 0) - ?) WHERE status = 'open'",
+          [transfer.amount],
+        );
+      }
 
       await txn.delete('account_transfers',
           where: 'id = ?', whereArgs: [transferId]);
@@ -1049,6 +1232,8 @@ class AccountingRepository extends BaseRepository {
 
       return true;
     });
+    if (deleted) dbService.invalidateReportCache();
+    return deleted;
   }
 
   /// Deposit funds into a payment account (e.g. capital injection, bank interest, cash top-up)
@@ -1059,7 +1244,10 @@ class AccountingRepository extends BaseRepository {
     String paymentMethod = 'cash',
   }) async {
     requirePermission('account.manage');
-    return await db.transaction((txn) async {
+    if (!amount.isFinite || amount <= 0) {
+      throw ArgumentError('Deposit amount must be greater than zero.');
+    }
+    final resId = await db.transaction((txn) async {
       final nowDateStr =
           DateFormat('yyyy-MM-dd HH:mm:ss').format(DateTime.now());
       await enforceFiscalLock(txn, nowDateStr);
@@ -1068,12 +1256,21 @@ class AccountingRepository extends BaseRepository {
       final accName = accRows.isNotEmpty
           ? (accRows.first['name'] as String? ?? 'Account')
           : 'Account';
+      final accType = accRows.isNotEmpty
+          ? (accRows.first['account_type'] as String? ?? '').toLowerCase()
+          : '';
 
       // Increment account balance
       await txn.rawUpdate(
         'UPDATE payment_accounts SET current_balance = current_balance + ? WHERE id = ?',
         [amount, accountId],
       );
+      if (accType == 'cash') {
+        await txn.rawUpdate(
+          "UPDATE cash_registers SET total_cash_in = COALESCE(total_cash_in, 0) + ? WHERE status = 'open'",
+          [amount],
+        );
+      }
 
       final ref = 'DEP-${DateTime.now().millisecondsSinceEpoch % 1000000}';
 
@@ -1113,6 +1310,8 @@ class AccountingRepository extends BaseRepository {
 
       return txnId;
     });
+    dbService.invalidateReportCache();
+    return resId;
   }
 
   // Cash Register

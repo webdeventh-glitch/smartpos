@@ -1612,7 +1612,7 @@ class _ReportsScreenState extends State<ReportsScreen>
                     child: TableSkeletonView(rowCount: 6))
                 : LayoutBuilder(
                     builder: (context, constraints) {
-                      final screenH = MediaQuery.of(context).size.height;
+                      final screenH = MediaQuery.sizeOf(context).height;
                       final dynamicTabHeight =
                           (screenH - 240).clamp(680.0, 1600.0);
                       return SizedBox(
@@ -1668,6 +1668,7 @@ class _ReportsScreenState extends State<ReportsScreen>
 
   Widget _filterBtn(String id, String label, {bool isCustom = false}) {
     final isSelected = _dateFilter == id;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return InkWell(
       borderRadius: BorderRadius.circular(8),
       onTap: () {
@@ -1685,14 +1686,18 @@ class _ReportsScreenState extends State<ReportsScreen>
           border: Border.all(
               color: isSelected
                   ? const Color(0xFF4F46E5)
-                  : const Color(0xFFCBD5E1)),
+                  : (isDark
+                      ? const Color(0xFF334155)
+                      : const Color(0xFFCBD5E1))),
         ),
         child: Text(
           label,
           style: TextStyle(
             fontSize: 11,
             fontWeight: isSelected ? FontWeight.bold : FontWeight.w600,
-            color: isSelected ? Colors.white : const Color(0xFF475569),
+            color: isSelected
+                ? Colors.white
+                : (isDark ? const Color(0xFFCBD5E1) : const Color(0xFF475569)),
           ),
         ),
       ),
@@ -1787,119 +1792,147 @@ class _ReportsScreenState extends State<ReportsScreen>
     final recovered = (_report['recoveredAmount'] as double?) ?? 0.0;
     final netProfit = (_report['netProfit'] as double?) ?? 0.0;
 
-    return Container(
-      padding: const EdgeInsets.all(24),
-      decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF1E293B) : Colors.white,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-            color: isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Expanded(
-                child: Text(
-                  'Comprehensive Profit & Loss Statement (${_formatPeriod()})',
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                      fontSize: 17, fontWeight: FontWeight.bold),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                decoration: BoxDecoration(
-                    color: const Color(0xFF4F46E5).withValues(alpha: 0.1),
-                    borderRadius: BorderRadius.circular(6)),
-                child: const Text('Accrual & Cash Integrated',
-                    style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.bold,
-                        color: Color(0xFF4F46E5))),
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          _reportRow('Net Sales Revenue (Ex-Tax, Net of Returns)',
-              CurrencyFormatter.withCompactHint(netSalesExTax, currency: cur),
-              isHeader: true),
-          const Divider(),
-          _reportRow(
-            'Cost of Goods Sold (COGS based on purchase cost)',
-            canViewCost
-                ? '(${CurrencyFormatter.withCompactHint(cogs, currency: cur)})'
-                : 'Restricted',
-            color: Colors.red,
-          ),
-          const Divider(),
-          _reportRow('Gross Profit (Net Sales Ex-Tax - COGS)',
-              CurrencyFormatter.withCompactHint(grossProfit, currency: cur),
-              isBold: true, color: const Color(0xFF10B981)),
-          const Divider(),
-          _reportRow('Total Operating Expenses',
-              '(${CurrencyFormatter.withCompactHint(totalExpenses, currency: cur)})',
-              color: Colors.red),
-          const Divider(),
-          _reportRow(
-              'Net Stock Shrinkage Loss (After ${CurrencyFormatter.withCompactHint(recovered, currency: cur)} Recovered)',
-              '(${CurrencyFormatter.withCompactHint(shrinkageLoss, currency: cur)})',
-              color: shrinkageLoss > 0 ? Colors.red : const Color(0xFF0284C7)),
-          const Divider(),
-          const SizedBox(height: 10),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-            decoration: BoxDecoration(
-              color: netProfit >= 0
-                  ? const Color(0xFFECFDF5)
-                  : const Color(0xFFFEF2F2),
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(
-                  color: netProfit >= 0
-                      ? const Color(0xFFA7F3D0)
-                      : const Color(0xFFFECACA)),
-            ),
-            child: Row(
+    return SingleChildScrollView(
+      child: Container(
+        padding: const EdgeInsets.all(24),
+        decoration: BoxDecoration(
+          color: isDark ? const Color(0xFF1E293B) : Colors.white,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+              color:
+                  isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0)),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('NET BUSINESS PROFIT / OPERATING MARGIN:',
-                        style: TextStyle(
-                            fontWeight: FontWeight.bold,
-                            fontSize: 13,
-                            color: netProfit >= 0
-                                ? const Color(0xFF065F46)
-                                : const Color(0xFF991B1B))),
-                    const SizedBox(height: 2),
-                    Text(
-                        'Net Margin: ${totalSales > 0 ? ((netProfit / totalSales) * 100).toStringAsFixed(1) : "0.0"}% | Exact: ${CurrencyFormatter.exact(netProfit, currency: cur)}',
-                        style: TextStyle(
-                            fontSize: 11,
-                            color: netProfit >= 0
-                                ? const Color(0xFF047857)
-                                : const Color(0xFFB91C1C))),
-                  ],
-                ),
-                Text(
-                  CurrencyFormatter.compact(netProfit, currency: '$cur '),
-                  style: TextStyle(
-                    fontSize: 24,
-                    fontWeight: FontWeight.w900,
-                    color: netProfit >= 0
-                        ? const Color(0xFF065F46)
-                        : const Color(0xFF991B1B),
+                Expanded(
+                  child: Text(
+                    'Comprehensive Profit & Loss Statement (${_formatPeriod()})',
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                        fontSize: 17, fontWeight: FontWeight.bold),
                   ),
+                ),
+                const SizedBox(width: 12),
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(
+                      color: const Color(0xFF4F46E5).withValues(alpha: 0.1),
+                      borderRadius: BorderRadius.circular(6)),
+                  child: const Text('Accrual & Cash Integrated',
+                      style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.bold,
+                          color: Color(0xFF4F46E5))),
                 ),
               ],
             ),
-          ),
-        ],
+            const SizedBox(height: 16),
+            _reportRow('Net Sales Revenue (Ex-Tax, Net of Returns)',
+                CurrencyFormatter.withCompactHint(netSalesExTax, currency: cur),
+                isHeader: true),
+            const Divider(),
+            _reportRow(
+              'Cost of Goods Sold (COGS based on purchase cost)',
+              canViewCost
+                  ? '(${CurrencyFormatter.withCompactHint(cogs, currency: cur)})'
+                  : 'Restricted',
+              color: Colors.red,
+            ),
+            const Divider(),
+            _reportRow('Gross Profit (Net Sales Ex-Tax - COGS)',
+                CurrencyFormatter.withCompactHint(grossProfit, currency: cur),
+                isBold: true, color: const Color(0xFF10B981)),
+            const Divider(),
+            _reportRow('Total Operating Expenses',
+                '(${CurrencyFormatter.withCompactHint(totalExpenses, currency: cur)})',
+                color: Colors.red),
+            const Divider(),
+            _reportRow(
+                'Net Stock Shrinkage Loss (After ${CurrencyFormatter.withCompactHint(recovered, currency: cur)} Recovered)',
+                '(${CurrencyFormatter.withCompactHint(shrinkageLoss, currency: cur)})',
+                color:
+                    shrinkageLoss > 0 ? Colors.red : const Color(0xFF0284C7)),
+            const Divider(),
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+              decoration: BoxDecoration(
+                color: netProfit >= 0
+                    ? (isDark
+                        ? const Color(0xFF064E3B).withValues(alpha: 0.35)
+                        : const Color(0xFFECFDF5))
+                    : (isDark
+                        ? const Color(0xFF7F1D1D).withValues(alpha: 0.35)
+                        : const Color(0xFFFEF2F2)),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(
+                    color: netProfit >= 0
+                        ? (isDark
+                            ? const Color(0xFF059669)
+                            : const Color(0xFFA7F3D0))
+                        : (isDark
+                            ? const Color(0xFFDC2626)
+                            : const Color(0xFFFECACA))),
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('NET BUSINESS PROFIT / OPERATING MARGIN:',
+                            style: TextStyle(
+                                fontWeight: FontWeight.bold,
+                                fontSize: 13,
+                                color: netProfit >= 0
+                                    ? (isDark
+                                        ? const Color(0xFF6EE7B7)
+                                        : const Color(0xFF065F46))
+                                    : (isDark
+                                        ? const Color(0xFFFCA5A5)
+                                        : const Color(0xFF991B1B)))),
+                        const SizedBox(height: 2),
+                        Text(
+                            'Net Margin: ${totalSales > 0 ? ((netProfit / totalSales) * 100).toStringAsFixed(1) : "0.0"}% | Exact: ${CurrencyFormatter.exact(netProfit, currency: cur)}',
+                            style: TextStyle(
+                                fontSize: 11,
+                                color: netProfit >= 0
+                                    ? (isDark
+                                        ? const Color(0xFFA7F3D0)
+                                        : const Color(0xFF047857))
+                                    : (isDark
+                                        ? const Color(0xFFFECACA)
+                                        : const Color(0xFFB91C1C)))),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Text(
+                    CurrencyFormatter.compact(netProfit, currency: '$cur '),
+                    style: TextStyle(
+                      fontSize: 24,
+                      fontWeight: FontWeight.w900,
+                      color: netProfit >= 0
+                          ? (isDark
+                              ? const Color(0xFF6EE7B7)
+                              : const Color(0xFF065F46))
+                          : (isDark
+                              ? const Color(0xFFFCA5A5)
+                              : const Color(0xFF991B1B)),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -1916,170 +1949,180 @@ class _ReportsScreenState extends State<ReportsScreen>
 
     final netTradeDifference = totalSales - totalPurchases;
 
-    return Container(
-      padding: const EdgeInsets.all(24),
-      decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF1E293B) : Colors.white,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-            color: isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text('Purchase & Sale Comparative Report',
-              style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
-          const SizedBox(height: 16),
-          Row(
-            children: [
-              // Sales Box
-              Expanded(
-                child: Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF4F46E5).withValues(alpha: 0.05),
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(
-                        color: const Color(0xFF4F46E5).withValues(alpha: 0.2)),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text('SALES BREAKDOWN',
-                          style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.bold,
-                              color: Color(0xFF4F46E5))),
-                      const SizedBox(height: 12),
-                      _miniPnl(
-                          'Total Invoiced Sales',
-                          CurrencyFormatter.withCompactHint(totalSales,
-                              currency: cur),
-                          isBold: true),
-                      _miniPnl(
-                          'Received / Paid Amount',
-                          CurrencyFormatter.withCompactHint(paidSales,
-                              currency: cur),
-                          color: const Color(0xFF10B981)),
-                      _miniPnl(
-                          'Outstanding Sales Due',
-                          CurrencyFormatter.withCompactHint(dueSales,
-                              currency: cur),
-                          color: const Color(0xFFEF4444)),
-                      _miniPnl('Total Invoice Count',
-                          '${CurrencyFormatter.count(_report['invoiceCount'] ?? 0)} invoices'),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(width: 16),
-              // Purchases Box
-              Expanded(
-                child: Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFF59E0B).withValues(alpha: 0.05),
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(
-                        color: const Color(0xFFF59E0B).withValues(alpha: 0.2)),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text('PURCHASES BREAKDOWN',
-                          style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.bold,
-                              color: Color(0xFFD97706))),
-                      const SizedBox(height: 12),
-                      _miniPnl(
-                          'Total Purchases (Stock)',
-                          CurrencyFormatter.withCompactHint(totalPurchases,
-                              currency: cur),
-                          isBold: true),
-                      _miniPnl(
-                          'Paid to Suppliers',
-                          CurrencyFormatter.withCompactHint(paidPurchases,
-                              currency: cur),
-                          color: const Color(0xFF10B981)),
-                      _miniPnl(
-                          'Supplier Due Payable',
-                          CurrencyFormatter.withCompactHint(duePurchases,
-                              currency: cur),
-                          color: const Color(0xFFEF4444)),
-                      _miniPnl('Total Purchase Orders',
-                          '${CurrencyFormatter.count(_report['poCount'] ?? 0)} orders'),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 20),
-          _reportRow(
-              'Sales vs Purchase Net Trade Difference',
-              CurrencyFormatter.exact((netTradeDifference).toDouble(),
-                  currency: cur),
-              isBold: true,
-              color: netTradeDifference >= 0
-                  ? const Color(0xFF10B981)
-                  : Colors.red),
-          const Divider(),
-          _reportRow('Outstanding Trade Receivables (Customer Dues)',
-              CurrencyFormatter.exact((dueSales).toDouble(), currency: cur),
-              color: const Color(0xFFEF4444)),
-          const Divider(),
-          _reportRow('Outstanding Trade Payables (Supplier Dues)',
-              CurrencyFormatter.exact((duePurchases).toDouble(), currency: cur),
-              color: const Color(0xFFEF4444)),
-          const SizedBox(height: 20),
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: const Color(0xFF0EA5E9).withValues(alpha: 0.06),
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(
-                  color: const Color(0xFF0EA5E9).withValues(alpha: 0.25)),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+    return SingleChildScrollView(
+      child: Container(
+        padding: const EdgeInsets.all(24),
+        decoration: BoxDecoration(
+          color: isDark ? const Color(0xFF1E293B) : Colors.white,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+              color:
+                  isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0)),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('Purchase & Sale Comparative Report',
+                style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
+            const SizedBox(height: 16),
+            Row(
               children: [
-                const Text(
-                  'QUOTATION -> INVOICE CONVERSION FUNNEL',
-                  style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.bold,
-                      color: Color(0xFF0284C7)),
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    _kpiBox(
-                        'Total Quotations',
-                        '${_quotationStats['totalQuotations'] ?? 0}',
-                        const Color(0xFF0F172A)),
-                    const SizedBox(width: 12),
-                    _kpiBox(
-                        'Converted Invoices',
-                        '${_quotationStats['convertedQuotations'] ?? 0}',
-                        const Color(0xFF10B981)),
-                    const SizedBox(width: 12),
-                    _kpiBox(
-                        'Pending Quotes',
-                        '${_quotationStats['pendingQuotations'] ?? 0}',
-                        const Color(0xFFF59E0B)),
-                    const SizedBox(width: 12),
-                    _kpiBox(
-                      'Conversion Rate',
-                      '${((_quotationStats['conversionRate'] as num?)?.toDouble() ?? 0.0).toStringAsFixed(1)}%',
-                      const Color(0xFF4F46E5),
+                // Sales Box
+                Expanded(
+                  child: Container(
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF4F46E5).withValues(alpha: 0.05),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                          color:
+                              const Color(0xFF4F46E5).withValues(alpha: 0.2)),
                     ),
-                  ],
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text('SALES BREAKDOWN',
+                            style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.bold,
+                                color: Color(0xFF4F46E5))),
+                        const SizedBox(height: 12),
+                        _miniPnl(
+                            'Total Invoiced Sales',
+                            CurrencyFormatter.withCompactHint(totalSales,
+                                currency: cur),
+                            isBold: true),
+                        _miniPnl(
+                            'Received / Paid Amount',
+                            CurrencyFormatter.withCompactHint(paidSales,
+                                currency: cur),
+                            color: const Color(0xFF10B981)),
+                        _miniPnl(
+                            'Outstanding Sales Due',
+                            CurrencyFormatter.withCompactHint(dueSales,
+                                currency: cur),
+                            color: const Color(0xFFEF4444)),
+                        _miniPnl('Total Invoice Count',
+                            '${CurrencyFormatter.count(_report['invoiceCount'] ?? 0)} invoices'),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 16),
+                // Purchases Box
+                Expanded(
+                  child: Container(
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF59E0B).withValues(alpha: 0.05),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                          color:
+                              const Color(0xFFF59E0B).withValues(alpha: 0.2)),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text('PURCHASES BREAKDOWN',
+                            style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.bold,
+                                color: Color(0xFFD97706))),
+                        const SizedBox(height: 12),
+                        _miniPnl(
+                            'Total Purchases (Stock)',
+                            CurrencyFormatter.withCompactHint(totalPurchases,
+                                currency: cur),
+                            isBold: true),
+                        _miniPnl(
+                            'Paid to Suppliers',
+                            CurrencyFormatter.withCompactHint(paidPurchases,
+                                currency: cur),
+                            color: const Color(0xFF10B981)),
+                        _miniPnl(
+                            'Supplier Due Payable',
+                            CurrencyFormatter.withCompactHint(duePurchases,
+                                currency: cur),
+                            color: const Color(0xFFEF4444)),
+                        _miniPnl('Total Purchase Orders',
+                            '${CurrencyFormatter.count(_report['poCount'] ?? 0)} orders'),
+                      ],
+                    ),
+                  ),
                 ),
               ],
             ),
-          ),
-        ],
+            const SizedBox(height: 20),
+            _reportRow(
+                'Sales vs Purchase Net Trade Difference',
+                CurrencyFormatter.exact((netTradeDifference).toDouble(),
+                    currency: cur),
+                isBold: true,
+                color: netTradeDifference >= 0
+                    ? const Color(0xFF10B981)
+                    : Colors.red),
+            const Divider(),
+            _reportRow('Outstanding Trade Receivables (Customer Dues)',
+                CurrencyFormatter.exact((dueSales).toDouble(), currency: cur),
+                color: const Color(0xFFEF4444)),
+            const Divider(),
+            _reportRow(
+                'Outstanding Trade Payables (Supplier Dues)',
+                CurrencyFormatter.exact((duePurchases).toDouble(),
+                    currency: cur),
+                color: const Color(0xFFEF4444)),
+            const SizedBox(height: 20),
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: const Color(0xFF0EA5E9).withValues(alpha: 0.06),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(
+                    color: const Color(0xFF0EA5E9).withValues(alpha: 0.25)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'QUOTATION -> INVOICE CONVERSION FUNNEL',
+                    style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.bold,
+                        color: Color(0xFF0284C7)),
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      _kpiBox(
+                          'Total Quotations',
+                          '${_quotationStats['totalQuotations'] ?? 0}',
+                          isDark
+                              ? const Color(0xFFE2E8F0)
+                              : const Color(0xFF0F172A)),
+                      const SizedBox(width: 12),
+                      _kpiBox(
+                          'Converted Invoices',
+                          '${_quotationStats['convertedQuotations'] ?? 0}',
+                          const Color(0xFF10B981)),
+                      const SizedBox(width: 12),
+                      _kpiBox(
+                          'Pending Quotes',
+                          '${_quotationStats['pendingQuotations'] ?? 0}',
+                          const Color(0xFFF59E0B)),
+                      const SizedBox(width: 12),
+                      _kpiBox(
+                        'Conversion Rate',
+                        '${((_quotationStats['conversionRate'] as num?)?.toDouble() ?? 0.0).toStringAsFixed(1)}%',
+                        const Color(0xFF4F46E5),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -2152,9 +2195,9 @@ class _ReportsScreenState extends State<ReportsScreen>
               const SizedBox(width: 12),
               SizedBox(
                 width: 210,
-                child: DropdownButtonFormField<String>(
-                  initialValue: safeValue,
-                  isExpanded: true,
+                child: SmartMenuDropdown<String>(
+                  value: safeValue,
+                  items: dropdownOptions,
                   decoration: InputDecoration(
                     labelText: 'Filter by Cashier / User',
                     isDense: true,
@@ -2163,18 +2206,9 @@ class _ReportsScreenState extends State<ReportsScreen>
                     border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(8)),
                   ),
-                  items: dropdownOptions
-                      .map((name) => DropdownMenuItem<String>(
-                            value: name,
-                            child: Text(
-                              name == 'All' ? 'All Cashiers / Users' : name,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(fontSize: 12.5),
-                            ),
-                          ))
-                      .toList(),
+                  labelBuilder: (name) =>
+                      name == 'All' ? 'All Cashiers / Users' : name,
                   onChanged: (v) {
-                    if (v == null) return;
                     setState(() => _selectedCashierFilter = v);
                     _reloadCashierCollection();
                   },
@@ -2418,363 +2452,367 @@ class _ReportsScreenState extends State<ReportsScreen>
       }
     }
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _buildCashierCollectionSection(cur, isDark),
-        Container(
-          padding: const EdgeInsets.all(20),
-          decoration: BoxDecoration(
-            color: isDark ? const Color(0xFF1E293B) : Colors.white,
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(
-                color:
-                    isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0)),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // Row 1: Header & Print
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                          'Cash Register Sessions & Shift Reconciliation Audit',
-                          style: TextStyle(
-                              fontSize: 17, fontWeight: FontWeight.bold)),
-                      const SizedBox(height: 3),
-                      Text(
-                          'Auditing cashier shifts, drawer cash floats, and discrepancy reconciliation in ${_formatPeriod()}',
-                          style: TextStyle(
-                              fontSize: 12,
-                              color: isDark
-                                  ? const Color(0xFF94A3B8)
-                                  : const Color(0xFF64748B))),
-                    ],
-                  ),
-                  ElevatedButton.icon(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF4F46E5),
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 14, vertical: 10),
-                      shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(8)),
+    return SingleChildScrollView(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _buildCashierCollectionSection(cur, isDark),
+          Container(
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(
+              color: isDark ? const Color(0xFF1E293B) : Colors.white,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                  color: isDark
+                      ? const Color(0xFF334155)
+                      : const Color(0xFFE2E8F0)),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // Row 1: Header & Print
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                              'Cash Register Sessions & Shift Reconciliation Audit',
+                              style: TextStyle(
+                                  fontSize: 17, fontWeight: FontWeight.bold)),
+                          const SizedBox(height: 3),
+                          Text(
+                              'Auditing cashier shifts, drawer cash floats, and discrepancy reconciliation in ${_formatPeriod()}',
+                              style: TextStyle(
+                                  fontSize: 12,
+                                  color: isDark
+                                      ? const Color(0xFF94A3B8)
+                                      : const Color(0xFF64748B))),
+                        ],
+                      ),
                     ),
-                    icon: const Icon(Icons.print_rounded, size: 16),
-                    label: const Text('Print Shift Audit',
-                        style: TextStyle(
-                            fontWeight: FontWeight.bold, fontSize: 12)),
-                    onPressed: _printRegisterReport,
-                  ),
-                ],
-              ),
-              const SizedBox(height: 14),
-
-              // Row 2: KPI Mini Cards
-              Row(
-                children: [
-                  _kpiBox(
-                      'Total Shifts Audited',
-                      '${_registerReports.length} Shifts',
-                      const Color(0xFF4F46E5)),
-                  const SizedBox(width: 12),
-                  _kpiBox(
-                      'Active Open Shifts',
-                      '$openCount Active',
-                      openCount > 0
-                          ? const Color(0xFF10B981)
-                          : const Color(0xFF64748B)),
-                  const SizedBox(width: 12),
-                  _kpiBox(
-                      'Total Cash Sales',
-                      CurrencyFormatter.exact((totalCash).toDouble(),
-                          currency: cur),
-                      const Color(0xFF047857)),
-                  const SizedBox(width: 12),
-                  _kpiBox(
-                      'Total Digital / Card',
-                      CurrencyFormatter.exact((totalCard).toDouble(),
-                          currency: cur),
-                      const Color(0xFF0284C7)),
-                  const SizedBox(width: 12),
-                  _kpiBox(
-                      'Net Cash Variance',
-                      '${totalVariance >= 0 ? '+' : ''}${CurrencyFormatter.exact((totalVariance).toDouble(), currency: cur)}',
-                      totalVariance >= 0
-                          ? const Color(0xFF10B981)
-                          : const Color(0xFFEF4444)),
-                ],
-              ),
-              const SizedBox(height: 14),
-
-              // Row 3: Filter & Search Bar
-              Row(
-                children: [
-                  _statusChip('all', 'All Shifts (${_registerReports.length})',
-                      _registerStatusFilter == 'all', (val) {
-                    setState(() => _registerStatusFilter = val);
-                    _reloadRegisters();
-                  }),
-                  const SizedBox(width: 8),
-                  _statusChip('open', 'Open Shifts ($openCount)',
-                      _registerStatusFilter == 'open', (val) {
-                    setState(() => _registerStatusFilter = val);
-                    _reloadRegisters();
-                  }),
-                  const SizedBox(width: 8),
-                  _statusChip(
-                      'closed',
-                      'Closed Shifts (${_registerReports.length - openCount})',
-                      _registerStatusFilter == 'closed', (val) {
-                    setState(() => _registerStatusFilter = val);
-                    _reloadRegisters();
-                  }),
-                  const Spacer(),
-                  SizedBox(
-                    width: 240,
-                    height: 36,
-                    child: TextField(
-                      controller: _registerSearchCtrl,
-                      decoration: InputDecoration(
-                        hintText: 'Search Cashier Name...',
-                        hintStyle: const TextStyle(fontSize: 12),
-                        prefixIcon: const Icon(Icons.search, size: 16),
-                        contentPadding:
-                            const EdgeInsets.symmetric(horizontal: 10),
-                        border: OutlineInputBorder(
+                    const SizedBox(width: 12),
+                    ElevatedButton.icon(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFF4F46E5),
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 14, vertical: 10),
+                        shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(8)),
                       ),
-                      onChanged: (_) => _reloadRegisters(),
+                      icon: const Icon(Icons.print_rounded, size: 16),
+                      label: const Text('Print Shift Audit',
+                          style: TextStyle(
+                              fontWeight: FontWeight.bold, fontSize: 12)),
+                      onPressed: _printRegisterReport,
                     ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
+                  ],
+                ),
+                const SizedBox(height: 14),
 
-              // Row 4: Data Table
-              Expanded(
-                child: _registerReports.isEmpty
-                    ? const Center(
-                        child: Text(
-                            'No cash register shifts logged for this period.'))
-                    : SingleChildScrollView(
-                        child: AppResponsiveTable(
-                          child: DataTable(
-                            headingRowColor: WidgetStateProperty.all(isDark
-                                ? const Color(0xFF0F172A)
-                                : const Color(0xFFF8FAFC)),
-                            columnSpacing: 18,
-                            columns: const [
-                              DataColumn(
-                                  label: Text('# SHIFT',
-                                      style: TextStyle(
-                                          fontWeight: FontWeight.bold,
-                                          fontSize: 11))),
-                              DataColumn(
-                                  label: Text('CASHIER',
-                                      style: TextStyle(
-                                          fontWeight: FontWeight.bold,
-                                          fontSize: 11))),
-                              DataColumn(
-                                  label: Text('STATUS',
-                                      style: TextStyle(
-                                          fontWeight: FontWeight.bold,
-                                          fontSize: 11))),
-                              DataColumn(
-                                  label: Text('SHIFT STARTED',
-                                      style: TextStyle(
-                                          fontWeight: FontWeight.bold,
-                                          fontSize: 11))),
-                              DataColumn(
-                                  label: Text('SHIFT CLOSED',
-                                      style: TextStyle(
-                                          fontWeight: FontWeight.bold,
-                                          fontSize: 11))),
-                              DataColumn(
-                                  numeric: true,
-                                  label: Text('OPENING',
-                                      style: TextStyle(
-                                          fontWeight: FontWeight.bold,
-                                          fontSize: 11))),
-                              DataColumn(
-                                  numeric: true,
-                                  label: Text('CASH SALES',
-                                      style: TextStyle(
-                                          fontWeight: FontWeight.bold,
-                                          fontSize: 11))),
-                              DataColumn(
-                                  numeric: true,
-                                  label: Text('CARD / OTHER',
-                                      style: TextStyle(
-                                          fontWeight: FontWeight.bold,
-                                          fontSize: 11))),
-                              DataColumn(
-                                  numeric: true,
-                                  label: Text('TOTAL SALES',
-                                      style: TextStyle(
-                                          fontWeight: FontWeight.bold,
-                                          fontSize: 11))),
-                              DataColumn(
-                                  numeric: true,
-                                  label: Text('COUNTED CASH',
-                                      style: TextStyle(
-                                          fontWeight: FontWeight.bold,
-                                          fontSize: 11))),
-                              DataColumn(
-                                  numeric: true,
-                                  label: Text('VARIANCE',
-                                      style: TextStyle(
-                                          fontWeight: FontWeight.bold,
-                                          fontSize: 11))),
-                              DataColumn(
-                                  label: Text('ACTION',
-                                      style: TextStyle(
-                                          fontWeight: FontWeight.bold,
-                                          fontSize: 11))),
-                            ],
-                            rows: _registerReports.map((r) {
-                              final id = r['id'] ?? 0;
-                              final cashier =
-                                  (r['cashier_name'] as String?) ?? 'Unknown';
-                              final status =
-                                  (r['status'] as String?) ?? 'closed';
-                              final openedAt =
-                                  (r['opened_at'] as String?) ?? '-';
-                              final closedAt = (r['closed_at'] as String?) ??
-                                  (status == 'open' ? 'Active' : '-');
-                              final opening =
-                                  (r['opening_amount'] as num?)?.toDouble() ??
-                                      0.0;
-                              final cash =
-                                  (r['total_sales_cash'] as num?)?.toDouble() ??
-                                      0.0;
-                              final card =
-                                  (r['total_sales_card'] as num?)?.toDouble() ??
-                                      0.0;
-                              final other = (r['total_sales_other'] as num?)
-                                      ?.toDouble() ??
-                                  0.0;
-                              final totalSales =
-                                  (r['total_sales'] as num?)?.toDouble() ??
-                                      (cash + card + other);
-                              final closing =
-                                  (r['closing_amount'] as num?)?.toDouble() ??
-                                      0.0;
-                              final diff =
-                                  (r['difference'] as num?)?.toDouble() ?? 0.0;
+                // Row 2: KPI Mini Cards
+                Row(
+                  children: [
+                    _kpiBox(
+                        'Total Shifts Audited',
+                        '${_registerReports.length} Shifts',
+                        const Color(0xFF4F46E5)),
+                    const SizedBox(width: 12),
+                    _kpiBox(
+                        'Active Open Shifts',
+                        '$openCount Active',
+                        openCount > 0
+                            ? const Color(0xFF10B981)
+                            : const Color(0xFF64748B)),
+                    const SizedBox(width: 12),
+                    _kpiBox(
+                        'Total Cash Sales',
+                        CurrencyFormatter.exact((totalCash).toDouble(),
+                            currency: cur),
+                        const Color(0xFF047857)),
+                    const SizedBox(width: 12),
+                    _kpiBox(
+                        'Total Digital / Card',
+                        CurrencyFormatter.exact((totalCard).toDouble(),
+                            currency: cur),
+                        const Color(0xFF0284C7)),
+                    const SizedBox(width: 12),
+                    _kpiBox(
+                        'Net Cash Variance',
+                        '${totalVariance >= 0 ? '+' : ''}${CurrencyFormatter.exact((totalVariance).toDouble(), currency: cur)}',
+                        totalVariance >= 0
+                            ? const Color(0xFF10B981)
+                            : const Color(0xFFEF4444)),
+                  ],
+                ),
+                const SizedBox(height: 14),
 
-                              return DataRow(
-                                cells: [
-                                  DataCell(Text('#$id',
-                                      style: const TextStyle(
-                                          fontWeight: FontWeight.bold,
-                                          fontFamily: 'monospace'))),
-                                  DataCell(Text(cashier,
-                                      style: const TextStyle(
-                                          fontWeight: FontWeight.bold))),
-                                  DataCell(
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(
-                                          horizontal: 8, vertical: 2),
-                                      decoration: BoxDecoration(
+                // Row 3: Filter & Search Bar
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    _statusChip(
+                        'all',
+                        'All Shifts (${_registerReports.length})',
+                        _registerStatusFilter == 'all', (val) {
+                      setState(() => _registerStatusFilter = val);
+                      _reloadRegisters();
+                    }),
+                    _statusChip('open', 'Open Shifts ($openCount)',
+                        _registerStatusFilter == 'open', (val) {
+                      setState(() => _registerStatusFilter = val);
+                      _reloadRegisters();
+                    }),
+                    _statusChip(
+                        'closed',
+                        'Closed Shifts (${_registerReports.length - openCount})',
+                        _registerStatusFilter == 'closed', (val) {
+                      setState(() => _registerStatusFilter = val);
+                      _reloadRegisters();
+                    }),
+                    SizedBox(
+                      width: 240,
+                      height: 36,
+                      child: TextField(
+                        controller: _registerSearchCtrl,
+                        decoration: InputDecoration(
+                          hintText: 'Search Cashier Name...',
+                          hintStyle: const TextStyle(fontSize: 12),
+                          prefixIcon: const Icon(Icons.search, size: 16),
+                          contentPadding:
+                              const EdgeInsets.symmetric(horizontal: 10),
+                          border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(8)),
+                        ),
+                        onChanged: (_) => _reloadRegisters(),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+
+                // Row 4: Data Table
+                _registerReports.isEmpty
+                    ? const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 32),
+                        child: Center(
+                          child: Text(
+                              'No cash register shifts logged for this period.'),
+                        ),
+                      )
+                    : AppResponsiveTable(
+                        child: DataTable(
+                          headingRowColor: WidgetStateProperty.all(isDark
+                              ? const Color(0xFF0F172A)
+                              : const Color(0xFFF8FAFC)),
+                          columnSpacing: 18,
+                          columns: const [
+                            DataColumn(
+                                label: Text('# SHIFT',
+                                    style: TextStyle(
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 11))),
+                            DataColumn(
+                                label: Text('CASHIER',
+                                    style: TextStyle(
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 11))),
+                            DataColumn(
+                                label: Text('STATUS',
+                                    style: TextStyle(
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 11))),
+                            DataColumn(
+                                label: Text('SHIFT STARTED',
+                                    style: TextStyle(
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 11))),
+                            DataColumn(
+                                label: Text('SHIFT CLOSED',
+                                    style: TextStyle(
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 11))),
+                            DataColumn(
+                                numeric: true,
+                                label: Text('OPENING',
+                                    style: TextStyle(
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 11))),
+                            DataColumn(
+                                numeric: true,
+                                label: Text('CASH SALES',
+                                    style: TextStyle(
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 11))),
+                            DataColumn(
+                                numeric: true,
+                                label: Text('CARD / OTHER',
+                                    style: TextStyle(
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 11))),
+                            DataColumn(
+                                numeric: true,
+                                label: Text('TOTAL SALES',
+                                    style: TextStyle(
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 11))),
+                            DataColumn(
+                                numeric: true,
+                                label: Text('COUNTED CASH',
+                                    style: TextStyle(
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 11))),
+                            DataColumn(
+                                numeric: true,
+                                label: Text('VARIANCE',
+                                    style: TextStyle(
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 11))),
+                            DataColumn(
+                                label: Text('ACTION',
+                                    style: TextStyle(
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 11))),
+                          ],
+                          rows: _registerReports.map((r) {
+                            final id = r['id'] ?? 0;
+                            final cashier =
+                                (r['cashier_name'] as String?) ?? 'Unknown';
+                            final status = (r['status'] as String?) ?? 'closed';
+                            final openedAt = (r['opened_at'] as String?) ?? '-';
+                            final closedAt = (r['closed_at'] as String?) ??
+                                (status == 'open' ? 'Active' : '-');
+                            final opening =
+                                (r['opening_amount'] as num?)?.toDouble() ??
+                                    0.0;
+                            final cash =
+                                (r['total_sales_cash'] as num?)?.toDouble() ??
+                                    0.0;
+                            final card =
+                                (r['total_sales_card'] as num?)?.toDouble() ??
+                                    0.0;
+                            final other =
+                                (r['total_sales_other'] as num?)?.toDouble() ??
+                                    0.0;
+                            final totalSales =
+                                (r['total_sales'] as num?)?.toDouble() ??
+                                    (cash + card + other);
+                            final closing =
+                                (r['closing_amount'] as num?)?.toDouble() ??
+                                    0.0;
+                            final diff =
+                                (r['difference'] as num?)?.toDouble() ?? 0.0;
+
+                            return DataRow(
+                              cells: [
+                                DataCell(Text('#$id',
+                                    style: const TextStyle(
+                                        fontWeight: FontWeight.bold,
+                                        fontFamily: 'monospace'))),
+                                DataCell(Text(cashier,
+                                    style: const TextStyle(
+                                        fontWeight: FontWeight.bold))),
+                                DataCell(
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 8, vertical: 2),
+                                    decoration: BoxDecoration(
+                                      color: status == 'open'
+                                          ? const Color(0xFF10B981)
+                                              .withValues(alpha: 0.15)
+                                          : Colors.grey.withValues(alpha: 0.2),
+                                      borderRadius: BorderRadius.circular(4),
+                                    ),
+                                    child: Text(
+                                      status.toUpperCase(),
+                                      style: TextStyle(
+                                        fontSize: 10,
+                                        fontWeight: FontWeight.bold,
                                         color: status == 'open'
-                                            ? const Color(0xFF10B981)
-                                                .withValues(alpha: 0.15)
-                                            : Colors.grey
-                                                .withValues(alpha: 0.2),
-                                        borderRadius: BorderRadius.circular(4),
-                                      ),
-                                      child: Text(
-                                        status.toUpperCase(),
-                                        style: TextStyle(
-                                          fontSize: 10,
-                                          fontWeight: FontWeight.bold,
-                                          color: status == 'open'
-                                              ? const Color(0xFF047857)
-                                              : const Color(0xFF475569),
-                                        ),
+                                            ? const Color(0xFF047857)
+                                            : const Color(0xFF475569),
                                       ),
                                     ),
                                   ),
-                                  DataCell(Text(openedAt,
-                                      style: const TextStyle(fontSize: 11))),
-                                  DataCell(Text(closedAt,
-                                      style: const TextStyle(fontSize: 11))),
-                                  DataCell(Text(CurrencyFormatter.exact(
-                                      (opening).toDouble(),
-                                      currency: cur))),
-                                  DataCell(Text(
-                                      CurrencyFormatter.exact((cash).toDouble(),
-                                          currency: cur),
-                                      style: const TextStyle(
-                                          color: Color(0xFF047857),
-                                          fontWeight: FontWeight.bold))),
-                                  DataCell(Text(
-                                      CurrencyFormatter.exact(
-                                          ((card + other)).toDouble(),
-                                          currency: cur),
-                                      style: const TextStyle(
-                                          color: Color(0xFF1E40AF)))),
-                                  DataCell(Text(
-                                      CurrencyFormatter.exact(
-                                          (totalSales).toDouble(),
-                                          currency: cur),
-                                      style: const TextStyle(
-                                          fontWeight: FontWeight.w900))),
-                                  DataCell(Text(
-                                      status == 'closed'
-                                          ? CurrencyFormatter.exact(
-                                              (closing).toDouble(),
-                                              currency: cur)
-                                          : '--',
-                                      style: const TextStyle(
-                                          fontWeight: FontWeight.bold))),
-                                  DataCell(
-                                    status == 'open'
-                                        ? const Text('--')
-                                        : Text(
-                                            diff == 0.0
-                                                ? 'Match'
+                                ),
+                                DataCell(Text(openedAt,
+                                    style: const TextStyle(fontSize: 11))),
+                                DataCell(Text(closedAt,
+                                    style: const TextStyle(fontSize: 11))),
+                                DataCell(Text(CurrencyFormatter.exact(
+                                    (opening).toDouble(),
+                                    currency: cur))),
+                                DataCell(Text(
+                                    CurrencyFormatter.exact((cash).toDouble(),
+                                        currency: cur),
+                                    style: const TextStyle(
+                                        color: Color(0xFF047857),
+                                        fontWeight: FontWeight.bold))),
+                                DataCell(Text(
+                                    CurrencyFormatter.exact(
+                                        ((card + other)).toDouble(),
+                                        currency: cur),
+                                    style: const TextStyle(
+                                        color: Color(0xFF1E40AF)))),
+                                DataCell(Text(
+                                    CurrencyFormatter.exact(
+                                        (totalSales).toDouble(),
+                                        currency: cur),
+                                    style: const TextStyle(
+                                        fontWeight: FontWeight.w900))),
+                                DataCell(Text(
+                                    status == 'closed'
+                                        ? CurrencyFormatter.exact(
+                                            (closing).toDouble(),
+                                            currency: cur)
+                                        : '--',
+                                    style: const TextStyle(
+                                        fontWeight: FontWeight.bold))),
+                                DataCell(
+                                  status == 'open'
+                                      ? const Text('--')
+                                      : Text(
+                                          diff == 0.0
+                                              ? 'Match'
+                                              : (diff > 0
+                                                  ? '+${CurrencyFormatter.exact((diff).toDouble(), currency: cur)}'
+                                                  : '-${CurrencyFormatter.exact(((-diff)).toDouble(), currency: cur)}'),
+                                          style: TextStyle(
+                                            fontWeight: FontWeight.bold,
+                                            color: diff == 0.0
+                                                ? const Color(0xFF10B981)
                                                 : (diff > 0
-                                                    ? '+${CurrencyFormatter.exact((diff).toDouble(), currency: cur)}'
-                                                    : '-${CurrencyFormatter.exact(((-diff)).toDouble(), currency: cur)}'),
-                                            style: TextStyle(
-                                              fontWeight: FontWeight.bold,
-                                              color: diff == 0.0
-                                                  ? const Color(0xFF10B981)
-                                                  : (diff > 0
-                                                      ? const Color(0xFF047857)
-                                                      : const Color(
-                                                          0xFFEF4444)),
-                                            ),
+                                                    ? const Color(0xFF047857)
+                                                    : const Color(0xFFEF4444)),
                                           ),
+                                        ),
+                                ),
+                                DataCell(
+                                  IconButton(
+                                    tooltip:
+                                        'View Shift Z-Report / Reconciliation',
+                                    icon: const Icon(Icons.receipt_long_rounded,
+                                        size: 18, color: Color(0xFF4F46E5)),
+                                    onPressed: () => _showShiftZReport(r),
                                   ),
-                                  DataCell(
-                                    IconButton(
-                                      tooltip:
-                                          'View Shift Z-Report / Reconciliation',
-                                      icon: const Icon(
-                                          Icons.receipt_long_rounded,
-                                          size: 18,
-                                          color: Color(0xFF4F46E5)),
-                                      onPressed: () => _showShiftZReport(r),
-                                    ),
-                                  ),
-                                ],
-                              );
-                            }).toList(),
-                          ),
+                                ),
+                              ],
+                            );
+                          }).toList(),
                         ),
                       ),
-              ),
-            ],
+              ],
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 
@@ -2816,22 +2854,25 @@ class _ReportsScreenState extends State<ReportsScreen>
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text('Stock Expiry & Batch Traceability Report',
-                      style:
-                          TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
-                  const SizedBox(height: 3),
-                  Text(
-                      'Track batches, expiry dates, and quarantined items with potential financial loss at risk.',
-                      style: TextStyle(
-                          fontSize: 12,
-                          color: isDark
-                              ? const Color(0xFF94A3B8)
-                              : const Color(0xFF64748B))),
-                ],
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text('Stock Expiry & Batch Traceability Report',
+                        style: TextStyle(
+                            fontSize: 17, fontWeight: FontWeight.bold)),
+                    const SizedBox(height: 3),
+                    Text(
+                        'Track batches, expiry dates, and quarantined items with potential financial loss at risk.',
+                        style: TextStyle(
+                            fontSize: 12,
+                            color: isDark
+                                ? const Color(0xFF94A3B8)
+                                : const Color(0xFF64748B))),
+                  ],
+                ),
               ),
+              const SizedBox(width: 12),
               ElevatedButton.icon(
                 style: ElevatedButton.styleFrom(
                   backgroundColor: const Color(0xFFDC2626),
@@ -2878,39 +2919,37 @@ class _ReportsScreenState extends State<ReportsScreen>
           const SizedBox(height: 14),
 
           // Filter bar
-          Row(
+          Wrap(
+            spacing: 6,
+            runSpacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               _statusChip('all', 'All Tracked (${_stockExpiryReports.length})',
                   _stockExpiryFilter == 'all', (val) {
                 setState(() => _stockExpiryFilter = val);
                 _reloadStockExpiry();
               }),
-              const SizedBox(width: 6),
               _statusChip(
                   'expired', 'Already Expired', _stockExpiryFilter == 'expired',
                   (val) {
                 setState(() => _stockExpiryFilter = val);
                 _reloadStockExpiry();
               }),
-              const SizedBox(width: 6),
               _statusChip('30_days', 'Expiring in 30 Days',
                   _stockExpiryFilter == '30_days', (val) {
                 setState(() => _stockExpiryFilter = val);
                 _reloadStockExpiry();
               }),
-              const SizedBox(width: 6),
               _statusChip('60_days', 'Expiring in 60 Days',
                   _stockExpiryFilter == '60_days', (val) {
                 setState(() => _stockExpiryFilter = val);
                 _reloadStockExpiry();
               }),
-              const SizedBox(width: 6),
               _statusChip('90_days', 'Expiring in 90 Days',
                   _stockExpiryFilter == '90_days', (val) {
                 setState(() => _stockExpiryFilter = val);
                 _reloadStockExpiry();
               }),
-              const Spacer(),
               SizedBox(
                 width: 240,
                 height: 36,
@@ -3186,21 +3225,24 @@ class _ReportsScreenState extends State<ReportsScreen>
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text('Top Selling & Trending Products Analysis',
-                      style:
-                          TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
-                  const SizedBox(height: 3),
-                  Text('Ranked performance in ${_formatPeriod()}',
-                      style: TextStyle(
-                          fontSize: 12,
-                          color: isDark
-                              ? const Color(0xFF94A3B8)
-                              : const Color(0xFF64748B))),
-                ],
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text('Top Selling & Trending Products Analysis',
+                        style: TextStyle(
+                            fontSize: 17, fontWeight: FontWeight.bold)),
+                    const SizedBox(height: 3),
+                    Text('Ranked performance in ${_formatPeriod()}',
+                        style: TextStyle(
+                            fontSize: 12,
+                            color: isDark
+                                ? const Color(0xFF94A3B8)
+                                : const Color(0xFF64748B))),
+                  ],
+                ),
               ),
+              const SizedBox(width: 12),
               // Segmented sorting toggle
               Container(
                 decoration: BoxDecoration(
@@ -3407,7 +3449,7 @@ class _ReportsScreenState extends State<ReportsScreen>
         isZReport: reg.status == 'closed',
         register: reg,
         settings: widget.settings,
-        actualCash: reg.closingAmount > 0 ? reg.closingAmount : null,
+        actualCash: reg.status == 'closed' ? reg.closingAmount : null,
         closeNote: reg.note,
       ),
     );
@@ -3429,6 +3471,7 @@ class _ReportsScreenState extends State<ReportsScreen>
 
   Widget _statusChip(
       String val, String label, bool isSelected, Function(String) onSelect) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return InkWell(
       borderRadius: BorderRadius.circular(6),
       onTap: () => onSelect(val),
@@ -3440,14 +3483,18 @@ class _ReportsScreenState extends State<ReportsScreen>
           border: Border.all(
               color: isSelected
                   ? const Color(0xFF4F46E5)
-                  : const Color(0xFFCBD5E1)),
+                  : (isDark
+                      ? const Color(0xFF334155)
+                      : const Color(0xFFCBD5E1))),
         ),
         child: Text(
           label,
           style: TextStyle(
             fontSize: 11,
             fontWeight: isSelected ? FontWeight.bold : FontWeight.w600,
-            color: isSelected ? Colors.white : const Color(0xFF475569),
+            color: isSelected
+                ? Colors.white
+                : (isDark ? const Color(0xFFCBD5E1) : const Color(0xFF475569)),
           ),
         ),
       ),
@@ -3456,6 +3503,7 @@ class _ReportsScreenState extends State<ReportsScreen>
 
   Widget _toggleBtn(
       String val, String label, bool isSelected, Function(String) onSelect) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return InkWell(
       borderRadius: BorderRadius.circular(6),
       onTap: () => onSelect(val),
@@ -3470,7 +3518,9 @@ class _ReportsScreenState extends State<ReportsScreen>
           style: TextStyle(
             fontSize: 11,
             fontWeight: FontWeight.bold,
-            color: isSelected ? Colors.white : const Color(0xFF64748B),
+            color: isSelected
+                ? Colors.white
+                : (isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B)),
           ),
         ),
       ),
@@ -3502,80 +3552,84 @@ class _ReportsScreenState extends State<ReportsScreen>
         ? CurrencyFormatter.withCompactHint(potentialProfit, currency: cur)
         : 'Restricted';
 
-    return Container(
-      padding: const EdgeInsets.all(24),
-      decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF1E293B) : Colors.white,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-            color: isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text('Inventory Valuation & Stock Audit Report',
-              style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
-          const SizedBox(height: 16),
-          Row(
-            children: [
-              _kpiBox(
-                  'Total Stock Units',
-                  '${CurrencyFormatter.count(totalUnits.toInt())} units',
-                  const Color(0xFF004EEB)),
-              const SizedBox(width: 12),
-              _kpiBox(
-                  'Stock Value by Cost', costLabel, const Color(0xFF64748B)),
-              const SizedBox(width: 12),
-              _kpiBox(
-                  'Stock Value by Retail',
-                  CurrencyFormatter.compact(stockRetail, currency: '$cur '),
-                  const Color(0xFF10B981)),
-              const SizedBox(width: 12),
-              _kpiBox('Potential Retail Margin', profitLabel,
-                  const Color(0xFF8B5CF6)),
-            ],
-          ),
-          const SizedBox(height: 24),
-          _reportRow(
-              'Inventory Valuation at Purchase Price (Asset)', costRowLabel,
-              isHeader: true),
-          const Divider(),
-          _reportRow('Projected Realizable Value at Selling Price',
-              CurrencyFormatter.withCompactHint(stockRetail, currency: cur),
-              isHeader: true),
-          const Divider(),
-          _reportRow('Estimated Unrealized Gross Margin', profitRowLabel,
-              isBold: true, color: const Color(0xFF10B981)),
-          const Divider(),
-          _reportRow(
-            'Margin Return on Inventory Investment',
-            (canViewCost && canViewProfit)
-                ? '${stockCost > 0 ? ((potentialProfit / stockCost) * 100).toStringAsFixed(1) : "0.0"}%'
-                : 'Restricted',
-          ),
-          const Divider(),
-          _reportRow(
-              'Products with Low Stock Alerts', '${_lowStock.length} items',
-              color: _lowStock.isNotEmpty ? Colors.red : Colors.green),
-          if (_lowStock.isNotEmpty) ...[
-            const SizedBox(height: 12),
-            ElevatedButton.icon(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFFEF4444),
-                foregroundColor: Colors.white,
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(8)),
-              ),
-              icon: const Icon(Icons.warning_amber_rounded, size: 16),
-              label: Text('View ${_lowStock.length} Low Stock Alert Items',
-                  style: const TextStyle(
-                      fontWeight: FontWeight.bold, fontSize: 12)),
-              onPressed: _showLowStockModal,
+    return SingleChildScrollView(
+      child: Container(
+        padding: const EdgeInsets.all(24),
+        decoration: BoxDecoration(
+          color: isDark ? const Color(0xFF1E293B) : Colors.white,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+              color:
+                  isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0)),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('Inventory Valuation & Stock Audit Report',
+                style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
+            const SizedBox(height: 16),
+            Row(
+              children: [
+                _kpiBox(
+                    'Total Stock Units',
+                    '${CurrencyFormatter.count(totalUnits.toInt())} units',
+                    const Color(0xFF004EEB)),
+                const SizedBox(width: 12),
+                _kpiBox(
+                    'Stock Value by Cost', costLabel, const Color(0xFF64748B)),
+                const SizedBox(width: 12),
+                _kpiBox(
+                    'Stock Value by Retail',
+                    CurrencyFormatter.compact(stockRetail, currency: '$cur '),
+                    const Color(0xFF10B981)),
+                const SizedBox(width: 12),
+                _kpiBox('Potential Retail Margin', profitLabel,
+                    const Color(0xFF8B5CF6)),
+              ],
             ),
+            const SizedBox(height: 24),
+            _reportRow(
+                'Inventory Valuation at Purchase Price (Asset)', costRowLabel,
+                isHeader: true),
+            const Divider(),
+            _reportRow('Projected Realizable Value at Selling Price',
+                CurrencyFormatter.withCompactHint(stockRetail, currency: cur),
+                isHeader: true),
+            const Divider(),
+            _reportRow('Estimated Unrealized Gross Margin', profitRowLabel,
+                isBold: true, color: const Color(0xFF10B981)),
+            const Divider(),
+            _reportRow(
+              'Margin Return on Inventory Investment',
+              (canViewCost && canViewProfit)
+                  ? '${stockCost > 0 ? ((potentialProfit / stockCost) * 100).toStringAsFixed(1) : "0.0"}%'
+                  : 'Restricted',
+            ),
+            const Divider(),
+            _reportRow(
+                'Products with Low Stock Alerts', '${_lowStock.length} items',
+                color: _lowStock.isNotEmpty ? Colors.red : Colors.green),
+            if (_lowStock.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              ElevatedButton.icon(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFFEF4444),
+                  foregroundColor: Colors.white,
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8)),
+                ),
+                icon: const Icon(Icons.warning_amber_rounded, size: 16),
+                label: Text('View ${_lowStock.length} Low Stock Alert Items',
+                    style: const TextStyle(
+                        fontWeight: FontWeight.bold, fontSize: 12)),
+                onPressed: _showLowStockModal,
+              ),
+            ],
           ],
-        ],
+        ),
       ),
     );
   }
@@ -3585,89 +3639,94 @@ class _ReportsScreenState extends State<ReportsScreen>
     final expList = _report['expenseCategories'] as List<dynamic>? ?? [];
     final totalExpenses = (_report['totalExpenses'] as double?) ?? 0.0;
 
-    return Container(
-      padding: const EdgeInsets.all(24),
-      decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF1E293B) : Colors.white,
+    return Material(
+      color: isDark ? const Color(0xFF1E293B) : Colors.white,
+      shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(
+        side: BorderSide(
             color: isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0)),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              const Text('Operating Expenses by Category',
-                  style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
-              Text(
-                  'Total Expenses: ${CurrencyFormatter.exact((totalExpenses).toDouble(), currency: cur)}',
-                  style: const TextStyle(
-                      fontWeight: FontWeight.w900, color: Colors.red)),
-            ],
-          ),
-          const SizedBox(height: 16),
-          Expanded(
-            child: expList.isEmpty
-                ? const Center(
-                    child: Text('No expense records logged for this period.'))
-                : ListView.separated(
-                    itemCount: expList.length,
-                    separatorBuilder: (_, __) => const Divider(height: 1),
-                    itemBuilder: (context, idx) {
-                      final item = expList[idx] as Map<String, dynamic>;
-                      final amt = (item['amount'] as num?)?.toDouble() ?? 0.0;
-                      final count = item['count'] as int? ?? 0;
-                      final pct =
-                          totalExpenses > 0 ? (amt / totalExpenses) * 100 : 0.0;
+      clipBehavior: Clip.antiAlias,
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                const Text('Operating Expenses by Category',
+                    style:
+                        TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
+                Text(
+                    'Total Expenses: ${CurrencyFormatter.exact((totalExpenses).toDouble(), currency: cur)}',
+                    style: const TextStyle(
+                        fontWeight: FontWeight.w900, color: Colors.red)),
+              ],
+            ),
+            const SizedBox(height: 16),
+            Expanded(
+              child: expList.isEmpty
+                  ? const Center(
+                      child: Text('No expense records logged for this period.'))
+                  : ListView.separated(
+                      itemCount: expList.length,
+                      separatorBuilder: (_, __) => const Divider(height: 1),
+                      itemBuilder: (context, idx) {
+                        final item = expList[idx] as Map<String, dynamic>;
+                        final amt = (item['amount'] as num?)?.toDouble() ?? 0.0;
+                        final count = item['count'] as int? ?? 0;
+                        final pct = totalExpenses > 0
+                            ? (amt / totalExpenses) * 100
+                            : 0.0;
 
-                      return Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 8),
-                        child: Row(
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.all(8),
-                              decoration: BoxDecoration(
-                                  color: const Color(0xFFEF4444)
-                                      .withValues(alpha: 0.1),
-                                  borderRadius: BorderRadius.circular(8)),
-                              child: const Icon(Icons.money_off_rounded,
-                                  color: Color(0xFFEF4444), size: 18),
-                            ),
-                            const SizedBox(width: 14),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(item['category'] as String,
-                                      style: const TextStyle(
-                                          fontWeight: FontWeight.bold,
-                                          fontSize: 13)),
-                                  const SizedBox(height: 2),
-                                  Text(
-                                      '$count vouchers  •  ${pct.toStringAsFixed(1)}% of total expenses',
-                                      style: const TextStyle(
-                                          fontSize: 11,
-                                          color: Color(0xFF94A3B8))),
-                                ],
+                        return Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 8),
+                          child: Row(
+                            children: [
+                              Container(
+                                padding: const EdgeInsets.all(8),
+                                decoration: BoxDecoration(
+                                    color: const Color(0xFFEF4444)
+                                        .withValues(alpha: 0.1),
+                                    borderRadius: BorderRadius.circular(8)),
+                                child: const Icon(Icons.money_off_rounded,
+                                    color: Color(0xFFEF4444), size: 18),
                               ),
-                            ),
-                            Text(
-                              CurrencyFormatter.exact((amt).toDouble(),
-                                  currency: cur),
-                              style: const TextStyle(
-                                  fontWeight: FontWeight.w900,
-                                  fontSize: 14,
-                                  color: Color(0xFFEF4444)),
-                            ),
-                          ],
-                        ),
-                      );
-                    },
-                  ),
-          ),
-        ],
+                              const SizedBox(width: 14),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(item['category'] as String,
+                                        style: const TextStyle(
+                                            fontWeight: FontWeight.bold,
+                                            fontSize: 13)),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                        '$count vouchers  •  ${pct.toStringAsFixed(1)}% of total expenses',
+                                        style: const TextStyle(
+                                            fontSize: 11,
+                                            color: Color(0xFF94A3B8))),
+                                  ],
+                                ),
+                              ),
+                              Text(
+                                CurrencyFormatter.exact((amt).toDouble(),
+                                    currency: cur),
+                                style: const TextStyle(
+                                    fontWeight: FontWeight.w900,
+                                    fontSize: 14,
+                                    color: Color(0xFFEF4444)),
+                              ),
+                            ],
+                          ),
+                        );
+                      },
+                    ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -3678,61 +3737,66 @@ class _ReportsScreenState extends State<ReportsScreen>
     final inputTax = (_report['inputTax'] as double?) ?? 0.0;
     final netTaxPayable = (_report['netTaxPayable'] as double?) ?? 0.0;
 
-    return Container(
-      padding: const EdgeInsets.all(24),
-      decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF1E293B) : Colors.white,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-            color: isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text('Tax / Sales Tax / VAT Summary',
-              style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
-          const SizedBox(height: 16),
-          _reportRow('Output Tax (Sales Tax Collected from Customers)',
-              CurrencyFormatter.withCompactHint(outputTax, currency: cur),
-              isHeader: true),
-          const Divider(),
-          _reportRow('Input Tax (Sales Tax Paid on Supplier Purchases)',
-              '(${CurrencyFormatter.withCompactHint(inputTax, currency: cur)})',
-              color: const Color(0xFF10B981)),
-          const Divider(),
-          _reportRow('Net Tax Payable to Tax Authorities (Output - Input)',
-              CurrencyFormatter.withCompactHint(netTaxPayable, currency: cur),
-              isBold: true,
-              color: netTaxPayable >= 0
-                  ? const Color(0xFFEF4444)
-                  : const Color(0xFF10B981)),
-          const SizedBox(height: 20),
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: const Color(0xFF4F46E5).withValues(alpha: 0.06),
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(
-                  color: const Color(0xFF4F46E5).withValues(alpha: 0.2)),
-            ),
-            child: Row(
-              children: [
-                const Icon(Icons.info_outline_rounded,
-                    color: Color(0xFF4F46E5)),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    'Net Tax Payable is calculated according to standard tax regulations (Output Tax on Sales minus Input Tax credit on Purchases).',
-                    style: TextStyle(
-                        fontSize: 12,
-                        color:
-                            isDark ? Colors.white70 : const Color(0xFF334155)),
+    return SingleChildScrollView(
+      child: Container(
+        padding: const EdgeInsets.all(24),
+        decoration: BoxDecoration(
+          color: isDark ? const Color(0xFF1E293B) : Colors.white,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+              color:
+                  isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0)),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('Tax / Sales Tax / VAT Summary',
+                style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
+            const SizedBox(height: 16),
+            _reportRow('Output Tax (Sales Tax Collected from Customers)',
+                CurrencyFormatter.withCompactHint(outputTax, currency: cur),
+                isHeader: true),
+            const Divider(),
+            _reportRow('Input Tax (Sales Tax Paid on Supplier Purchases)',
+                '(${CurrencyFormatter.withCompactHint(inputTax, currency: cur)})',
+                color: const Color(0xFF10B981)),
+            const Divider(),
+            _reportRow('Net Tax Payable to Tax Authorities (Output - Input)',
+                CurrencyFormatter.withCompactHint(netTaxPayable, currency: cur),
+                isBold: true,
+                color: netTaxPayable >= 0
+                    ? const Color(0xFFEF4444)
+                    : const Color(0xFF10B981)),
+            const SizedBox(height: 20),
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: const Color(0xFF4F46E5).withValues(alpha: 0.06),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(
+                    color: const Color(0xFF4F46E5).withValues(alpha: 0.2)),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.info_outline_rounded,
+                      color: Color(0xFF4F46E5)),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      'Net Tax Payable is calculated according to standard tax regulations (Output Tax on Sales minus Input Tax credit on Purchases).',
+                      style: TextStyle(
+                          fontSize: 12,
+                          color: isDark
+                              ? Colors.white70
+                              : const Color(0xFF334155)),
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -4001,24 +4065,28 @@ class _ReportsScreenState extends State<ReportsScreen>
 
   Widget _reportRow(String title, String val,
       {bool isHeader = false, bool isBold = false, Color? color}) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 8),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(title,
-              style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: isHeader || isBold
-                      ? FontWeight.bold
-                      : FontWeight.normal)),
+          Expanded(
+            child: Text(title,
+                style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: isHeader || isBold
+                        ? FontWeight.bold
+                        : FontWeight.normal)),
+          ),
+          const SizedBox(width: 12),
           Text(
             val,
             style: TextStyle(
               fontSize: 14,
               fontWeight:
                   isHeader || isBold ? FontWeight.bold : FontWeight.w600,
-              color: color ?? const Color(0xFF0F172A),
+              color: color ?? (isDark ? Colors.white : const Color(0xFF0F172A)),
             ),
           ),
         ],
@@ -4119,252 +4187,258 @@ class _ReportsScreenState extends State<ReportsScreen>
       }
     }
 
-    return Container(
-      padding: const EdgeInsets.all(24),
-      decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF1E293B) : Colors.white,
+    return Material(
+      color: isDark ? const Color(0xFF1E293B) : Colors.white,
+      shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(
+        side: BorderSide(
             color: isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0)),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: 12,
-            runSpacing: 10,
-            children: [
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text('System Activity & Audit Trail',
-                      style:
-                          TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
-                  Text(
-                    'Immutable CRUD history across sales, quotations, products, contacts, roles, and settings (${_activityLogs.length} records)',
-                    style:
-                        const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
-                  ),
-                ],
-              ),
-              ElevatedButton.icon(
-                style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF4F46E5),
-                    foregroundColor: Colors.white),
-                icon: const Icon(Icons.refresh, size: 16),
-                label: const Text('Refresh'),
-                onPressed: _reloadActivityLogs,
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
-          Wrap(
-            spacing: 10,
-            runSpacing: 8,
-            children: [
-              SizedBox(
-                width: 230,
-                child: SmartMenuDropdown<String>(
-                  value: _activityEntityFilter,
-                  items: const [
-                    'All',
-                    'sale',
-                    'quotation',
-                    'product',
-                    'purchase',
-                    'contact',
-                    'customer_group',
-                    'tax_group',
-                    'user',
-                    'role',
-                    'business_settings',
+      clipBehavior: Clip.antiAlias,
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 12,
+              runSpacing: 10,
+              children: [
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text('System Activity & Audit Trail',
+                        style: TextStyle(
+                            fontSize: 17, fontWeight: FontWeight.bold)),
+                    Text(
+                      'Immutable CRUD history across sales, quotations, products, contacts, roles, and settings (${_activityLogs.length} records)',
+                      style: const TextStyle(
+                          fontSize: 12, color: Color(0xFF64748B)),
+                    ),
                   ],
-                  decoration: const InputDecoration(
-                      labelText: 'Entity Filter', isDense: true),
-                  labelBuilder: (val) => switch (val) {
-                    'All' => 'All Entities',
-                    'sale' => 'Sales',
-                    'quotation' => 'Quotations',
-                    'product' => 'Products',
-                    'purchase' => 'Purchases',
-                    'contact' => 'Contacts',
-                    'customer_group' => 'Customer Groups',
-                    'tax_group' => 'Tax Groups',
-                    'user' => 'Users',
-                    'role' => 'Roles & RBAC',
-                    'business_settings' => 'Settings',
-                    _ => val,
-                  },
-                  onChanged: (val) {
-                    setState(() => _activityEntityFilter = val);
-                    _reloadActivityLogs();
-                  },
                 ),
-              ),
-              SizedBox(
-                width: 185,
-                child: SmartMenuDropdown<String>(
-                  value: _activityActionFilter,
-                  items: const ['All', 'created', 'updated', 'deleted'],
-                  decoration: const InputDecoration(
-                      labelText: 'Action Filter', isDense: true),
-                  labelBuilder: (val) => switch (val) {
-                    'All' => 'All Actions',
-                    'created' => 'Created',
-                    'updated' => 'Updated',
-                    'deleted' => 'Deleted',
-                    _ => val,
-                  },
-                  onChanged: (val) {
-                    setState(() => _activityActionFilter = val);
-                    _reloadActivityLogs();
-                  },
+                ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFF4F46E5),
+                      foregroundColor: Colors.white),
+                  icon: const Icon(Icons.refresh, size: 16),
+                  label: const Text('Refresh'),
+                  onPressed: _reloadActivityLogs,
                 ),
-              ),
-              SizedBox(
-                width: 240,
-                child: TextField(
-                  controller: _activitySearchCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'Search actor / values',
-                    prefixIcon: Icon(Icons.search, size: 18),
-                    isDense: true,
-                  ),
-                  onSubmitted: (_) => _reloadActivityLogs(),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
-          Expanded(
-            child: _activityLogs.isEmpty
-                ? const Center(
-                    child: Text('No activity records matching filter.',
-                        style: TextStyle(color: Color(0xFF64748B))),
-                  )
-                : ListView.separated(
-                    itemCount: _activityLogs.length,
-                    separatorBuilder: (_, __) => const Divider(height: 1),
-                    itemBuilder: (_, idx) {
-                      final entry = _activityLogs[idx];
-                      final badgeCol = actionColor(entry.action);
-                      return ListTile(
-                        dense: true,
-                        leading: Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 8, vertical: 4),
-                          decoration: BoxDecoration(
-                            color: badgeCol.withValues(alpha: 0.12),
-                            borderRadius: BorderRadius.circular(6),
-                          ),
-                          child: Text(
-                            entry.action.toUpperCase(),
-                            style: TextStyle(
-                                fontSize: 10,
-                                fontWeight: FontWeight.bold,
-                                color: badgeCol),
-                          ),
-                        ),
-                        title: Wrap(
-                          spacing: 8,
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          children: [
-                            Text(
-                              '${entry.entityType}${entry.entityId != null ? " #${entry.entityId}" : ""}',
-                              style: const TextStyle(
-                                  fontWeight: FontWeight.bold, fontSize: 13),
-                            ),
-                            Text(
-                              'by ${entry.userName}',
-                              style: const TextStyle(
-                                  fontSize: 12, color: Color(0xFF64748B)),
-                            ),
-                          ],
-                        ),
-                        subtitle: Text(
-                          entry.newValues.isNotEmpty
-                              ? entry.newValues
-                              : (entry.oldValues.isNotEmpty
-                                  ? entry.oldValues
-                                  : entry.createdAt),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontSize: 11),
-                        ),
-                        trailing: Wrap(
-                          spacing: 6,
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          children: [
-                            Text(
-                              entry.createdAt.length > 16
-                                  ? entry.createdAt.substring(0, 16)
-                                  : entry.createdAt,
-                              style: const TextStyle(
-                                  fontSize: 11, color: Color(0xFF64748B)),
-                            ),
-                            if ((entry.oldValues.isNotEmpty) ||
-                                (entry.newValues.isNotEmpty))
-                              TextButton(
-                                onPressed: () {
-                                  showDialog(
-                                    context: context,
-                                    builder: (dCtx) => AlertDialog(
-                                      title: Text(
-                                        '${entry.action.toUpperCase()} ${entry.entityType} #${entry.entityId ?? ""}',
-                                      ),
-                                      content: SizedBox(
-                                        width: 460,
-                                        child: SingleChildScrollView(
-                                          child: Column(
-                                            crossAxisAlignment:
-                                                CrossAxisAlignment.start,
-                                            mainAxisSize: MainAxisSize.min,
-                                            children: [
-                                              Text(
-                                                  'Actor: ${entry.userName} (${entry.createdAt})'),
-                                              const SizedBox(height: 10),
-                                              if (entry
-                                                  .oldValues.isNotEmpty) ...[
-                                                const Text('Old Values:',
-                                                    style: TextStyle(
-                                                        fontWeight:
-                                                            FontWeight.bold)),
-                                                SelectableText(entry.oldValues),
-                                                const SizedBox(height: 8),
-                                              ],
-                                              if (entry
-                                                  .newValues.isNotEmpty) ...[
-                                                const Text('New Values:',
-                                                    style: TextStyle(
-                                                        fontWeight:
-                                                            FontWeight.bold)),
-                                                SelectableText(entry.newValues),
-                                              ],
-                                            ],
-                                          ),
-                                        ),
-                                      ),
-                                      actions: [
-                                        TextButton(
-                                          onPressed: () => Navigator.pop(dCtx),
-                                          child: const Text('Close'),
-                                        ),
-                                      ],
-                                    ),
-                                  );
-                                },
-                                child: const Text('Inspect Diff',
-                                    style: TextStyle(fontSize: 11.5)),
-                              ),
-                          ],
-                        ),
-                      );
+              ],
+            ),
+            const SizedBox(height: 14),
+            Wrap(
+              spacing: 10,
+              runSpacing: 8,
+              children: [
+                SizedBox(
+                  width: 230,
+                  child: SmartMenuDropdown<String>(
+                    value: _activityEntityFilter,
+                    items: const [
+                      'All',
+                      'sale',
+                      'quotation',
+                      'product',
+                      'purchase',
+                      'contact',
+                      'customer_group',
+                      'tax_group',
+                      'user',
+                      'role',
+                      'business_settings',
+                    ],
+                    decoration: const InputDecoration(
+                        labelText: 'Entity Filter', isDense: true),
+                    labelBuilder: (val) => switch (val) {
+                      'All' => 'All Entities',
+                      'sale' => 'Sales',
+                      'quotation' => 'Quotations',
+                      'product' => 'Products',
+                      'purchase' => 'Purchases',
+                      'contact' => 'Contacts',
+                      'customer_group' => 'Customer Groups',
+                      'tax_group' => 'Tax Groups',
+                      'user' => 'Users',
+                      'role' => 'Roles & RBAC',
+                      'business_settings' => 'Settings',
+                      _ => val,
+                    },
+                    onChanged: (val) {
+                      setState(() => _activityEntityFilter = val);
+                      _reloadActivityLogs();
                     },
                   ),
-          ),
-        ],
+                ),
+                SizedBox(
+                  width: 185,
+                  child: SmartMenuDropdown<String>(
+                    value: _activityActionFilter,
+                    items: const ['All', 'created', 'updated', 'deleted'],
+                    decoration: const InputDecoration(
+                        labelText: 'Action Filter', isDense: true),
+                    labelBuilder: (val) => switch (val) {
+                      'All' => 'All Actions',
+                      'created' => 'Created',
+                      'updated' => 'Updated',
+                      'deleted' => 'Deleted',
+                      _ => val,
+                    },
+                    onChanged: (val) {
+                      setState(() => _activityActionFilter = val);
+                      _reloadActivityLogs();
+                    },
+                  ),
+                ),
+                SizedBox(
+                  width: 240,
+                  child: TextField(
+                    controller: _activitySearchCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'Search actor / values',
+                      prefixIcon: Icon(Icons.search, size: 18),
+                      isDense: true,
+                    ),
+                    onSubmitted: (_) => _reloadActivityLogs(),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 14),
+            Expanded(
+              child: _activityLogs.isEmpty
+                  ? const Center(
+                      child: Text('No activity records matching filter.',
+                          style: TextStyle(color: Color(0xFF64748B))),
+                    )
+                  : ListView.separated(
+                      itemCount: _activityLogs.length,
+                      separatorBuilder: (_, __) => const Divider(height: 1),
+                      itemBuilder: (_, idx) {
+                        final entry = _activityLogs[idx];
+                        final badgeCol = actionColor(entry.action);
+                        return ListTile(
+                          dense: true,
+                          leading: Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 8, vertical: 4),
+                            decoration: BoxDecoration(
+                              color: badgeCol.withValues(alpha: 0.12),
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: Text(
+                              entry.action.toUpperCase(),
+                              style: TextStyle(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.bold,
+                                  color: badgeCol),
+                            ),
+                          ),
+                          title: Wrap(
+                            spacing: 8,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              Text(
+                                '${entry.entityType}${entry.entityId != null ? " #${entry.entityId}" : ""}',
+                                style: const TextStyle(
+                                    fontWeight: FontWeight.bold, fontSize: 13),
+                              ),
+                              Text(
+                                'by ${entry.userName}',
+                                style: const TextStyle(
+                                    fontSize: 12, color: Color(0xFF64748B)),
+                              ),
+                            ],
+                          ),
+                          subtitle: Text(
+                            entry.newValues.isNotEmpty
+                                ? entry.newValues
+                                : (entry.oldValues.isNotEmpty
+                                    ? entry.oldValues
+                                    : entry.createdAt),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontSize: 11),
+                          ),
+                          trailing: Wrap(
+                            spacing: 6,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              Text(
+                                entry.createdAt.length > 16
+                                    ? entry.createdAt.substring(0, 16)
+                                    : entry.createdAt,
+                                style: const TextStyle(
+                                    fontSize: 11, color: Color(0xFF64748B)),
+                              ),
+                              if ((entry.oldValues.isNotEmpty) ||
+                                  (entry.newValues.isNotEmpty))
+                                TextButton(
+                                  onPressed: () {
+                                    showDialog(
+                                      context: context,
+                                      builder: (dCtx) => AlertDialog(
+                                        title: Text(
+                                          '${entry.action.toUpperCase()} ${entry.entityType} #${entry.entityId ?? ""}',
+                                        ),
+                                        content: SizedBox(
+                                          width: 460,
+                                          child: SingleChildScrollView(
+                                            child: Column(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.start,
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                Text(
+                                                    'Actor: ${entry.userName} (${entry.createdAt})'),
+                                                const SizedBox(height: 10),
+                                                if (entry
+                                                    .oldValues.isNotEmpty) ...[
+                                                  const Text('Old Values:',
+                                                      style: TextStyle(
+                                                          fontWeight:
+                                                              FontWeight.bold)),
+                                                  SelectableText(
+                                                      entry.oldValues),
+                                                  const SizedBox(height: 8),
+                                                ],
+                                                if (entry
+                                                    .newValues.isNotEmpty) ...[
+                                                  const Text('New Values:',
+                                                      style: TextStyle(
+                                                          fontWeight:
+                                                              FontWeight.bold)),
+                                                  SelectableText(
+                                                      entry.newValues),
+                                                ],
+                                              ],
+                                            ),
+                                          ),
+                                        ),
+                                        actions: [
+                                          TextButton(
+                                            onPressed: () =>
+                                                Navigator.pop(dCtx),
+                                            child: const Text('Close'),
+                                          ),
+                                        ],
+                                      ),
+                                    );
+                                  },
+                                  child: const Text('Inspect Diff',
+                                      style: TextStyle(fontSize: 11.5)),
+                                ),
+                            ],
+                          ),
+                        );
+                      },
+                    ),
+            ),
+          ],
+        ),
       ),
     );
   }
