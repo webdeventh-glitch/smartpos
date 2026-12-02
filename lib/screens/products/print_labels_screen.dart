@@ -294,7 +294,7 @@ class _PrintLabelsScreenState extends State<PrintLabelsScreen> {
               final code = p.barcode.trim().isEmpty ? p.sku : p.barcode.trim();
               return pw.Container(
                 width:
-                    (PdfPageFormat.a4.availableWidth - ((cols - 1) * 8)) / cols,
+                    ((PdfPageFormat.a4.width - 24) - ((cols - 1) * 8)) / cols,
                 padding: const pw.EdgeInsets.all(6),
                 decoration: pw.BoxDecoration(
                   border: pw.Border.all(color: PdfColors.grey400, width: 0.6),

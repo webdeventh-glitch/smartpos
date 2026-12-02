@@ -615,8 +615,9 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                                   child: ConstrainedBox(
                                     constraints: BoxConstraints(
                                       minWidth:
-                                          MediaQuery.of(context).size.width -
-                                              340,
+                                          (MediaQuery.of(context).size.width -
+                                                  340)
+                                              .clamp(0.0, double.infinity),
                                     ),
                                     child: DataTable(
                                       headingRowColor: WidgetStateProperty.all(

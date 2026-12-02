@@ -770,7 +770,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   icon: Icons.add_shopping_cart_rounded,
                   label: PosLocalization.tr('Add Purchase',
                       settings: widget.settings),
-                  onTap: () => widget.onNavigateToRoute(AppRoute.purchasesList),
+                  onTap: () => widget.onNavigateToRoute(AppRoute.addPurchase),
                 ),
                 _actionPill(
                   icon: Icons.people_outline,

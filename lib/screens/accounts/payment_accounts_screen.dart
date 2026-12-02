@@ -991,11 +991,17 @@ class _PaymentAccountsScreenState extends State<PaymentAccountsScreen>
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final scaffoldBg =
+        isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC);
+    final textPrimary = isDark ? Colors.white : const Color(0xFF0F172A);
+    final textSecondary =
+        isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B);
     final currency = widget.settings.currencySymbol;
     final totalFunds = _accounts.fold(0.0, (sum, a) => sum + a.currentBalance);
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: scaffoldBg,
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(24),
         child: Column(
@@ -1004,23 +1010,27 @@ class _PaymentAccountsScreenState extends State<PaymentAccountsScreen>
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(PosLocalization.tr('Payment Accounts & Banking'),
-                        style: const TextStyle(
-                            fontSize: 22,
-                            fontWeight: FontWeight.w900,
-                            color: Color(0xFF0F172A))),
-                    const SizedBox(height: 4),
-                    Text(
-                        PosLocalization.tr(
-                            'Manage cash drawers, bank accounts, POS merchant terminals, and double-entry transfers.'),
-                        style: const TextStyle(
-                            fontSize: 13, color: Color(0xFF64748B))),
-                  ],
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(PosLocalization.tr('Payment Accounts & Banking'),
+                          style: TextStyle(
+                              fontSize: 22,
+                              fontWeight: FontWeight.w900,
+                              color: textPrimary)),
+                      const SizedBox(height: 4),
+                      Text(
+                          PosLocalization.tr(
+                              'Manage cash drawers, bank accounts, POS merchant terminals, and double-entry transfers.'),
+                          style: TextStyle(fontSize: 13, color: textSecondary)),
+                    ],
+                  ),
                 ),
-                Row(
+                const SizedBox(width: 12),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
                   children: [
                     ElevatedButton.icon(
                       style: ElevatedButton.styleFrom(

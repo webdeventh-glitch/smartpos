@@ -1636,6 +1636,7 @@ class _PaymentModalState extends State<PaymentModal> {
                       keyboardType:
                           const TextInputType.numberWithOptions(decimal: true),
                       onChanged: (_) => setState(() => _validationError = null),
+                      onSubmitted: (_) => _confirmPayment(),
                       style: TextStyle(
                         fontSize: 20,
                         fontWeight: FontWeight.bold,

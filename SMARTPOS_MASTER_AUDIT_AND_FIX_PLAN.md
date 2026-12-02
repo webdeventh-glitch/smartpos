@@ -140,7 +140,7 @@
 
 ---
 
-## Phase 5: RenderFlex Overflow, Dark Mode & UI/UX Overhaul
+## Phase 5: RenderFlex Overflow, Dark Mode & UI/UX Overhaul ✅ Completed
 
 1. **Eliminate all RenderFlex Overflows (verified at 1280×720, 1366×768, and narrow/RTL layouts)**:
    - Wrap all fixed-width / tall dialogs in `ConstrainedBox(maxWidth: ..., maxHeight: ...)` + `SingleChildScrollView` (`open_register_dialog.dart`, `purchase_return_screen.dart`, `pos_order_adjustment_dialogs.dart`, `payment_accounts_screen.dart`, `quick_customer_dialog.dart`, `suppliers_screen.dart`, `quick_add_product_dialog.dart`, `stock_transfers_screen.dart`, `force_password_change_screen.dart`, `login_screen.dart`).

@@ -45,8 +45,10 @@ class DataTablePaginationBar extends StatelessWidget {
         builder: (context, constraints) {
           final isCompact = constraints.maxWidth < 650;
 
-          final infoWidget = Row(
-            mainAxisSize: MainAxisSize.min,
+          final infoWidget = Wrap(
+            spacing: 12,
+            runSpacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               Text(
                 PosLocalization.trParams(
@@ -63,7 +65,6 @@ class DataTablePaginationBar extends StatelessWidget {
                       : const Color(0xFF64748B),
                 ),
               ),
-              const SizedBox(width: 14),
               // Page size dropdown
               Container(
                 height: 32,
@@ -100,8 +101,10 @@ class DataTablePaginationBar extends StatelessWidget {
           );
 
           // Pagination buttons
-          final paginationButtons = Row(
-            mainAxisSize: MainAxisSize.min,
+          final paginationButtons = Wrap(
+            spacing: 4,
+            runSpacing: 4,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               // Previous button
               _buildNavButton(
@@ -111,12 +114,10 @@ class DataTablePaginationBar extends StatelessWidget {
                 enabled: currentPage > 1,
                 onTap: () => onPageChanged(currentPage - 1),
               ),
-              const SizedBox(width: 4),
 
               // Page pills
               ..._buildPageNumbers(context, totalPages),
 
-              const SizedBox(width: 4),
               // Next button
               _buildNavButton(
                 context: context,
@@ -142,8 +143,14 @@ class DataTablePaginationBar extends StatelessWidget {
           return Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              infoWidget,
-              paginationButtons,
+              Flexible(child: infoWidget),
+              const SizedBox(width: 12),
+              Flexible(
+                child: Align(
+                  alignment: AlignmentDirectional.centerEnd,
+                  child: paginationButtons,
+                ),
+              ),
             ],
           );
         },

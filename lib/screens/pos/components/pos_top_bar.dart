@@ -304,9 +304,9 @@ class PosTopBar extends StatelessWidget {
                         isDark: isDark,
                       ),
 
-                      // [ ↶ ] Undo / Clear
+                      // [ ↻ ] Reset / Clear Order
                       _topIconBtn(
-                        icon: Icons.undo,
+                        icon: Icons.restart_alt_rounded,
                         onTap: onClearCart,
                         tooltip: 'Reset Order',
                         isDark: isDark,

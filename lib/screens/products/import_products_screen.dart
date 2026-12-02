@@ -195,9 +195,18 @@ Sony WH-1000XM5,Electronics,Sony,Pc,ELEC-503,260.00,20,312.00,10,2''';
   @override
   Widget build(BuildContext context) {
     final currency = widget.settings.currencySymbol;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final scaffoldBg =
+        isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC);
+    final cardBg = isDark ? const Color(0xFF1E293B) : Colors.white;
+    final borderColor =
+        isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0);
+    final textPrimary = isDark ? Colors.white : const Color(0xFF0F172A);
+    final textSecondary =
+        isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B);
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: scaffoldBg,
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(24),
         child: Column(
@@ -213,17 +222,16 @@ Sony WH-1000XM5,Electronics,Sony,Pc,ELEC-503,260.00,20,312.00,10,2''';
                     children: [
                       Text(
                         PosLocalization.tr('Import Products'),
-                        style: const TextStyle(
+                        style: TextStyle(
                             fontSize: 22,
                             fontWeight: FontWeight.w900,
-                            color: Color(0xFF0F172A)),
+                            color: textPrimary),
                       ),
                       const SizedBox(height: 4),
                       Text(
                         PosLocalization.tr(
                             'Bulk upload products from CSV or spreadsheet template'),
-                        style: const TextStyle(
-                            fontSize: 13, color: Color(0xFF64748B)),
+                        style: TextStyle(fontSize: 13, color: textSecondary),
                       ),
                     ],
                   ),
@@ -299,9 +307,9 @@ Sony WH-1000XM5,Electronics,Sony,Pc,ELEC-503,260.00,20,312.00,10,2''';
             // Step 1: Instructions & CSV Formatting Guide
             Container(
               decoration: BoxDecoration(
-                color: Colors.white,
+                color: cardBg,
                 borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: const Color(0xFFE2E8F0)),
+                border: Border.all(color: borderColor),
               ),
               padding: const EdgeInsets.all(20),
               child: Column(
@@ -312,11 +320,14 @@ Sony WH-1000XM5,Electronics,Sony,Pc,ELEC-503,260.00,20,312.00,10,2''';
                       const Icon(Icons.info_outline,
                           size: 20, color: Color(0xFF4F46E5)),
                       const SizedBox(width: 10),
-                      Text(PosLocalization.tr('Instructions & Column Mapping'),
-                          style: const TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w800,
-                              color: Color(0xFF0F172A))),
+                      Flexible(
+                        child: Text(
+                            PosLocalization.tr('Instructions & Column Mapping'),
+                            style: TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w800,
+                                color: textPrimary)),
+                      ),
                     ],
                   ),
                   const SizedBox(height: 12),
@@ -327,8 +338,8 @@ Sony WH-1000XM5,Electronics,Sony,Pc,ELEC-503,260.00,20,312.00,10,2''';
                       '3. Optional columns: "Category", "Brand", "Unit", "SKU", "Opening Stock", "Alert Qty".\n'
                       '4. If SKU is left blank, a unique SKU will automatically be generated.',
                     ),
-                    style: const TextStyle(
-                        fontSize: 13, color: Color(0xFF475569), height: 1.5),
+                    style: TextStyle(
+                        fontSize: 13, color: textSecondary, height: 1.5),
                   ),
                   const SizedBox(height: 16),
                   Row(
@@ -357,43 +368,42 @@ Sony WH-1000XM5,Electronics,Sony,Pc,ELEC-503,260.00,20,312.00,10,2''';
             // Step 2: CSV Text / Data Editor
             Container(
               decoration: BoxDecoration(
-                color: Colors.white,
+                color: cardBg,
                 borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: const Color(0xFFE2E8F0)),
+                border: Border.all(color: borderColor),
               ),
               padding: const EdgeInsets.all(20),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(PosLocalization.tr('Paste CSV Text'),
-                      style: const TextStyle(
+                      style: TextStyle(
                           fontSize: 15,
                           fontWeight: FontWeight.w800,
-                          color: Color(0xFF0F172A))),
+                          color: textPrimary)),
                   const SizedBox(height: 6),
                   Text(
                       PosLocalization.tr(
                           'You can paste data copied directly from Excel, Google Sheets, or a .csv file:'),
-                      style: const TextStyle(
-                          fontSize: 12, color: Color(0xFF64748B))),
+                      style: TextStyle(fontSize: 12, color: textSecondary)),
                   const SizedBox(height: 12),
                   TextField(
                     controller: _csvInputCtrl,
                     maxLines: 6,
-                    style:
-                        const TextStyle(fontFamily: 'monospace', fontSize: 12),
+                    style: TextStyle(
+                        fontFamily: 'monospace',
+                        fontSize: 12,
+                        color: textPrimary),
                     onChanged: (val) => _parseCsv(val),
                     decoration: InputDecoration(
                       filled: true,
-                      fillColor: const Color(0xFFF8FAFC),
+                      fillColor: scaffoldBg,
                       border: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(8),
-                          borderSide:
-                              const BorderSide(color: Color(0xFFE2E8F0))),
+                          borderSide: BorderSide(color: borderColor)),
                       enabledBorder: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(8),
-                          borderSide:
-                              const BorderSide(color: Color(0xFFE2E8F0))),
+                          borderSide: BorderSide(color: borderColor)),
                       focusedBorder: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(8),
                           borderSide: const BorderSide(
@@ -408,9 +418,9 @@ Sony WH-1000XM5,Electronics,Sony,Pc,ELEC-503,260.00,20,312.00,10,2''';
             // Step 3: Parsed Data Live Preview
             Container(
               decoration: BoxDecoration(
-                color: Colors.white,
+                color: cardBg,
                 borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: const Color(0xFFE2E8F0)),
+                border: Border.all(color: borderColor),
                 boxShadow: [
                   BoxShadow(
                       color: Colors.black.withValues(alpha: 0.02),

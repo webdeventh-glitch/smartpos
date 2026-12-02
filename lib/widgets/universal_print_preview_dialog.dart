@@ -136,13 +136,15 @@ class _UniversalPrintPreviewDialogState
     final isA4 = _selectedPaperSize == 'a4' || _selectedPaperSize == 'A4';
     final is58 = _selectedPaperSize == '58mm';
     final previewWidth = isA4 ? 680.0 : (is58 ? 320.0 : 420.0);
+    final dialogWidth =
+        (previewWidth + 40) < 560.0 ? 560.0 : (previewWidth + 40);
 
     return Dialog(
       backgroundColor: Colors.transparent,
       insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
       child: Center(
         child: Container(
-          width: previewWidth + 40,
+          width: dialogWidth,
           constraints: const BoxConstraints(maxHeight: 820),
           decoration: BoxDecoration(
             color: isDark ? const Color(0xFF1E293B) : Colors.white,
@@ -283,11 +285,15 @@ class _UniversalPrintPreviewDialogState
                               ? const Color(0xFF334155)
                               : const Color(0xFFE2E8F0))),
                 ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Expanded(
-                      child: Wrap(
+                child: SizedBox(
+                  width: double.infinity,
+                  child: Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      Wrap(
                         spacing: 8,
                         runSpacing: 8,
                         children: [
@@ -355,35 +361,34 @@ class _UniversalPrintPreviewDialogState
                             ),
                         ],
                       ),
-                    ),
-                    const SizedBox(width: 10),
-                    ElevatedButton.icon(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFF4F46E5),
-                        foregroundColor: Colors.white,
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 24, vertical: 12),
-                        shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(8)),
-                        elevation: 2,
+                      ElevatedButton.icon(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFF4F46E5),
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 20, vertical: 12),
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(8)),
+                          elevation: 2,
+                        ),
+                        icon: _isPrinting
+                            ? const SizedBox(
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(
+                                    color: Colors.white, strokeWidth: 2))
+                            : const Icon(Icons.print_rounded, size: 18),
+                        label: Text(_isPrinting
+                            ? PosLocalization.tr('Printing...',
+                                settings: widget.settings)
+                            : PosLocalization.trParams(
+                                'Print to Windows Printer ({size})',
+                                {'size': _selectedPaperSize},
+                                settings: widget.settings)),
+                        onPressed: _isPrinting ? null : _handlePrint,
                       ),
-                      icon: _isPrinting
-                          ? const SizedBox(
-                              width: 16,
-                              height: 16,
-                              child: CircularProgressIndicator(
-                                  color: Colors.white, strokeWidth: 2))
-                          : const Icon(Icons.print_rounded, size: 18),
-                      label: Text(_isPrinting
-                          ? PosLocalization.tr('Printing...',
-                              settings: widget.settings)
-                          : PosLocalization.trParams(
-                              'Print to Windows Printer ({size})',
-                              {'size': _selectedPaperSize},
-                              settings: widget.settings)),
-                      onPressed: _isPrinting ? null : _handlePrint,
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ],
