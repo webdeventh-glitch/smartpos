@@ -6,6 +6,7 @@ import '../../services/auth_service.dart';
 import '../../services/print_service.dart';
 import '../../widgets/product_thumbnail.dart';
 import '../../services/localization_service.dart';
+import '../../utils/currency_formatter.dart';
 
 class ProductDetailDialog extends StatefulWidget {
   final Product product;
@@ -575,13 +576,17 @@ class _ProductDetailDialogState extends State<ProductDetailDialog> {
                               children: [
                                 _tableBodyCell(
                                   canViewCost
-                                      ? '$currency ${p.purchasePrice.toStringAsFixed(2)}'
+                                      ? CurrencyFormatter.exact(
+                                          (p.purchasePrice).toDouble(),
+                                          currency: currency)
                                       : '••••••',
                                   isDark: isDark,
                                 ),
                                 _tableBodyCell(
                                   canViewCost
-                                      ? '$currency ${p.purchasePrice.toStringAsFixed(2)}'
+                                      ? CurrencyFormatter.exact(
+                                          (p.purchasePrice).toDouble(),
+                                          currency: currency)
                                       : '••••••',
                                   isDark: isDark,
                                 ),
@@ -592,11 +597,15 @@ class _ProductDetailDialogState extends State<ProductDetailDialog> {
                                   isDark: isDark,
                                 ),
                                 _tableBodyCell(
-                                  '$currency ${p.sellingPrice.toStringAsFixed(2)}',
+                                  CurrencyFormatter.exact(
+                                      (p.sellingPrice).toDouble(),
+                                      currency: currency),
                                   isDark: isDark,
                                 ),
                                 _tableBodyCell(
-                                  '$currency ${p.sellingPrice.toStringAsFixed(2)}',
+                                  CurrencyFormatter.exact(
+                                      (p.sellingPrice).toDouble(),
+                                      currency: currency),
                                   isDark: isDark,
                                 ),
                                 _tableBodyImageCell(
@@ -616,7 +625,7 @@ class _ProductDetailDialogState extends State<ProductDetailDialog> {
                                   children: [
                                     _tableBodyCell(
                                       canViewCost
-                                          ? '${v.name} • $currency ${v.purchasePrice.toStringAsFixed(2)}'
+                                          ? '${v.name} • ${CurrencyFormatter.exact((v.purchasePrice).toDouble(), currency: currency)}'
                                           : '${v.name} (Stock: ${v.stockQuantity.toStringAsFixed(0)})',
                                       isDark: isDark,
                                     ),
@@ -633,11 +642,15 @@ class _ProductDetailDialogState extends State<ProductDetailDialog> {
                                       isDark: isDark,
                                     ),
                                     _tableBodyCell(
-                                      '$currency ${v.sellingPrice.toStringAsFixed(2)}',
+                                      CurrencyFormatter.exact(
+                                          (v.sellingPrice).toDouble(),
+                                          currency: currency),
                                       isDark: isDark,
                                     ),
                                     _tableBodyCell(
-                                      '$currency ${v.sellingPrice.toStringAsFixed(2)}',
+                                      CurrencyFormatter.exact(
+                                          (v.sellingPrice).toDouble(),
+                                          currency: currency),
                                       isDark: isDark,
                                     ),
                                     _tableBodyImageCell(p.resolvedImagePath,
@@ -727,13 +740,18 @@ class _ProductDetailDialogState extends State<ProductDetailDialog> {
                                   _tableBodyCell(p.name, isDark: isDark),
                                   _tableBodyCell(row.name, isDark: isDark),
                                   _tableBodyCell(
-                                      '$currency ${p.sellingPrice.toStringAsFixed(2)}',
+                                      CurrencyFormatter.exact(
+                                          (p.sellingPrice).toDouble(),
+                                          currency: currency),
                                       isDark: isDark),
                                   _tableBodyCell(
                                       '${row.qty.toStringAsFixed(2)} ${p.unit}',
                                       isDark: isDark),
                                   _tableBodyCell(
-                                      '$currency ${(row.qty * p.sellingPrice).toStringAsFixed(2)}',
+                                      CurrencyFormatter.exact(
+                                          ((row.qty * p.sellingPrice))
+                                              .toDouble(),
+                                          currency: currency),
                                       isDark: isDark),
                                   _tableBodyCell(
                                       idx == 0
@@ -765,13 +783,18 @@ class _ProductDetailDialogState extends State<ProductDetailDialog> {
                                     _tableBodyCell(locationName,
                                         isDark: isDark),
                                     _tableBodyCell(
-                                        '$currency ${v.sellingPrice.toStringAsFixed(2)}',
+                                        CurrencyFormatter.exact(
+                                            (v.sellingPrice).toDouble(),
+                                            currency: currency),
                                         isDark: isDark),
                                     _tableBodyCell(
                                         '${v.stockQuantity.toStringAsFixed(2)}${p.unit}',
                                         isDark: isDark),
                                     _tableBodyCell(
-                                        '$currency ${(v.stockQuantity * v.sellingPrice).toStringAsFixed(2)}',
+                                        CurrencyFormatter.exact(
+                                            ((v.stockQuantity * v.sellingPrice))
+                                                .toDouble(),
+                                            currency: currency),
                                         isDark: isDark),
                                     _tableBodyCell('0.00${p.unit}',
                                         isDark: isDark),

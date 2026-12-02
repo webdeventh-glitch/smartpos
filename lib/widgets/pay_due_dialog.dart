@@ -4,6 +4,7 @@ import '../models/models.dart';
 import '../services/database_service.dart';
 import '../services/localization_service.dart';
 import 'smart_menu_dropdown.dart';
+import '../utils/currency_formatter.dart';
 
 enum DuePaymentType {
   sale,
@@ -311,7 +312,7 @@ class _PayDueDialogState extends State<PayDueDialog> {
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          '${PosLocalization.tr('Total', settings: widget.settings)}: $currency${widget.totalAmount.toStringAsFixed(2)} | ${PosLocalization.tr('Paid', settings: widget.settings)}: $currency${widget.paidAmount.toStringAsFixed(2)}',
+                          '${PosLocalization.tr('Total', settings: widget.settings)}: ${CurrencyFormatter.exact((widget.totalAmount).toDouble(), currency: currency)} | ${PosLocalization.tr('Paid', settings: widget.settings)}: ${CurrencyFormatter.exact((widget.paidAmount).toDouble(), currency: currency)}',
                           style: TextStyle(
                             fontSize: 11,
                             color: isDark
@@ -322,7 +323,8 @@ class _PayDueDialogState extends State<PayDueDialog> {
                       ],
                     ),
                     Text(
-                      '$currency${widget.dueAmount.toStringAsFixed(2)}',
+                      CurrencyFormatter.exact((widget.dueAmount).toDouble(),
+                          currency: currency),
                       style: TextStyle(
                         fontSize: 24,
                         fontWeight: FontWeight.w900,
@@ -573,7 +575,9 @@ class _PayDueDialogState extends State<PayDueDialog> {
                               : const Color(0xFF64748B)),
                     ),
                     Text(
-                      '$currency${_remainingAfterPayment.toStringAsFixed(2)}',
+                      CurrencyFormatter.exact(
+                          (_remainingAfterPayment).toDouble(),
+                          currency: currency),
                       style: TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.bold,

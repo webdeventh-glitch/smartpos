@@ -8,6 +8,7 @@ import '../../expenses/add_expense_dialog.dart';
 import '../register_details_dialog.dart';
 import '../../returns/sales_return_dialog.dart';
 import 'pos_ui_widgets.dart';
+import '../../../utils/currency_formatter.dart';
 
 /// Top bar and compact tablet Catalog/Cart switcher for PosTerminalScreen.
 class PosTopBar extends StatelessWidget {
@@ -720,7 +721,7 @@ class PosTopBar extends StatelessWidget {
                     label: SizedBox(
                       width: double.infinity,
                       child: Text(
-                        'Cart ($cartItemCount) • $currency${grandTotal.toStringAsFixed(0)}',
+                        'Cart ($cartItemCount) • $currency ${CurrencyFormatter.count((grandTotal).round())}',
                         textAlign: TextAlign.center,
                         style: const TextStyle(
                             fontWeight: FontWeight.bold, fontSize: 12.5),

@@ -6,6 +6,7 @@ import '../../models/models.dart';
 import '../../services/database_service.dart';
 import '../../services/localization_service.dart';
 import '../../widgets/responsive_layout_primitives.dart';
+import '../../utils/currency_formatter.dart';
 
 class AccountStatementDialog extends StatefulWidget {
   final PaymentAccount account;
@@ -135,23 +136,28 @@ class _AccountStatementDialogState extends State<AccountStatementDialog> {
       buffer.writeln('A/C No: ${acc.accountNumber}');
     }
     buffer.writeln('Statement Period: ${_formatPeriod()}');
-    buffer
-        .writeln('Opening Balance: $cur${_openingBalance.toStringAsFixed(2)}');
     buffer.writeln(
-        'Total Inflows (Deposits): $cur${_totalInflow.toStringAsFixed(2)}');
+        'Opening Balance: ${CurrencyFormatter.exact((_openingBalance).toDouble(), currency: cur)}');
     buffer.writeln(
-        'Total Outflows (Withdrawals): $cur${_totalOutflow.toStringAsFixed(2)}');
-    buffer
-        .writeln('Closing Balance: $cur${_closingBalance.toStringAsFixed(2)}');
+        'Total Inflows (Deposits): ${CurrencyFormatter.exact((_totalInflow).toDouble(), currency: cur)}');
+    buffer.writeln(
+        'Total Outflows (Withdrawals): ${CurrencyFormatter.exact((_totalOutflow).toDouble(), currency: cur)}');
+    buffer.writeln(
+        'Closing Balance: ${CurrencyFormatter.exact((_closingBalance).toDouble(), currency: cur)}');
     buffer.writeln('========================================');
     buffer
         .writeln('DATE\tREF #\tDESCRIPTION\tDEBIT (IN)\tCREDIT (OUT)\tBALANCE');
 
     for (final e in _entries) {
       final date = e.date.length >= 10 ? e.date.substring(0, 10) : e.date;
-      final dr = e.debit > 0 ? '$cur${e.debit.toStringAsFixed(2)}' : '-';
-      final cr = e.credit > 0 ? '$cur${e.credit.toStringAsFixed(2)}' : '-';
-      final bal = '$cur${e.runningBalance.toStringAsFixed(2)}';
+      final dr = e.debit > 0
+          ? CurrencyFormatter.exact((e.debit).toDouble(), currency: cur)
+          : '-';
+      final cr = e.credit > 0
+          ? CurrencyFormatter.exact((e.credit).toDouble(), currency: cur)
+          : '-';
+      final bal =
+          CurrencyFormatter.exact((e.runningBalance).toDouble(), currency: cur);
       buffer.writeln('$date\t${e.refNo}\t${e.description}\t$dr\t$cr\t$bal');
     }
     buffer.writeln('========================================');
@@ -443,28 +449,30 @@ class _AccountStatementDialogState extends State<AccountStatementDialog> {
         children: [
           _kpiItem(
             'OPENING BALANCE',
-            '$cur${_openingBalance.toStringAsFixed(2)}',
+            CurrencyFormatter.exact((_openingBalance).toDouble(),
+                currency: cur),
             const Color(0xFF64748B),
             Icons.account_balance_wallet_outlined,
           ),
           const SizedBox(width: 14),
           _kpiItem(
             'TOTAL INFLOW (DEPOSITS)',
-            '+$cur${_totalInflow.toStringAsFixed(2)}',
+            '+${CurrencyFormatter.exact((_totalInflow).toDouble(), currency: cur)}',
             const Color(0xFF10B981),
             Icons.arrow_downward_rounded,
           ),
           const SizedBox(width: 14),
           _kpiItem(
             'TOTAL OUTFLOW (WITHDRAWALS)',
-            '-$cur${_totalOutflow.toStringAsFixed(2)}',
+            '-${CurrencyFormatter.exact((_totalOutflow).toDouble(), currency: cur)}',
             const Color(0xFFEF4444),
             Icons.arrow_upward_rounded,
           ),
           const SizedBox(width: 14),
           _kpiItem(
             'CURRENT CLOSING BALANCE',
-            '$cur${_closingBalance.toStringAsFixed(2)}',
+            CurrencyFormatter.exact((_closingBalance).toDouble(),
+                currency: cur),
             const Color(0xFF0284C7),
             Icons.check_circle_outline_rounded,
             highlight: true,
@@ -640,7 +648,9 @@ class _AccountStatementDialogState extends State<AccountStatementDialog> {
                           fontSize: 10, fontWeight: FontWeight.w700)),
                 )),
                 DataCell(Text(
-                  isDr ? '+$cur${e.debit.toStringAsFixed(2)}' : '-',
+                  isDr
+                      ? '+${CurrencyFormatter.exact((e.debit).toDouble(), currency: cur)}'
+                      : '-',
                   style: TextStyle(
                     fontSize: 12,
                     fontWeight: isDr ? FontWeight.bold : FontWeight.normal,
@@ -648,7 +658,9 @@ class _AccountStatementDialogState extends State<AccountStatementDialog> {
                   ),
                 )),
                 DataCell(Text(
-                  isCr ? '-$cur${e.credit.toStringAsFixed(2)}' : '-',
+                  isCr
+                      ? '-${CurrencyFormatter.exact((e.credit).toDouble(), currency: cur)}'
+                      : '-',
                   style: TextStyle(
                     fontSize: 12,
                     fontWeight: isCr ? FontWeight.bold : FontWeight.normal,
@@ -656,7 +668,8 @@ class _AccountStatementDialogState extends State<AccountStatementDialog> {
                   ),
                 )),
                 DataCell(Text(
-                  '$cur${e.runningBalance.toStringAsFixed(2)}',
+                  CurrencyFormatter.exact((e.runningBalance).toDouble(),
+                      currency: cur),
                   style: const TextStyle(
                       fontSize: 13, fontWeight: FontWeight.w900),
                 )),

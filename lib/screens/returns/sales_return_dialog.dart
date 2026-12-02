@@ -7,6 +7,7 @@ import '../../services/database_service.dart';
 import '../../services/localization_service.dart';
 import '../../widgets/searchable_select_dialog.dart';
 import '../../widgets/smart_menu_dropdown.dart';
+import '../../utils/currency_formatter.dart';
 
 class SalesReturnDialog extends StatefulWidget {
   final BusinessSettings settings;
@@ -816,7 +817,8 @@ class _SalesReturnDialogState extends State<SalesReturnDialog> {
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          '$currency ${totalRefund.toStringAsFixed(2)}',
+                          CurrencyFormatter.exact((totalRefund).toDouble(),
+                              currency: currency),
                           style: const TextStyle(
                             fontSize: 20,
                             fontWeight: FontWeight.w900,
@@ -924,7 +926,7 @@ class _SalesReturnDialogState extends State<SalesReturnDialog> {
                 selectedItem: _selectedSale,
                 items: _recentSales,
                 labelBuilder: (s) =>
-                    '${s.invoiceNo} — ${s.customerName} ($currency ${s.totalAmount.toStringAsFixed(2)})',
+                    '${s.invoiceNo} — ${s.customerName} (${CurrencyFormatter.exact((s.totalAmount).toDouble(), currency: currency)})',
                 filter: (s, q) =>
                     s.invoiceNo.toLowerCase().contains(q) ||
                     s.customerName.toLowerCase().contains(q),
@@ -1014,7 +1016,7 @@ class _SalesReturnDialogState extends State<SalesReturnDialog> {
                   ],
                 ),
                 Text(
-                  'Bill Total: $currency ${_selectedSale!.totalAmount.toStringAsFixed(2)}',
+                  'Bill Total: ${CurrencyFormatter.exact((_selectedSale!.totalAmount).toDouble(), currency: currency)}',
                   style: const TextStyle(
                       fontWeight: FontWeight.w800,
                       fontSize: 13,
@@ -1191,7 +1193,7 @@ class _SalesReturnDialogState extends State<SalesReturnDialog> {
                         Expanded(
                           flex: 2,
                           child: Text(
-                            '${sel.saleItem.quantity} pcs @ $currency${sel.effectiveUnitPrice.toStringAsFixed(2)}',
+                            '${sel.saleItem.quantity} pcs @ ${CurrencyFormatter.exact((sel.effectiveUnitPrice).toDouble(), currency: currency)}',
                             style: TextStyle(
                               fontSize: 11,
                               color: isDark
@@ -1331,7 +1333,9 @@ class _SalesReturnDialogState extends State<SalesReturnDialog> {
                               const SizedBox(width: 8),
                               Text(
                                 sel.selected
-                                    ? '$currency ${sel.subtotal.toStringAsFixed(2)}'
+                                    ? CurrencyFormatter.exact(
+                                        (sel.subtotal).toDouble(),
+                                        currency: currency)
                                     : '$currency 0.00',
                                 style: TextStyle(
                                   fontSize: 13,
@@ -1441,7 +1445,7 @@ class _SalesReturnDialogState extends State<SalesReturnDialog> {
                       selectedItem: _manualProduct,
                       items: _allProducts,
                       labelBuilder: (p) =>
-                          '${p.name} ($currency${p.sellingPrice.toStringAsFixed(0)})',
+                          '${p.name} ($currency ${CurrencyFormatter.count((p.sellingPrice).round())})',
                       subtitleBuilder: (p) => p.sku.isNotEmpty
                           ? 'SKU: ${p.sku}${p.barcode.isNotEmpty ? ' • ${p.barcode}' : ''}'
                           : null,
@@ -1677,7 +1681,9 @@ class _SalesReturnDialogState extends State<SalesReturnDialog> {
                                   ),
                                   const SizedBox(width: 8),
                                   Text(
-                                    '$currency ${entry.subtotal.toStringAsFixed(2)}',
+                                    CurrencyFormatter.exact(
+                                        (entry.subtotal).toDouble(),
+                                        currency: currency),
                                     style: const TextStyle(
                                         fontWeight: FontWeight.bold,
                                         fontSize: 12,

@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:desktop_starter/models/models.dart';
 import 'package:desktop_starter/services/print_service.dart';
 import 'package:desktop_starter/services/thermal_printer_service.dart';
+import 'package:desktop_starter/utils/currency_formatter.dart';
 import 'package:desktop_starter/utils/input_validators.dart';
 
 void main() {
@@ -185,6 +186,27 @@ void main() {
       expect(a4Html, isNot(contains('RATE+GST')));
       expect(a4Html, isNot(contains('Tax Amount:')));
       expect(a4Html, isNot(contains('Tax: Exempt')));
+    });
+
+    test('CurrencyFormatter formats positive, negative, and large amounts', () {
+      expect(
+        CurrencyFormatter.exact(-4916150.0, currency: 'Rs'),
+        '-Rs 4,916,150.00',
+      );
+      expect(
+        CurrencyFormatter.exact(45889000.0, currency: 'Rs'),
+        'Rs 45,889,000.00',
+      );
+      expect(
+        CurrencyFormatter.exact(510350.0, currency: 'Rs '),
+        'Rs 510,350.00',
+      );
+      expect(
+        CurrencyFormatter.exact(1250.5, currency: '\$'),
+        '\$1,250.50',
+      );
+      expect(CurrencyFormatter.count(12500), '12,500');
+      expect(CurrencyFormatter.number(45889000.0), '45,889,000.00');
     });
   });
 }

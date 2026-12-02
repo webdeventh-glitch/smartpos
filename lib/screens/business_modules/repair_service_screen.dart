@@ -10,6 +10,7 @@ import '../../services/pdf_export_service.dart';
 import '../../services/localization_service.dart';
 import '../../widgets/searchable_select_dialog.dart';
 import '../../widgets/universal_print_preview_dialog.dart';
+import '../../utils/currency_formatter.dart';
 
 class RepairServiceScreen extends StatefulWidget {
   final BusinessSettings settings;
@@ -824,21 +825,33 @@ class _RepairServiceScreenState extends State<RepairServiceScreen> {
                                                         'Estimate',
                                                         settings:
                                                             widget.settings),
-                                                    '$currency${estCostVal.toStringAsFixed(2)}'
+                                                    CurrencyFormatter.exact(
+                                                        (estCostVal).toDouble(),
+                                                        currency: currency)
                                                   ],
                                                   [
                                                     PosLocalization.tr(
                                                         'Advance Paid',
                                                         settings:
                                                             widget.settings),
-                                                    '$currency${advanceVal.toStringAsFixed(2)}'
+                                                    CurrencyFormatter.exact(
+                                                        (advanceVal).toDouble(),
+                                                        currency: currency)
                                                   ],
                                                   [
                                                     PosLocalization.tr(
                                                         'Balance Due',
                                                         settings:
                                                             widget.settings),
-                                                    '$currency${(estCostVal - advanceVal).clamp(0, double.infinity).toStringAsFixed(2)}'
+                                                    CurrencyFormatter.exact(
+                                                        ((estCostVal -
+                                                                    advanceVal)
+                                                                .clamp(
+                                                                    0,
+                                                                    double
+                                                                        .infinity))
+                                                            .toDouble(),
+                                                        currency: currency)
                                                   ],
                                                 ],
                                                 settings: widget.settings,
@@ -1152,7 +1165,7 @@ class _RepairServiceScreenState extends State<RepairServiceScreen> {
                     selectedItem: selectedProduct,
                     items: allProducts,
                     labelBuilder: (p) =>
-                        '${p.name} (Stock: ${p.stockQuantity.toInt()} • $currency${p.sellingPrice.toStringAsFixed(2)})',
+                        '${p.name} (Stock: ${p.stockQuantity.toInt()} • ${CurrencyFormatter.exact((p.sellingPrice).toDouble(), currency: currency)})',
                     filter: (p, q) =>
                         p.name.toLowerCase().contains(q) ||
                         p.sku.toLowerCase().contains(q) ||
@@ -1341,7 +1354,7 @@ class _RepairServiceScreenState extends State<RepairServiceScreen> {
     final phoneCtrl = TextEditingController(text: customerPhone);
     final msgCtrl = TextEditingController(
       text:
-          'Dear $customerName, your device "$device" (Repair Job #$jobNoVal) is now $status and ready for pickup at ${widget.settings.businessName}.\n\nTotal Due: $currency${balanceDue.toStringAsFixed(2)}.\n\nThank you for choosing ${widget.settings.businessName}!',
+          'Dear $customerName, your device "$device" (Repair Job #$jobNoVal) is now $status and ready for pickup at ${widget.settings.businessName}.\n\nTotal Due: ${CurrencyFormatter.exact((balanceDue).toDouble(), currency: currency)}.\n\nThank you for choosing ${widget.settings.businessName}!',
     );
 
     showDialog(

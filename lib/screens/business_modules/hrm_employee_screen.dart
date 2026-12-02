@@ -10,6 +10,7 @@ import '../../widgets/smart_menu_dropdown.dart';
 import '../../widgets/responsive_layout_primitives.dart';
 import '../../widgets/universal_print_preview_dialog.dart';
 import '../../services/localization_service.dart';
+import '../../utils/currency_formatter.dart';
 
 class HrmEmployeeScreen extends StatefulWidget {
   final BusinessSettings settings;
@@ -612,7 +613,7 @@ class _HrmEmployeeScreenState extends State<HrmEmployeeScreen>
                       selectedItem: selectedAccount,
                       items: _paymentAccounts,
                       labelBuilder: (a) =>
-                          '${a.name} ($currency${a.currentBalance.toStringAsFixed(0)})',
+                          '${a.name} ($currency ${CurrencyFormatter.count((a.currentBalance).round())})',
                       placeholder: 'Select Payment Account...',
                       searchHint: 'Search account...',
                       prefixIcon: Icons.account_balance_wallet_outlined,
@@ -845,7 +846,7 @@ class _HrmEmployeeScreenState extends State<HrmEmployeeScreen>
                                       style: const TextStyle(
                                           fontSize: 11, color: Colors.grey)),
                                   Text(
-                                      '$currency${totalOutstanding.toStringAsFixed(0)}',
+                                      '$currency ${CurrencyFormatter.count((totalOutstanding).round())}',
                                       style: const TextStyle(
                                           fontSize: 15,
                                           fontWeight: FontWeight.bold,
@@ -875,7 +876,7 @@ class _HrmEmployeeScreenState extends State<HrmEmployeeScreen>
                                       style: const TextStyle(
                                           fontSize: 11, color: Colors.grey)),
                                   Text(
-                                      '$currency${totalMonthlyRepay.toStringAsFixed(0)} / mo',
+                                      '$currency ${CurrencyFormatter.count((totalMonthlyRepay).round())} / mo',
                                       style: const TextStyle(
                                           fontSize: 15,
                                           fontWeight: FontWeight.bold,
@@ -996,12 +997,12 @@ class _HrmEmployeeScreenState extends State<HrmEmployeeScreen>
                                         MainAxisAlignment.spaceBetween,
                                     children: [
                                       Text(
-                                          'Principal: $currency${tot.toStringAsFixed(0)} • Repaid: ${(repaidPct * 100).toStringAsFixed(0)}%',
+                                          'Principal: $currency ${CurrencyFormatter.count((tot).round())} • Repaid: ${(repaidPct * 100).toStringAsFixed(0)}%',
                                           style: const TextStyle(
                                               fontSize: 11,
                                               color: Colors.grey)),
                                       Text(
-                                          'Deduction: $currency${inst.toStringAsFixed(0)}/mo • Remaining: $currency${rem.toStringAsFixed(0)}',
+                                          'Deduction: $currency ${CurrencyFormatter.count((inst).round())}/mo • Remaining: $currency ${CurrencyFormatter.count((rem).round())}',
                                           style: TextStyle(
                                               fontSize: 11,
                                               fontWeight: FontWeight.bold,
@@ -1197,7 +1198,7 @@ class _HrmEmployeeScreenState extends State<HrmEmployeeScreen>
                               hintText: PosLocalization.tr(
                                   'Disbursal Payment Account'),
                               labelBuilder: (a) =>
-                                  '${a.name} (Bal: $currency${a.currentBalance.toStringAsFixed(0)})',
+                                  '${a.name} (Bal: $currency ${CurrencyFormatter.count((a.currentBalance).round())})',
                               onChanged: (val) =>
                                   setDlgState(() => selectedAccount = val),
                             ),
@@ -1249,8 +1250,8 @@ class _HrmEmployeeScreenState extends State<HrmEmployeeScreen>
                                         Text(
                                             (loanDeductionsMap[id] != null &&
                                                     loanDeductionsMap[id]! > 0)
-                                                ? '${emp['role']} • Basic: $currency${basic.toStringAsFixed(0)} • Loan Deduct: -$currency${loanDeductionsMap[id]!.toStringAsFixed(0)}'
-                                                : '${emp['role']} • Basic: $currency${basic.toStringAsFixed(0)}',
+                                                ? '${emp['role']} • Basic: $currency ${CurrencyFormatter.count((basic).round())} • Loan Deduct: -$currency ${CurrencyFormatter.count((loanDeductionsMap[id]!).round())}'
+                                                : '${emp['role']} • Basic: $currency ${CurrencyFormatter.count((basic).round())}',
                                             style: TextStyle(
                                                 fontSize: 11,
                                                 color: (loanDeductionsMap[id] !=
@@ -1302,7 +1303,8 @@ class _HrmEmployeeScreenState extends State<HrmEmployeeScreen>
                                     ),
                                   ),
                                   const SizedBox(width: 12),
-                                  Text('$currency${net.toStringAsFixed(0)}',
+                                  Text(
+                                      '$currency ${CurrencyFormatter.count((net).round())}',
                                       style: const TextStyle(
                                           fontWeight: FontWeight.bold,
                                           color: Color(0xFF10B981))),
@@ -1334,12 +1336,13 @@ class _HrmEmployeeScreenState extends State<HrmEmployeeScreen>
                                         fontSize: 12,
                                         fontWeight: FontWeight.w600)),
                                 Text(
-                                    'Basic: $currency${totalBasic.toStringAsFixed(0)}  •  Allowances: +$currency${totalAllowances.toStringAsFixed(0)}  •  Deductions: -$currency${totalDeductions.toStringAsFixed(0)}',
+                                    'Basic: $currency ${CurrencyFormatter.count((totalBasic).round())}  •  Allowances: +$currency ${CurrencyFormatter.count((totalAllowances).round())}  •  Deductions: -$currency ${CurrencyFormatter.count((totalDeductions).round())}',
                                     style: const TextStyle(
                                         fontSize: 11, color: Colors.grey)),
                               ],
                             ),
-                            Text('$currency${netDisbursal.toStringAsFixed(0)}',
+                            Text(
+                                '$currency ${CurrencyFormatter.count((netDisbursal).round())}',
                                 style: const TextStyle(
                                     fontSize: 20,
                                     fontWeight: FontWeight.w900,
@@ -1456,7 +1459,7 @@ class _HrmEmployeeScreenState extends State<HrmEmployeeScreen>
                               AppToast.of(context).showSnackBar(
                                 SnackBar(
                                   content: Text(
-                                      'Salaries of $currency${netDisbursal.toStringAsFixed(0)} disbursed and posted to accounts!'),
+                                      'Salaries of $currency ${CurrencyFormatter.count((netDisbursal).round())} disbursed and posted to accounts!'),
                                   backgroundColor: const Color(0xFF10B981),
                                 ),
                               );
@@ -1555,17 +1558,17 @@ class _HrmEmployeeScreenState extends State<HrmEmployeeScreen>
       <tr>
         <td>
           <table width="100%">
-            <tr><td>Basic Salary:</td><td align="right">$currency${basic.toStringAsFixed(0)}</td></tr>
-            <tr><td>Medical Allowance:</td><td align="right">$currency${medicalAlw.toStringAsFixed(0)}</td></tr>
-            <tr><td>Conveyance Allowance:</td><td align="right">$currency${conveyanceAlw.toStringAsFixed(0)}</td></tr>
-            <tr><td><strong>Gross Earnings:</strong></td><td align="right"><strong>$currency${grossEarnings.toStringAsFixed(0)}</strong></td></tr>
+            <tr><td>Basic Salary:</td><td align="right">$currency ${CurrencyFormatter.count((basic).round())}</td></tr>
+            <tr><td>Medical Allowance:</td><td align="right">$currency ${CurrencyFormatter.count((medicalAlw).round())}</td></tr>
+            <tr><td>Conveyance Allowance:</td><td align="right">$currency ${CurrencyFormatter.count((conveyanceAlw).round())}</td></tr>
+            <tr><td><strong>Gross Earnings:</strong></td><td align="right"><strong>$currency ${CurrencyFormatter.count((grossEarnings).round())}</strong></td></tr>
           </table>
         </td>
         <td valign="top">
           <table width="100%">
-            <tr><td>Unpaid Leaves / Absences:</td><td align="right">$currency${leaveDed.toStringAsFixed(0)}</td></tr>
-            <tr><td>Income Tax / Deductions:</td><td align="right">$currency${taxDed.toStringAsFixed(0)}</td></tr>
-            <tr><td><strong>Total Deductions:</strong></td><td align="right"><strong>$currency${totalDed.toStringAsFixed(0)}</strong></td></tr>
+            <tr><td>Unpaid Leaves / Absences:</td><td align="right">$currency ${CurrencyFormatter.count((leaveDed).round())}</td></tr>
+            <tr><td>Income Tax / Deductions:</td><td align="right">$currency ${CurrencyFormatter.count((taxDed).round())}</td></tr>
+            <tr><td><strong>Total Deductions:</strong></td><td align="right"><strong>$currency ${CurrencyFormatter.count((totalDed).round())}</strong></td></tr>
           </table>
         </td>
       </tr>
@@ -1574,7 +1577,7 @@ class _HrmEmployeeScreenState extends State<HrmEmployeeScreen>
 
   <div class="net-box">
     <div class="net-title">NET TAKE-HOME PAYABLE SALARY</div>
-    <div class="net-amount">$currency${netPay.toStringAsFixed(0)}</div>
+    <div class="net-amount">$currency ${CurrencyFormatter.count((netPay).round())}</div>
     <div style="font-size: 11px; color: #047857;">Status: Certified & Processed for Disbursal</div>
   </div>
 
@@ -1613,7 +1616,7 @@ class _HrmEmployeeScreenState extends State<HrmEmployeeScreen>
               '${e['name']}',
               '${e['role']}',
               '${e['attendance']}',
-              '$currency${(e['salary'] as num).toStringAsFixed(0)}',
+              '$currency ${CurrencyFormatter.count(((e['salary'] as num)).round())}',
             ])
         .toList();
     const esc = HtmlEscape();
@@ -2191,7 +2194,7 @@ class _HrmEmployeeScreenState extends State<HrmEmployeeScreen>
                                           : const Color(0xFF0F172A))),
                               const SizedBox(height: 4),
                               Text(
-                                  '${e['role']} • Basic Salary: $currency${basic.toStringAsFixed(0)}',
+                                  '${e['role']} • Basic Salary: $currency ${CurrencyFormatter.count((basic).round())}',
                                   style: TextStyle(
                                       fontSize: 12,
                                       color: isDark
@@ -2231,7 +2234,7 @@ class _HrmEmployeeScreenState extends State<HrmEmployeeScreen>
                                                 BorderRadius.circular(4),
                                           ),
                                           child: Text(
-                                            'Loan: -$currency${inst.toStringAsFixed(0)}/mo (Bal: $currency${rem.toStringAsFixed(0)})',
+                                            'Loan: -$currency ${CurrencyFormatter.count((inst).round())}/mo (Bal: $currency ${CurrencyFormatter.count((rem).round())})',
                                             style: const TextStyle(
                                                 fontSize: 10,
                                                 fontWeight: FontWeight.bold,
@@ -2249,7 +2252,7 @@ class _HrmEmployeeScreenState extends State<HrmEmployeeScreen>
                           Row(
                             children: [
                               Text(
-                                  'Net Pay: $currency${net.toStringAsFixed(0)}',
+                                  'Net Pay: $currency ${CurrencyFormatter.count((net).round())}',
                                   style: const TextStyle(
                                       fontWeight: FontWeight.w900,
                                       color: Color(0xFF10B981),
@@ -2461,7 +2464,10 @@ class _HrmEmployeeScreenState extends State<HrmEmployeeScreen>
                         Text(PosLocalization.tr('Total Commission Payable:'),
                             style: const TextStyle(
                                 fontSize: 12, color: Color(0xFF065F46))),
-                        Text('$currency${totalCommission.toStringAsFixed(2)}',
+                        Text(
+                            CurrencyFormatter.exact(
+                                (totalCommission).toDouble(),
+                                currency: currency),
                             style: const TextStyle(
                                 fontSize: 24,
                                 fontWeight: FontWeight.bold,
@@ -2482,7 +2488,7 @@ class _HrmEmployeeScreenState extends State<HrmEmployeeScreen>
                     ),
                     hintText: PosLocalization.tr('Pay From Account'),
                     labelBuilder: (acc) =>
-                        '${acc.name} ($currency${acc.currentBalance.toStringAsFixed(0)})',
+                        '${acc.name} ($currency ${CurrencyFormatter.count((acc.currentBalance).round())})',
                     onChanged: (val) =>
                         setDlgState(() => selectedAccount = val),
                   ),
@@ -2523,7 +2529,7 @@ class _HrmEmployeeScreenState extends State<HrmEmployeeScreen>
                     AppToast.of(context).showSnackBar(
                       SnackBar(
                         content: Text(
-                            'Commission of $currency${totalCommission.toStringAsFixed(2)} posted successfully!'),
+                            'Commission of ${CurrencyFormatter.exact((totalCommission).toDouble(), currency: currency)} posted successfully!'),
                         backgroundColor: const Color(0xFF10B981),
                       ),
                     );
@@ -2648,7 +2654,7 @@ class _HrmEmployeeScreenState extends State<HrmEmployeeScreen>
               Expanded(
                 child: _buildKpiCard(
                   'Cashier Sales Volume',
-                  '$currency${totalSales.toStringAsFixed(0)}',
+                  '$currency ${CurrencyFormatter.count((totalSales).round())}',
                   Icons.storefront_rounded,
                   const Color(0xFF2563EB),
                   isDark,
@@ -2668,7 +2674,7 @@ class _HrmEmployeeScreenState extends State<HrmEmployeeScreen>
               Expanded(
                 child: _buildKpiCard(
                   'Average Basket Value',
-                  '$currency${avgOrder.toStringAsFixed(0)}',
+                  '$currency ${CurrencyFormatter.count((avgOrder).round())}',
                   Icons.trending_up_rounded,
                   const Color(0xFF8B5CF6),
                   isDark,
@@ -2678,7 +2684,8 @@ class _HrmEmployeeScreenState extends State<HrmEmployeeScreen>
               Expanded(
                 child: _buildKpiCard(
                   'Commission Earned ($_commissionRate%)',
-                  '$currency${commissionEarned.toStringAsFixed(2)}',
+                  CurrencyFormatter.exact((commissionEarned).toDouble(),
+                      currency: currency),
                   Icons.monetization_on_rounded,
                   const Color(0xFF10B981),
                   isDark,
@@ -2780,10 +2787,11 @@ class _HrmEmployeeScreenState extends State<HrmEmployeeScreen>
                                   ? sale.cashierName
                                   : 'POS Operator')),
                               DataCell(Text(sale.paymentMethod.toUpperCase())),
+                              DataCell(Text(CurrencyFormatter.exact(
+                                  (sale.totalAmount).toDouble(),
+                                  currency: currency))),
                               DataCell(Text(
-                                  '$currency${sale.totalAmount.toStringAsFixed(2)}')),
-                              DataCell(Text(
-                                  '+$currency${comm.toStringAsFixed(2)}',
+                                  '+${CurrencyFormatter.exact((comm).toDouble(), currency: currency)}',
                                   style: const TextStyle(
                                       fontWeight: FontWeight.bold,
                                       color: Color(0xFF10B981)))),

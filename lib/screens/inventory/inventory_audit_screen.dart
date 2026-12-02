@@ -5,6 +5,7 @@ import '../../navigation/app_routes.dart';
 import '../../services/auth_service.dart';
 import '../../services/database_service.dart';
 import '../../services/localization_service.dart';
+import '../../utils/currency_formatter.dart';
 
 class InventoryAuditScreen extends StatefulWidget {
   final BusinessSettings settings;
@@ -236,7 +237,7 @@ class _InventoryAuditScreenState extends State<InventoryAuditScreen>
                   title: 'Total Stock In Hand',
                   value: '${totalUnits.toInt()} Units',
                   subtitle: canViewCost
-                      ? '$currency${totalValuation.toStringAsFixed(2)} Cost Value'
+                      ? '${CurrencyFormatter.exact((totalValuation).toDouble(), currency: currency)} Cost Value'
                       : 'Active catalog stock units',
                   icon: Icons.inventory_2_rounded,
                   color: const Color(0xFF4F46E5),
@@ -247,7 +248,7 @@ class _InventoryAuditScreenState extends State<InventoryAuditScreen>
                   title: 'Dead Stock (No Sales)',
                   value: '${_deadStock.length} Items',
                   subtitle: canViewCost
-                      ? '$currency${deadValuation.toStringAsFixed(2)} Tied Up'
+                      ? '${CurrencyFormatter.exact((deadValuation).toDouble(), currency: currency)} Tied Up'
                       : 'Items with zero recent movement',
                   icon: Icons.hourglass_disabled_rounded,
                   color: const Color(0xFFD97706),
@@ -595,7 +596,7 @@ class _InventoryAuditScreenState extends State<InventoryAuditScreen>
             children: [
               Text(
                 'Counted Items: ${countedProducts.length}  •  Variances: $varianceLines'
-                '${canViewCost ? '  •  Shrinkage: -$currency${shrinkageVal.toStringAsFixed(2)}  •  Surplus: +$currency${surplusVal.toStringAsFixed(2)}' : ''}',
+                '${canViewCost ? '  •  Shrinkage: -${CurrencyFormatter.exact((shrinkageVal).toDouble(), currency: currency)}  •  Surplus: +${CurrencyFormatter.exact((surplusVal).toDouble(), currency: currency)}' : ''}',
                 style: const TextStyle(
                     fontSize: 12.5,
                     fontWeight: FontWeight.w700,
@@ -925,11 +926,14 @@ class _InventoryAuditScreenState extends State<InventoryAuditScreen>
                       if (RoutePermissions.canViewCostPrice(
                           AuthService.currentUser))
                         DataCell(Text(
-                            '$currency${p.purchasePrice.toStringAsFixed(2)}',
+                            CurrencyFormatter.exact(
+                                (p.purchasePrice).toDouble(),
+                                currency: currency),
                             style: const TextStyle(
                                 fontSize: 12, color: Color(0xFF475569)))),
                       DataCell(Text(
-                          '$currency${p.sellingPrice.toStringAsFixed(2)}',
+                          CurrencyFormatter.exact((p.sellingPrice).toDouble(),
+                              currency: currency),
                           style: const TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.bold,
@@ -937,7 +941,8 @@ class _InventoryAuditScreenState extends State<InventoryAuditScreen>
                       if (RoutePermissions.canViewCostPrice(
                           AuthService.currentUser))
                         DataCell(Text(
-                            '$currency${stockValue.toStringAsFixed(2)}',
+                            CurrencyFormatter.exact((stockValue).toDouble(),
+                                currency: currency),
                             style: const TextStyle(
                                 fontSize: 13,
                                 fontWeight: FontWeight.w800,

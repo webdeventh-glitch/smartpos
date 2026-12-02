@@ -4,6 +4,7 @@ import '../../models/models.dart';
 import '../../services/database_service.dart';
 import '../../services/auth_service.dart';
 import '../../services/localization_service.dart';
+import '../../utils/currency_formatter.dart';
 
 class OpenRegisterDialog extends StatefulWidget {
   final BusinessSettings settings;
@@ -84,7 +85,7 @@ class _OpenRegisterDialogState extends State<OpenRegisterDialog> {
                     color: Colors.white, size: 20),
                 const SizedBox(width: 10),
                 Text(
-                    'Cash Register opened with $currency ${amount.toStringAsFixed(2)}'),
+                    'Cash Register opened with ${CurrencyFormatter.exact((amount).toDouble(), currency: currency)}'),
               ],
             ),
             backgroundColor: const Color(0xFF10B981),

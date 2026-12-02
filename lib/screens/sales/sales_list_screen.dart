@@ -244,7 +244,7 @@ class _SalesListScreenState extends State<SalesListScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Customer: ${quotation.customerName}  •  Total: $cur${quotation.totalAmount.toStringAsFixed(2)}',
+                  'Customer: ${quotation.customerName}  •  Total: ${CurrencyFormatter.exact((quotation.totalAmount).toDouble(), currency: cur)}',
                   style: const TextStyle(
                       fontSize: 13, fontWeight: FontWeight.w600),
                 ),
@@ -821,13 +821,13 @@ class _SalesListScreenState extends State<SalesListScreen> {
                             crossAxisAlignment: CrossAxisAlignment.end,
                             children: [
                               Text(
-                                  'Total: $currency${s.totalAmount.toStringAsFixed(2)}',
+                                  'Total: ${CurrencyFormatter.exact((s.totalAmount).toDouble(), currency: currency)}',
                                   style: const TextStyle(
                                       fontWeight: FontWeight.bold,
                                       fontSize: 13)),
                               if (s.dueAmount > 0)
                                 Text(
-                                    'Due: $currency${s.dueAmount.toStringAsFixed(2)}',
+                                    'Due: ${CurrencyFormatter.exact((s.dueAmount).toDouble(), currency: currency)}',
                                     style: const TextStyle(
                                         fontSize: 12,
                                         fontWeight: FontWeight.bold,
@@ -915,7 +915,7 @@ class _SalesListScreenState extends State<SalesListScreen> {
                                               ? FontWeight.bold
                                               : FontWeight.normal)),
                                   subtitle: Text(
-                                    'Phone: ${cust.phone.isNotEmpty ? cust.phone : 'N/A'} • Khata: $currency${cust.balance.toStringAsFixed(2)}',
+                                    'Phone: ${cust.phone.isNotEmpty ? cust.phone : 'N/A'} • Khata: ${CurrencyFormatter.exact((cust.balance).toDouble(), currency: currency)}',
                                     style: const TextStyle(fontSize: 11),
                                   ),
                                   trailing: isSel
@@ -946,7 +946,7 @@ class _SalesListScreenState extends State<SalesListScreen> {
                             const SizedBox(width: 8),
                             Expanded(
                               child: Text(
-                                'Note: Outstanding balance of $currency${s.dueAmount.toStringAsFixed(2)} will be added to ${selectedCustomer?.name}\'s ledger balance.',
+                                'Note: Outstanding balance of ${CurrencyFormatter.exact((s.dueAmount).toDouble(), currency: currency)} will be added to ${selectedCustomer?.name}\'s ledger balance.',
                                 style: const TextStyle(
                                     fontSize: 11,
                                     color: Color(0xFF92400E),
@@ -1063,7 +1063,7 @@ class _SalesListScreenState extends State<SalesListScreen> {
         recipientEmail: recipientEmail,
         subject: '${widget.settings.businessName} - $prefix #${s.invoiceNo}',
         body:
-            'Dear ${s.customerName},\n\nPlease find attached your $prefix #${s.invoiceNo} for ${widget.settings.currencySymbol}${s.totalAmount.toStringAsFixed(2)}.\n\nRegards,\n${widget.settings.businessName}',
+            'Dear ${s.customerName},\n\nPlease find attached your $prefix #${s.invoiceNo} for ${CurrencyFormatter.exact((s.totalAmount).toDouble(), currency: widget.settings.currencySymbol)}.\n\nRegards,\n${widget.settings.businessName}',
       );
       messenger.showSnackBar(
         SnackBar(
@@ -1178,9 +1178,12 @@ class _SalesListScreenState extends State<SalesListScreen> {
               s.customerName,
               s.paymentStatus.toUpperCase(),
               s.paymentMethod.toUpperCase(),
-              '$currency${s.totalAmount.toStringAsFixed(2)}',
-              '$currency${s.paidAmount.toStringAsFixed(2)}',
-              '$currency${s.dueAmount.toStringAsFixed(2)}',
+              CurrencyFormatter.exact((s.totalAmount).toDouble(),
+                  currency: currency),
+              CurrencyFormatter.exact((s.paidAmount).toDouble(),
+                  currency: currency),
+              CurrencyFormatter.exact((s.dueAmount).toDouble(),
+                  currency: currency),
             ])
         .toList();
     final totalSum =
@@ -1216,8 +1219,10 @@ class _SalesListScreenState extends State<SalesListScreen> {
             settings: widget.settings,
             summaryMetrics: {
               'Invoices': '${allSales.length}',
-              'Total Sales': '$currency${totalSum.toStringAsFixed(2)}',
-              'Total Due': '$currency${dueSum.toStringAsFixed(2)}',
+              'Total Sales': CurrencyFormatter.exact((totalSum).toDouble(),
+                  currency: currency),
+              'Total Due': CurrencyFormatter.exact((dueSum).toDouble(),
+                  currency: currency),
             },
           ),
         ),
@@ -1233,8 +1238,10 @@ class _SalesListScreenState extends State<SalesListScreen> {
       settings: widget.settings,
       summaryMetrics: {
         'Invoices': '${allSales.length}',
-        'Total Sales': '$currency${totalSum.toStringAsFixed(2)}',
-        'Total Due': '$currency${dueSum.toStringAsFixed(2)}',
+        'Total Sales':
+            CurrencyFormatter.exact((totalSum).toDouble(), currency: currency),
+        'Total Due':
+            CurrencyFormatter.exact((dueSum).toDouble(), currency: currency),
       },
     );
     final saved =

@@ -7,6 +7,7 @@ import '../../utils/input_validators.dart';
 import '../../widgets/record_contact_payment_dialog.dart';
 import 'contact_ledger_screen.dart';
 import '../../services/localization_service.dart';
+import '../../utils/currency_formatter.dart';
 
 class SuppliersScreen extends StatefulWidget {
   final BusinessSettings settings;
@@ -544,7 +545,8 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
                     isDark: isDark);
                 final c2 = _miniCard(
                     'Total Payables Due',
-                    '$currency${totalPayable.toStringAsFixed(2)}',
+                    CurrencyFormatter.exact((totalPayable).toDouble(),
+                        currency: currency),
                     const Color(0xFFEF4444),
                     isDark: isDark);
 
@@ -769,7 +771,9 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
                                               )),
                                               _td(Text(
                                                 s.balance > 0
-                                                    ? '$currency${s.balance.toStringAsFixed(2)}'
+                                                    ? CurrencyFormatter.exact(
+                                                        (s.balance).toDouble(),
+                                                        currency: currency)
                                                     : '$currency 0.00',
                                                 style: TextStyle(
                                                   fontWeight: FontWeight.bold,

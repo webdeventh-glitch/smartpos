@@ -3,6 +3,7 @@ import '../../models/models.dart';
 import '../../services/database_service.dart';
 import 'sales_return_dialog.dart';
 import '../../services/localization_service.dart';
+import '../../utils/currency_formatter.dart';
 
 class SalesReturnScreen extends StatefulWidget {
   final BusinessSettings settings;
@@ -167,7 +168,8 @@ class _SalesReturnScreenState extends State<SalesReturnScreen> {
                 const SizedBox(width: 14),
                 _kpiCard(
                     'REFUNDED VALUE',
-                    '$currency${totalRefunded.toStringAsFixed(2)}',
+                    CurrencyFormatter.exact((totalRefunded).toDouble(),
+                        currency: currency),
                     Icons.payments_rounded,
                     const Color(0xFFD97706),
                     isDark),
@@ -291,7 +293,9 @@ class _SalesReturnScreenState extends State<SalesReturnScreen> {
                                   DataCell(Text(r.customerName)),
                                   DataCell(Text('${r.items.length} items')),
                                   DataCell(Text(
-                                      '$currency${r.refundAmount.toStringAsFixed(2)}',
+                                      CurrencyFormatter.exact(
+                                          (r.refundAmount).toDouble(),
+                                          currency: currency),
                                       style: const TextStyle(
                                           fontWeight: FontWeight.w900,
                                           color: Color(0xFFDC2626)))),

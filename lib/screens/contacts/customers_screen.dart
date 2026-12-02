@@ -18,6 +18,7 @@ import '../../widgets/searchable_select_dialog.dart';
 import '../../widgets/smart_menu_dropdown.dart';
 import '../../widgets/universal_print_preview_dialog.dart';
 import '../../services/localization_service.dart';
+import '../../utils/currency_formatter.dart';
 
 class CustomersScreen extends StatefulWidget {
   final BusinessSettings settings;
@@ -606,7 +607,8 @@ class _CustomersScreenState extends State<CustomersScreen> {
                     isDark: isDark);
                 final c3 = _miniCard(
                     'Total Overdue Receivables',
-                    '$currency${totalReceivable.toStringAsFixed(2)}',
+                    CurrencyFormatter.exact((totalReceivable).toDouble(),
+                        currency: currency),
                     const Color(0xFFDC2626),
                     isDark: isDark);
                 final c4 = _miniCard('Credit Limit Exceeded',
@@ -1021,7 +1023,9 @@ class _CustomersScreenState extends State<CustomersScreen> {
                                                         : Colors.black87),
                                               )),
                                               _td(Text(
-                                                '$currency${c.creditLimit.toStringAsFixed(2)}',
+                                                CurrencyFormatter.exact(
+                                                    (c.creditLimit).toDouble(),
+                                                    currency: currency),
                                                 style: TextStyle(
                                                     fontSize: 12,
                                                     color: isDark
@@ -1031,7 +1035,9 @@ class _CustomersScreenState extends State<CustomersScreen> {
                                               )),
                                               _td(Text(
                                                 c.balance > 0
-                                                    ? '$currency${c.balance.toStringAsFixed(2)}'
+                                                    ? CurrencyFormatter.exact(
+                                                        (c.balance).toDouble(),
+                                                        currency: currency)
                                                     : '$currency 0.00',
                                                 style: TextStyle(
                                                   fontWeight: FontWeight.bold,

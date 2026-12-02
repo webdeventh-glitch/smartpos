@@ -5,6 +5,7 @@ import '../../services/database_service.dart';
 import '../../services/localization_service.dart';
 import '../../widgets/searchable_select_dialog.dart';
 import '../../widgets/smart_menu_dropdown.dart';
+import '../../utils/currency_formatter.dart';
 
 /// Step 6.5: Discount Schedules & Promotional Rules Engine UI.
 class DiscountRulesScreen extends StatefulWidget {
@@ -456,7 +457,7 @@ class _DiscountRulesScreenState extends State<DiscountRulesScreen> {
     }
     final val = r.discountType == 'percentage'
         ? '${r.discountAmount.toStringAsFixed(1)}%'
-        : '$cur${r.discountAmount.toStringAsFixed(2)}';
+        : CurrencyFormatter.exact((r.discountAmount).toDouble(), currency: cur);
     if (r.ruleType == 'quantity_break') {
       return '$val off on ${r.minQuantity.toStringAsFixed(0)}+ units';
     }

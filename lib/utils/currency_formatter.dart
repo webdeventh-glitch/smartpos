@@ -36,7 +36,20 @@ class CurrencyFormatter {
     if (placement == 'after') {
       return '$sign$formatted ${currency.trim()}';
     }
-    return '$sign$currency$formatted';
+    final needsSpace = !currency.endsWith(' ') &&
+        currency.length > 1 &&
+        !const {'\$', '€', '£', '¥', '₹', '₨'}.contains(currency);
+    final prefix = needsSpace ? '$currency ' : currency;
+    return '$sign$prefix$formatted';
+  }
+
+  /// Formats any numeric value with thousand separators and fixed decimals
+  /// (e.g. `1,250.50`).
+  static String number(num value, {int decimals = 2}) {
+    final d = decimals.clamp(0, 4);
+    if (d == 0) return _commaIntFmt.format(value);
+    if (d == 2) return _commaDecimalFmt.format(value);
+    return NumberFormat('#,##0.${'0' * d}', 'en_US').format(value);
   }
 
   /// Formats an integer/quantity with commas (e.g. `1,250`).

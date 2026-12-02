@@ -1460,7 +1460,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   children: [
                     Text(
                       totalAll > 0
-                          ? '$currency${totalAll.toStringAsFixed(0)}'
+                          ? '$currency ${CurrencyFormatter.count((totalAll).round())}'
                           : PosLocalization.tr('No Sales',
                               settings: widget.settings),
                       style: TextStyle(
@@ -1517,7 +1517,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       ),
                       const SizedBox(width: 10),
                       Text(
-                        '$currency ${e.value.toStringAsFixed(2)}',
+                        CurrencyFormatter.exact((e.value).toDouble(),
+                            currency: currency),
                         style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w700,
@@ -2279,7 +2280,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
                               ),
                             ),
                             Text(
-                                '$currency ${o.totalAmount.toStringAsFixed(2)}',
+                                CurrencyFormatter.exact(
+                                    (o.totalAmount).toDouble(),
+                                    currency: currency),
                                 style: const TextStyle(
                                     fontSize: 12, fontWeight: FontWeight.w700)),
                           ],
@@ -2354,7 +2357,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
                               ),
                             ),
                             Text(
-                                '$currency ${p.totalAmount.toStringAsFixed(2)}',
+                                CurrencyFormatter.exact(
+                                    (p.totalAmount).toDouble(),
+                                    currency: currency),
                                 style: const TextStyle(
                                     fontSize: 12, fontWeight: FontWeight.w700)),
                           ],

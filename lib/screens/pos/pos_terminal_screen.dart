@@ -1080,7 +1080,8 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
                       ),
                       const SizedBox(width: 8),
                       Text(
-                        '${widget.settings.currencySymbol} ${rate.toStringAsFixed(2)}',
+                        CurrencyFormatter.exact((rate).toDouble(),
+                            currency: widget.settings.currencySymbol),
                         style: const TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.bold,
@@ -1414,7 +1415,7 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
         AppToast.of(context).showSnackBar(
           SnackBar(
             content: Text(
-                'Dine-In mode: 5% Service Charge (${widget.settings.currencySymbol}${serviceCharge.toStringAsFixed(2)}) applied to order.'),
+                'Dine-In mode: 5% Service Charge (${CurrencyFormatter.exact((serviceCharge).toDouble(), currency: widget.settings.currencySymbol)}) applied to order.'),
             backgroundColor: const Color(0xFFEA580C),
             duration: const Duration(seconds: 2),
           ),
@@ -2595,12 +2596,12 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
 
       if (redeemedPoints > 0 || earnedPoints > 0) {
         final loyaltySummary =
-            'Loyalty Rewards: ${redeemedPoints > 0 ? "Redeemed ${redeemedPoints.toInt()} pts (-${widget.settings.currencySymbol}${loyaltyDiscount.toStringAsFixed(2)}). " : ""}Earned +${earnedPoints.toInt()} pts';
+            'Loyalty Rewards: ${redeemedPoints > 0 ? "Redeemed ${redeemedPoints.toInt()} pts (-${CurrencyFormatter.exact((loyaltyDiscount).toDouble(), currency: widget.settings.currencySymbol)}). " : ""}Earned +${earnedPoints.toInt()} pts';
         note = note.isEmpty ? loyaltySummary : '$note • $loyaltySummary';
       }
       if (isNegativeExchange && exchangeRefundAmt > 0) {
         final exchangeSummary =
-            'Exchange Net Refund: ${widget.settings.currencySymbol}${exchangeRefundAmt.toStringAsFixed(2)} (${resolvedRefundMethod.toUpperCase()})';
+            'Exchange Net Refund: ${CurrencyFormatter.exact((exchangeRefundAmt).toDouble(), currency: widget.settings.currencySymbol)} (${resolvedRefundMethod.toUpperCase()})';
         note = note.isEmpty ? exchangeSummary : '$note • $exchangeSummary';
       }
 
@@ -3015,7 +3016,7 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
                     ),
                   ),
                 Text(
-                  '${PosLocalization.tr('TOTAL PAYABLE', settings: widget.settings)}: ${widget.settings.currencySymbol} ${_grandTotal.toStringAsFixed(2)}',
+                  '${PosLocalization.tr('TOTAL PAYABLE', settings: widget.settings)}: ${CurrencyFormatter.exact((_grandTotal).toDouble(), currency: widget.settings.currencySymbol)}',
                   style: const TextStyle(
                       fontWeight: FontWeight.w900,
                       fontSize: 16,
@@ -3206,9 +3207,9 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
             ],
           ),
           content: Text(
-            '${_selectedCustomer!.name} has a credit limit of $currency${creditLimit.toStringAsFixed(2)}.\n'
-            'Current balance: $currency${currentBalance.toStringAsFixed(2)}\n'
-            'Projected balance after this sale: $currency${projectedBalance.toStringAsFixed(2)}\n\n'
+            '${_selectedCustomer!.name} has a credit limit of ${CurrencyFormatter.exact((creditLimit).toDouble(), currency: currency)}.\n'
+            'Current balance: ${CurrencyFormatter.exact((currentBalance).toDouble(), currency: currency)}\n'
+            'Projected balance after this sale: ${CurrencyFormatter.exact((projectedBalance).toDouble(), currency: currency)}\n\n'
             'Please receive partial payment via Multiple Pay or increase the customer credit limit.',
             style: const TextStyle(fontSize: 13, height: 1.4),
           ),
@@ -3282,7 +3283,7 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Returned items exceed new purchases by ${widget.settings.currencySymbol}${refundAmt.toStringAsFixed(2)}. Select how to settle this refund:',
+                  'Returned items exceed new purchases by ${CurrencyFormatter.exact((refundAmt).toDouble(), currency: widget.settings.currencySymbol)}. Select how to settle this refund:',
                   style: const TextStyle(fontSize: 13),
                 ),
                 const SizedBox(height: 14),
@@ -3321,7 +3322,7 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
               ),
               onPressed: () => Navigator.pop(ctx, selectedRefundMethod),
               child: Text(
-                  'Confirm Refund (${widget.settings.currencySymbol}${refundAmt.toStringAsFixed(2)})'),
+                  'Confirm Refund (${CurrencyFormatter.exact((refundAmt).toDouble(), currency: widget.settings.currencySymbol)})'),
             ),
           ],
         ),
@@ -3480,7 +3481,7 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
         AppToast.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              'Token Bill Loaded into Cash Counter: ${match.note} (${match.getItems().length} items, Total: ${widget.settings.currencySymbol} ${match.total.toStringAsFixed(2)})',
+              'Token Bill Loaded into Cash Counter: ${match.note} (${match.getItems().length} items, Total: ${CurrencyFormatter.exact((match.total).toDouble(), currency: widget.settings.currencySymbol)})',
             ),
             backgroundColor: const Color(0xFF0D9488),
             duration: const Duration(seconds: 3),
@@ -3842,7 +3843,7 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
       AppToast.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            'Warning: ${cust.name} has reached credit limit (${widget.settings.currencySymbol}${cust.balance.toStringAsFixed(0)} / ${widget.settings.currencySymbol}${cust.creditLimit.toStringAsFixed(0)})',
+            'Warning: ${cust.name} has reached credit limit (${widget.settings.currencySymbol} ${CurrencyFormatter.count((cust.balance).round())} / ${widget.settings.currencySymbol} ${CurrencyFormatter.count((cust.creditLimit).round())})',
           ),
           duration: const Duration(seconds: 3),
           backgroundColor: const Color(0xFFD97706),
@@ -4615,7 +4616,9 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
                                         ),
                                       ),
                                       Text(
-                                        '$currency ${item.subtotal.toStringAsFixed(2)}',
+                                        CurrencyFormatter.exact(
+                                            (item.subtotal).toDouble(),
+                                            currency: currency),
                                         style: const TextStyle(
                                             fontSize: 14,
                                             fontWeight: FontWeight.bold),
@@ -4633,7 +4636,9 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
                         const Text('Subtotal',
                             style: TextStyle(fontSize: 13, color: Colors.grey)),
                         Text(
-                            '$currency ${liveCart.subtotal.toStringAsFixed(2)}',
+                            CurrencyFormatter.exact(
+                                (liveCart.subtotal).toDouble(),
+                                currency: currency),
                             style:
                                 const TextStyle(fontWeight: FontWeight.w600)),
                       ],
@@ -4647,7 +4652,7 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
                               style: TextStyle(
                                   fontSize: 13, color: Color(0xFF059669))),
                           Text(
-                              '-$currency ${liveCart.calculatedDiscount.toStringAsFixed(2)}',
+                              '-${CurrencyFormatter.exact((liveCart.calculatedDiscount).toDouble(), currency: currency)}',
                               style: const TextStyle(
                                   fontWeight: FontWeight.w600,
                                   color: Color(0xFF059669))),
@@ -4669,7 +4674,9 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
                               style: const TextStyle(
                                   fontSize: 16, fontWeight: FontWeight.w900)),
                           Text(
-                              '$currency ${liveCart.grandTotal.toStringAsFixed(2)}',
+                              CurrencyFormatter.exact(
+                                  (liveCart.grandTotal).toDouble(),
+                                  currency: currency),
                               style: const TextStyle(
                                   fontSize: 22,
                                   fontWeight: FontWeight.w900,

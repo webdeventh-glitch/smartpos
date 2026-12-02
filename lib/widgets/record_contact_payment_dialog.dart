@@ -8,6 +8,7 @@ import '../services/localization_service.dart';
 import '../services/number_to_words_service.dart';
 import '../services/regional_data_service.dart';
 import 'smart_menu_dropdown.dart';
+import '../utils/currency_formatter.dart';
 
 /// Enterprise Add / Record Payment Modal
 /// Supports real-time Amount in Words, Financial Overview Cards,
@@ -996,7 +997,7 @@ class _RecordContactPaymentDialogState
             children: [
               _buildQuickChip(
                 label:
-                    '${PosLocalization.tr('Full Due', settings: widget.settings)} ($cur${totalDue.toStringAsFixed(0)})',
+                    '${PosLocalization.tr('Full Due', settings: widget.settings)} ($cur ${CurrencyFormatter.count((totalDue).round())})',
                 onTap: () => _setAmount(totalDue),
                 isDark: isDark,
               ),
@@ -1109,7 +1110,7 @@ class _RecordContactPaymentDialogState
                     ),
                     if (hasVal)
                       Text(
-                        '($cur ${parsedAmount.toStringAsFixed(2)})',
+                        '(${CurrencyFormatter.exact((parsedAmount).toDouble(), currency: cur)})',
                         style: TextStyle(
                           fontSize: 10,
                           fontWeight: FontWeight.w600,

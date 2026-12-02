@@ -6,6 +6,7 @@ import '../../../providers/providers.dart';
 import '../../../services/auth_service.dart';
 import '../../../services/database_service.dart';
 import '../../../services/localization_service.dart';
+import '../../../utils/currency_formatter.dart';
 
 /// Category/Brand filter dialogs, Order/Item discount modals, Order tax selector,
 /// and shipping charge modal for PosTerminalScreen.
@@ -552,7 +553,10 @@ class PosOrderAdjustmentDialogs {
                                 style: TextStyle(
                                     fontSize: 12, color: textSecondary)),
                             Text(
-                                '$currency ${ref.read(cartProvider).subtotal.toStringAsFixed(2)}',
+                                CurrencyFormatter.exact(
+                                    (ref.read(cartProvider).subtotal)
+                                        .toDouble(),
+                                    currency: currency),
                                 style: TextStyle(
                                     fontSize: 12,
                                     fontWeight: FontWeight.bold,
@@ -571,7 +575,7 @@ class PosOrderAdjustmentDialogs {
                                   fontWeight: FontWeight.bold),
                             ),
                             Text(
-                                '- $currency ${calcDiscAmt.toStringAsFixed(2)}',
+                                '- ${CurrencyFormatter.exact((calcDiscAmt).toDouble(), currency: currency)}',
                                 style: const TextStyle(
                                     fontSize: 12,
                                     fontWeight: FontWeight.w900,
@@ -587,7 +591,9 @@ class PosOrderAdjustmentDialogs {
                                     fontSize: 13,
                                     fontWeight: FontWeight.bold,
                                     color: Color(0xFF16A34A))),
-                            Text('$currency ${newTotal.toStringAsFixed(2)}',
+                            Text(
+                                CurrencyFormatter.exact((newTotal).toDouble(),
+                                    currency: currency),
                                 style: const TextStyle(
                                     fontSize: 15,
                                     fontWeight: FontWeight.w900,
@@ -701,7 +707,7 @@ class PosOrderAdjustmentDialogs {
                       SnackBar(
                         content: Text(
                           isSuper
-                              ? 'Loss Guard Blocked: Total invoice after discount ($currency${netOrderTotal.toStringAsFixed(2)}) cannot be lower than total cost ($currency${totalCartCost.toStringAsFixed(2)})!'
+                              ? 'Loss Guard Blocked: Total invoice after discount (${CurrencyFormatter.exact((netOrderTotal).toDouble(), currency: currency)}) cannot be lower than total cost (${CurrencyFormatter.exact((totalCartCost).toDouble(), currency: currency)})!'
                               : PosLocalization.tr(
                                   'Loss Guard Blocked: Total invoice after discount cannot be lower than total cost price!',
                                   settings: settings),
@@ -724,7 +730,7 @@ class PosOrderAdjustmentDialogs {
                     SnackBar(
                       content: Text(
                         ref.read(cartProvider).discountValue > 0
-                            ? 'Discount applied: $currency ${saved.toStringAsFixed(2)} saved!'
+                            ? 'Discount applied: ${CurrencyFormatter.exact((saved).toDouble(), currency: currency)} saved!'
                             : 'Discount updated.',
                       ),
                       backgroundColor: const Color(0xFF16A34A),
@@ -1153,7 +1159,9 @@ class PosOrderAdjustmentDialogs {
                             'Line Subtotal (${item.quantity.toInt()} + ${curBonus.toInt()} free):',
                             style:
                                 TextStyle(fontSize: 12, color: textSecondary)),
-                        Text('$currency ${lineSubtotal.toStringAsFixed(2)}',
+                        Text(
+                            CurrencyFormatter.exact((lineSubtotal).toDouble(),
+                                currency: currency),
                             style: TextStyle(
                                 fontSize: 14,
                                 fontWeight: FontWeight.bold,
@@ -1271,7 +1279,7 @@ class PosOrderAdjustmentDialogs {
                       SnackBar(
                         content: Text(
                           isSuper
-                              ? 'Loss Guard Blocked: Net selling price ($currency${netSellingPerUnit.toStringAsFixed(2)}) cannot be lower than purchase cost ($currency${minCostPrice.toStringAsFixed(2)}) to prevent business loss!'
+                              ? 'Loss Guard Blocked: Net selling price (${CurrencyFormatter.exact((netSellingPerUnit).toDouble(), currency: currency)}) cannot be lower than purchase cost (${CurrencyFormatter.exact((minCostPrice).toDouble(), currency: currency)}) to prevent business loss!'
                               : PosLocalization.tr(
                                   'Loss Guard Blocked: Net selling price cannot be lower than purchase cost price!',
                                   settings: settings),
@@ -1371,7 +1379,7 @@ class PosOrderAdjustmentDialogs {
                 children: [
                   if (activeTaxGroups.isNotEmpty) ...[
                     Text(
-                        'Compound / Group Taxes (Taxable: $currency${taxableBase.toStringAsFixed(2)}):',
+                        'Compound / Group Taxes (Taxable: ${CurrencyFormatter.exact((taxableBase).toDouble(), currency: currency)}):',
                         style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.bold,
@@ -1473,7 +1481,10 @@ class PosOrderAdjustmentDialogs {
                                 Text(e.key,
                                     style: TextStyle(
                                         fontSize: 11.5, color: textSecondary)),
-                                Text('$currency${e.value.toStringAsFixed(2)}',
+                                Text(
+                                    CurrencyFormatter.exact(
+                                        (e.value).toDouble(),
+                                        currency: currency),
                                     style: TextStyle(
                                         fontSize: 11.5,
                                         fontWeight: FontWeight.bold,

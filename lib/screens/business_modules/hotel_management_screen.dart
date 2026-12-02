@@ -6,6 +6,7 @@ import '../../services/app_logger.dart';
 import '../../services/database_service.dart';
 import '../../services/localization_service.dart';
 import '../../widgets/smart_menu_dropdown.dart';
+import '../../utils/currency_formatter.dart';
 
 class HotelManagementScreen extends StatefulWidget {
   final BusinessSettings settings;
@@ -407,7 +408,9 @@ class _HotelManagementScreenState extends State<HotelManagementScreen> {
                             'rate': rate.toStringAsFixed(0),
                           },
                           settings: widget.settings)),
-                      Text('$currency${roomRent.toStringAsFixed(2)}',
+                      Text(
+                          CurrencyFormatter.exact((roomRent).toDouble(),
+                              currency: currency),
                           style: const TextStyle(fontWeight: FontWeight.bold)),
                     ],
                   ),
@@ -440,7 +443,14 @@ class _HotelManagementScreenState extends State<HotelManagementScreen> {
                               ),
                             ),
                             Text(
-                              '$currency${((item['amount'] is num) ? (item['amount'] as num).toDouble() : ((item['data']?['amount'] as num?)?.toDouble() ?? 0.0)).toStringAsFixed(2)}',
+                              CurrencyFormatter.exact(
+                                  (((item['amount'] is num)
+                                          ? (item['amount'] as num).toDouble()
+                                          : ((item['data']?['amount'] as num?)
+                                                  ?.toDouble() ??
+                                              0.0)))
+                                      .toDouble(),
+                                  currency: currency),
                               style: const TextStyle(
                                   fontSize: 11, fontWeight: FontWeight.w600),
                             ),
@@ -454,7 +464,9 @@ class _HotelManagementScreenState extends State<HotelManagementScreen> {
                       children: [
                         Text(PosLocalization.tr('Room Service Charges:',
                             settings: widget.settings)),
-                        Text('$currency${roomService.toStringAsFixed(2)}',
+                        Text(
+                            CurrencyFormatter.exact((roomService).toDouble(),
+                                currency: currency),
                             style:
                                 const TextStyle(fontWeight: FontWeight.bold)),
                       ],
@@ -469,7 +481,9 @@ class _HotelManagementScreenState extends State<HotelManagementScreen> {
                               settings: widget.settings),
                           style: const TextStyle(
                               fontWeight: FontWeight.w900, fontSize: 15)),
-                      Text('$currency${totalBill.toStringAsFixed(2)}',
+                      Text(
+                          CurrencyFormatter.exact((totalBill).toDouble(),
+                              currency: currency),
                           style: const TextStyle(
                               fontWeight: FontWeight.w900,
                               fontSize: 16,
@@ -929,7 +943,8 @@ class _HotelManagementScreenState extends State<HotelManagementScreen> {
                         fontSize: 14,
                         color:
                             isDark ? Colors.white : const Color(0xFF0F172A))),
-                Text('$currency${totalBill.toStringAsFixed(0)}',
+                Text(
+                    '$currency ${CurrencyFormatter.count((totalBill).round())}',
                     style: const TextStyle(
                         fontSize: 18,
                         fontWeight: FontWeight.w900,
@@ -1197,7 +1212,7 @@ class _HotelManagementScreenState extends State<HotelManagementScreen> {
                                   ],
                                 ),
                                 Text(
-                                  'Floor: ${r['floor'] ?? '1st Floor'} • Rate: $currency${rateVal.toStringAsFixed(0)} / night',
+                                  'Floor: ${r['floor'] ?? '1st Floor'} • Rate: $currency ${CurrencyFormatter.count((rateVal).round())} / night',
                                   style: TextStyle(
                                       fontSize: 11,
                                       color: isDark
@@ -1217,7 +1232,7 @@ class _HotelManagementScreenState extends State<HotelManagementScreen> {
                                     overflow: TextOverflow.ellipsis,
                                   ),
                                   Text(
-                                    'Stay: $nightsVal Nights • Service: $currency${roomServiceVal.toStringAsFixed(0)}',
+                                    'Stay: $nightsVal Nights • Service: $currency ${CurrencyFormatter.count((roomServiceVal).round())}',
                                     style: TextStyle(
                                         fontSize: 11,
                                         color: isDark
@@ -1225,7 +1240,7 @@ class _HotelManagementScreenState extends State<HotelManagementScreen> {
                                             : const Color(0xFF64748B)),
                                   ),
                                   Text(
-                                    'Total Bill: $currency${totalBill.toStringAsFixed(0)}',
+                                    'Total Bill: $currency ${CurrencyFormatter.count((totalBill).round())}',
                                     style: const TextStyle(
                                         fontSize: 13,
                                         fontWeight: FontWeight.w900,
@@ -1580,7 +1595,7 @@ class _HotelManagementScreenState extends State<HotelManagementScreen> {
                                   ],
                                 ),
                                 Text(
-                                  '${room['type'] ?? PosLocalization.tr('Room', settings: widget.settings)} • $currency${((room['rate'] as num?)?.toDouble() ?? 0).toStringAsFixed(0)}',
+                                  '${room['type'] ?? PosLocalization.tr('Room', settings: widget.settings)} • $currency ${CurrencyFormatter.count((((room['rate'] as num?)?.toDouble() ?? 0)).round())}',
                                   style: TextStyle(
                                     fontSize: 10,
                                     color: isDark

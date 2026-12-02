@@ -8,6 +8,7 @@ import '../../widgets/barcode_type_badge.dart';
 import '../../widgets/smart_menu_dropdown.dart';
 import '../../widgets/universal_print_preview_dialog.dart';
 import '../../services/localization_service.dart';
+import '../../utils/currency_formatter.dart';
 
 class PrintLabelsScreen extends StatefulWidget {
   final BusinessSettings settings;
@@ -241,7 +242,8 @@ class _PrintLabelsScreenState extends State<PrintLabelsScreen> {
                   if (_showPrice) ...[
                     pw.SizedBox(height: 1),
                     pw.Text(
-                      '$currency ${p.sellingPrice.toStringAsFixed(2)}',
+                      CurrencyFormatter.exact((p.sellingPrice).toDouble(),
+                          currency: currency),
                       style: pw.TextStyle(
                           fontSize: fontSizeName + 0.5,
                           fontWeight: pw.FontWeight.bold),
@@ -331,7 +333,8 @@ class _PrintLabelsScreenState extends State<PrintLabelsScreen> {
                     if (_showPrice) ...[
                       pw.SizedBox(height: 2),
                       pw.Text(
-                        '$currency ${p.sellingPrice.toStringAsFixed(2)}',
+                        CurrencyFormatter.exact((p.sellingPrice).toDouble(),
+                            currency: currency),
                         style: const pw.TextStyle(
                             fontSize: 9.5, fontWeight: pw.FontWeight.bold),
                       ),
@@ -422,7 +425,7 @@ class _PrintLabelsScreenState extends State<PrintLabelsScreen> {
                       : () async {
                           final summary = selectedProducts
                               .map((p) =>
-                                  '${_selectedProductQuantities[p.id]}x ${p.name} [${p.barcode}] - $currency${p.sellingPrice.toStringAsFixed(2)}')
+                                  '${_selectedProductQuantities[p.id]}x ${p.name} [${p.barcode}] - ${CurrencyFormatter.exact((p.sellingPrice).toDouble(), currency: currency)}')
                               .join('\n');
                           await showDialog(
                             context: context,
@@ -548,7 +551,7 @@ class _PrintLabelsScreenState extends State<PrintLabelsScreen> {
                                                   fontWeight: FontWeight.w700,
                                                   fontSize: 13)),
                                           Text(
-                                              'SKU: ${p.sku}  •  $currency${p.sellingPrice.toStringAsFixed(2)}',
+                                              'SKU: ${p.sku}  •  ${CurrencyFormatter.exact((p.sellingPrice).toDouble(), currency: currency)}',
                                               style: const TextStyle(
                                                   fontSize: 11,
                                                   color: Color(0xFF64748B))),
@@ -938,7 +941,7 @@ class _PrintLabelsScreenState extends State<PrintLabelsScreen> {
                                   if (_showPrice) ...[
                                     const SizedBox(height: 2),
                                     Text(
-                                      'Price: $currency${p.sellingPrice.toStringAsFixed(2)}',
+                                      'Price: ${CurrencyFormatter.exact((p.sellingPrice).toDouble(), currency: currency)}',
                                       style: const TextStyle(
                                           fontSize: 12,
                                           fontWeight: FontWeight.w900,

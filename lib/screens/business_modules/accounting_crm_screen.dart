@@ -6,6 +6,7 @@ import '../../services/database_service.dart';
 import '../../services/localization_service.dart';
 import '../../widgets/smart_menu_dropdown.dart';
 import '../../widgets/responsive_layout_primitives.dart';
+import '../../utils/currency_formatter.dart';
 
 class AccountingCrmScreen extends StatefulWidget {
   final BusinessSettings settings;
@@ -567,25 +568,29 @@ class _AccountingCrmScreenState extends State<AccountingCrmScreen>
                     children: [
                       _kpiEquationCard(
                           'TOTAL ASSETS',
-                          '$currency${totalAssets.toStringAsFixed(2)}',
+                          CurrencyFormatter.exact((totalAssets).toDouble(),
+                              currency: currency),
                           const Color(0xFF10B981),
                           isDark),
                       const SizedBox(width: 12),
                       _kpiEquationCard(
                           'TOTAL LIABILITIES',
-                          '$currency${totalLiabilities.toStringAsFixed(2)}',
+                          CurrencyFormatter.exact((totalLiabilities).toDouble(),
+                              currency: currency),
                           const Color(0xFFEF4444),
                           isDark),
                       const SizedBox(width: 12),
                       _kpiEquationCard(
                           'OWNER EQUITY',
-                          '$currency${ownerEquity.toStringAsFixed(2)}',
+                          CurrencyFormatter.exact((ownerEquity).toDouble(),
+                              currency: currency),
                           const Color(0xFF3B82F6),
                           isDark),
                       const SizedBox(width: 12),
                       _kpiEquationCard(
                           'NET PROFIT / LOSS',
-                          '$currency${netProfit.toStringAsFixed(2)}',
+                          CurrencyFormatter.exact((netProfit).toDouble(),
+                              currency: currency),
                           netProfit >= 0 ? const Color(0xFF059669) : Colors.red,
                           isDark),
                       const SizedBox(width: 14),
@@ -719,7 +724,9 @@ class _AccountingCrmScreenState extends State<AccountingCrmScreen>
                                       ),
                                     ),
                                     DataCell(Text(
-                                      '$currency${(a['balance'] as double).toStringAsFixed(2)}',
+                                      CurrencyFormatter.exact(
+                                          ((a['balance'] as double)).toDouble(),
+                                          currency: currency),
                                       style: TextStyle(
                                           fontWeight: FontWeight.w800,
                                           fontSize: 13,
@@ -828,7 +835,10 @@ class _AccountingCrmScreenState extends State<AccountingCrmScreen>
                                               ],
                                             ),
                                             Text(
-                                              '$currency${(jv['amount'] as double).toStringAsFixed(2)}',
+                                              CurrencyFormatter.exact(
+                                                  ((jv['amount'] as double))
+                                                      .toDouble(),
+                                                  currency: currency),
                                               style: const TextStyle(
                                                   fontWeight: FontWeight.w900,
                                                   fontSize: 15,
@@ -888,7 +898,7 @@ class _AccountingCrmScreenState extends State<AccountingCrmScreen>
             children: [
               _kpiEquationCard(
                   'PENDING CHEQUES',
-                  '$pendingCount ($currency${pendingAmt.toStringAsFixed(0)})',
+                  '$pendingCount ($currency ${CurrencyFormatter.count((pendingAmt).round())})',
                   const Color(0xFFF59E0B),
                   isDark),
               const SizedBox(width: 12),
@@ -1057,7 +1067,8 @@ class _AccountingCrmScreenState extends State<AccountingCrmScreen>
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             Text(
-                              '$currency ${c.amount.toStringAsFixed(2)}',
+                              CurrencyFormatter.exact((c.amount).toDouble(),
+                                  currency: currency),
                               style: const TextStyle(
                                 fontWeight: FontWeight.bold,
                                 fontSize: 14,

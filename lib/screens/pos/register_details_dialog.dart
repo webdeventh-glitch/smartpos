@@ -7,6 +7,7 @@ import '../../services/database_service.dart';
 import '../../services/localization_service.dart';
 import 'pos_power_dialogs.dart';
 import 'open_register_dialog.dart';
+import '../../utils/currency_formatter.dart';
 
 class RegisterDetailsDialog extends StatefulWidget {
   final BusinessSettings settings;
@@ -618,41 +619,50 @@ class _RegisterDetailsDialogState extends State<RegisterDetailsDialog> {
                                         isDark),
                                     _row(
                                         'Opening Cash Float:',
-                                        '$currency${_register!.openingAmount.toStringAsFixed(2)}',
+                                        CurrencyFormatter.exact(
+                                            (_register!.openingAmount)
+                                                .toDouble(),
+                                            currency: currency),
                                         isDark),
                                     _row(
                                         'Gross Cash Sales:',
-                                        '+$currency${(_register!.totalSalesCash + _cashRefunds + _cashExpenses).toStringAsFixed(2)}',
+                                        '+${CurrencyFormatter.exact(((_register!.totalSalesCash + _cashRefunds + _cashExpenses)).toDouble(), currency: currency)}',
                                         isDark),
                                     _row(
                                         'Card Sales:',
-                                        '$currency${_register!.totalSalesCard.toStringAsFixed(2)}',
+                                        CurrencyFormatter.exact(
+                                            (_register!.totalSalesCard)
+                                                .toDouble(),
+                                            currency: currency),
                                         isDark),
                                     _row(
                                         'Other / Bank Sales:',
-                                        '$currency${_register!.totalSalesOther.toStringAsFixed(2)}',
+                                        CurrencyFormatter.exact(
+                                            (_register!.totalSalesOther)
+                                                .toDouble(),
+                                            currency: currency),
                                         isDark),
                                     if (_register!.totalCashIn > 0)
                                       _row(
                                           'Cash In (Float Top-up):',
-                                          '+$currency${_register!.totalCashIn.toStringAsFixed(2)}',
+                                          '+${CurrencyFormatter.exact((_register!.totalCashIn).toDouble(), currency: currency)}',
                                           isDark),
                                     if (_register!.totalCashOut > 0)
                                       _row(
                                           'Cash Out (Safe Drop):',
-                                          '-$currency${_register!.totalCashOut.toStringAsFixed(2)}',
+                                          '-${CurrencyFormatter.exact((_register!.totalCashOut).toDouble(), currency: currency)}',
                                           isDark,
                                           isDeduct: true),
                                     if (_cashRefunds > 0)
                                       _row(
                                           'Cash Returns / Refunds:',
-                                          '-$currency${_cashRefunds.toStringAsFixed(2)}',
+                                          '-${CurrencyFormatter.exact((_cashRefunds).toDouble(), currency: currency)}',
                                           isDark,
                                           isDeduct: true),
                                     if (_cashExpenses > 0)
                                       _row(
                                           'Cash Expenses Out of Drawer:',
-                                          '-$currency${_cashExpenses.toStringAsFixed(2)}',
+                                          '-${CurrencyFormatter.exact((_cashExpenses).toDouble(), currency: currency)}',
                                           isDark,
                                           isDeduct: true),
                                   ],
@@ -688,7 +698,9 @@ class _RegisterDetailsDialogState extends State<RegisterDetailsDialog> {
                                       ),
                                     ),
                                     Text(
-                                      '$currency${expectedCash.toStringAsFixed(2)}',
+                                      CurrencyFormatter.exact(
+                                          (expectedCash).toDouble(),
+                                          currency: currency),
                                       style: TextStyle(
                                         fontWeight: FontWeight.w900,
                                         color: isDark
@@ -973,8 +985,8 @@ class _RegisterDetailsDialogState extends State<RegisterDetailsDialog> {
                                           isMatch
                                               ? 'Balanced: Count matches expected cash exactly ($currency 0.00)'
                                               : isShort
-                                                  ? 'CASH SHORT: Drawer is short by $currency${diff.abs().toStringAsFixed(2)}'
-                                                  : 'CASH OVER: Drawer has surplus of $currency${diff.toStringAsFixed(2)}',
+                                                  ? 'CASH SHORT: Drawer is short by ${CurrencyFormatter.exact((diff.abs()).toDouble(), currency: currency)}'
+                                                  : 'CASH OVER: Drawer has surplus of ${CurrencyFormatter.exact((diff).toDouble(), currency: currency)}',
                                           style: TextStyle(
                                             fontSize: 11.5,
                                             fontWeight: FontWeight.bold,

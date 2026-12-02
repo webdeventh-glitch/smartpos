@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../../models/models.dart';
 import '../../../services/auth_service.dart';
 import '../../../services/database_service.dart';
+import '../../../utils/currency_formatter.dart';
 
 /// Quick price and stock checker modal helpers for PosTerminalScreen.
 class PosPriceCheckDialogs {
@@ -148,7 +149,7 @@ class PosPriceCheckDialogs {
                                       if (p.expiryDate?.isNotEmpty == true)
                                         'Exp: ${p.expiryDate}',
                                       if (canViewCost)
-                                        'Cost: $currency ${p.purchasePrice.toStringAsFixed(2)}',
+                                        'Cost: ${CurrencyFormatter.exact((p.purchasePrice).toDouble(), currency: currency)}',
                                     ].join(' • '),
                                     style: const TextStyle(fontSize: 11),
                                   ),
@@ -156,7 +157,9 @@ class PosPriceCheckDialogs {
                                     mainAxisSize: MainAxisSize.min,
                                     children: [
                                       Text(
-                                        '$currency ${p.sellingPrice.toStringAsFixed(2)}',
+                                        CurrencyFormatter.exact(
+                                            (p.sellingPrice).toDouble(),
+                                            currency: currency),
                                         style: const TextStyle(
                                           fontSize: 15,
                                           fontWeight: FontWeight.w900,
@@ -325,7 +328,9 @@ class PosPriceCheckDialogs {
                                     MainAxisAlignment.spaceBetween,
                                 children: [
                                   Text(
-                                    '$currency ${effectivePrice.toStringAsFixed(2)}',
+                                    CurrencyFormatter.exact(
+                                        (effectivePrice).toDouble(),
+                                        currency: currency),
                                     style: const TextStyle(
                                       fontSize: 22,
                                       fontWeight: FontWeight.w900,

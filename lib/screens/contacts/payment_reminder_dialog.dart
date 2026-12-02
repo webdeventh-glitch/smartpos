@@ -5,6 +5,7 @@ import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import '../../models/models.dart';
 import '../../services/messaging_service.dart';
 import '../../services/localization_service.dart';
+import '../../utils/currency_formatter.dart';
 
 class PaymentReminderDialog extends StatefulWidget {
   final Contact contact;
@@ -66,7 +67,7 @@ class _PaymentReminderDialogState extends State<PaymentReminderDialog> {
     if (_selectedTemplate == 'friendly') {
       msg = '''Assalam-o-Alaikum *$cName*,
 This is a gentle payment reminder from *$bName*.
-Your current outstanding ledger balance is *$cur${due.toStringAsFixed(2)}*${widget.invoiceNo != null ? " against Invoice #${widget.invoiceNo}" : ""}.
+Your current outstanding ledger balance is *${CurrencyFormatter.exact((due).toDouble(), currency: cur)}*${widget.invoiceNo != null ? " against Invoice #${widget.invoiceNo}" : ""}.
 
 Kindly arrange the payment at your earliest convenience.
 For online bank transfer details or queries, please reply to this message.
@@ -76,7 +77,7 @@ Thank you for your continuous support!
     } else if (_selectedTemplate == 'urgent') {
       msg = '''*URGENT PAYMENT REMINDER*
 Dear *$cName*,
-This is an urgent reminder regarding your pending overdue balance of *$cur${due.toStringAsFixed(2)}* with *$bName*.
+This is an urgent reminder regarding your pending overdue balance of *${CurrencyFormatter.exact((due).toDouble(), currency: cur)}* with *$bName*.
 
 Your account balance has exceeded the credit term limits. Please settle the due balance immediately to avoid disruption to your account credit facility.
 
@@ -86,8 +87,8 @@ Contact us immediately for settlement.
       msg = '''*ACCOUNT STATEMENT & DUE SUMMARY*
 Client: *$cName*
 Store: *$bName*
-Total Outstanding Due: *$cur${due.toStringAsFixed(2)}*
-Credit Limit: $cur${widget.contact.creditLimit.toStringAsFixed(2)}
+Total Outstanding Due: *${CurrencyFormatter.exact((due).toDouble(), currency: cur)}*
+Credit Limit: ${CurrencyFormatter.exact((widget.contact.creditLimit).toDouble(), currency: cur)}
 
 Please review your ledger and clear the pending dues.
 Thank you!''';
@@ -233,7 +234,7 @@ Thank you!''';
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          'Customer: ${widget.contact.name}  •  Due: $cur${due.toStringAsFixed(2)}',
+                          'Customer: ${widget.contact.name}  •  Due: ${CurrencyFormatter.exact((due).toDouble(), currency: cur)}',
                           style: const TextStyle(
                               fontSize: 12, color: Color(0xFF64748B)),
                         ),

@@ -332,7 +332,7 @@ class _ProductsListScreenState extends State<ProductsListScreen> {
                                   (_canViewCost ||
                                       row['type'] == 'Sale' ||
                                       row['type'] == 'Sale Return'))
-                                'Rate: $currency ${price.toStringAsFixed(2)}',
+                                'Rate: ${CurrencyFormatter.exact((price).toDouble(), currency: currency)}',
                             ].join('  •  '),
                             style: const TextStyle(fontSize: 11),
                           ),

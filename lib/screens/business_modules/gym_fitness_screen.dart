@@ -4,6 +4,7 @@ import '../../models/models.dart';
 import '../../services/app_logger.dart';
 import '../../services/database_service.dart';
 import '../../services/localization_service.dart';
+import '../../utils/currency_formatter.dart';
 
 class GymFitnessScreen extends StatefulWidget {
   final BusinessSettings settings;
@@ -994,7 +995,7 @@ class _GymFitnessScreenState extends State<GymFitnessScreen> {
                                                 ? const Color(0xFFCBD5E1)
                                                 : const Color(0xFF334155)))),
                                     DataCell(Text(
-                                        '$currency${feeVal.toStringAsFixed(0)}',
+                                        '$currency ${CurrencyFormatter.count((feeVal).round())}',
                                         style: const TextStyle(
                                             fontWeight: FontWeight.bold,
                                             color: Color(0xFF10B981)))),

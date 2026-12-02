@@ -6,6 +6,7 @@ import '../../services/database_service.dart';
 import '../../services/localization_service.dart';
 import '../../widgets/searchable_select_dialog.dart';
 import '../../widgets/smart_menu_dropdown.dart';
+import '../../utils/currency_formatter.dart';
 
 class PurchaseReturnScreen extends StatefulWidget {
   final BusinessSettings settings;
@@ -444,7 +445,9 @@ class _PurchaseReturnScreenState extends State<PurchaseReturnScreen> {
                               style: const TextStyle(
                                   fontWeight: FontWeight.bold,
                                   color: Color(0xFF1E40AF))),
-                          Text('$currency${total.toStringAsFixed(2)}',
+                          Text(
+                              CurrencyFormatter.exact((total).toDouble(),
+                                  currency: currency),
                               style: const TextStyle(
                                   fontWeight: FontWeight.w900,
                                   fontSize: 18,
@@ -817,7 +820,9 @@ class _PurchaseReturnScreenState extends State<PurchaseReturnScreen> {
                                   Padding(
                                     padding: const EdgeInsets.all(10),
                                     child: Text(
-                                        '$currency ${l.unitCost.toStringAsFixed(2)}',
+                                        CurrencyFormatter.exact(
+                                            (l.unitCost).toDouble(),
+                                            currency: currency),
                                         style: TextStyle(color: textPrimary)),
                                   ),
                                   Padding(
@@ -855,7 +860,9 @@ class _PurchaseReturnScreenState extends State<PurchaseReturnScreen> {
                                   Padding(
                                     padding: const EdgeInsets.all(10),
                                     child: Text(
-                                      '$currency ${l.subtotal.toStringAsFixed(2)}',
+                                      CurrencyFormatter.exact(
+                                          (l.subtotal).toDouble(),
+                                          currency: currency),
                                       style: const TextStyle(
                                         fontWeight: FontWeight.bold,
                                         color: Color(0xFFDC2626),
@@ -917,7 +924,9 @@ class _PurchaseReturnScreenState extends State<PurchaseReturnScreen> {
                                     style: TextStyle(
                                         fontSize: 12, color: textSecondary)),
                                 Text(
-                                  '$currency ${totalRefund.toStringAsFixed(2)}',
+                                  CurrencyFormatter.exact(
+                                      (totalRefund).toDouble(),
+                                      currency: currency),
                                   style: const TextStyle(
                                     fontSize: 22,
                                     fontWeight: FontWeight.w900,
@@ -1056,7 +1065,8 @@ class _PurchaseReturnScreenState extends State<PurchaseReturnScreen> {
                 const SizedBox(width: 14),
                 _kpiCard(
                     'VENDOR RECOVERED VALUE',
-                    '$currency${totalRecovered.toStringAsFixed(2)}',
+                    CurrencyFormatter.exact((totalRecovered).toDouble(),
+                        currency: currency),
                     Icons.account_balance_wallet_rounded,
                     const Color(0xFF059669),
                     isDark),
@@ -1182,7 +1192,9 @@ class _PurchaseReturnScreenState extends State<PurchaseReturnScreen> {
                                   DataCell(Text(r.supplierName)),
                                   DataCell(Text('${r.items.length} items')),
                                   DataCell(Text(
-                                      '$currency${r.refundAmount.toStringAsFixed(2)}',
+                                      CurrencyFormatter.exact(
+                                          (r.refundAmount).toDouble(),
+                                          currency: currency),
                                       style: const TextStyle(
                                           fontWeight: FontWeight.w900,
                                           color: Color(0xFF059669)))),

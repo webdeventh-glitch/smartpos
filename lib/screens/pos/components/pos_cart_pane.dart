@@ -6,6 +6,7 @@ import '../../../services/localization_service.dart';
 import '../../../widgets/product_thumbnail.dart';
 import '../../../widgets/smart_menu_dropdown.dart';
 import 'pos_ui_widgets.dart';
+import '../../../utils/currency_formatter.dart';
 
 /// Left-hand order cart, customer header bar, wholesale/promo controls, and
 /// interactive cart table for PosTerminalScreen.
@@ -475,7 +476,7 @@ class PosCartPane extends ConsumerWidget {
                                     ),
                                     alignment: Alignment.center,
                                     child: Text(
-                                      'Due: ${settings.currencySymbol}${selectedCustomer!.balance.toStringAsFixed(0)}',
+                                      'Due: ${settings.currencySymbol} ${CurrencyFormatter.count((selectedCustomer!.balance).round())}',
                                       style: TextStyle(
                                         fontSize: 11,
                                         fontWeight: FontWeight.bold,
@@ -1089,8 +1090,8 @@ class PosCartPane extends ConsumerWidget {
                                           ),
                                           child: Text(
                                             item.packDiscount > 0
-                                                ? 'Disc: ${item.packDiscount.toStringAsFixed(0)}% (-$currency ${item.calculatedDiscount.toStringAsFixed(2)})'
-                                                : 'Disc: -$currency ${item.calculatedDiscount.toStringAsFixed(2)}',
+                                                ? 'Disc: ${item.packDiscount.toStringAsFixed(0)}% (-${CurrencyFormatter.exact((item.calculatedDiscount).toDouble(), currency: currency)})'
+                                                : 'Disc: -${CurrencyFormatter.exact((item.calculatedDiscount).toDouble(), currency: currency)}',
                                             style: TextStyle(
                                                 fontSize: 10,
                                                 fontWeight: FontWeight.bold,
@@ -1293,7 +1294,7 @@ class PosCartPane extends ConsumerWidget {
                                                             'percentage' &&
                                                         item.discountValue > 0
                                                     ? '-${item.discountValue.toStringAsFixed(item.discountValue == item.discountValue.roundToDouble() ? 0 : 1)}%'
-                                                    : '-$currency${item.calculatedDiscount.toStringAsFixed(0)}',
+                                                    : '-$currency ${CurrencyFormatter.count((item.calculatedDiscount).round())}',
                                                 style: const TextStyle(
                                                     fontSize: 9,
                                                     fontWeight: FontWeight.bold,
@@ -1312,7 +1313,9 @@ class PosCartPane extends ConsumerWidget {
                             Expanded(
                               flex: 2,
                               child: Text(
-                                '$currency ${item.subtotal.toStringAsFixed(2)}',
+                                CurrencyFormatter.exact(
+                                    (item.subtotal).toDouble(),
+                                    currency: currency),
                                 textAlign: TextAlign.right,
                                 style: TextStyle(
                                     fontWeight: FontWeight.bold,

@@ -10,6 +10,7 @@ import '../../widgets/data_table_pagination_bar.dart';
 import '../../widgets/searchable_select_dialog.dart';
 import '../../widgets/smart_menu_dropdown.dart';
 import '../../services/localization_service.dart';
+import '../../utils/currency_formatter.dart';
 
 /// Step 6.2: Purchase Orders Workflow (Ordered -> Partial -> Received + Supplier Email).
 class PurchaseOrdersScreen extends StatefulWidget {
@@ -285,7 +286,7 @@ class _PurchaseOrdersScreenState extends State<PurchaseOrdersScreen> {
                                       fontSize: 12,
                                       fontWeight: FontWeight.w600)),
                               subtitle: Text(
-                                  '${q.toStringAsFixed(2)} x $cur${c.toStringAsFixed(2)} = $cur${(q * c).toStringAsFixed(2)}',
+                                  '${q.toStringAsFixed(2)} x ${CurrencyFormatter.exact((c).toDouble(), currency: cur)} = ${CurrencyFormatter.exact(((q * c)).toDouble(), currency: cur)}',
                                   style: const TextStyle(fontSize: 11)),
                               trailing: IconButton(
                                 icon: const Icon(Icons.delete_outline,
@@ -311,7 +312,8 @@ class _PurchaseOrdersScreenState extends State<PurchaseOrdersScreen> {
                     Row(
                       mainAxisAlignment: MainAxisAlignment.end,
                       children: [
-                        Text('PO Total: $cur${total.toStringAsFixed(2)}',
+                        Text(
+                            'PO Total: ${CurrencyFormatter.exact((total).toDouble(), currency: cur)}',
                             style: const TextStyle(
                                 fontSize: 14,
                                 fontWeight: FontWeight.bold,
@@ -587,7 +589,7 @@ class _PurchaseOrdersScreenState extends State<PurchaseOrdersScreen> {
                                 decimal: true),
                             decoration: InputDecoration(
                               labelText:
-                                  'Paid ($cur${grnTotal.toStringAsFixed(2)})',
+                                  'Paid (${CurrencyFormatter.exact((grnTotal).toDouble(), currency: cur)})',
                               isDense: true,
                               border: const OutlineInputBorder(),
                             ),
@@ -651,7 +653,7 @@ class _PurchaseOrdersScreenState extends State<PurchaseOrdersScreen> {
                 icon: const Icon(Icons.check, size: 16),
                 label: Text(receiving
                     ? 'Receiving...'
-                    : 'Receive Into Stock ($cur${grnTotal.toStringAsFixed(2)})'),
+                    : 'Receive Into Stock (${CurrencyFormatter.exact((grnTotal).toDouble(), currency: cur)})'),
                 onPressed: receiving
                     ? null
                     : () async {
@@ -717,8 +719,8 @@ class _PurchaseOrdersScreenState extends State<PurchaseOrdersScreen> {
         '${line['product_name'] ?? ''}',
         '${line['sku'] ?? ''}',
         qty.toStringAsFixed(2),
-        '$cur${cost.toStringAsFixed(2)}',
-        '$cur${(qty * cost).toStringAsFixed(2)}',
+        CurrencyFormatter.exact((cost).toDouble(), currency: cur),
+        CurrencyFormatter.exact(((qty * cost)).toDouble(), currency: cur),
       ];
     }).toList();
 
@@ -733,7 +735,8 @@ class _PurchaseOrdersScreenState extends State<PurchaseOrdersScreen> {
             ? po.createdAt.substring(0, 10)
             : po.createdAt,
         'Line Items': '${items.length}',
-        'Estimated Total': '$cur${po.totalAmount.toStringAsFixed(2)}',
+        'Estimated Total':
+            CurrencyFormatter.exact((po.totalAmount).toDouble(), currency: cur),
       },
       headers: const [
         'Product',
@@ -746,7 +749,7 @@ class _PurchaseOrdersScreenState extends State<PurchaseOrdersScreen> {
     );
 
     final body =
-        'Dear ${po.supplierName},\n\nPlease find attached/below Purchase Order ${po.refNo} totaling $cur${po.totalAmount.toStringAsFixed(2)}.\nPlease confirm dispatch schedule.\n\nRegards,\n${widget.settings.businessName}';
+        'Dear ${po.supplierName},\n\nPlease find attached/below Purchase Order ${po.refNo} totaling ${CurrencyFormatter.exact((po.totalAmount).toDouble(), currency: cur)}.\nPlease confirm dispatch schedule.\n\nRegards,\n${widget.settings.businessName}';
     await Clipboard.setData(ClipboardData(text: body));
     final savedFile = await PdfExportService.emailPdfInvoice(
       bytes: pdfBytes,
@@ -831,7 +834,10 @@ class _PurchaseOrdersScreenState extends State<PurchaseOrdersScreen> {
                 const SizedBox(width: 12),
                 _statChip(
                   'Pending PO Value',
-                  '$cur${((_summary['totalAmount'] as num?)?.toDouble() ?? 0.0).toStringAsFixed(2)}',
+                  CurrencyFormatter.exact(
+                      (((_summary['totalAmount'] as num?)?.toDouble() ?? 0.0))
+                          .toDouble(),
+                      currency: cur),
                   const Color(0xFFF59E0B),
                   cardBg,
                   borderColor,
@@ -944,7 +950,9 @@ class _PurchaseOrdersScreenState extends State<PurchaseOrdersScreen> {
                                         mainAxisSize: MainAxisSize.min,
                                         children: [
                                           Text(
-                                            '$cur${po.totalAmount.toStringAsFixed(2)}',
+                                            CurrencyFormatter.exact(
+                                                (po.totalAmount).toDouble(),
+                                                currency: cur),
                                             style: const TextStyle(
                                                 fontWeight: FontWeight.w800,
                                                 fontSize: 14),

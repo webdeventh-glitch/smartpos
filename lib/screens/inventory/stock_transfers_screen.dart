@@ -9,6 +9,7 @@ import '../../services/database_service.dart';
 import '../../services/localization_service.dart';
 import '../../widgets/searchable_select_dialog.dart';
 import '../../widgets/smart_menu_dropdown.dart';
+import '../../utils/currency_formatter.dart';
 
 class StockTransfersScreen extends StatefulWidget {
   final BusinessSettings settings;
@@ -523,7 +524,10 @@ class _StockTransfersScreenState extends State<StockTransfersScreen>
                                       fontWeight: FontWeight.w600,
                                       color: Color(0xFF4338CA),
                                       fontSize: 13)),
-                              Text('$currency${grandTotal.toStringAsFixed(2)}',
+                              Text(
+                                  CurrencyFormatter.exact(
+                                      (grandTotal).toDouble(),
+                                      currency: currency),
                                   style: const TextStyle(
                                       fontWeight: FontWeight.w900,
                                       fontSize: 17,
@@ -1089,7 +1093,10 @@ class _StockTransfersScreenState extends State<StockTransfersScreen>
                                       fontWeight: FontWeight.w600,
                                       color: Color(0xFF991B1B),
                                       fontSize: 13)),
-                              Text('$currency${totalAmount.toStringAsFixed(2)}',
+                              Text(
+                                  CurrencyFormatter.exact(
+                                      (totalAmount).toDouble(),
+                                      currency: currency),
                                   style: const TextStyle(
                                       fontWeight: FontWeight.w900,
                                       fontSize: 17,
@@ -1719,10 +1726,13 @@ class _StockTransfersScreenState extends State<StockTransfersScreen>
                                             ),
                                           ),
                                         ),
+                                        DataCell(Text(CurrencyFormatter.exact(
+                                            (t.shippingCharges).toDouble(),
+                                            currency: currency))),
                                         DataCell(Text(
-                                            '$currency${t.shippingCharges.toStringAsFixed(2)}')),
-                                        DataCell(Text(
-                                            '$currency${t.finalTotal.toStringAsFixed(2)}',
+                                            CurrencyFormatter.exact(
+                                                (t.finalTotal).toDouble(),
+                                                currency: currency),
                                             style: const TextStyle(
                                                 fontWeight: FontWeight.bold))),
                                         DataCell(
@@ -1929,12 +1939,16 @@ class _StockTransfersScreenState extends State<StockTransfersScreen>
                                           ),
                                         ),
                                         DataCell(Text(
-                                            '$currency${a.totalAmount.toStringAsFixed(2)}',
+                                            CurrencyFormatter.exact(
+                                                (a.totalAmount).toDouble(),
+                                                currency: currency),
                                             style: const TextStyle(
                                                 fontWeight: FontWeight.bold,
                                                 color: Colors.red))),
                                         DataCell(Text(
-                                            '$currency${a.recoveredAmount.toStringAsFixed(2)}',
+                                            CurrencyFormatter.exact(
+                                                (a.recoveredAmount).toDouble(),
+                                                currency: currency),
                                             style: const TextStyle(
                                                 fontWeight: FontWeight.bold,
                                                 color: Colors.green))),

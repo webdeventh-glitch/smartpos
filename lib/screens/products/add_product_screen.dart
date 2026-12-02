@@ -17,6 +17,7 @@ import '../../widgets/product_thumbnail.dart';
 import '../../widgets/searchable_select_dialog.dart';
 import '../../widgets/smart_menu_dropdown.dart';
 import 'components/product_secondary_units_section.dart';
+import '../../utils/currency_formatter.dart';
 
 class AddProductScreen extends StatefulWidget {
   final BusinessSettings settings;
@@ -3305,12 +3306,16 @@ class _AddProductScreenState extends State<AddProductScreen> {
                                     Padding(
                                         padding: const EdgeInsets.all(10),
                                         child: Text(showVarCost
-                                            ? '$currency${v.purchasePrice.toStringAsFixed(2)}'
+                                            ? CurrencyFormatter.exact(
+                                                (v.purchasePrice).toDouble(),
+                                                currency: currency)
                                             : '—')),
                                     Padding(
                                         padding: const EdgeInsets.all(10),
                                         child: Text(
-                                            '$currency${v.sellingPrice.toStringAsFixed(2)}',
+                                            CurrencyFormatter.exact(
+                                                (v.sellingPrice).toDouble(),
+                                                currency: currency),
                                             style: const TextStyle(
                                                 fontWeight: FontWeight.bold,
                                                 color: Color(0xFF16A34A)))),

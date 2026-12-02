@@ -5,6 +5,7 @@ import '../../models/models.dart';
 import '../../services/database_service.dart';
 import '../../services/localization_service.dart';
 import '../../widgets/data_table_pagination_bar.dart';
+import '../../utils/currency_formatter.dart';
 
 class SellingPriceGroupsScreen extends StatefulWidget {
   final BusinessSettings settings;
@@ -358,7 +359,7 @@ class _SellingPriceGroupsScreenState extends State<SellingPriceGroupsScreen> {
                                             fontWeight: FontWeight.w700,
                                             fontSize: 13)),
                                     Text(
-                                      'SKU: ${p.sku} • Standard: $currency${p.sellingPrice.toStringAsFixed(2)}',
+                                      'SKU: ${p.sku} • Standard: ${CurrencyFormatter.exact((p.sellingPrice).toDouble(), currency: currency)}',
                                       style: const TextStyle(
                                           fontSize: 11,
                                           color: Color(0xFF64748B)),

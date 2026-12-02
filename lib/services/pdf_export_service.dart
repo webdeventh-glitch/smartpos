@@ -8,6 +8,7 @@ import '../models/models.dart';
 import 'app_logger.dart';
 import 'fiscal_einvoice_service.dart';
 import 'number_to_words_service.dart';
+import '../utils/currency_formatter.dart';
 
 /// Generates vector PDF documents for Sales, Quotations, Purchases, and Reports,
 /// respecting customizable [InvoiceLayout] templates, plus file export & email handoff.
@@ -672,7 +673,7 @@ class PdfExportService {
                       pw.SizedBox(height: 4),
                       pw.Text(
                         _safeText(
-                          'Previous Khata Balance: $cur ${customerPreviousBalance.toStringAsFixed(2)}',
+                          'Previous Khata Balance: ${CurrencyFormatter.exact((customerPreviousBalance).toDouble(), currency: cur)}',
                         ),
                         style: pw.TextStyle(
                             fontSize: baseFont - 0.5,
@@ -704,32 +705,39 @@ class PdfExportService {
                 ),
                 child: pw.Column(
                   children: [
-                    totalLine(activeLayout.subTotalLabel,
-                        '$cur ${sale.subtotal.toStringAsFixed(2)}'),
+                    totalLine(
+                        activeLayout.subTotalLabel,
+                        CurrencyFormatter.exact((sale.subtotal).toDouble(),
+                            currency: cur)),
                     if (sale.discount > 0)
                       totalLine(activeLayout.discountLabel,
-                          '-$cur ${sale.discount.toStringAsFixed(2)}'),
+                          '-${CurrencyFormatter.exact((sale.discount).toDouble(), currency: cur)}'),
                     if (settings.enableTax && sale.taxAmount > 0) ...[
                       for (final entry in sale.taxBreakdownMap.entries)
                         totalLine(entry.key,
-                            '+$cur ${entry.value.toStringAsFixed(2)}'),
+                            '+${CurrencyFormatter.exact((entry.value).toDouble(), currency: cur)}'),
                       totalLine(activeLayout.taxLabel,
-                          '+$cur ${sale.taxAmount.toStringAsFixed(2)}'),
+                          '+${CurrencyFormatter.exact((sale.taxAmount).toDouble(), currency: cur)}'),
                     ],
                     if (sale.shipping > 0)
                       totalLine('Shipping / Delivery',
-                          '+$cur ${sale.shipping.toStringAsFixed(2)}'),
+                          '+${CurrencyFormatter.exact((sale.shipping).toDouble(), currency: cur)}'),
                     pw.Divider(),
                     totalLine(
                       activeLayout.totalLabel,
-                      '$cur ${sale.totalAmount.toStringAsFixed(2)}',
+                      CurrencyFormatter.exact((sale.totalAmount).toDouble(),
+                          currency: cur),
                       bold: true,
                     ),
                     totalLine(
-                        'Paid', '$cur ${sale.paidAmount.toStringAsFixed(2)}'),
+                        'Paid',
+                        CurrencyFormatter.exact((sale.paidAmount).toDouble(),
+                            currency: cur)),
                     if (sale.dueAmount > 0)
-                      totalLine('Balance Due',
-                          '$cur ${sale.dueAmount.toStringAsFixed(2)}',
+                      totalLine(
+                          'Balance Due',
+                          CurrencyFormatter.exact((sale.dueAmount).toDouble(),
+                              currency: cur),
                           bold: true),
                   ],
                 ),
@@ -957,8 +965,8 @@ class PdfExportService {
               return [
                 _safeText((it['product_name'] ?? 'Product').toString()),
                 qty % 1 == 0 ? qty.toInt().toString() : qty.toStringAsFixed(2),
-                '$cur ${cost.toStringAsFixed(2)}',
-                '$cur ${sub.toStringAsFixed(2)}',
+                CurrencyFormatter.exact((cost).toDouble(), currency: cur),
+                CurrencyFormatter.exact((sub).toDouble(), currency: cur),
               ];
             }).toList(),
           ),
@@ -979,7 +987,10 @@ class PdfExportService {
                       pw.Text('Total Purchase:',
                           style: const pw.TextStyle(
                               fontWeight: pw.FontWeight.bold, fontSize: 10)),
-                      pw.Text('$cur ${purchase.totalAmount.toStringAsFixed(2)}',
+                      pw.Text(
+                          CurrencyFormatter.exact(
+                              (purchase.totalAmount).toDouble(),
+                              currency: cur),
                           style: const pw.TextStyle(
                               fontWeight: pw.FontWeight.bold, fontSize: 10)),
                     ],
@@ -990,7 +1001,10 @@ class PdfExportService {
                     children: [
                       pw.Text('Paid Amount:',
                           style: const pw.TextStyle(fontSize: 10)),
-                      pw.Text('$cur ${purchase.paidAmount.toStringAsFixed(2)}',
+                      pw.Text(
+                          CurrencyFormatter.exact(
+                              (purchase.paidAmount).toDouble(),
+                              currency: cur),
                           style: const pw.TextStyle(fontSize: 10)),
                     ],
                   ),
@@ -1002,7 +1016,10 @@ class PdfExportService {
                         pw.Text('Payable Due:',
                             style: const pw.TextStyle(
                                 fontWeight: pw.FontWeight.bold, fontSize: 10)),
-                        pw.Text('$cur ${purchase.dueAmount.toStringAsFixed(2)}',
+                        pw.Text(
+                            CurrencyFormatter.exact(
+                                (purchase.dueAmount).toDouble(),
+                                currency: cur),
                             style: const pw.TextStyle(
                                 fontWeight: pw.FontWeight.bold, fontSize: 10)),
                       ],

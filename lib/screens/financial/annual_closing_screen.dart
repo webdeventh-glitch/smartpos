@@ -5,6 +5,7 @@ import '../../models/models.dart';
 import '../../services/database_service.dart';
 import '../../services/auth_service.dart';
 import '../../services/localization_service.dart';
+import '../../utils/currency_formatter.dart';
 
 class AnnualClosingScreen extends StatefulWidget {
   final BusinessSettings settings;
@@ -179,14 +180,22 @@ class _AnnualClosingScreenState extends State<AnnualClosingScreen> {
                   borderRadius: BorderRadius.circular(8)),
               child: Column(
                 children: [
-                  _confirmRow('Annual Revenue:',
-                      '$currency${_currSales.toStringAsFixed(2)}'),
-                  _confirmRow('Operating Profit:',
-                      '$currency${netProfit.toStringAsFixed(2)}'),
-                  _confirmRow('Closing Stock Valuation:',
-                      '$currency${_currStockVal.toStringAsFixed(2)}'),
-                  _confirmRow('Receivables Carried Forward:',
-                      '$currency${_currReceivables.toStringAsFixed(2)}'),
+                  _confirmRow(
+                      'Annual Revenue:',
+                      CurrencyFormatter.exact((_currSales).toDouble(),
+                          currency: currency)),
+                  _confirmRow(
+                      'Operating Profit:',
+                      CurrencyFormatter.exact((netProfit).toDouble(),
+                          currency: currency)),
+                  _confirmRow(
+                      'Closing Stock Valuation:',
+                      CurrencyFormatter.exact((_currStockVal).toDouble(),
+                          currency: currency)),
+                  _confirmRow(
+                      'Receivables Carried Forward:',
+                      CurrencyFormatter.exact((_currReceivables).toDouble(),
+                          currency: currency)),
                 ],
               ),
             ),
@@ -420,25 +429,29 @@ class _AnnualClosingScreenState extends State<AnnualClosingScreen> {
                     children: [
                       _gridBox(
                           'ANNUAL REVENUE',
-                          '$currency${_currSales.toStringAsFixed(2)}',
+                          CurrencyFormatter.exact((_currSales).toDouble(),
+                              currency: currency),
                           const Color(0xFF059669),
                           isDark),
                       const SizedBox(width: 12),
                       _gridBox(
                           'PURCHASES & COGS',
-                          '$currency${_currPurchases.toStringAsFixed(2)}',
+                          CurrencyFormatter.exact((_currPurchases).toDouble(),
+                              currency: currency),
                           const Color(0xFF2563EB),
                           isDark),
                       const SizedBox(width: 12),
                       _gridBox(
                           'OVERHEAD EXPENSES',
-                          '$currency${_currExpenses.toStringAsFixed(2)}',
+                          CurrencyFormatter.exact((_currExpenses).toDouble(),
+                              currency: currency),
                           const Color(0xFFDC2626),
                           isDark),
                       const SizedBox(width: 12),
                       _gridBox(
                           'NET OPERATING PROFIT',
-                          '$currency${netProfit.toStringAsFixed(2)}',
+                          CurrencyFormatter.exact((netProfit).toDouble(),
+                              currency: currency),
                           netProfit >= 0
                               ? const Color(0xFF059669)
                               : const Color(0xFFDC2626),
@@ -450,19 +463,22 @@ class _AnnualClosingScreenState extends State<AnnualClosingScreen> {
                     children: [
                       _gridBox(
                           'CLOSING INVENTORY VALUATION',
-                          '$currency${_currStockVal.toStringAsFixed(2)}',
+                          CurrencyFormatter.exact((_currStockVal).toDouble(),
+                              currency: currency),
                           const Color(0xFF7C3AED),
                           isDark),
                       const SizedBox(width: 12),
                       _gridBox(
                           'CUSTOMER RECEIVABLES',
-                          '$currency${_currReceivables.toStringAsFixed(2)}',
+                          CurrencyFormatter.exact((_currReceivables).toDouble(),
+                              currency: currency),
                           const Color(0xFFD97706),
                           isDark),
                       const SizedBox(width: 12),
                       _gridBox(
                           'SUPPLIER PAYABLES',
-                          '$currency${_currPayables.toStringAsFixed(2)}',
+                          CurrencyFormatter.exact((_currPayables).toDouble(),
+                              currency: currency),
                           const Color(0xFFEA580C),
                           isDark),
                       const SizedBox(width: 12),
@@ -577,21 +593,27 @@ class _AnnualClosingScreenState extends State<AnnualClosingScreen> {
                                   DataCell(Text(fy.startDate)),
                                   DataCell(Text(fy.endDate)),
                                   DataCell(Text(
-                                      '$currency${fy.totalSales.toStringAsFixed(2)}',
+                                      CurrencyFormatter.exact(
+                                          (fy.totalSales).toDouble(),
+                                          currency: currency),
                                       style: const TextStyle(
                                           fontWeight: FontWeight.bold))),
                                   DataCell(Text(
-                                    '$currency${fy.netProfit.toStringAsFixed(2)}',
+                                    CurrencyFormatter.exact(
+                                        (fy.netProfit).toDouble(),
+                                        currency: currency),
                                     style: TextStyle(
                                         fontWeight: FontWeight.w900,
                                         color: fy.netProfit >= 0
                                             ? const Color(0xFF059669)
                                             : const Color(0xFFDC2626)),
                                   )),
-                                  DataCell(Text(
-                                      '$currency${fy.stockValuation.toStringAsFixed(2)}')),
-                                  DataCell(Text(
-                                      '$currency${fy.receivables.toStringAsFixed(2)}')),
+                                  DataCell(Text(CurrencyFormatter.exact(
+                                      (fy.stockValuation).toDouble(),
+                                      currency: currency))),
+                                  DataCell(Text(CurrencyFormatter.exact(
+                                      (fy.receivables).toDouble(),
+                                      currency: currency))),
                                   DataCell(Text(fy.closedBy)),
                                   DataCell(
                                     Container(

@@ -294,43 +294,43 @@ class _ReportsScreenState extends State<ReportsScreen>
 
     buffer.writeln('1. FINANCIAL PROFIT & LOSS:');
     buffer.writeln(
-        'Gross Sales: $cur${(_report['totalSales'] as double? ?? 0.0).toStringAsFixed(2)}');
+        'Gross Sales: ${CurrencyFormatter.exact(((_report['totalSales'] as double? ?? 0.0)).toDouble(), currency: cur)}');
     buffer.writeln(
-        'Cost of Goods Sold (COGS): $cur${(_report['cogs'] as double? ?? 0.0).toStringAsFixed(2)}');
+        'Cost of Goods Sold (COGS): ${CurrencyFormatter.exact(((_report['cogs'] as double? ?? 0.0)).toDouble(), currency: cur)}');
     buffer.writeln(
-        'Gross Profit: $cur${(_report['grossProfit'] as double? ?? 0.0).toStringAsFixed(2)}');
+        'Gross Profit: ${CurrencyFormatter.exact(((_report['grossProfit'] as double? ?? 0.0)).toDouble(), currency: cur)}');
     buffer.writeln(
-        'Operating Expenses: $cur${(_report['totalExpenses'] as double? ?? 0.0).toStringAsFixed(2)}');
+        'Operating Expenses: ${CurrencyFormatter.exact(((_report['totalExpenses'] as double? ?? 0.0)).toDouble(), currency: cur)}');
     buffer.writeln(
-        'NET PROFIT: $cur${(_report['netProfit'] as double? ?? 0.0).toStringAsFixed(2)}');
+        'NET PROFIT: ${CurrencyFormatter.exact(((_report['netProfit'] as double? ?? 0.0)).toDouble(), currency: cur)}');
     buffer.writeln('----------------------------------------------');
 
     buffer.writeln('2. PURCHASES & INVENTORY:');
     buffer.writeln(
-        'Total Purchases: $cur${(_report['totalPurchases'] as double? ?? 0.0).toStringAsFixed(2)}');
+        'Total Purchases: ${CurrencyFormatter.exact(((_report['totalPurchases'] as double? ?? 0.0)).toDouble(), currency: cur)}');
     final sv = _report['stockValuation'] as Map<String, dynamic>? ?? {};
     buffer.writeln(
-        'Stock Valuation (Cost): $cur${(sv['stockValueCost'] as double? ?? 0.0).toStringAsFixed(2)}');
+        'Stock Valuation (Cost): ${CurrencyFormatter.exact(((sv['stockValueCost'] as double? ?? 0.0)).toDouble(), currency: cur)}');
     buffer.writeln(
-        'Stock Valuation (Retail): $cur${(sv['stockValueRetail'] as double? ?? 0.0).toStringAsFixed(2)}');
+        'Stock Valuation (Retail): ${CurrencyFormatter.exact(((sv['stockValueRetail'] as double? ?? 0.0)).toDouble(), currency: cur)}');
     buffer.writeln(
-        'Potential Stock Margin: $cur${(sv['potentialProfit'] as double? ?? 0.0).toStringAsFixed(2)}');
+        'Potential Stock Margin: ${CurrencyFormatter.exact(((sv['potentialProfit'] as double? ?? 0.0)).toDouble(), currency: cur)}');
     buffer.writeln('----------------------------------------------');
 
     buffer.writeln('3. TAX SUMMARY:');
     buffer.writeln(
-        'Output Tax (Sales): $cur${(_report['outputTax'] as double? ?? 0.0).toStringAsFixed(2)}');
+        'Output Tax (Sales): ${CurrencyFormatter.exact(((_report['outputTax'] as double? ?? 0.0)).toDouble(), currency: cur)}');
     buffer.writeln(
-        'Input Tax (Purchases): $cur${(_report['inputTax'] as double? ?? 0.0).toStringAsFixed(2)}');
+        'Input Tax (Purchases): ${CurrencyFormatter.exact(((_report['inputTax'] as double? ?? 0.0)).toDouble(), currency: cur)}');
     buffer.writeln(
-        'Net Tax Payable: $cur${(_report['netTaxPayable'] as double? ?? 0.0).toStringAsFixed(2)}');
+        'Net Tax Payable: ${CurrencyFormatter.exact(((_report['netTaxPayable'] as double? ?? 0.0)).toDouble(), currency: cur)}');
     buffer.writeln('----------------------------------------------');
 
     buffer.writeln('4. RECEIVABLES & PAYABLES:');
     buffer.writeln(
-        'Total Customer Dues (Receivable): $cur${(_report['totalCustomerDue'] as double? ?? 0.0).toStringAsFixed(2)}');
+        'Total Customer Dues (Receivable): ${CurrencyFormatter.exact(((_report['totalCustomerDue'] as double? ?? 0.0)).toDouble(), currency: cur)}');
     buffer.writeln(
-        'Total Supplier Dues (Payable): $cur${(_report['totalSupplierPayable'] as double? ?? 0.0).toStringAsFixed(2)}');
+        'Total Supplier Dues (Payable): ${CurrencyFormatter.exact(((_report['totalSupplierPayable'] as double? ?? 0.0)).toDouble(), currency: cur)}');
     buffer.writeln('==============================================');
 
     Clipboard.setData(ClipboardData(text: buffer.toString()));
@@ -386,36 +386,60 @@ class _ReportsScreenState extends State<ReportsScreen>
       subtitle: 'Period: $periodStr',
       settings: widget.settings,
       summaryMetrics: {
-        'Total Sales': '$cur${totalSales.toStringAsFixed(2)}',
-        'Total Purchases': '$cur${purchases.toStringAsFixed(2)}',
-        'Expenses': '$cur${expenses.toStringAsFixed(2)}',
-        'Net Profit':
-            canProfit ? '$cur${net.toStringAsFixed(2)}' : 'Restricted',
+        'Total Sales':
+            CurrencyFormatter.exact((totalSales).toDouble(), currency: cur),
+        'Total Purchases':
+            CurrencyFormatter.exact((purchases).toDouble(), currency: cur),
+        'Expenses':
+            CurrencyFormatter.exact((expenses).toDouble(), currency: cur),
+        'Net Profit': canProfit
+            ? CurrencyFormatter.exact((net).toDouble(), currency: cur)
+            : 'Restricted',
       },
       headers: const ['Metric / Ledger Account', 'Amount'],
       rows: [
-        ['Total Final Sales Revenue', '$cur${totalSales.toStringAsFixed(2)}'],
+        [
+          'Total Final Sales Revenue',
+          CurrencyFormatter.exact((totalSales).toDouble(), currency: cur)
+        ],
         [
           'Cost of Goods Sold (COGS)',
-          canCost ? '$cur${cogs.toStringAsFixed(2)}' : 'Restricted'
+          canCost
+              ? CurrencyFormatter.exact((cogs).toDouble(), currency: cur)
+              : 'Restricted'
         ],
         [
           'Gross Profit',
-          canProfit ? '$cur${gross.toStringAsFixed(2)}' : 'Restricted'
+          canProfit
+              ? CurrencyFormatter.exact((gross).toDouble(), currency: cur)
+              : 'Restricted'
         ],
-        ['Total Operating Expenses', '$cur${expenses.toStringAsFixed(2)}'],
+        [
+          'Total Operating Expenses',
+          CurrencyFormatter.exact((expenses).toDouble(), currency: cur)
+        ],
         [
           'Net Business Profit',
-          canProfit ? '$cur${net.toStringAsFixed(2)}' : 'Restricted'
+          canProfit
+              ? CurrencyFormatter.exact((net).toDouble(), currency: cur)
+              : 'Restricted'
         ],
-        ['Total Purchases', '$cur${purchases.toStringAsFixed(2)}'],
+        [
+          'Total Purchases',
+          CurrencyFormatter.exact((purchases).toDouble(), currency: cur)
+        ],
         [
           'Customer Receivables (Due)',
-          '$cur${((_report['totalCustomerDue'] as double?) ?? 0.0).toStringAsFixed(2)}'
+          (CurrencyFormatter.exact(
+              (((_report['totalCustomerDue'] as double?) ?? 0.0)).toDouble(),
+              currency: cur))
         ],
         [
           'Supplier Payables (Due)',
-          '$cur${((_report['totalSupplierPayable'] as double?) ?? 0.0).toStringAsFixed(2)}'
+          (CurrencyFormatter.exact(
+              (((_report['totalSupplierPayable'] as double?) ?? 0.0))
+                  .toDouble(),
+              currency: cur))
         ],
       ],
     );
@@ -545,27 +569,46 @@ class _ReportsScreenState extends State<ReportsScreen>
           subtitle: 'Period: $periodStr',
           settings: widget.settings,
           summaryMetrics: {
-            'Invoiced Sales': '$cur${totalSales.toStringAsFixed(2)}',
-            'Stock Purchases': '$cur${totalPurchases.toStringAsFixed(2)}',
-            'Net Trade Gap': '$cur${netTradeDifference.toStringAsFixed(2)}',
+            'Invoiced Sales':
+                CurrencyFormatter.exact((totalSales).toDouble(), currency: cur),
+            'Stock Purchases': CurrencyFormatter.exact(
+                (totalPurchases).toDouble(),
+                currency: cur),
+            'Net Trade Gap': CurrencyFormatter.exact(
+                (netTradeDifference).toDouble(),
+                currency: cur),
           },
           headers: const ['Metric / Account', 'Amount'],
           rows: [
-            ['Total Invoiced Sales', '$cur${totalSales.toStringAsFixed(2)}'],
-            ['Sales Received / Paid', '$cur${paidSales.toStringAsFixed(2)}'],
-            ['Outstanding Sales Due', '$cur${dueSales.toStringAsFixed(2)}'],
+            [
+              'Total Invoiced Sales',
+              CurrencyFormatter.exact((totalSales).toDouble(), currency: cur)
+            ],
+            [
+              'Sales Received / Paid',
+              CurrencyFormatter.exact((paidSales).toDouble(), currency: cur)
+            ],
+            [
+              'Outstanding Sales Due',
+              CurrencyFormatter.exact((dueSales).toDouble(), currency: cur)
+            ],
             [
               'Total Stock Purchases',
-              '$cur${totalPurchases.toStringAsFixed(2)}'
+              CurrencyFormatter.exact((totalPurchases).toDouble(),
+                  currency: cur)
             ],
-            ['Paid to Suppliers', '$cur${paidPurchases.toStringAsFixed(2)}'],
+            [
+              'Paid to Suppliers',
+              CurrencyFormatter.exact((paidPurchases).toDouble(), currency: cur)
+            ],
             [
               'Supplier Outstanding Due',
-              '$cur${duePurchases.toStringAsFixed(2)}'
+              CurrencyFormatter.exact((duePurchases).toDouble(), currency: cur)
             ],
             [
               'Net Trade Difference',
-              '$cur${netTradeDifference.toStringAsFixed(2)}'
+              CurrencyFormatter.exact((netTradeDifference).toDouble(),
+                  currency: cur)
             ],
             ['Total Quotations', '${_quotationStats['totalQuotations'] ?? 0}'],
             [
@@ -603,9 +646,18 @@ class _ReportsScreenState extends State<ReportsScreen>
                     '${r['cashier_name'] ?? "Cashier"}',
                     '${r['opened_at'] ?? "-"}',
                     '${r['closed_at'] ?? "Open Shift"}',
-                    '$cur${((r['total_sales_cash'] as num?)?.toDouble() ?? 0.0).toStringAsFixed(2)}',
-                    '$cur${((r['total_sales_card'] as num?)?.toDouble() ?? 0.0).toStringAsFixed(2)}',
-                    '$cur${((r['closing_amount'] as num?)?.toDouble() ?? 0.0).toStringAsFixed(2)}',
+                    (CurrencyFormatter.exact(
+                        (((r['total_sales_cash'] as num?)?.toDouble() ?? 0.0))
+                            .toDouble(),
+                        currency: cur)),
+                    (CurrencyFormatter.exact(
+                        (((r['total_sales_card'] as num?)?.toDouble() ?? 0.0))
+                            .toDouble(),
+                        currency: cur)),
+                    (CurrencyFormatter.exact(
+                        (((r['closing_amount'] as num?)?.toDouble() ?? 0.0))
+                            .toDouble(),
+                        currency: cur)),
                     (r['status'] as String? ?? "open").toUpperCase(),
                   ])
               .toList(),
@@ -667,7 +719,10 @@ class _ReportsScreenState extends State<ReportsScreen>
                     '${entry.value['sku'] ?? "-"}',
                     ((entry.value['quantity'] as num?)?.toDouble() ?? 0.0)
                         .toStringAsFixed(1),
-                    '$cur${((entry.value['revenue'] as num?)?.toDouble() ?? 0.0).toStringAsFixed(2)}',
+                    (CurrencyFormatter.exact(
+                        (((entry.value['revenue'] as num?)?.toDouble() ?? 0.0))
+                            .toDouble(),
+                        currency: cur)),
                   ])
               .toList(),
         );
@@ -685,24 +740,30 @@ class _ReportsScreenState extends State<ReportsScreen>
           settings: widget.settings,
           summaryMetrics: {
             'Total Units': '${totalUnits.toInt()} Units',
-            'Cost Valuation': '$cur${stockCost.toStringAsFixed(2)}',
-            'Retail Valuation': '$cur${stockRetail.toStringAsFixed(2)}',
-            'Unrealized Profit': '$cur${potentialProfit.toStringAsFixed(2)}',
+            'Cost Valuation':
+                CurrencyFormatter.exact((stockCost).toDouble(), currency: cur),
+            'Retail Valuation': CurrencyFormatter.exact(
+                (stockRetail).toDouble(),
+                currency: cur),
+            'Unrealized Profit': CurrencyFormatter.exact(
+                (potentialProfit).toDouble(),
+                currency: cur),
           },
           headers: const ['Valuation Category', 'Value / Metric'],
           rows: [
             ['Total Physical Inventory Units', '${totalUnits.toInt()} Units'],
             [
               'Stock Asset Value (Purchase Cost)',
-              '$cur${stockCost.toStringAsFixed(2)}'
+              CurrencyFormatter.exact((stockCost).toDouble(), currency: cur)
             ],
             [
               'Projected Realizable Value (Retail)',
-              '$cur${stockRetail.toStringAsFixed(2)}'
+              CurrencyFormatter.exact((stockRetail).toDouble(), currency: cur)
             ],
             [
               'Estimated Unrealized Gross Profit',
-              '$cur${potentialProfit.toStringAsFixed(2)}'
+              CurrencyFormatter.exact((potentialProfit).toDouble(),
+                  currency: cur)
             ],
             [
               'Expected Return on Inventory (ROI)',
@@ -720,7 +781,9 @@ class _ReportsScreenState extends State<ReportsScreen>
           subtitle: 'Period: $periodStr',
           settings: widget.settings,
           summaryMetrics: {
-            'Total Expenses': '$cur${totalExpenses.toStringAsFixed(2)}',
+            'Total Expenses': CurrencyFormatter.exact(
+                (totalExpenses).toDouble(),
+                currency: cur),
             'Categories': '${expList.length}',
           },
           headers: const [
@@ -737,7 +800,7 @@ class _ReportsScreenState extends State<ReportsScreen>
               '${item['category'] ?? "General"}',
               '$count vouchers',
               '${pct.toStringAsFixed(1)}%',
-              '$cur${amt.toStringAsFixed(2)}',
+              CurrencyFormatter.exact((amt).toDouble(), currency: cur),
             ];
           }).toList(),
         );
@@ -751,23 +814,27 @@ class _ReportsScreenState extends State<ReportsScreen>
           subtitle: 'Period: $periodStr',
           settings: widget.settings,
           summaryMetrics: {
-            'Output Tax': '$cur${outputTax.toStringAsFixed(2)}',
-            'Input Tax': '$cur${inputTax.toStringAsFixed(2)}',
-            'Net Tax Payable': '$cur${netTaxPayable.toStringAsFixed(2)}',
+            'Output Tax':
+                CurrencyFormatter.exact((outputTax).toDouble(), currency: cur),
+            'Input Tax':
+                CurrencyFormatter.exact((inputTax).toDouble(), currency: cur),
+            'Net Tax Payable': CurrencyFormatter.exact(
+                (netTaxPayable).toDouble(),
+                currency: cur),
           },
           headers: const ['Tax Category', 'Amount'],
           rows: [
             [
               'Output Tax (Collected from Customers on Sales)',
-              '$cur${outputTax.toStringAsFixed(2)}'
+              CurrencyFormatter.exact((outputTax).toDouble(), currency: cur)
             ],
             [
               'Input Tax (Credit on Supplier Purchases)',
-              '($cur${inputTax.toStringAsFixed(2)})'
+              '(${CurrencyFormatter.exact((inputTax).toDouble(), currency: cur)})'
             ],
             [
               'Net Tax Payable to FBR / Tax Authority',
-              '$cur${netTaxPayable.toStringAsFixed(2)}'
+              CurrencyFormatter.exact((netTaxPayable).toDouble(), currency: cur)
             ],
           ],
         );
@@ -783,7 +850,9 @@ class _ReportsScreenState extends State<ReportsScreen>
             'Customer (Debtor)',
             '${d['name'] ?? "-"}',
             '${d['phone'] ?? "-"}',
-            '$cur${((d['balance'] as num?)?.toDouble() ?? 0.0).toStringAsFixed(2)}',
+            (CurrencyFormatter.exact(
+                (((d['balance'] as num?)?.toDouble() ?? 0.0)).toDouble(),
+                currency: cur)),
           ]);
         }
         for (final c in topCreditors) {
@@ -791,7 +860,9 @@ class _ReportsScreenState extends State<ReportsScreen>
             'Supplier (Creditor)',
             '${c['name'] ?? "-"}',
             '${c['phone'] ?? "-"}',
-            '$cur${((c['balance'] as num?)?.toDouble() ?? 0.0).toStringAsFixed(2)}',
+            (CurrencyFormatter.exact(
+                (((c['balance'] as num?)?.toDouble() ?? 0.0)).toDouble(),
+                currency: cur)),
           ]);
         }
         return PdfExportService.generateReportPdf(
@@ -800,8 +871,10 @@ class _ReportsScreenState extends State<ReportsScreen>
               'Generated On: ${DateFormat("dd MMM yyyy HH:mm").format(DateTime.now())}',
           settings: widget.settings,
           summaryMetrics: {
-            'Receivables (Due)': '$cur${custDue.toStringAsFixed(2)}',
-            'Payables (Due)': '$cur${suppDue.toStringAsFixed(2)}',
+            'Receivables (Due)':
+                CurrencyFormatter.exact((custDue).toDouble(), currency: cur),
+            'Payables (Due)':
+                CurrencyFormatter.exact((suppDue).toDouble(), currency: cur),
           },
           headers: const ['Type', 'Party Name', 'Phone', 'Outstanding Balance'],
           rows: allDuesRows,
@@ -836,12 +909,18 @@ class _ReportsScreenState extends State<ReportsScreen>
           subtitle: 'Period: $periodStr',
           settings: widget.settings,
           summaryMetrics: {
-            'Pending':
-                '$cur${((_chequeReportSummary['pendingAmount'] ?? 0)).toDouble().toStringAsFixed(2)}',
-            'Cleared':
-                '$cur${((_chequeReportSummary['clearedAmount'] ?? 0)).toDouble().toStringAsFixed(2)}',
-            'Overdue':
-                '$cur${((_chequeReportSummary['overdueAmount'] ?? 0)).toDouble().toStringAsFixed(2)}',
+            'Pending': CurrencyFormatter.exact(
+                (((_chequeReportSummary['pendingAmount'] ?? 0)).toDouble())
+                    .toDouble(),
+                currency: cur),
+            'Cleared': CurrencyFormatter.exact(
+                (((_chequeReportSummary['clearedAmount'] ?? 0)).toDouble())
+                    .toDouble(),
+                currency: cur),
+            'Overdue': CurrencyFormatter.exact(
+                (((_chequeReportSummary['overdueAmount'] ?? 0)).toDouble())
+                    .toDouble(),
+                currency: cur),
           },
           headers: const [
             'Cheque #',
@@ -860,7 +939,8 @@ class _ReportsScreenState extends State<ReportsScreen>
                     c.isOverdueCheque
                         ? 'OVERDUE'
                         : c.chequeStatus.toUpperCase(),
-                    '$cur${c.amount.toStringAsFixed(2)}',
+                    CurrencyFormatter.exact((c.amount).toDouble(),
+                        currency: cur),
                   ])
               .toList(),
         );
@@ -884,9 +964,21 @@ class _ReportsScreenState extends State<ReportsScreen>
               .map((row) => [
                     (row['agentName'] as String?) ?? '-',
                     '${row['saleCount'] ?? row['totalSalesCount'] ?? 0}',
-                    '$cur${(((row['totalSales'] ?? row['totalSalesVolume']) as num?)?.toDouble() ?? 0.0).toStringAsFixed(2)}',
+                    (CurrencyFormatter.exact(
+                        ((((row['totalSales'] ?? row['totalSalesVolume'])
+                                        as num?)
+                                    ?.toDouble() ??
+                                0.0))
+                            .toDouble(),
+                        currency: cur)),
                     '${((row['commissionPercent'] as num?)?.toDouble() ?? 0.0).toStringAsFixed(1)}%',
-                    '$cur${(((row['totalCommission'] ?? row['totalCommissionEarned']) as num?)?.toDouble() ?? 0.0).toStringAsFixed(2)}',
+                    (CurrencyFormatter.exact(
+                        ((((row['totalCommission'] ??
+                                        row['totalCommissionEarned']) as num?)
+                                    ?.toDouble() ??
+                                0.0))
+                            .toDouble(),
+                        currency: cur)),
                   ])
               .toList(),
         );
@@ -1924,19 +2016,21 @@ class _ReportsScreenState extends State<ReportsScreen>
             ],
           ),
           const SizedBox(height: 20),
-          _reportRow('Sales vs Purchase Net Trade Difference',
-              '$cur${netTradeDifference.toStringAsFixed(2)}',
+          _reportRow(
+              'Sales vs Purchase Net Trade Difference',
+              CurrencyFormatter.exact((netTradeDifference).toDouble(),
+                  currency: cur),
               isBold: true,
               color: netTradeDifference >= 0
                   ? const Color(0xFF10B981)
                   : Colors.red),
           const Divider(),
           _reportRow('Outstanding Trade Receivables (Customer Dues)',
-              '$cur${dueSales.toStringAsFixed(2)}',
+              CurrencyFormatter.exact((dueSales).toDouble(), currency: cur),
               color: const Color(0xFFEF4444)),
           const Divider(),
           _reportRow('Outstanding Trade Payables (Supplier Dues)',
-              '$cur${duePurchases.toStringAsFixed(2)}',
+              CurrencyFormatter.exact((duePurchases).toDouble(), currency: cur),
               color: const Color(0xFFEF4444)),
           const SizedBox(height: 20),
           Container(
@@ -2397,17 +2491,19 @@ class _ReportsScreenState extends State<ReportsScreen>
                   const SizedBox(width: 12),
                   _kpiBox(
                       'Total Cash Sales',
-                      '$cur${totalCash.toStringAsFixed(2)}',
+                      CurrencyFormatter.exact((totalCash).toDouble(),
+                          currency: cur),
                       const Color(0xFF047857)),
                   const SizedBox(width: 12),
                   _kpiBox(
                       'Total Digital / Card',
-                      '$cur${totalCard.toStringAsFixed(2)}',
+                      CurrencyFormatter.exact((totalCard).toDouble(),
+                          currency: cur),
                       const Color(0xFF0284C7)),
                   const SizedBox(width: 12),
                   _kpiBox(
                       'Net Cash Variance',
-                      '${totalVariance >= 0 ? '+' : ''}$cur${totalVariance.toStringAsFixed(2)}',
+                      '${totalVariance >= 0 ? '+' : ''}${CurrencyFormatter.exact((totalVariance).toDouble(), currency: cur)}',
                       totalVariance >= 0
                           ? const Color(0xFF10B981)
                           : const Color(0xFFEF4444)),
@@ -2608,24 +2704,32 @@ class _ReportsScreenState extends State<ReportsScreen>
                                       style: const TextStyle(fontSize: 11))),
                                   DataCell(Text(closedAt,
                                       style: const TextStyle(fontSize: 11))),
+                                  DataCell(Text(CurrencyFormatter.exact(
+                                      (opening).toDouble(),
+                                      currency: cur))),
                                   DataCell(Text(
-                                      '$cur${opening.toStringAsFixed(2)}')),
-                                  DataCell(Text(
-                                      '$cur${cash.toStringAsFixed(2)}',
+                                      CurrencyFormatter.exact((cash).toDouble(),
+                                          currency: cur),
                                       style: const TextStyle(
                                           color: Color(0xFF047857),
                                           fontWeight: FontWeight.bold))),
                                   DataCell(Text(
-                                      '$cur${(card + other).toStringAsFixed(2)}',
+                                      CurrencyFormatter.exact(
+                                          ((card + other)).toDouble(),
+                                          currency: cur),
                                       style: const TextStyle(
                                           color: Color(0xFF1E40AF)))),
                                   DataCell(Text(
-                                      '$cur${totalSales.toStringAsFixed(2)}',
+                                      CurrencyFormatter.exact(
+                                          (totalSales).toDouble(),
+                                          currency: cur),
                                       style: const TextStyle(
                                           fontWeight: FontWeight.w900))),
                                   DataCell(Text(
                                       status == 'closed'
-                                          ? '$cur${closing.toStringAsFixed(2)}'
+                                          ? CurrencyFormatter.exact(
+                                              (closing).toDouble(),
+                                              currency: cur)
                                           : '--',
                                       style: const TextStyle(
                                           fontWeight: FontWeight.bold))),
@@ -2636,8 +2740,8 @@ class _ReportsScreenState extends State<ReportsScreen>
                                             diff == 0.0
                                                 ? 'Match'
                                                 : (diff > 0
-                                                    ? '+$cur${diff.toStringAsFixed(2)}'
-                                                    : '-$cur${(-diff).toStringAsFixed(2)}'),
+                                                    ? '+${CurrencyFormatter.exact((diff).toDouble(), currency: cur)}'
+                                                    : '-${CurrencyFormatter.exact(((-diff)).toDouble(), currency: cur)}'),
                                             style: TextStyle(
                                               fontWeight: FontWeight.bold,
                                               color: diff == 0.0
@@ -2761,7 +2865,8 @@ class _ReportsScreenState extends State<ReportsScreen>
               const SizedBox(width: 12),
               _kpiBox(
                   'Cost Value at Risk',
-                  '$cur${costAtRisk.toStringAsFixed(2)}',
+                  CurrencyFormatter.exact((costAtRisk).toDouble(),
+                      currency: cur),
                   const Color(0xFFDC2626)),
               const SizedBox(width: 12),
               _kpiBox(
@@ -3003,14 +3108,17 @@ class _ReportsScreenState extends State<ReportsScreen>
                                 (AuthService.currentUser?.hasPermission(
                                             'report.view_cost_price') ??
                                         true)
-                                    ? '$cur${cost.toStringAsFixed(2)}'
+                                    ? CurrencyFormatter.exact((cost).toDouble(),
+                                        currency: cur)
                                     : 'Restricted',
                               )),
                               DataCell(Text(
                                 (AuthService.currentUser?.hasPermission(
                                             'report.view_cost_price') ??
                                         true)
-                                    ? '$cur${costAtRisk.toStringAsFixed(2)}'
+                                    ? CurrencyFormatter.exact(
+                                        (costAtRisk).toDouble(),
+                                        currency: cur)
                                     : 'Restricted',
                                 style: TextStyle(
                                     fontWeight: FontWeight.w900,
@@ -3271,7 +3379,9 @@ class _ReportsScreenState extends State<ReportsScreen>
                                       color: _trendingSort == 'qty'
                                           ? const Color(0xFF4F46E5)
                                           : null))),
-                              DataCell(Text('$cur${rev.toStringAsFixed(2)}',
+                              DataCell(Text(
+                                  CurrencyFormatter.exact((rev).toDouble(),
+                                      currency: cur),
                                   style: TextStyle(
                                       fontWeight: FontWeight.w900,
                                       color: _trendingSort == 'rev'
@@ -3491,7 +3601,8 @@ class _ReportsScreenState extends State<ReportsScreen>
             children: [
               const Text('Operating Expenses by Category',
                   style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
-              Text('Total Expenses: $cur${totalExpenses.toStringAsFixed(2)}',
+              Text(
+                  'Total Expenses: ${CurrencyFormatter.exact((totalExpenses).toDouble(), currency: cur)}',
                   style: const TextStyle(
                       fontWeight: FontWeight.w900, color: Colors.red)),
             ],
@@ -3543,7 +3654,8 @@ class _ReportsScreenState extends State<ReportsScreen>
                               ),
                             ),
                             Text(
-                              '$cur${amt.toStringAsFixed(2)}',
+                              CurrencyFormatter.exact((amt).toDouble(),
+                                  currency: cur),
                               style: const TextStyle(
                                   fontWeight: FontWeight.w900,
                                   fontSize: 14,
@@ -3656,7 +3768,8 @@ class _ReportsScreenState extends State<ReportsScreen>
                             fontSize: 14,
                             fontWeight: FontWeight.bold,
                             color: Color(0xFF4F46E5))),
-                    Text('Total: $cur${custDue.toStringAsFixed(2)}',
+                    Text(
+                        'Total: ${CurrencyFormatter.exact((custDue).toDouble(), currency: cur)}',
                         style: const TextStyle(
                             fontWeight: FontWeight.bold,
                             color: Color(0xFFEF4444))),
@@ -3733,7 +3846,9 @@ class _ReportsScreenState extends State<ReportsScreen>
                                           CrossAxisAlignment.end,
                                       children: [
                                         Text(
-                                          '$cur${bal.toStringAsFixed(2)}',
+                                          CurrencyFormatter.exact(
+                                              (bal).toDouble(),
+                                              currency: cur),
                                           style: const TextStyle(
                                               fontWeight: FontWeight.w900,
                                               fontSize: 13,
@@ -3773,7 +3888,8 @@ class _ReportsScreenState extends State<ReportsScreen>
                             fontSize: 14,
                             fontWeight: FontWeight.bold,
                             color: Color(0xFFD97706))),
-                    Text('Total: $cur${suppDue.toStringAsFixed(2)}',
+                    Text(
+                        'Total: ${CurrencyFormatter.exact((suppDue).toDouble(), currency: cur)}',
                         style: const TextStyle(
                             fontWeight: FontWeight.bold,
                             color: Color(0xFFEF4444))),
@@ -3850,7 +3966,9 @@ class _ReportsScreenState extends State<ReportsScreen>
                                           CrossAxisAlignment.end,
                                       children: [
                                         Text(
-                                          '$cur${bal.toStringAsFixed(2)}',
+                                          CurrencyFormatter.exact(
+                                              (bal).toDouble(),
+                                              currency: cur),
                                           style: const TextStyle(
                                               fontWeight: FontWeight.w900,
                                               fontSize: 13,
@@ -4262,7 +4380,10 @@ class _ReportsScreenState extends State<ReportsScreen>
           children: [
             _topKpi(
                 'PENDING CHEQUES',
-                '$cur${((_chequeReportSummary['pendingAmount'] ?? 0)).toDouble().toStringAsFixed(2)}',
+                CurrencyFormatter.exact(
+                    (((_chequeReportSummary['pendingAmount'] ?? 0)).toDouble())
+                        .toDouble(),
+                    currency: cur),
                 '${_chequeReportSummary['pendingCount'] ?? 0} Pending',
                 const Color(0xFFF59E0B),
                 Icons.pending_actions_rounded,
@@ -4270,7 +4391,10 @@ class _ReportsScreenState extends State<ReportsScreen>
             const SizedBox(width: 12),
             _topKpi(
                 'CLEARED CHEQUES',
-                '$cur${((_chequeReportSummary['clearedAmount'] ?? 0)).toDouble().toStringAsFixed(2)}',
+                CurrencyFormatter.exact(
+                    (((_chequeReportSummary['clearedAmount'] ?? 0)).toDouble())
+                        .toDouble(),
+                    currency: cur),
                 '${_chequeReportSummary['clearedCount'] ?? 0} Cleared',
                 const Color(0xFF10B981),
                 Icons.check_circle_outline_rounded,
@@ -4278,7 +4402,10 @@ class _ReportsScreenState extends State<ReportsScreen>
             const SizedBox(width: 12),
             _topKpi(
                 'OVERDUE CHEQUES',
-                '$cur${((_chequeReportSummary['overdueAmount'] ?? 0)).toDouble().toStringAsFixed(2)}',
+                CurrencyFormatter.exact(
+                    (((_chequeReportSummary['overdueAmount'] ?? 0)).toDouble())
+                        .toDouble(),
+                    currency: cur),
                 '${_chequeReportSummary['overdueCount'] ?? 0} Overdue',
                 Colors.red,
                 Icons.warning_amber_rounded,
@@ -4319,7 +4446,9 @@ class _ReportsScreenState extends State<ReportsScreen>
                           'Bank: ${c.bankName.isEmpty ? "-" : c.bankName} • Due: ${c.chequeDueDate.isEmpty ? "-" : c.chequeDueDate} • Status: $st',
                           style: const TextStyle(fontSize: 11.5),
                         ),
-                        trailing: Text('$cur${c.amount.toStringAsFixed(2)}',
+                        trailing: Text(
+                            CurrencyFormatter.exact((c.amount).toDouble(),
+                                currency: cur),
                             style: const TextStyle(
                                 fontWeight: FontWeight.w800, fontSize: 13)),
                       );
@@ -4359,11 +4488,13 @@ class _ReportsScreenState extends State<ReportsScreen>
                       style: const TextStyle(
                           fontWeight: FontWeight.bold, fontSize: 13)),
                   subtitle: Text(
-                    'Invoices: ${r['saleCount']} • Total Sales: $cur${((r['totalSales'] as double?) ?? 0.0).toStringAsFixed(2)}',
+                    'Invoices: ${r['saleCount']} • Total Sales: ${CurrencyFormatter.exact((((r['totalSales'] as double?) ?? 0.0)).toDouble(), currency: cur)}',
                     style: const TextStyle(fontSize: 11.5),
                   ),
                   trailing: Text(
-                    '$cur${((r['totalCommission'] as double?) ?? 0.0).toStringAsFixed(2)}',
+                    CurrencyFormatter.exact(
+                        (((r['totalCommission'] as double?) ?? 0.0)).toDouble(),
+                        currency: cur),
                     style: const TextStyle(
                         fontWeight: FontWeight.w800,
                         fontSize: 14,

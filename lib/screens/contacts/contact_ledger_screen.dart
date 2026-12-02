@@ -10,6 +10,7 @@ import '../../services/localization_service.dart';
 import '../../services/print_service.dart';
 import '../../widgets/record_contact_payment_dialog.dart';
 import 'payment_reminder_dialog.dart';
+import '../../utils/currency_formatter.dart';
 
 class ContactLedgerScreen extends StatefulWidget {
   final Contact contact;
@@ -207,33 +208,36 @@ class _ContactLedgerScreenState extends State<ContactLedgerScreen> {
         'Generated: ${DateFormat("dd-MMM-yyyy HH:mm").format(DateTime.now())}');
     buffer.writeln('----------------------------------------');
     buffer.writeln(
-        '${PosLocalization.tr("Opening Balance", settings: widget.settings)}: $cur${_openingBalance.toStringAsFixed(2)}');
+        '${PosLocalization.tr("Opening Balance", settings: widget.settings)}: ${CurrencyFormatter.exact((_openingBalance).toDouble(), currency: cur)}');
     buffer.writeln(
-        '${PosLocalization.tr("Total Billed / Debit (Dr)", settings: widget.settings)}: $cur${_totalDebit.toStringAsFixed(2)}');
+        '${PosLocalization.tr("Total Billed / Debit (Dr)", settings: widget.settings)}: ${CurrencyFormatter.exact((_totalDebit).toDouble(), currency: cur)}');
     buffer.writeln(
-        '${PosLocalization.tr("Total Paid / Credit (Cr)", settings: widget.settings)}: $cur${_totalCredit.toStringAsFixed(2)}');
+        '${PosLocalization.tr("Total Paid / Credit (Cr)", settings: widget.settings)}: ${CurrencyFormatter.exact((_totalCredit).toDouble(), currency: cur)}');
     if ((_agingBreakdown['totalOutstanding'] ?? 0) > 0) {
       buffer.writeln(
-          'Aging Breakdown: 0-30d: $cur${(_agingBreakdown['current0To30'] ?? 0).toStringAsFixed(2)} | '
-          '31-60d: $cur${(_agingBreakdown['days31To60'] ?? 0).toStringAsFixed(2)} | '
-          '61-90d: $cur${(_agingBreakdown['days61To90'] ?? 0).toStringAsFixed(2)} | '
-          '90+d: $cur${(_agingBreakdown['days90Plus'] ?? 0).toStringAsFixed(2)}');
+          'Aging Breakdown: 0-30d: ${CurrencyFormatter.exact(((_agingBreakdown['current0To30'] ?? 0)).toDouble(), currency: cur)} | '
+          '31-60d: ${CurrencyFormatter.exact(((_agingBreakdown['days31To60'] ?? 0)).toDouble(), currency: cur)} | '
+          '61-90d: ${CurrencyFormatter.exact(((_agingBreakdown['days61To90'] ?? 0)).toDouble(), currency: cur)} | '
+          '90+d: ${CurrencyFormatter.exact(((_agingBreakdown['days90Plus'] ?? 0)).toDouble(), currency: cur)}');
     }
     buffer.writeln('----------------------------------------');
     final statusText = _closingBalance > 0
         ? PosLocalization.tr("Due", settings: widget.settings)
         : PosLocalization.tr("Cleared", settings: widget.settings);
     buffer.writeln(
-        '${PosLocalization.tr("NET CLOSING KHATA", settings: widget.settings)}: $cur${_closingBalance.toStringAsFixed(2)} ($statusText)');
+        '${PosLocalization.tr("NET CLOSING KHATA", settings: widget.settings)}: ${CurrencyFormatter.exact((_closingBalance).toDouble(), currency: cur)} ($statusText)');
     buffer.writeln('========================================');
     buffer.writeln(
         '${PosLocalization.tr("TRANSACTIONS", settings: widget.settings)}:');
     for (final e in _filteredEntries) {
-      final drStr = e.debit > 0 ? "Dr: $cur${e.debit.toStringAsFixed(2)}" : "";
-      final crStr =
-          e.credit > 0 ? "Cr: $cur${e.credit.toStringAsFixed(2)}" : "";
+      final drStr = e.debit > 0
+          ? "Dr: ${CurrencyFormatter.exact((e.debit).toDouble(), currency: cur)}"
+          : "";
+      final crStr = e.credit > 0
+          ? "Cr: ${CurrencyFormatter.exact((e.credit).toDouble(), currency: cur)}"
+          : "";
       buffer.writeln(
-          '${e.date.split(" ").first} | ${e.refNo} | ${e.description} | $drStr $crStr | Bal: $cur${e.runningBalance.toStringAsFixed(2)}');
+          '${e.date.split(" ").first} | ${e.refNo} | ${e.description} | $drStr $crStr | Bal: ${CurrencyFormatter.exact((e.runningBalance).toDouble(), currency: cur)}');
     }
     buffer.writeln('========================================');
     buffer.writeln(PosLocalization.tr('Thank you for your business!',
@@ -395,7 +399,9 @@ class _ContactLedgerScreenState extends State<ContactLedgerScreen> {
                                             fontSize: 13),
                                       ),
                                       Text(
-                                        '$currency${s.totalAmount.toStringAsFixed(2)}',
+                                        CurrencyFormatter.exact(
+                                            (s.totalAmount).toDouble(),
+                                            currency: currency),
                                         style: const TextStyle(
                                             fontWeight: FontWeight.bold,
                                             fontSize: 13),
@@ -412,7 +418,7 @@ class _ContactLedgerScreenState extends State<ContactLedgerScreen> {
                                       ),
                                       if (s.dueAmount > 0)
                                         Text(
-                                          'Due: $currency${s.dueAmount.toStringAsFixed(2)}',
+                                          'Due: ${CurrencyFormatter.exact((s.dueAmount).toDouble(), currency: currency)}',
                                           style: const TextStyle(
                                               fontSize: 11,
                                               color: Color(0xFFEF4444),
@@ -456,7 +462,7 @@ class _ContactLedgerScreenState extends State<ContactLedgerScreen> {
                             const SizedBox(width: 8),
                             Expanded(
                               child: Text(
-                                'Note: Bill #${selectedSale!.invoiceNo} has an unpaid balance of $currency${selectedSale!.dueAmount.toStringAsFixed(2)} which will be added to ${contact.name}\'s Khata closing balance.',
+                                'Note: Bill #${selectedSale!.invoiceNo} has an unpaid balance of ${CurrencyFormatter.exact((selectedSale!.dueAmount).toDouble(), currency: currency)} which will be added to ${contact.name}\'s Khata closing balance.',
                                 style: const TextStyle(
                                     fontSize: 11,
                                     color: Color(0xFF92400E),
@@ -641,12 +647,16 @@ class _ContactLedgerScreenState extends State<ContactLedgerScreen> {
                               Padding(
                                   padding: const EdgeInsets.all(6),
                                   child: Text(
-                                      '$cur${it.unitPrice.toStringAsFixed(2)}',
+                                      CurrencyFormatter.exact(
+                                          (it.unitPrice).toDouble(),
+                                          currency: cur),
                                       style: const TextStyle(fontSize: 11))),
                               Padding(
                                   padding: const EdgeInsets.all(6),
                                   child: Text(
-                                      '$cur${it.subtotal.toStringAsFixed(2)}',
+                                      CurrencyFormatter.exact(
+                                          (it.subtotal).toDouble(),
+                                          currency: cur),
                                       style: const TextStyle(
                                           fontWeight: FontWeight.bold,
                                           fontSize: 11))),
@@ -662,7 +672,8 @@ class _ContactLedgerScreenState extends State<ContactLedgerScreen> {
                 children: [
                   Text('Payment Method: ${sale.paymentMethod.toUpperCase()}',
                       style: const TextStyle(fontSize: 12)),
-                  Text('Total: $cur${sale.totalAmount.toStringAsFixed(2)}',
+                  Text(
+                      'Total: ${CurrencyFormatter.exact((sale.totalAmount).toDouble(), currency: cur)}',
                       style: const TextStyle(
                           fontWeight: FontWeight.bold,
                           fontSize: 14,
@@ -837,7 +848,7 @@ class _ContactLedgerScreenState extends State<ContactLedgerScreen> {
                 SnackBar(
                   content: Text(
                     wasFixed
-                        ? 'Reconciled balance drift (${widget.settings.currencySymbol}${drift.toStringAsFixed(2)}) to exact ledger total.'
+                        ? 'Reconciled balance drift (${CurrencyFormatter.exact((drift).toDouble(), currency: widget.settings.currencySymbol)}) to exact ledger total.'
                         : 'Balance is 100% reconciled with double-entry ledger (0.00 drift).',
                   ),
                   backgroundColor: const Color(0xFF059669),
@@ -1009,12 +1020,12 @@ class _ContactLedgerScreenState extends State<ContactLedgerScreen> {
 
     final statusHeading = isDue
         ? (isCustomer
-            ? '${PosLocalization.tr("Customer Due Balance", settings: widget.settings)}: $cur${_closingBalance.toStringAsFixed(2)}'
-            : '${PosLocalization.tr("Supplier Payable", settings: widget.settings)}: $cur${_closingBalance.toStringAsFixed(2)}')
+            ? '${PosLocalization.tr("Customer Due Balance", settings: widget.settings)}: ${CurrencyFormatter.exact((_closingBalance).toDouble(), currency: cur)}'
+            : '${PosLocalization.tr("Supplier Payable", settings: widget.settings)}: ${CurrencyFormatter.exact((_closingBalance).toDouble(), currency: cur)}')
         : (isClear
             ? PosLocalization.tr('Account Completely Cleared (Zero Balance)',
                 settings: widget.settings)
-            : '${PosLocalization.tr("Advance Credit Balance", settings: widget.settings)}: $cur${_closingBalance.abs().toStringAsFixed(2)}');
+            : '${PosLocalization.tr("Advance Credit Balance", settings: widget.settings)}: ${CurrencyFormatter.exact((_closingBalance.abs()).toDouble(), currency: cur)}');
 
     final statusDesc = isDue
         ? (isCustomer
@@ -1146,7 +1157,7 @@ class _ContactLedgerScreenState extends State<ContactLedgerScreen> {
                                 size: 15, color: textSecondary),
                             const SizedBox(width: 4),
                             Text(
-                              '${PosLocalization.tr("Credit Limit", settings: widget.settings)}: $cur${contact.creditLimit.toStringAsFixed(2)}',
+                              '${PosLocalization.tr("Credit Limit", settings: widget.settings)}: ${CurrencyFormatter.exact((contact.creditLimit).toDouble(), currency: cur)}',
                               style:
                                   TextStyle(fontSize: 12, color: textSecondary),
                             ),
@@ -1287,22 +1298,30 @@ class _ContactLedgerScreenState extends State<ContactLedgerScreen> {
                   ),
                   _agingBadge(
                     '0–30 Days',
-                    '$cur${(_agingBreakdown['current0To30'] ?? 0).toStringAsFixed(2)}',
+                    CurrencyFormatter.exact(
+                        ((_agingBreakdown['current0To30'] ?? 0)).toDouble(),
+                        currency: cur),
                     const Color(0xFF059669),
                   ),
                   _agingBadge(
                     '31–60 Days',
-                    '$cur${(_agingBreakdown['days31To60'] ?? 0).toStringAsFixed(2)}',
+                    CurrencyFormatter.exact(
+                        ((_agingBreakdown['days31To60'] ?? 0)).toDouble(),
+                        currency: cur),
                     const Color(0xFFD97706),
                   ),
                   _agingBadge(
                     '61–90 Days',
-                    '$cur${(_agingBreakdown['days61To90'] ?? 0).toStringAsFixed(2)}',
+                    CurrencyFormatter.exact(
+                        ((_agingBreakdown['days61To90'] ?? 0)).toDouble(),
+                        currency: cur),
                     const Color(0xFFEA580C),
                   ),
                   _agingBadge(
                     '90+ Days Overdue',
-                    '$cur${(_agingBreakdown['days90Plus'] ?? 0).toStringAsFixed(2)}',
+                    CurrencyFormatter.exact(
+                        ((_agingBreakdown['days90Plus'] ?? 0)).toDouble(),
+                        currency: cur),
                     const Color(0xFFDC2626),
                   ),
                 ],
@@ -1573,7 +1592,7 @@ class _ContactLedgerScreenState extends State<ContactLedgerScreen> {
           ),
           const SizedBox(height: 8),
           Text(
-            '$cur${amount.toStringAsFixed(2)}',
+            CurrencyFormatter.exact((amount).toDouble(), currency: cur),
             style: TextStyle(
               fontSize: 20,
               fontWeight: FontWeight.w900,
@@ -2070,7 +2089,9 @@ class _ContactLedgerScreenState extends State<ContactLedgerScreen> {
                                 _tableCell(
                                   Text(
                                     isDebit
-                                        ? '$cur${e.debit.toStringAsFixed(2)}'
+                                        ? CurrencyFormatter.exact(
+                                            (e.debit).toDouble(),
+                                            currency: cur)
                                         : '-',
                                     style: TextStyle(
                                       fontSize: 11,
@@ -2086,7 +2107,9 @@ class _ContactLedgerScreenState extends State<ContactLedgerScreen> {
                                 _tableCell(
                                   Text(
                                     isCredit
-                                        ? '$cur${e.credit.toStringAsFixed(2)}'
+                                        ? CurrencyFormatter.exact(
+                                            (e.credit).toDouble(),
+                                            currency: cur)
                                         : '-',
                                     style: TextStyle(
                                       fontSize: 11,
@@ -2104,7 +2127,9 @@ class _ContactLedgerScreenState extends State<ContactLedgerScreen> {
                                     mainAxisSize: MainAxisSize.min,
                                     children: [
                                       Text(
-                                        '$cur${e.runningBalance.abs().toStringAsFixed(2)}',
+                                        CurrencyFormatter.exact(
+                                            (e.runningBalance.abs()).toDouble(),
+                                            currency: cur),
                                         style: TextStyle(
                                             fontWeight: FontWeight.w900,
                                             fontSize: 12,
@@ -2182,14 +2207,14 @@ class _ContactLedgerScreenState extends State<ContactLedgerScreen> {
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
                       Text(
-                        'Total Debit (Dr): $cur${_totalDebit.toStringAsFixed(2)}',
+                        'Total Debit (Dr): ${CurrencyFormatter.exact((_totalDebit).toDouble(), currency: cur)}',
                         style: const TextStyle(
                             fontWeight: FontWeight.bold,
                             fontSize: 12,
                             color: Color(0xFF1E40AF)),
                       ),
                       Text(
-                        'Total Credit (Cr): $cur${_totalCredit.toStringAsFixed(2)}',
+                        'Total Credit (Cr): ${CurrencyFormatter.exact((_totalCredit).toDouble(), currency: cur)}',
                         style: const TextStyle(
                             fontWeight: FontWeight.bold,
                             fontSize: 12,
@@ -2205,7 +2230,7 @@ class _ContactLedgerScreenState extends State<ContactLedgerScreen> {
                           borderRadius: BorderRadius.circular(6),
                         ),
                         child: Text(
-                          '${PosLocalization.tr("Net Balance", settings: widget.settings)}: $cur${_closingBalance.toStringAsFixed(2)} ${_closingBalance > 0 ? (_isCustomer ? "(${PosLocalization.tr("Due", settings: widget.settings)})" : "(${PosLocalization.tr("Payable", settings: widget.settings)})") : "(${PosLocalization.tr("Cleared", settings: widget.settings)})"}',
+                          '${PosLocalization.tr("Net Balance", settings: widget.settings)}: ${CurrencyFormatter.exact((_closingBalance).toDouble(), currency: cur)} ${_closingBalance > 0 ? (_isCustomer ? "(${PosLocalization.tr("Due", settings: widget.settings)})" : "(${PosLocalization.tr("Payable", settings: widget.settings)})") : "(${PosLocalization.tr("Cleared", settings: widget.settings)})"}',
                           style: TextStyle(
                             fontWeight: FontWeight.w900,
                             fontSize: 12,

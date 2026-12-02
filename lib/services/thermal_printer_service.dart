@@ -8,6 +8,7 @@ import '../models/models.dart';
 import 'app_logger.dart';
 import 'database_service.dart';
 import 'fiscal_einvoice_service.dart';
+import '../utils/currency_formatter.dart';
 
 // ===================== WIN32 WINSPOOL.DRV FFI BINDINGS =====================
 
@@ -686,49 +687,50 @@ class ThermalPrinterService {
       );
     }
 
-    await addSummaryLine(
-        activeLayout.subTotalLabel, '$cur ${sale.subtotal.toStringAsFixed(2)}');
+    await addSummaryLine(activeLayout.subTotalLabel,
+        CurrencyFormatter.exact((sale.subtotal).toDouble(), currency: cur));
     if (sale.discount > 0) {
       await addSummaryLine(activeLayout.discountLabel,
-          '-$cur ${sale.discount.toStringAsFixed(2)}');
+          '-${CurrencyFormatter.exact((sale.discount).toDouble(), currency: cur)}');
     }
     if (settings.enableTax && sale.taxAmount > 0) {
       if (settings.showTaxBreakdownOnReceipt &&
           sale.taxBreakdownMap.isNotEmpty) {
         for (final entry in sale.taxBreakdownMap.entries) {
-          await addSummaryLine(
-              entry.key, '+$cur ${entry.value.toStringAsFixed(2)}');
+          await addSummaryLine(entry.key,
+              '+${CurrencyFormatter.exact((entry.value).toDouble(), currency: cur)}');
         }
       }
-      await addSummaryLine(
-          activeLayout.taxLabel, '+$cur ${sale.taxAmount.toStringAsFixed(2)}');
+      await addSummaryLine(activeLayout.taxLabel,
+          '+${CurrencyFormatter.exact((sale.taxAmount).toDouble(), currency: cur)}');
     }
     if (sale.shipping > 0) {
-      await addSummaryLine(
-          'Shipping / Delivery', '+$cur ${sale.shipping.toStringAsFixed(2)}');
+      await addSummaryLine('Shipping / Delivery',
+          '+${CurrencyFormatter.exact((sale.shipping).toDouble(), currency: cur)}');
     }
 
     bytes.addAll(generator.hr(ch: '=', len: chars));
     await addSummaryLine(
       activeLayout.totalLabel.toUpperCase(),
-      '$cur ${sale.totalAmount.toStringAsFixed(2)}',
+      CurrencyFormatter.exact((sale.totalAmount).toDouble(), currency: cur),
       bold: true,
       large: true,
     );
     bytes.addAll(generator.hr(ch: '-', len: chars));
 
-    await addSummaryLine('Paid', '$cur ${sale.paidAmount.toStringAsFixed(2)}');
+    await addSummaryLine('Paid',
+        CurrencyFormatter.exact((sale.paidAmount).toDouble(), currency: cur));
     if (tenderedAmount > 0) {
-      await addSummaryLine(
-          'Tendered', '$cur ${tenderedAmount.toStringAsFixed(2)}');
+      await addSummaryLine('Tendered',
+          CurrencyFormatter.exact((tenderedAmount).toDouble(), currency: cur));
     }
     if (changeReturn > 0) {
-      await addSummaryLine(
-          'Change Return', '$cur ${changeReturn.toStringAsFixed(2)}');
+      await addSummaryLine('Change Return',
+          CurrencyFormatter.exact((changeReturn).toDouble(), currency: cur));
     }
     if (sale.dueAmount > 0) {
-      await addSummaryLine(
-          'Balance Due', '$cur ${sale.dueAmount.toStringAsFixed(2)}',
+      await addSummaryLine('Balance Due',
+          CurrencyFormatter.exact((sale.dueAmount).toDouble(), currency: cur),
           bold: true);
     }
     if (activeLayout.showCustomerBalance &&
@@ -736,7 +738,8 @@ class ThermalPrinterService {
         customerPreviousBalance > 0) {
       await addSummaryLine(
         'Customer Khata Bal',
-        '$cur ${customerPreviousBalance.toStringAsFixed(2)}',
+        CurrencyFormatter.exact((customerPreviousBalance).toDouble(),
+            currency: cur),
       );
     }
 

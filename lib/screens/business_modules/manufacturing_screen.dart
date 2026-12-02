@@ -4,6 +4,7 @@ import '../../models/models.dart';
 import '../../services/database_service.dart';
 import '../../services/localization_service.dart';
 import '../../widgets/searchable_select_dialog.dart';
+import '../../utils/currency_formatter.dart';
 
 class ManufacturingScreen extends StatefulWidget {
   final BusinessSettings settings;
@@ -333,12 +334,12 @@ class _ManufacturingScreenState extends State<ManufacturingScreen>
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
                             Text(
-                              'Total Batch Cost: ${widget.settings.currencySymbol}${totalCost.toStringAsFixed(2)}',
+                              'Total Batch Cost: ${CurrencyFormatter.exact((totalCost).toDouble(), currency: widget.settings.currencySymbol)}',
                               style: const TextStyle(
                                   fontWeight: FontWeight.bold, fontSize: 13),
                             ),
                             Text(
-                              'Unit Landed Cost: ${widget.settings.currencySymbol}${unitCost.toStringAsFixed(2)}',
+                              'Unit Landed Cost: ${CurrencyFormatter.exact((unitCost).toDouble(), currency: widget.settings.currencySymbol)}',
                               style: const TextStyle(
                                   fontWeight: FontWeight.w900,
                                   color: Color(0xFF0D9488),
@@ -654,7 +655,9 @@ class _ManufacturingScreenState extends State<ManufacturingScreen>
                                                 ? const Color(0xFF94A3B8)
                                                 : const Color(0xFF64748B))),
                                     Text(
-                                        '$currency${scrapLoss.toStringAsFixed(2)}',
+                                        CurrencyFormatter.exact(
+                                            (scrapLoss).toDouble(),
+                                            currency: currency),
                                         style: TextStyle(
                                             fontSize: 13,
                                             fontWeight: FontWeight.w900,
@@ -1279,7 +1282,7 @@ class _ManufacturingScreenState extends State<ManufacturingScreen>
                                 ],
                               ),
                               Text(
-                                'Unit Cost: $currency${((b['unitCost'] as num?)?.toDouble() ?? 0.0).toStringAsFixed(2)}',
+                                'Unit Cost: ${CurrencyFormatter.exact((((b['unitCost'] as num?)?.toDouble() ?? 0.0)).toDouble(), currency: currency)}',
                                 style: const TextStyle(
                                     fontSize: 14,
                                     fontWeight: FontWeight.w900,
@@ -1289,7 +1292,7 @@ class _ManufacturingScreenState extends State<ManufacturingScreen>
                           ),
                           const SizedBox(height: 8),
                           Text(
-                            'Batch Yield: ${b['batchSize']} ${b['unit'] ?? 'Units'} • Total Batch Cost: $currency${((b['totalCost'] as num?)?.toDouble() ?? 0.0).toStringAsFixed(2)}',
+                            'Batch Yield: ${b['batchSize']} ${b['unit'] ?? 'Units'} • Total Batch Cost: ${CurrencyFormatter.exact((((b['totalCost'] as num?)?.toDouble() ?? 0.0)).toDouble(), currency: currency)}',
                             style: TextStyle(
                                 fontSize: 12,
                                 color: isDark
@@ -1479,7 +1482,7 @@ class _ManufacturingScreenState extends State<ManufacturingScreen>
                                       ),
                                       const SizedBox(width: 4),
                                       Text(
-                                        'Scrap: ${(wo['scrapQty'] as num).toInt()} Units (${((wo['scrapRate'] as num?) ?? 0.0).toStringAsFixed(1)}% • Loss: $currency${((wo['scrapLoss'] as num?) ?? 0.0).toStringAsFixed(0)})',
+                                        'Scrap: ${(wo['scrapQty'] as num).toInt()} Units (${((wo['scrapRate'] as num?) ?? 0.0).toStringAsFixed(1)}% • Loss: $currency ${CurrencyFormatter.count((((wo['scrapLoss'] as num?) ?? 0.0)).round())})',
                                         style: TextStyle(
                                           fontWeight: FontWeight.bold,
                                           fontSize: 11,

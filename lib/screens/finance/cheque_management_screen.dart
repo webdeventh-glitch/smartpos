@@ -3,6 +3,7 @@ import '../../widgets/app_toast.dart';
 import '../../models/models.dart';
 import '../../services/database_service.dart';
 import '../../services/localization_service.dart';
+import '../../utils/currency_formatter.dart';
 
 /// Step 6.3: Cheque Management Screen (Due dates, Pending / Cleared / Bounced / Overdue workflow).
 class ChequeManagementScreen extends StatefulWidget {
@@ -135,7 +136,10 @@ class _ChequeManagementScreenState extends State<ChequeManagementScreen> {
                 _metricCard(
                     'Pending Cheques',
                     '${_summary['pendingCount'] ?? 0}',
-                    '$cur${(_summary['pendingAmount'] ?? 0.0).toDouble().toStringAsFixed(2)}',
+                    CurrencyFormatter.exact(
+                        ((_summary['pendingAmount'] ?? 0.0).toDouble())
+                            .toDouble(),
+                        currency: cur),
                     const Color(0xFFF59E0B),
                     cardBg,
                     borderColor),
@@ -143,7 +147,10 @@ class _ChequeManagementScreenState extends State<ChequeManagementScreen> {
                 _metricCard(
                     'Overdue Cheques',
                     '${_summary['overdueCount'] ?? 0}',
-                    '$cur${(_summary['overdueAmount'] ?? 0.0).toDouble().toStringAsFixed(2)}',
+                    CurrencyFormatter.exact(
+                        ((_summary['overdueAmount'] ?? 0.0).toDouble())
+                            .toDouble(),
+                        currency: cur),
                     Colors.red,
                     cardBg,
                     borderColor),
@@ -151,7 +158,10 @@ class _ChequeManagementScreenState extends State<ChequeManagementScreen> {
                 _metricCard(
                     'Cleared Cheques',
                     '${_summary['clearedCount'] ?? 0}',
-                    '$cur${(_summary['clearedAmount'] ?? 0.0).toDouble().toStringAsFixed(2)}',
+                    CurrencyFormatter.exact(
+                        ((_summary['clearedAmount'] ?? 0.0).toDouble())
+                            .toDouble(),
+                        currency: cur),
                     const Color(0xFF10B981),
                     cardBg,
                     borderColor),
@@ -159,7 +169,10 @@ class _ChequeManagementScreenState extends State<ChequeManagementScreen> {
                 _metricCard(
                     'Bounced Cheques',
                     '${_summary['bouncedCount'] ?? 0}',
-                    '$cur${(_summary['bouncedAmount'] ?? 0.0).toDouble().toStringAsFixed(2)}',
+                    CurrencyFormatter.exact(
+                        ((_summary['bouncedAmount'] ?? 0.0).toDouble())
+                            .toDouble(),
+                        currency: cur),
                     Colors.deepOrange,
                     cardBg,
                     borderColor),
@@ -278,7 +291,10 @@ class _ChequeManagementScreenState extends State<ChequeManagementScreen> {
                                 trailing: Row(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
-                                    Text('$cur${c.amount.toStringAsFixed(2)}',
+                                    Text(
+                                        CurrencyFormatter.exact(
+                                            (c.amount).toDouble(),
+                                            currency: cur),
                                         style: const TextStyle(
                                             fontWeight: FontWeight.w800,
                                             fontSize: 14)),

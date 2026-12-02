@@ -664,7 +664,7 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
                       borderRadius: BorderRadius.circular(8),
                     ),
                     child: Text(
-                      'Pack Cost ($multLabel × ${cur.trim()} ${parsed.toStringAsFixed(2)}): $cur ${packNet.toStringAsFixed(2)}',
+                      'Pack Cost ($multLabel × ${cur.trim()} ${parsed.toStringAsFixed(2)}): ${CurrencyFormatter.exact((packNet).toDouble(), currency: cur)}',
                       style: const TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w700,

@@ -8,6 +8,7 @@ import '../../models/models.dart';
 import '../../services/app_logger.dart';
 import '../../services/database_service.dart';
 import '../../services/localization_service.dart';
+import '../../utils/currency_formatter.dart';
 
 class WooCommerceSyncScreen extends StatefulWidget {
   final BusinessSettings settings;
@@ -755,7 +756,7 @@ class _WooCommerceSyncScreenState extends State<WooCommerceSyncScreen>
                       style: const TextStyle(fontSize: 11, color: Colors.grey),
                     ),
                     Text(
-                      'Total: $currency ${total.toStringAsFixed(2)}',
+                      'Total: ${CurrencyFormatter.exact((total).toDouble(), currency: currency)}',
                       style: const TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.w900,

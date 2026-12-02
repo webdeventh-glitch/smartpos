@@ -7,6 +7,7 @@ import '../../services/thermal_printer_service.dart';
 import '../../services/localization_service.dart';
 import '../../widgets/smart_menu_dropdown.dart';
 import 'kitchen_display_system_screen.dart';
+import '../../utils/currency_formatter.dart';
 
 class RestaurantCafeScreen extends StatefulWidget {
   final BusinessSettings settings;
@@ -1349,7 +1350,9 @@ class _RestaurantCafeScreenState extends State<RestaurantCafeScreen>
                                 settings: widget.settings),
                             style: const TextStyle(
                                 fontWeight: FontWeight.w700, fontSize: 13)),
-                        Text('$currency ${total.toStringAsFixed(2)}',
+                        Text(
+                            CurrencyFormatter.exact((total).toDouble(),
+                                currency: currency),
                             style: const TextStyle(
                                 fontWeight: FontWeight.w900,
                                 fontSize: 16,

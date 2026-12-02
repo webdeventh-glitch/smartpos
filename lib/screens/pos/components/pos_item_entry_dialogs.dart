@@ -5,6 +5,7 @@ import '../../../providers/providers.dart';
 import '../../../services/database_service.dart';
 import '../../../services/localization_service.dart';
 import '../../../services/weight_scale_service.dart';
+import '../../../utils/currency_formatter.dart';
 
 /// Ad-hoc custom item entry dialog and multi-unit quantity/weight calculator
 /// dialog for PosTerminalScreen.
@@ -874,7 +875,9 @@ class PosItemEntryDialogs {
                                   style: TextStyle(
                                       fontSize: 10, color: textSecondary)),
                               Text(
-                                  '${settings.currencySymbol} ${activeUnitPrice.toStringAsFixed(2)}',
+                                  CurrencyFormatter.exact(
+                                      (activeUnitPrice).toDouble(),
+                                      currency: settings.currencySymbol),
                                   style: const TextStyle(
                                       fontWeight: FontWeight.bold,
                                       fontSize: 13,
@@ -1096,7 +1099,8 @@ class PosItemEntryDialogs {
                           ),
                           const SizedBox(width: 8),
                           Text(
-                            '${settings.currencySymbol} ${totalVal.toStringAsFixed(2)}',
+                            CurrencyFormatter.exact((totalVal).toDouble(),
+                                currency: settings.currencySymbol),
                             style: const TextStyle(
                                 fontWeight: FontWeight.w900,
                                 fontSize: 16,

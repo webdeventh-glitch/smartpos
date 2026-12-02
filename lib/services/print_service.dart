@@ -9,6 +9,7 @@ import '../widgets/native_print_dialog.dart';
 import 'app_logger.dart';
 import 'number_to_words_service.dart';
 import 'localization_service.dart';
+import '../utils/currency_formatter.dart';
 
 class PrintDispatchResult {
   final bool printed;
@@ -707,10 +708,10 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
             <td colspan="4" style="padding-top: 4px; font-weight: bold;">${_escape(item.productName)}</td>
           </tr>
           <tr style="border-bottom: 1px dotted #ddd;">
-            <td style="padding-bottom: 4px;">$qStr$uLabel x $cur${item.unitPrice.toStringAsFixed(2)}</td>
+            <td style="padding-bottom: 4px;">$qStr$uLabel x ${CurrencyFormatter.exact((item.unitPrice).toDouble(), currency: cur)}</td>
             <td style="padding-bottom: 4px; text-align:center;">${item.batchNumber != null && item.batchNumber!.isNotEmpty ? 'B:${item.batchNumber}' : ''}</td>
             <td style="padding-bottom: 4px; text-align:right;">${item.resolvedDiscountAmount > 0 ? item.formatDiscountTag(cur) : ''}</td>
-            <td style="padding-bottom: 4px; text-align:right; font-weight: bold;">$cur${item.subtotal.toStringAsFixed(2)}</td>
+            <td style="padding-bottom: 4px; text-align:right; font-weight: bold;">${CurrencyFormatter.exact((item.subtotal).toDouble(), currency: cur)}</td>
           </tr>
         ''');
       }
@@ -831,44 +832,44 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
     <table class="totals-row">
       <tr>
         <td>Gross Subtotal:</td>
-        <td class="text-right bold">$cur${sale.subtotal.toStringAsFixed(2)}</td>
+        <td class="text-right bold">${CurrencyFormatter.exact((sale.subtotal).toDouble(), currency: cur)}</td>
       </tr>
       ${sale.discount > 0 ? '''
       <tr>
         <td>Bill Discount:</td>
-        <td class="text-right bold" style="color: #dc2626;">-$cur${sale.discount.toStringAsFixed(2)}</td>
+        <td class="text-right bold" style="color: #dc2626;">-${CurrencyFormatter.exact((sale.discount).toDouble(), currency: cur)}</td>
       </tr>
       ''' : ''}
       ${sale.shipping > 0 ? '''
       <tr>
         <td>Shipping / Delivery:</td>
-        <td class="text-right bold">+$cur${sale.shipping.toStringAsFixed(2)}</td>
+        <td class="text-right bold">+${CurrencyFormatter.exact((sale.shipping).toDouble(), currency: cur)}</td>
       </tr>
       ''' : ''}
       ${settings.enableTax && settings.showTaxBreakdownOnReceipt && sale.taxAmount > 0 ? '''
       ${sale.taxBreakdownMap.entries.map((e) => '''
       <tr>
         <td style="color:#475569; padding-left:8px;">${_escape(e.key)}:</td>
-        <td class="text-right">+$cur${e.value.toStringAsFixed(2)}</td>
+        <td class="text-right">+${CurrencyFormatter.exact((e.value).toDouble(), currency: cur)}</td>
       </tr>
       ''').join()}
       <tr>
         <td>Taxes / GST Total:</td>
-        <td class="text-right bold">+$cur${sale.taxAmount.toStringAsFixed(2)}</td>
+        <td class="text-right bold">+${CurrencyFormatter.exact((sale.taxAmount).toDouble(), currency: cur)}</td>
       </tr>
       ''' : ''}
       <tr class="grand-total">
         <td style="border-top: 1px solid #000; border-bottom: 2px solid #000; padding: 4px 0;">NET AMOUNT DUE:</td>
-        <td class="text-right" style="border-top: 1px solid #000; border-bottom: 2px solid #000; padding: 4px 0;">$cur${sale.totalAmount.toStringAsFixed(2)}</td>
+        <td class="text-right" style="border-top: 1px solid #000; border-bottom: 2px solid #000; padding: 4px 0;">${CurrencyFormatter.exact((sale.totalAmount).toDouble(), currency: cur)}</td>
       </tr>
       <tr>
         <td style="padding-top: 4px;">Amount Tendered / Paid:</td>
-        <td class="text-right bold" style="padding-top: 4px;">$cur${(tenderedAmount > 0 ? tenderedAmount : sale.paidAmount).toStringAsFixed(2)}</td>
+        <td class="text-right bold" style="padding-top: 4px;">${CurrencyFormatter.exact(((tenderedAmount > 0 ? tenderedAmount : sale.paidAmount)).toDouble(), currency: cur)}</td>
       </tr>
       ${changeReturn > 0 ? '''
       <tr>
         <td>Change Returned:</td>
-        <td class="text-right bold">$cur${changeReturn.toStringAsFixed(2)}</td>
+        <td class="text-right bold">${CurrencyFormatter.exact((changeReturn).toDouble(), currency: cur)}</td>
       </tr>
       ''' : ''}
       ${sale.note.contains('Foreign') ? '''
@@ -879,7 +880,7 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
       ${settings.showCustomerBalanceOnReceipt && sale.dueAmount > 0 ? '''
       <tr style="color: #b91c1c; font-weight: bold;">
         <td>CURRENT BILL DUE:</td>
-        <td class="text-right">$cur${sale.dueAmount.toStringAsFixed(2)}</td>
+        <td class="text-right">${CurrencyFormatter.exact((sale.dueAmount).toDouble(), currency: cur)}</td>
       </tr>
       ''' : ''}
     </table>
@@ -934,9 +935,9 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
             <td style="text-align:center; padding: 6px;">${i + 1}</td>
             <td style="padding: 6px; font-weight:bold;">${_escape(item.productName)}</td>
             <td style="text-align:center; padding: 6px;">$qStr${_escape(uLabel)}</td>
-            <td style="text-align:right; padding: 6px;">$cur${item.unitPrice.toStringAsFixed(2)}</td>
+            <td style="text-align:right; padding: 6px;">${CurrencyFormatter.exact((item.unitPrice).toDouble(), currency: cur)}</td>
             <td style="text-align:right; padding: 6px;">${item.resolvedDiscountAmount > 0 ? item.formatDiscountTag(cur) : '-'}</td>
-            <td style="text-align:right; padding: 6px; font-weight:bold;">$cur${item.subtotal.toStringAsFixed(2)}</td>
+            <td style="text-align:right; padding: 6px; font-weight:bold;">${CurrencyFormatter.exact((item.subtotal).toDouble(), currency: cur)}</td>
           </tr>
         ''');
       }
@@ -1005,13 +1006,13 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
     <table style="width: 320px; font-size: 14px;">
       <tr>
         <td>Subtotal:</td>
-        <td class="text-right bold">$cur${effectiveQuotation.subtotal.toStringAsFixed(2)}</td>
+        <td class="text-right bold">${CurrencyFormatter.exact((effectiveQuotation.subtotal).toDouble(), currency: cur)}</td>
       </tr>
-      ${effectiveQuotation.discount > 0 ? '<tr><td>Discount:</td><td class="text-right bold" style="color:#dc2626;">-$cur${effectiveQuotation.discount.toStringAsFixed(2)}</td></tr>' : ''}
-      ${settings.enableTax && effectiveQuotation.taxAmount > 0 ? '<tr><td>Estimated Taxes:</td><td class="text-right bold">+$cur${effectiveQuotation.taxAmount.toStringAsFixed(2)}</td></tr>' : ''}
+      ${effectiveQuotation.discount > 0 ? '<tr><td>Discount:</td><td class="text-right bold" style="color:#dc2626;">-${CurrencyFormatter.exact((effectiveQuotation.discount).toDouble(), currency: cur)}</td></tr>' : ''}
+      ${settings.enableTax && effectiveQuotation.taxAmount > 0 ? '<tr><td>Estimated Taxes:</td><td class="text-right bold">+${CurrencyFormatter.exact((effectiveQuotation.taxAmount).toDouble(), currency: cur)}</td></tr>' : ''}
       <tr style="font-size: 16px; font-weight: 900; border-top: 2px solid #0f172a;">
         <td style="padding: 8px 0;">NET QUOTED TOTAL:</td>
-        <td class="text-right" style="padding: 8px 0; color: #4f46e5;">$cur${effectiveQuotation.totalAmount.toStringAsFixed(2)}</td>
+        <td class="text-right" style="padding: 8px 0; color: #4f46e5;">${CurrencyFormatter.exact((effectiveQuotation.totalAmount).toDouble(), currency: cur)}</td>
       </tr>
     </table>
   </div>
@@ -1057,8 +1058,8 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
           <td style="padding: 6px 8px; color: #475569;">${_escape(p.categoryName)}</td>
           <td style="padding: 6px 8px; font-family: monospace;">${_escape(p.sku.isNotEmpty ? p.sku : p.barcode)}</td>
           <td style="text-align:center; padding: 6px 4px;">${_escape(p.unit)}</td>
-          <td style="text-align:right; padding: 6px 8px; font-weight: bold; color: #0284c7;">$cur${p.purchasePrice.toStringAsFixed(2)}</td>
-          <td style="text-align:right; padding: 6px 8px; font-weight: 900; color: #059669;">$cur${p.sellingPrice.toStringAsFixed(2)}</td>
+          <td style="text-align:right; padding: 6px 8px; font-weight: bold; color: #0284c7;">${CurrencyFormatter.exact((p.purchasePrice).toDouble(), currency: cur)}</td>
+          <td style="text-align:right; padding: 6px 8px; font-weight: 900; color: #059669;">${CurrencyFormatter.exact((p.sellingPrice).toDouble(), currency: cur)}</td>
           <td style="text-align:center; padding: 6px 4px;">
             <span style="display:inline-block; padding: 2px 6px; border-radius: 4px; font-size: 11px; font-weight: bold; background: ${inStock ? '#dcfce7' : '#fee2e2'}; color: ${inStock ? '#166534' : '#991b1b'};">
               ${inStock ? '${p.stockQuantity.toStringAsFixed(0)} in stock' : 'Out of stock'}
@@ -1166,8 +1167,8 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
           <td style="text-align:center; padding: 6px 4px; font-weight: 900; color: #2563eb; background: #eff6ff;">
             ${reorderDemandQty.toStringAsFixed(0)} ${_escape(p.unit)}
           </td>
-          <td style="text-align:right; padding: 6px 8px; font-weight: bold;">$cur${p.purchasePrice.toStringAsFixed(2)}</td>
-          <td style="text-align:right; padding: 6px 8px; font-weight: 900; color: #059669;">$cur${estLineCost.toStringAsFixed(2)}</td>
+          <td style="text-align:right; padding: 6px 8px; font-weight: bold;">${CurrencyFormatter.exact((p.purchasePrice).toDouble(), currency: cur)}</td>
+          <td style="text-align:right; padding: 6px 8px; font-weight: 900; color: #059669;">${CurrencyFormatter.exact((estLineCost).toDouble(), currency: cur)}</td>
         </tr>
       ''');
     }
@@ -1200,7 +1201,7 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
     <div style="text-align: right; font-size: 11px;">
       <div><strong>ITEMS TO REORDER:</strong> ${products.length}</div>
       <div><strong>TOTAL DEMAND UNITS:</strong> ${totalUnitsDemanded.toStringAsFixed(0)}</div>
-      <div><strong>ESTIMATED BUDGET:</strong> $cur${totalEstimatedBudget.toStringAsFixed(2)}</div>
+      <div><strong>ESTIMATED BUDGET:</strong> ${CurrencyFormatter.exact((totalEstimatedBudget).toDouble(), currency: cur)}</div>
       <div><strong>DATE:</strong> ${DateFormat('dd MMM yyyy, hh:mm a').format(DateTime.now())}</div>
     </div>
   </div>
@@ -1227,7 +1228,7 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
         <td colspan="6" style="padding: 8px 6px; text-align: right;">${_escape(PosLocalization.tr('GRAND TOTALS', settings: settings))}:</td>
         <td style="text-align: center; color: #2563eb; font-weight: 900; padding: 8px 4px;">${totalUnitsDemanded.toStringAsFixed(0)} Units</td>
         <td></td>
-        <td style="text-align: right; color: #059669; font-weight: 900; padding: 8px 6px;">$cur${totalEstimatedBudget.toStringAsFixed(2)}</td>
+        <td style="text-align: right; color: #059669; font-weight: 900; padding: 8px 6px;">${CurrencyFormatter.exact((totalEstimatedBudget).toDouble(), currency: cur)}</td>
       </tr>
     </tfoot>
   </table>
@@ -1275,8 +1276,8 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
           </td>
           <td style="padding: 8px; font-family: monospace;">${_escape(c.phone.isNotEmpty ? c.phone : '-')}</td>
           <td style="padding: 8px; font-size: 11px; color: #475569;">${_escape(c.address.isNotEmpty ? c.address : '-')}</td>
-          <td style="text-align:right; padding: 8px; color: #64748b;">$cur${c.creditLimit.toStringAsFixed(2)}</td>
-          <td style="text-align:right; padding: 8px; font-weight: 900; color: #dc2626; font-size: 13px;">$cur${due.toStringAsFixed(2)}</td>
+          <td style="text-align:right; padding: 8px; color: #64748b;">${CurrencyFormatter.exact((c.creditLimit).toDouble(), currency: cur)}</td>
+          <td style="text-align:right; padding: 8px; font-weight: 900; color: #dc2626; font-size: 13px;">${CurrencyFormatter.exact((due).toDouble(), currency: cur)}</td>
           <td style="border-left: 1px solid #e2e8f0; width: 140px; padding: 4px;"></td>
         </tr>
       ''');
@@ -1309,7 +1310,7 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
       <div style="font-size: 11px; color: #64748b;">Branch: ${_escape(settings.branchName)} &bull; Contact: ${_escape(settings.phone)}</div>
     </div>
     <div style="text-align: right;">
-      <div style="font-size: 14px; font-weight: 900; color: #dc2626;">TOTAL OVERDUE: $cur${grandTotalDues.toStringAsFixed(2)}</div>
+      <div style="font-size: 14px; font-weight: 900; color: #dc2626;">TOTAL OVERDUE: ${CurrencyFormatter.exact((grandTotalDues).toDouble(), currency: cur)}</div>
       <div style="font-size: 12px; font-weight: bold;">TOTAL DEFAULTERS: ${defaulters.length} Accounts</div>
       <div style="font-size: 11px; color: #64748b;">GENERATED: ${DateFormat('dd MMM yyyy, hh:mm a').format(DateTime.now())}</div>
     </div>
@@ -1410,19 +1411,19 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
   <div class="grid">
     <div class="card">
       <div class="card-title">Net Sales Revenue</div>
-      <div class="card-val" style="color: #059669;">$cur${netSales.toStringAsFixed(2)}</div>
+      <div class="card-val" style="color: #059669;">${CurrencyFormatter.exact((netSales).toDouble(), currency: cur)}</div>
     </div>
     <div class="card">
       <div class="card-title">Total Purchases (Stock)</div>
-      <div class="card-val" style="color: #0284c7;">$cur${totalPurchases.toStringAsFixed(2)}</div>
+      <div class="card-val" style="color: #0284c7;">${CurrencyFormatter.exact((totalPurchases).toDouble(), currency: cur)}</div>
     </div>
     <div class="card">
       <div class="card-title">Operating Expenses</div>
-      <div class="card-val" style="color: #dc2626;">$cur${totalExpenses.toStringAsFixed(2)}</div>
+      <div class="card-val" style="color: #dc2626;">${CurrencyFormatter.exact((totalExpenses).toDouble(), currency: cur)}</div>
     </div>
     <div class="card">
       <div class="card-title">Net Profit Margin</div>
-      <div class="card-val" style="color: ${netProfit >= 0 ? '#10b981' : '#ef4444'};">$cur${netProfit.toStringAsFixed(2)}</div>
+      <div class="card-val" style="color: ${netProfit >= 0 ? '#10b981' : '#ef4444'};">${CurrencyFormatter.exact((netProfit).toDouble(), currency: cur)}</div>
     </div>
   </div>
 
@@ -1438,42 +1439,42 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
     <tbody>
       <tr>
         <td class="bold">Gross Sales Invoices</td>
-        <td class="text-right bold">$cur${totalSales.toStringAsFixed(2)}</td>
+        <td class="text-right bold">${CurrencyFormatter.exact((totalSales).toDouble(), currency: cur)}</td>
         <td style="color:#64748b;">Customer orders dispatched</td>
       </tr>
       <tr>
         <td class="bold">Cost of Goods Sold (COGS)</td>
-        <td class="text-right bold" style="color:#0284c7;">$cur${((reportData['totalCogs'] as num?)?.toDouble() ?? (totalSales - grossProfit)).toStringAsFixed(2)}</td>
+        <td class="text-right bold" style="color:#0284c7;">${CurrencyFormatter.exact((((reportData['totalCogs'] as num?)?.toDouble() ?? (totalSales - grossProfit))).toDouble(), currency: cur)}</td>
         <td style="color:#64748b;">Acquisition cost of sold inventory</td>
       </tr>
       <tr style="background:#f8fafc;">
         <td class="bold">Gross Profit</td>
-        <td class="text-right bold" style="color:#059669;">$cur${grossProfit.toStringAsFixed(2)}</td>
+        <td class="text-right bold" style="color:#059669;">${CurrencyFormatter.exact((grossProfit).toDouble(), currency: cur)}</td>
         <td style="color:#64748b;">Gross Trading Margin</td>
       </tr>
       <tr>
         <td class="bold">Operating Overhead Expenses</td>
-        <td class="text-right bold" style="color:#dc2626;">$cur${totalExpenses.toStringAsFixed(2)}</td>
+        <td class="text-right bold" style="color:#dc2626;">${CurrencyFormatter.exact((totalExpenses).toDouble(), currency: cur)}</td>
         <td style="color:#64748b;">Rent, salaries, bills & transport</td>
       </tr>
       <tr style="background:#ecfdf5; font-size: 14px; border-top: 2px solid #059669; border-bottom: 2px solid #059669;">
         <td class="bold">NET BUSINESS PROFIT</td>
-        <td class="text-right bold" style="color:#059669;">$cur${netProfit.toStringAsFixed(2)}</td>
+        <td class="text-right bold" style="color:#059669;">${CurrencyFormatter.exact((netProfit).toDouble(), currency: cur)}</td>
         <td class="bold" style="color:#059669;">Net Retained Earnings</td>
       </tr>
       <tr>
         <td class="bold">Inventory Asset Valuation</td>
-        <td class="text-right bold">$cur${totalStockCost.toStringAsFixed(2)}</td>
+        <td class="text-right bold">${CurrencyFormatter.exact((totalStockCost).toDouble(), currency: cur)}</td>
         <td style="color:#64748b;">Current asset value in warehouse</td>
       </tr>
       <tr>
         <td class="bold">Customer Dues (Receivables / Khata)</td>
-        <td class="text-right bold" style="color:#dc2626;">$cur${totalReceivable.toStringAsFixed(2)}</td>
+        <td class="text-right bold" style="color:#dc2626;">${CurrencyFormatter.exact((totalReceivable).toDouble(), currency: cur)}</td>
         <td style="color:#64748b;">Outstanding receivables to be collected</td>
       </tr>
       <tr>
         <td class="bold">Supplier Dues (Payables)</td>
-        <td class="text-right bold" style="color:#d97706;">$cur${totalPayable.toStringAsFixed(2)}</td>
+        <td class="text-right bold" style="color:#d97706;">${CurrencyFormatter.exact((totalPayable).toDouble(), currency: cur)}</td>
         <td style="color:#64748b;">Vendor liabilities payable</td>
       </tr>
     </tbody>
@@ -1791,10 +1792,10 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
     <!-- Subtotals Row -->
     <div class="subtotals-bar">
       <div>
-        ${(settings.enableTax && ((settings.isTaxEnabled && settings.showTaxBreakdownOnReceipt) || sale.taxAmount > 0)) ? (sale.taxAmount > 0 ? (sale.taxBreakdownMap.isNotEmpty ? 'Tax Breakdown: ${sale.taxBreakdownMap.entries.map((e) => '${_escape(e.key)} ($cur${e.value.toStringAsFixed(2)})').join(' + ')} = <b>$cur${sale.taxAmount.toStringAsFixed(2)}</b>' : (settings.isPharmacy ? 'Advance Tax Under Section(236H)= 0.50% &nbsp;&nbsp;&nbsp; $cur${sale.taxAmount.toStringAsFixed(2)}' : 'Tax Amount: $cur${sale.taxAmount.toStringAsFixed(2)}')) : 'Tax: Exempt (0.00%)') : ''}${sale.discount > 0 ? ' &nbsp;|&nbsp; Discount: -$cur${sale.discount.toStringAsFixed(2)}' : ''}${sale.shipping > 0 ? ' &nbsp;|&nbsp; Shipping: +$cur${sale.shipping.toStringAsFixed(2)}' : ''}
+        ${(settings.enableTax && ((settings.isTaxEnabled && settings.showTaxBreakdownOnReceipt) || sale.taxAmount > 0)) ? (sale.taxAmount > 0 ? (sale.taxBreakdownMap.isNotEmpty ? 'Tax Breakdown: ${sale.taxBreakdownMap.entries.map((e) => '${_escape(e.key)} (${CurrencyFormatter.exact((e.value).toDouble(), currency: cur)})').join(' + ')} = <b>${CurrencyFormatter.exact((sale.taxAmount).toDouble(), currency: cur)}</b>' : (settings.isPharmacy ? 'Advance Tax Under Section(236H)= 0.50% &nbsp;&nbsp;&nbsp; ${CurrencyFormatter.exact((sale.taxAmount).toDouble(), currency: cur)}' : 'Tax Amount: ${CurrencyFormatter.exact((sale.taxAmount).toDouble(), currency: cur)}')) : 'Tax: Exempt (0.00%)') : ''}${sale.discount > 0 ? ' &nbsp;|&nbsp; Discount: -${CurrencyFormatter.exact((sale.discount).toDouble(), currency: cur)}' : ''}${sale.shipping > 0 ? ' &nbsp;|&nbsp; Shipping: +${CurrencyFormatter.exact((sale.shipping).toDouble(), currency: cur)}' : ''}
       </div>
       <div>
-        TOTAL : <span style="font-size: 13px; font-weight: 900;">$cur${sale.totalAmount.toStringAsFixed(2)}</span>
+        TOTAL : <span style="font-size: 13px; font-weight: 900;">${CurrencyFormatter.exact((sale.totalAmount).toDouble(), currency: cur)}</span>
       </div>
     </div>
 
@@ -1809,19 +1810,19 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
     <div class="ledger-box">
       <div class="ledger-item">
         <span class="ledger-label">${_localizedLedgerLabel('prev_balance', enableSecondary: settings.hasEffectiveSecondaryLanguage, secondaryLanguage: settings.secondaryLanguage, primaryLanguage: settings.activePrimaryLanguage)}</span>
-        <span class="ledger-val">$cur${prevBal.toStringAsFixed(2)}</span>
+        <span class="ledger-val">${CurrencyFormatter.exact((prevBal).toDouble(), currency: cur)}</span>
       </div>
       <div class="ledger-item">
         <span class="ledger-label">${_localizedLedgerLabel('current_invoice', enableSecondary: settings.hasEffectiveSecondaryLanguage, secondaryLanguage: settings.secondaryLanguage, primaryLanguage: settings.activePrimaryLanguage)}</span>
-        <span class="ledger-val">$cur${currentBill.toStringAsFixed(2)}</span>
+        <span class="ledger-val">${CurrencyFormatter.exact((currentBill).toDouble(), currency: cur)}</span>
       </div>
       <div class="ledger-item">
         <span class="ledger-label">${_localizedLedgerLabel('received_today', enableSecondary: settings.hasEffectiveSecondaryLanguage, secondaryLanguage: settings.secondaryLanguage, primaryLanguage: settings.activePrimaryLanguage)}</span>
-        <span class="ledger-val">$cur${paidToday.toStringAsFixed(2)}</span>
+        <span class="ledger-val">${CurrencyFormatter.exact((paidToday).toDouble(), currency: cur)}</span>
       </div>
       <div class="ledger-item">
         <span class="ledger-label">${_localizedLedgerLabel('net_closing', enableSecondary: settings.hasEffectiveSecondaryLanguage, secondaryLanguage: settings.secondaryLanguage, primaryLanguage: settings.activePrimaryLanguage)}</span>
-        <span class="ledger-val highlight">$cur${netClosing.toStringAsFixed(2)}</span>
+        <span class="ledger-val highlight">${CurrencyFormatter.exact((netClosing).toDouble(), currency: cur)}</span>
       </div>
     </div>
     ''' : ''}
@@ -1943,9 +1944,9 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
         <td style="font-weight: bold; color: #4338ca; font-size: 10.5px;">${_escape(e.refNo)}</td>
         <td style="font-size: 10px; font-weight: 600;">$typeLabel</td>
         <td style="font-size: 10px;">${_escape(e.description)}</td>
-        <td style="text-align: right; font-weight: bold; color: ${isDebit ? '#1e40af' : '#94a3b8'}; font-size: 10.5px;">${isDebit ? '$cur${e.debit.toStringAsFixed(2)}' : '-'}</td>
-        <td style="text-align: right; font-weight: bold; color: ${isCredit ? '#047857' : '#94a3b8'}; font-size: 10.5px;">${isCredit ? '$cur${e.credit.toStringAsFixed(2)}' : '-'}</td>
-        <td style="text-align: right; font-weight: 900; color: $balColor; font-size: 11px;">$cur${e.runningBalance.abs().toStringAsFixed(2)} <span style="font-size: 9px; font-weight: bold;">$balType</span></td>
+        <td style="text-align: right; font-weight: bold; color: ${isDebit ? '#1e40af' : '#94a3b8'}; font-size: 10.5px;">${isDebit ? CurrencyFormatter.exact((e.debit).toDouble(), currency: cur) : '-'}</td>
+        <td style="text-align: right; font-weight: bold; color: ${isCredit ? '#047857' : '#94a3b8'}; font-size: 10.5px;">${isCredit ? CurrencyFormatter.exact((e.credit).toDouble(), currency: cur) : '-'}</td>
+        <td style="text-align: right; font-weight: 900; color: $balColor; font-size: 11px;">${CurrencyFormatter.exact((e.runningBalance.abs()).toDouble(), currency: cur)} <span style="font-size: 9px; font-weight: bold;">$balType</span></td>
       </tr>
       ''');
     }
@@ -2138,7 +2139,7 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
       <div class="party-col" style="text-align: right;">
         <div style="font-size: 9.5px; font-weight: bold; color: #64748b; text-transform: uppercase;">${_localizedLedgerLabel("account_status", enableSecondary: enSec, secondaryLanguage: secL, primaryLanguage: primL)}</div>
         <div style="font-size: 13px; font-weight: 900; color: $statusColor; margin-top: 3px;">$statusText</div>
-        <div class="meta-line" style="margin-top: 5px;"><strong>Credit Limit:</strong> $cur${contact.creditLimit.toStringAsFixed(2)}</div>
+        <div class="meta-line" style="margin-top: 5px;"><strong>Credit Limit:</strong> ${CurrencyFormatter.exact((contact.creditLimit).toDouble(), currency: cur)}</div>
         <div class="meta-line"><strong>Party Code / ID:</strong> #CON-${contact.id ?? 1}</div>
       </div>
     </div>
@@ -2147,19 +2148,19 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
     <div class="summary-grid">
       <div class="summary-box">
         <div class="summary-label">${_localizedLedgerLabel("opening_balance", enableSecondary: enSec, secondaryLanguage: secL, primaryLanguage: primL)}</div>
-        <div class="summary-val">$cur${openingBalance.toStringAsFixed(2)}</div>
+        <div class="summary-val">${CurrencyFormatter.exact((openingBalance).toDouble(), currency: cur)}</div>
       </div>
       <div class="summary-box">
         <div class="summary-label">${_localizedLedgerLabel(isCustomer ? "total_invoices" : "total_purchases", enableSecondary: enSec, secondaryLanguage: secL, primaryLanguage: primL)}</div>
-        <div class="summary-val" style="color: #1e40af;">$cur${(isCustomer ? totalDebit : totalCredit).toStringAsFixed(2)}</div>
+        <div class="summary-val" style="color: #1e40af;">${CurrencyFormatter.exact(((isCustomer ? totalDebit : totalCredit)).toDouble(), currency: cur)}</div>
       </div>
       <div class="summary-box">
         <div class="summary-label">${_localizedLedgerLabel(isCustomer ? "total_received" : "total_payments", enableSecondary: enSec, secondaryLanguage: secL, primaryLanguage: primL)}</div>
-        <div class="summary-val" style="color: #047857;">$cur${(isCustomer ? totalCredit : totalDebit).toStringAsFixed(2)}</div>
+        <div class="summary-val" style="color: #047857;">${CurrencyFormatter.exact(((isCustomer ? totalCredit : totalDebit)).toDouble(), currency: cur)}</div>
       </div>
       <div class="summary-box highlight">
         <div class="summary-label" style="color: $statusColor;">${_localizedLedgerLabel("net_balance", enableSecondary: enSec, secondaryLanguage: secL, primaryLanguage: primL)}</div>
-        <div class="summary-val highlight">$cur${closingBalance.toStringAsFixed(2)}</div>
+        <div class="summary-val highlight">${CurrencyFormatter.exact((closingBalance).toDouble(), currency: cur)}</div>
       </div>
     </div>
 
@@ -2181,9 +2182,9 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
         ${entries.isEmpty ? '<tr><td colspan="8" style="text-align: center; padding: 20px; color: #64748b;">No ledger records found for this period.</td></tr>' : rowsHtml.toString()}
         <tr class="totals-row">
           <td colspan="5" style="text-align: right; padding-right: 12px;">${_localizedLedgerLabel("totals", enableSecondary: enSec, secondaryLanguage: secL, primaryLanguage: primL)}</td>
-          <td style="text-align: right; color: #1e40af;">$cur${totalDebit.toStringAsFixed(2)}</td>
-          <td style="text-align: right; color: #047857;">$cur${totalCredit.toStringAsFixed(2)}</td>
-          <td style="text-align: right; color: $statusColor;">$cur${closingBalance.toStringAsFixed(2)}</td>
+          <td style="text-align: right; color: #1e40af;">${CurrencyFormatter.exact((totalDebit).toDouble(), currency: cur)}</td>
+          <td style="text-align: right; color: #047857;">${CurrencyFormatter.exact((totalCredit).toDouble(), currency: cur)}</td>
+          <td style="text-align: right; color: $statusColor;">${CurrencyFormatter.exact((closingBalance).toDouble(), currency: cur)}</td>
         </tr>
       </tbody>
     </table>
@@ -2258,8 +2259,8 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
           : (diff == 0.0
               ? '<span style="color: #047857; font-weight: bold;">Exact Match</span>'
               : (diff > 0
-                  ? '<span style="color: #047857; font-weight: bold;">+$cur${diff.toStringAsFixed(2)} Surplus</span>'
-                  : '<span style="color: #dc2626; font-weight: bold;">-$cur${(-diff).toStringAsFixed(2)} Shortage</span>'));
+                  ? '<span style="color: #047857; font-weight: bold;">+${CurrencyFormatter.exact((diff).toDouble(), currency: cur)} Surplus</span>'
+                  : '<span style="color: #dc2626; font-weight: bold;">-${CurrencyFormatter.exact(((-diff)).toDouble(), currency: cur)} Shortage</span>'));
 
       rowsHtml.writeln('''
         <tr>
@@ -2268,11 +2269,11 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
           <td style="text-align: center;">$statusBadge</td>
           <td>$openedAt</td>
           <td>$closedAt</td>
-          <td class="text-right">$cur${opening.toStringAsFixed(2)}</td>
-          <td class="text-right">$cur${cash.toStringAsFixed(2)}</td>
-          <td class="text-right">$cur${(card + other).toStringAsFixed(2)}</td>
-          <td class="text-right bold">$cur${totalSales.toStringAsFixed(2)}</td>
-          <td class="text-right">${status == 'closed' ? '$cur${closing.toStringAsFixed(2)}' : '--'}</td>
+          <td class="text-right">${CurrencyFormatter.exact((opening).toDouble(), currency: cur)}</td>
+          <td class="text-right">${CurrencyFormatter.exact((cash).toDouble(), currency: cur)}</td>
+          <td class="text-right">${CurrencyFormatter.exact(((card + other)).toDouble(), currency: cur)}</td>
+          <td class="text-right bold">${CurrencyFormatter.exact((totalSales).toDouble(), currency: cur)}</td>
+          <td class="text-right">${status == 'closed' ? CurrencyFormatter.exact((closing).toDouble(), currency: cur) : '--'}</td>
           <td class="text-right">$diffText</td>
         </tr>
       ''');
@@ -2317,19 +2318,19 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
     </div>
     <div class="kpi-card">
       <div class="kpi-title">Total Cash Sales</div>
-      <div class="kpi-val" style="color: #047857;">$cur${totalCash.toStringAsFixed(2)}</div>
+      <div class="kpi-val" style="color: #047857;">${CurrencyFormatter.exact((totalCash).toDouble(), currency: cur)}</div>
     </div>
     <div class="kpi-card">
       <div class="kpi-title">Total Card / Digital Sales</div>
-      <div class="kpi-val" style="color: #1e40af;">$cur${totalCard.toStringAsFixed(2)}</div>
+      <div class="kpi-val" style="color: #1e40af;">${CurrencyFormatter.exact((totalCard).toDouble(), currency: cur)}</div>
     </div>
     <div class="kpi-card">
       <div class="kpi-title">Total Counted Cash</div>
-      <div class="kpi-val">$cur${totalClosing.toStringAsFixed(2)}</div>
+      <div class="kpi-val">${CurrencyFormatter.exact((totalClosing).toDouble(), currency: cur)}</div>
     </div>
     <div class="kpi-card">
       <div class="kpi-title">Net Cash Variance</div>
-      <div class="kpi-val" style="color: ${totalVariance >= 0 ? '#047857' : '#dc2626'};">${totalVariance >= 0 ? '+' : ''}$cur${totalVariance.toStringAsFixed(2)}</div>
+      <div class="kpi-val" style="color: ${totalVariance >= 0 ? '#047857' : '#dc2626'};">${totalVariance >= 0 ? '+' : ''}${CurrencyFormatter.exact((totalVariance).toDouble(), currency: cur)}</div>
     </div>
   </div>
 
@@ -2353,12 +2354,12 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
       ${rowsHtml.toString()}
       <tr class="totals-row">
         <td colspan="5" style="text-align: right;">GRAND TOTALS:</td>
-        <td class="text-right">$cur${totalOpening.toStringAsFixed(2)}</td>
-        <td class="text-right" style="color: #047857;">$cur${totalCash.toStringAsFixed(2)}</td>
-        <td class="text-right" style="color: #1e40af;">$cur${totalCard.toStringAsFixed(2)}</td>
-        <td class="text-right">$cur${(totalCash + totalCard).toStringAsFixed(2)}</td>
-        <td class="text-right">$cur${totalClosing.toStringAsFixed(2)}</td>
-        <td class="text-right" style="color: ${totalVariance >= 0 ? '#047857' : '#dc2626'};">${totalVariance >= 0 ? '+' : ''}$cur${totalVariance.toStringAsFixed(2)}</td>
+        <td class="text-right">${CurrencyFormatter.exact((totalOpening).toDouble(), currency: cur)}</td>
+        <td class="text-right" style="color: #047857;">${CurrencyFormatter.exact((totalCash).toDouble(), currency: cur)}</td>
+        <td class="text-right" style="color: #1e40af;">${CurrencyFormatter.exact((totalCard).toDouble(), currency: cur)}</td>
+        <td class="text-right">${CurrencyFormatter.exact(((totalCash + totalCard)).toDouble(), currency: cur)}</td>
+        <td class="text-right">${CurrencyFormatter.exact((totalClosing).toDouble(), currency: cur)}</td>
+        <td class="text-right" style="color: ${totalVariance >= 0 ? '#047857' : '#dc2626'};">${totalVariance >= 0 ? '+' : ''}${CurrencyFormatter.exact((totalVariance).toDouble(), currency: cur)}</td>
       </tr>
     </tbody>
   </table>
@@ -2424,8 +2425,8 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
           <td class="bold">${_escape(expDate)}</td>
           <td style="text-align: center;">$badge</td>
           <td class="text-right bold">${qty.toInt()}</td>
-          <td class="text-right">$cur${cost.toStringAsFixed(2)}</td>
-          <td class="text-right bold" style="color: #dc2626;">$cur${costVal.toStringAsFixed(2)}</td>
+          <td class="text-right">${CurrencyFormatter.exact((cost).toDouble(), currency: cur)}</td>
+          <td class="text-right bold" style="color: #dc2626;">${CurrencyFormatter.exact((costVal).toDouble(), currency: cur)}</td>
         </tr>
       ''');
     }
@@ -2477,7 +2478,7 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
     </div>
     <div class="kpi-card">
       <div class="kpi-title">Total Cost Value at Risk</div>
-      <div class="kpi-val" style="color: #dc2626;">$cur${totalCostRisk.toStringAsFixed(2)}</div>
+      <div class="kpi-val" style="color: #dc2626;">${CurrencyFormatter.exact((totalCostRisk).toDouble(), currency: cur)}</div>
     </div>
   </div>
 
@@ -2501,7 +2502,7 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
         <td colspan="6" style="text-align: right;">TOTAL RISK VALUE:</td>
         <td class="text-right">${expiryItems.fold<double>(0.0, (acc, item) => acc + ((item['stock_quantity'] as num?)?.toDouble() ?? 0.0)).toInt()}</td>
         <td class="text-right">--</td>
-        <td class="text-right" style="color: #dc2626;">$cur${totalCostRisk.toStringAsFixed(2)}</td>
+        <td class="text-right" style="color: #dc2626;">${CurrencyFormatter.exact((totalCostRisk).toDouble(), currency: cur)}</td>
       </tr>
     </tbody>
   </table>
@@ -2606,11 +2607,11 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
     </thead>
     <tbody>
       <tr>
-        <td>${canViewCost ? '$cur ${p.purchasePrice.toStringAsFixed(2)}' : '••••••'}</td>
-        <td>${canViewCost ? '$cur ${p.purchasePrice.toStringAsFixed(2)}' : '••••••'}</td>
+        <td>${canViewCost ? CurrencyFormatter.exact((p.purchasePrice).toDouble(), currency: cur) : '••••••'}</td>
+        <td>${canViewCost ? CurrencyFormatter.exact((p.purchasePrice).toDouble(), currency: cur) : '••••••'}</td>
         <td>${canViewCost ? '${margin.toStringAsFixed(2)}%' : '••••••'}</td>
-        <td class="bold">$cur ${p.sellingPrice.toStringAsFixed(2)}</td>
-        <td class="bold">$cur ${p.sellingPrice.toStringAsFixed(2)}</td>
+        <td class="bold">${CurrencyFormatter.exact((p.sellingPrice).toDouble(), currency: cur)}</td>
+        <td class="bold">${CurrencyFormatter.exact((p.sellingPrice).toDouble(), currency: cur)}</td>
       </tr>
       ${variations.map((v) {
       final vMargin = v.purchasePrice > 0
@@ -2618,11 +2619,11 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
           : 0.0;
       return '''
         <tr>
-          <td>${canViewCost ? '$cur ${v.purchasePrice.toStringAsFixed(2)}' : '••••••'}</td>
-          <td>${canViewCost ? '$cur ${v.purchasePrice.toStringAsFixed(2)}' : '••••••'}</td>
+          <td>${canViewCost ? CurrencyFormatter.exact((v.purchasePrice).toDouble(), currency: cur) : '••••••'}</td>
+          <td>${canViewCost ? CurrencyFormatter.exact((v.purchasePrice).toDouble(), currency: cur) : '••••••'}</td>
           <td>${canViewCost ? '${vMargin.toStringAsFixed(2)}%' : '••••••'}</td>
-          <td class="bold">$cur ${v.sellingPrice.toStringAsFixed(2)}</td>
-          <td class="bold">$cur ${v.sellingPrice.toStringAsFixed(2)}</td>
+          <td class="bold">${CurrencyFormatter.exact((v.sellingPrice).toDouble(), currency: cur)}</td>
+          <td class="bold">${CurrencyFormatter.exact((v.sellingPrice).toDouble(), currency: cur)}</td>
         </tr>
         ''';
     }).join()}
@@ -2649,9 +2650,9 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
         <td>${_escape(p.sku)}</td>
         <td class="bold">${_escape(p.name)}</td>
         <td>${_escape(locationName)}</td>
-        <td>$cur ${p.sellingPrice.toStringAsFixed(2)}</td>
+        <td>${CurrencyFormatter.exact((p.sellingPrice).toDouble(), currency: cur)}</td>
         <td class="bold">${p.stockQuantity.toStringAsFixed(2)} ${p.unit}</td>
-        <td class="bold">$cur ${(p.stockQuantity * p.sellingPrice).toStringAsFixed(2)}</td>
+        <td class="bold">${CurrencyFormatter.exact(((p.stockQuantity * p.sellingPrice)).toDouble(), currency: cur)}</td>
         <td>${totalSold.toStringAsFixed(2)} ${p.unit}</td>
         <td>${totalTransferred.toStringAsFixed(2)} ${p.unit}</td>
         <td>${totalAdjusted.toStringAsFixed(2)} ${p.unit}</td>
@@ -2662,9 +2663,9 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
           <td>${_escape(v.subSku)}</td>
           <td class="bold">${_escape(p.name)} - ${_escape(v.name)}</td>
           <td>${_escape(locationName)}</td>
-          <td>$cur ${v.sellingPrice.toStringAsFixed(2)}</td>
+          <td>${CurrencyFormatter.exact((v.sellingPrice).toDouble(), currency: cur)}</td>
           <td class="bold">${v.stockQuantity.toStringAsFixed(2)} ${p.unit}</td>
-          <td class="bold">$cur ${(v.stockQuantity * v.sellingPrice).toStringAsFixed(2)}</td>
+          <td class="bold">${CurrencyFormatter.exact(((v.stockQuantity * v.sellingPrice)).toDouble(), currency: cur)}</td>
           <td>—</td>
           <td>—</td>
           <td>—</td>

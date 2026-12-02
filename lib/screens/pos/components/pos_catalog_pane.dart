@@ -4,6 +4,7 @@ import '../../../services/localization_service.dart';
 import '../../../widgets/product_thumbnail.dart';
 import '../../products/add_product_dialog.dart';
 import 'pos_ui_widgets.dart';
+import '../../../utils/currency_formatter.dart';
 
 /// Right-hand product catalog pane for PosTerminalScreen, supporting category/brand/featured
 /// filters, switchable Grid & List views, and infinite pagination.
@@ -715,7 +716,10 @@ class PosCatalogPane extends StatelessWidget {
                                               children: [
                                                 Expanded(
                                                   child: Text(
-                                                    '$currency ${sellingPrice.toStringAsFixed(2)}',
+                                                    CurrencyFormatter.exact(
+                                                        (sellingPrice)
+                                                            .toDouble(),
+                                                        currency: currency),
                                                     style: TextStyle(
                                                       fontSize: 11.5,
                                                       fontWeight:
@@ -998,7 +1002,7 @@ class PosCatalogPane extends StatelessWidget {
                                             width: isDenseCatalog ? 6 : 14),
                                         // Price
                                         Text(
-                                          '$currency ${sellingPrice.toStringAsFixed(0)}',
+                                          '$currency ${CurrencyFormatter.count((sellingPrice).round())}',
                                           style: TextStyle(
                                             fontSize:
                                                 isDenseCatalog ? 11.5 : 13,

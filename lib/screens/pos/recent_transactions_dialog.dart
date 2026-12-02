@@ -6,6 +6,7 @@ import '../../services/database_service.dart';
 import 'receipt_dialog.dart';
 import '../returns/sales_return_dialog.dart';
 import '../../services/localization_service.dart';
+import '../../utils/currency_formatter.dart';
 
 class RecentTransactionsDialog extends StatefulWidget {
   final BusinessSettings settings;
@@ -203,7 +204,7 @@ class _RecentTransactionsDialogState extends State<RecentTransactionsDialog> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Assign invoice ${sale.invoiceNo} (Total: ${widget.settings.currencySymbol}${sale.totalAmount.toStringAsFixed(2)}) to an existing customer account/khata ledger. Outstanding balance (${widget.settings.currencySymbol}${sale.dueAmount.toStringAsFixed(2)}) will be linked directly to their customer balance.',
+                      'Assign invoice ${sale.invoiceNo} (Total: ${CurrencyFormatter.exact((sale.totalAmount).toDouble(), currency: widget.settings.currencySymbol)}) to an existing customer account/khata ledger. Outstanding balance (${CurrencyFormatter.exact((sale.dueAmount).toDouble(), currency: widget.settings.currencySymbol)}) will be linked directly to their customer balance.',
                       style: TextStyle(
                           fontSize: 13,
                           height: 1.4,
@@ -276,7 +277,7 @@ class _RecentTransactionsDialogState extends State<RecentTransactionsDialog> {
                             const SizedBox(width: 8),
                             Expanded(
                               child: Text(
-                                'Will transfer to: ${selectedContact!.name} (Current Balance: ${widget.settings.currencySymbol}${selectedContact!.balance.toStringAsFixed(2)})',
+                                'Will transfer to: ${selectedContact!.name} (Current Balance: ${CurrencyFormatter.exact((selectedContact!.balance).toDouble(), currency: widget.settings.currencySymbol)})',
                                 style: const TextStyle(
                                     fontSize: 12,
                                     fontWeight: FontWeight.w600,
@@ -656,7 +657,9 @@ class _RecentTransactionsDialogState extends State<RecentTransactionsDialog> {
                                             CrossAxisAlignment.end,
                                         children: [
                                           Text(
-                                            '$currency${sale.totalAmount.toStringAsFixed(2)}',
+                                            CurrencyFormatter.exact(
+                                                (sale.totalAmount).toDouble(),
+                                                currency: currency),
                                             style: TextStyle(
                                               fontWeight: FontWeight.w900,
                                               fontSize: 14,
@@ -666,7 +669,7 @@ class _RecentTransactionsDialogState extends State<RecentTransactionsDialog> {
                                           const SizedBox(height: 2),
                                           isDue
                                               ? Text(
-                                                  'Due: $currency${sale.dueAmount.toStringAsFixed(2)}',
+                                                  'Due: ${CurrencyFormatter.exact((sale.dueAmount).toDouble(), currency: currency)}',
                                                   style: const TextStyle(
                                                     fontSize: 11,
                                                     fontWeight: FontWeight.bold,
@@ -871,7 +874,11 @@ class _RecentTransactionsDialogState extends State<RecentTransactionsDialog> {
                           style: TextStyle(fontSize: 12, color: textSecondary),
                         ),
                         Text(
-                          '$currency${_filteredSales.fold(0.0, (sum, s) => sum + s.totalAmount).toStringAsFixed(2)}',
+                          CurrencyFormatter.exact(
+                              (_filteredSales.fold(
+                                      0.0, (sum, s) => sum + s.totalAmount))
+                                  .toDouble(),
+                              currency: currency),
                           style: TextStyle(
                               fontSize: 13,
                               fontWeight: FontWeight.bold,

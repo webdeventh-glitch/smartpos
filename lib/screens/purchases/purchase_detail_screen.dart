@@ -102,12 +102,15 @@ class _PurchaseDetailScreenState extends State<PurchaseDetailScreen> {
       final qty = ((item['quantity'] as num?)?.toDouble() ?? 1.0)
           .toStringAsFixed(1)
           .padLeft(8);
-      final cost =
-          '$currency${((item['purchase_price'] as num?)?.toDouble() ?? 0.0).toStringAsFixed(2)}'
-              .padLeft(14);
-      final sub =
-          '$currency${((item['subtotal'] as num?)?.toDouble() ?? 0.0).toStringAsFixed(2)}'
-              .padLeft(14);
+      final cost = CurrencyFormatter.exact(
+              (((item['purchase_price'] as num?)?.toDouble() ?? 0.0))
+                  .toDouble(),
+              currency: currency)
+          .padLeft(14);
+      final sub = CurrencyFormatter.exact(
+              (((item['subtotal'] as num?)?.toDouble() ?? 0.0)).toDouble(),
+              currency: currency)
+          .padLeft(14);
       buffer.writeln('$pName $qty $cost $sub');
     }
 
@@ -115,27 +118,27 @@ class _PurchaseDetailScreenState extends State<PurchaseDetailScreen> {
         '------------------------------------------------------------------------');
     if (p.discountAmount > 0) {
       buffer.writeln(
-          'ORDER DISCOUNT:           -$currency${p.discountAmount.toStringAsFixed(2)}');
+          'ORDER DISCOUNT:           -${CurrencyFormatter.exact((p.discountAmount).toDouble(), currency: currency)}');
     }
     if (p.taxAmount > 0) {
       buffer.writeln(
-          'PURCHASE TAX:             +$currency${p.taxAmount.toStringAsFixed(2)}');
+          'PURCHASE TAX:             +${CurrencyFormatter.exact((p.taxAmount).toDouble(), currency: currency)}');
     }
     if (p.shippingCharges > 0) {
       buffer.writeln(
-          'SHIPPING / FREIGHT:       +$currency${p.shippingCharges.toStringAsFixed(2)}');
+          'SHIPPING / FREIGHT:       +${CurrencyFormatter.exact((p.shippingCharges).toDouble(), currency: currency)}');
     }
     if (p.additionalExpenses > 0) {
       buffer.writeln(
-          'ADDITIONAL EXPENSES:      +$currency${p.additionalExpenses.toStringAsFixed(2)}');
+          'ADDITIONAL EXPENSES:      +${CurrencyFormatter.exact((p.additionalExpenses).toDouble(), currency: currency)}');
     }
     buffer.writeln(
-        'TOTAL PURCHASE AMOUNT:    $currency${p.totalAmount.toStringAsFixed(2)}');
+        'TOTAL PURCHASE AMOUNT:    ${CurrencyFormatter.exact((p.totalAmount).toDouble(), currency: currency)}');
     buffer.writeln(
-        'AMOUNT PAID TO SUPPLIER:  $currency${p.paidAmount.toStringAsFixed(2)}');
+        'AMOUNT PAID TO SUPPLIER:  ${CurrencyFormatter.exact((p.paidAmount).toDouble(), currency: currency)}');
     if (p.dueAmount > 0) {
       buffer.writeln(
-          'PAYABLE BALANCE DUE:      $currency${p.dueAmount.toStringAsFixed(2)}');
+          'PAYABLE BALANCE DUE:      ${CurrencyFormatter.exact((p.dueAmount).toDouble(), currency: currency)}');
     }
     if (p.note.isNotEmpty) {
       buffer.writeln('NOTES: ${p.note}');

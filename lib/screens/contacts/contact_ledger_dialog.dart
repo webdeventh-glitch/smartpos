@@ -10,6 +10,7 @@ import '../../widgets/record_contact_payment_dialog.dart';
 import '../../widgets/responsive_layout_primitives.dart';
 import 'contact_ledger_screen.dart';
 import 'payment_reminder_dialog.dart';
+import '../../utils/currency_formatter.dart';
 
 class ContactLedgerDialog extends StatefulWidget {
   final Contact contact;
@@ -139,21 +140,25 @@ class _ContactLedgerDialogState extends State<ContactLedgerDialog> {
         'Generated: ${DateFormat("dd-MMM-yyyy HH:mm").format(DateTime.now())}');
     buffer.writeln('Period: ${_dateFilter.toUpperCase()}');
     buffer.writeln('----------------------------------------');
-    buffer
-        .writeln('Opening Balance: $cur${_openingBalance.toStringAsFixed(2)}');
-    buffer.writeln('Total Debits (Dr): $cur${_totalDebit.toStringAsFixed(2)}');
-    buffer
-        .writeln('Total Credits (Cr): $cur${_totalCredit.toStringAsFixed(2)}');
     buffer.writeln(
-        'Current Closing Balance: $cur${_closingBalance.toStringAsFixed(2)}');
+        'Opening Balance: ${CurrencyFormatter.exact((_openingBalance).toDouble(), currency: cur)}');
+    buffer.writeln(
+        'Total Debits (Dr): ${CurrencyFormatter.exact((_totalDebit).toDouble(), currency: cur)}');
+    buffer.writeln(
+        'Total Credits (Cr): ${CurrencyFormatter.exact((_totalCredit).toDouble(), currency: cur)}');
+    buffer.writeln(
+        'Current Closing Balance: ${CurrencyFormatter.exact((_closingBalance).toDouble(), currency: cur)}');
     buffer.writeln('----------------------------------------');
     buffer.writeln('TRANSACTIONS:');
     for (final e in _entries) {
-      final drStr = e.debit > 0 ? "Dr: $cur${e.debit.toStringAsFixed(2)}" : "";
-      final crStr =
-          e.credit > 0 ? "Cr: $cur${e.credit.toStringAsFixed(2)}" : "";
+      final drStr = e.debit > 0
+          ? "Dr: ${CurrencyFormatter.exact((e.debit).toDouble(), currency: cur)}"
+          : "";
+      final crStr = e.credit > 0
+          ? "Cr: ${CurrencyFormatter.exact((e.credit).toDouble(), currency: cur)}"
+          : "";
       buffer.writeln(
-          '${e.date.split(" ").first} | ${e.refNo} | ${e.description} | $drStr $crStr | Bal: $cur${e.runningBalance.toStringAsFixed(2)}');
+          '${e.date.split(" ").first} | ${e.refNo} | ${e.description} | $drStr $crStr | Bal: ${CurrencyFormatter.exact((e.runningBalance).toDouble(), currency: cur)}');
     }
     buffer.writeln('========================================');
     buffer.writeln('Thank you for your business!');
@@ -579,7 +584,9 @@ class _ContactLedgerDialogState extends State<ContactLedgerDialog> {
                                         overflow: TextOverflow.ellipsis)),
                                     DataCell(Text(
                                       isDebit
-                                          ? '$cur${e.debit.toStringAsFixed(2)}'
+                                          ? CurrencyFormatter.exact(
+                                              (e.debit).toDouble(),
+                                              currency: cur)
                                           : '-',
                                       style: TextStyle(
                                         fontSize: 11,
@@ -593,7 +600,9 @@ class _ContactLedgerDialogState extends State<ContactLedgerDialog> {
                                     )),
                                     DataCell(Text(
                                       isCredit
-                                          ? '$cur${e.credit.toStringAsFixed(2)}'
+                                          ? CurrencyFormatter.exact(
+                                              (e.credit).toDouble(),
+                                              currency: cur)
                                           : '-',
                                       style: TextStyle(
                                         fontSize: 11,
@@ -616,7 +625,7 @@ class _ContactLedgerDialogState extends State<ContactLedgerDialog> {
                                             : (isSupplier
                                                 ? (bal > 0 ? ' Cr' : ' Dr')
                                                 : (bal > 0 ? ' Dr' : ' Cr'));
-                                        return '$cur${bal.abs().toStringAsFixed(2)}$suffix';
+                                        return '${CurrencyFormatter.exact((bal.abs()).toDouble(), currency: cur)}$suffix';
                                       }(),
                                       style: TextStyle(
                                         fontWeight: FontWeight.w900,
@@ -694,7 +703,7 @@ class _ContactLedgerDialogState extends State<ContactLedgerDialog> {
                         : const Color(0xFF64748B))),
             const SizedBox(height: 4),
             Text(
-              '$currency${amount.toStringAsFixed(2)}',
+              CurrencyFormatter.exact((amount).toDouble(), currency: currency),
               style: TextStyle(
                   fontSize: 16, fontWeight: FontWeight.w900, color: color),
             ),

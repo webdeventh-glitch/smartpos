@@ -6,6 +6,7 @@ import '../../services/auth_service.dart';
 import '../../services/currency_rate_service.dart';
 import '../../services/localization_service.dart';
 import '../../utils/input_validators.dart';
+import '../../utils/currency_formatter.dart';
 
 class PaymentModal extends StatefulWidget {
   final double grandTotal;
@@ -858,7 +859,7 @@ class _PaymentModalState extends State<PaymentModal> {
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          'Customer: ${widget.customerName}${!widget.isWalkIn && widget.customerCreditLimit > 0 ? ' • Credit Limit: $currency${widget.customerCreditLimit.toStringAsFixed(0)} • Current Due: $currency${widget.customerCurrentBalance.toStringAsFixed(0)}' : ''}${!widget.isWalkIn && widget.customerLoyaltyPoints > 0 ? ' • Loyalty: ${widget.customerLoyaltyPoints.toInt()} pts' : ''}',
+                          'Customer: ${widget.customerName}${!widget.isWalkIn && widget.customerCreditLimit > 0 ? ' • Credit Limit: $currency ${CurrencyFormatter.count((widget.customerCreditLimit).round())} • Current Due: $currency ${CurrencyFormatter.count((widget.customerCurrentBalance).round())}' : ''}${!widget.isWalkIn && widget.customerLoyaltyPoints > 0 ? ' • Loyalty: ${widget.customerLoyaltyPoints.toInt()} pts' : ''}',
                           style: TextStyle(
                             fontSize: 12,
                             color: isDark
@@ -981,7 +982,7 @@ class _PaymentModalState extends State<PaymentModal> {
                           ),
                           if (_redeemLoyalty)
                             Text(
-                              'Includes Loyalty Discount: ${_loyaltyDiscount.toInt()} pts (-$currency${_loyaltyDiscount.toStringAsFixed(2)})',
+                              'Includes Loyalty Discount: ${_loyaltyDiscount.toInt()} pts (-${CurrencyFormatter.exact((_loyaltyDiscount).toDouble(), currency: currency)})',
                               style: const TextStyle(
                                 fontSize: 11,
                                 fontWeight: FontWeight.bold,
@@ -1006,7 +1007,9 @@ class _PaymentModalState extends State<PaymentModal> {
                       children: [
                         if (_redeemLoyalty)
                           Text(
-                            '$currency${widget.grandTotal.toStringAsFixed(2)}',
+                            CurrencyFormatter.exact(
+                                (widget.grandTotal).toDouble(),
+                                currency: currency),
                             style: TextStyle(
                               fontSize: 12,
                               decoration: TextDecoration.lineThrough,
@@ -1016,7 +1019,8 @@ class _PaymentModalState extends State<PaymentModal> {
                             ),
                           ),
                         Text(
-                          '$currency${payableTotal.toStringAsFixed(2)}',
+                          CurrencyFormatter.exact((payableTotal).toDouble(),
+                              currency: currency),
                           style: TextStyle(
                             fontWeight: FontWeight.w900,
                             fontSize: 26,
@@ -1067,8 +1071,8 @@ class _PaymentModalState extends State<PaymentModal> {
                             ),
                             Text(
                               _redeemLoyalty
-                                  ? 'Redeeming ${_loyaltyDiscount.toInt()} points (-$currency${_loyaltyDiscount.toStringAsFixed(2)})'
-                                  : 'Redeemable value: $currency${(widget.customerLoyaltyPoints > widget.grandTotal ? widget.grandTotal : widget.customerLoyaltyPoints).toStringAsFixed(2)} (Manual redeem only)',
+                                  ? 'Redeeming ${_loyaltyDiscount.toInt()} points (-${CurrencyFormatter.exact((_loyaltyDiscount).toDouble(), currency: currency)})'
+                                  : 'Redeemable value: ${CurrencyFormatter.exact(((widget.customerLoyaltyPoints > widget.grandTotal ? widget.grandTotal : widget.customerLoyaltyPoints)).toDouble(), currency: currency)} (Manual redeem only)',
                               style: TextStyle(
                                 fontSize: 11,
                                 color: isDark
@@ -1731,7 +1735,9 @@ class _PaymentModalState extends State<PaymentModal> {
                               ),
                               const SizedBox(height: 2),
                               Text(
-                                '$currency${_changeReturn.toStringAsFixed(2)}',
+                                CurrencyFormatter.exact(
+                                    (_changeReturn).toDouble(),
+                                    currency: currency),
                                 style: TextStyle(
                                   fontSize: 18,
                                   fontWeight: FontWeight.w900,
@@ -1800,7 +1806,9 @@ class _PaymentModalState extends State<PaymentModal> {
                               ),
                               const SizedBox(height: 2),
                               Text(
-                                '$currency${_balanceDue.toStringAsFixed(2)}',
+                                CurrencyFormatter.exact(
+                                    (_balanceDue).toDouble(),
+                                    currency: currency),
                                 style: TextStyle(
                                   fontSize: 18,
                                   fontWeight: FontWeight.w900,
@@ -1973,19 +1981,19 @@ class _PaymentModalState extends State<PaymentModal> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                              'Total Allocated: $currency${_splitTotalPaid.toStringAsFixed(2)}',
+                              'Total Allocated: ${CurrencyFormatter.exact((_splitTotalPaid).toDouble(), currency: currency)}',
                               style: const TextStyle(
                                   fontWeight: FontWeight.bold, fontSize: 13)),
                           if (_splitBalanceDue > 0)
                             Text(
-                                'Remaining Due: $currency${_splitBalanceDue.toStringAsFixed(2)}',
+                                'Remaining Due: ${CurrencyFormatter.exact((_splitBalanceDue).toDouble(), currency: currency)}',
                                 style: const TextStyle(
                                     color: Colors.red,
                                     fontWeight: FontWeight.bold,
                                     fontSize: 12)),
                           if (_splitChangeReturn > 0)
                             Text(
-                                'Change Return: $currency${_splitChangeReturn.toStringAsFixed(2)}',
+                                'Change Return: ${CurrencyFormatter.exact((_splitChangeReturn).toDouble(), currency: currency)}',
                                 style: const TextStyle(
                                     color: Colors.green,
                                     fontWeight: FontWeight.bold,

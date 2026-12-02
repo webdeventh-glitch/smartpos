@@ -3,6 +3,7 @@ import '../../widgets/app_toast.dart';
 import '../../models/models.dart';
 import '../../services/database_service.dart';
 import '../../services/localization_service.dart';
+import '../../utils/currency_formatter.dart';
 
 class PoultryBusinessScreen extends StatefulWidget {
   final BusinessSettings settings;
@@ -690,7 +691,7 @@ class _PoultryBusinessScreenState extends State<PoultryBusinessScreen>
                                       : const Color(0xFF0F172A))),
                           const SizedBox(height: 4),
                           Text(
-                            'Vehicle: ${d['vehicle']} • ${d['cratesCount']} Crates • Net Weight: ${(d['netBirdWeightKg'] as double).toStringAsFixed(0)} kg @ $currency${(d['ratePerKg'] as double).toStringAsFixed(0)}/kg',
+                            'Vehicle: ${d['vehicle']} • ${d['cratesCount']} Crates • Net Weight: ${(d['netBirdWeightKg'] as double).toStringAsFixed(0)} kg @ $currency ${CurrencyFormatter.count(((d['ratePerKg'] as double)).round())}/kg',
                             style: TextStyle(
                                 fontSize: 12,
                                 color: isDark
@@ -700,7 +701,7 @@ class _PoultryBusinessScreenState extends State<PoultryBusinessScreen>
                         ],
                       ),
                       Text(
-                        '$currency${(d['totalAmount'] as double).toStringAsFixed(0)}',
+                        '$currency ${CurrencyFormatter.count(((d['totalAmount'] as double)).round())}',
                         style: const TextStyle(
                             fontWeight: FontWeight.w900,
                             fontSize: 16,

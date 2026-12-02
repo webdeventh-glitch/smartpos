@@ -11,6 +11,7 @@ import '../../services/thermal_printer_service.dart';
 import '../../services/number_to_words_service.dart';
 import '../../services/localization_service.dart';
 import '../../services/whatsapp_cloud_service.dart';
+import '../../utils/currency_formatter.dart';
 
 class ReceiptDialog extends StatefulWidget {
   final Sale sale;
@@ -95,7 +96,7 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
             : '';
         buffer.writeln('${i + 1}. *${item.displayName}*');
         buffer.writeln(
-            '    $qtyStr$unitStr x $currency${item.unitPrice.toStringAsFixed(2)} = *$currency${item.subtotal.toStringAsFixed(2)}*');
+            '    $qtyStr$unitStr x ${CurrencyFormatter.exact((item.unitPrice).toDouble(), currency: currency)} = *${CurrencyFormatter.exact((item.subtotal).toDouble(), currency: currency)}*');
         if (item.resolvedDiscountAmount > 0) {
           buffer.writeln('    Disc: ${item.formatDiscountTag(currency)}');
         }
@@ -103,26 +104,26 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
     }
     buffer.writeln('----------------------------------------');
     buffer.writeln(
-        'Subtotal: $currency${widget.sale.subtotal.toStringAsFixed(2)}');
+        'Subtotal: ${CurrencyFormatter.exact((widget.sale.subtotal).toDouble(), currency: currency)}');
     if (widget.sale.discount > 0) {
       buffer.writeln(
-          'Discount: -$currency${widget.sale.discount.toStringAsFixed(2)}');
+          'Discount: -${CurrencyFormatter.exact((widget.sale.discount).toDouble(), currency: currency)}');
     }
     if (widget.sale.taxAmount > 0) {
       buffer.writeln(
-          'Tax: +$currency${widget.sale.taxAmount.toStringAsFixed(2)}');
+          'Tax: +${CurrencyFormatter.exact((widget.sale.taxAmount).toDouble(), currency: currency)}');
       for (final entry in widget.sale.taxBreakdownMap.entries) {
         buffer.writeln(
-            '  • ${entry.key}: +$currency${entry.value.toStringAsFixed(2)}');
+            '  • ${entry.key}: +${CurrencyFormatter.exact((entry.value).toDouble(), currency: currency)}');
       }
     }
     buffer.writeln(
-        '*TOTAL PAYABLE: $currency${widget.sale.totalAmount.toStringAsFixed(2)}*');
+        '*TOTAL PAYABLE: ${CurrencyFormatter.exact((widget.sale.totalAmount).toDouble(), currency: currency)}*');
     buffer.writeln(
-        'Amount Paid: $currency${widget.sale.paidAmount.toStringAsFixed(2)}');
+        'Amount Paid: ${CurrencyFormatter.exact((widget.sale.paidAmount).toDouble(), currency: currency)}');
     if (widget.sale.dueAmount > 0) {
       buffer.writeln(
-          '*Balance Due: $currency${widget.sale.dueAmount.toStringAsFixed(2)}*');
+          '*Balance Due: ${CurrencyFormatter.exact((widget.sale.dueAmount).toDouble(), currency: currency)}*');
     }
     buffer.writeln('========================================');
     buffer.writeln('Thank you for your business.');
@@ -461,26 +462,26 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
     buffer.writeln(
         '------------------------------------------------------------------------');
     buffer.writeln(
-        'SUBTOTAL:                 $currency${widget.sale.subtotal.toStringAsFixed(2)}');
+        'SUBTOTAL:                 ${CurrencyFormatter.exact((widget.sale.subtotal).toDouble(), currency: currency)}');
     if (widget.sale.discount > 0) {
       buffer.writeln(
-          '${isPharma ? "PACK DISCOUNT:" : "DISCOUNT:     "}           -$currency${widget.sale.discount.toStringAsFixed(2)}');
+          '${isPharma ? "PACK DISCOUNT:" : "DISCOUNT:     "}           -${CurrencyFormatter.exact((widget.sale.discount).toDouble(), currency: currency)}');
     }
     if (widget.sale.taxAmount > 0) {
       buffer.writeln(
-          '${isPharma ? "ADVANCE TAX (SEC 236H):" : "TAX:                   "}  +$currency${widget.sale.taxAmount.toStringAsFixed(2)}');
+          '${isPharma ? "ADVANCE TAX (SEC 236H):" : "TAX:                   "}  +${CurrencyFormatter.exact((widget.sale.taxAmount).toDouble(), currency: currency)}');
       for (final entry in widget.sale.taxBreakdownMap.entries) {
         buffer.writeln(
-            '  ${entry.key.padRight(24)} +$currency${entry.value.toStringAsFixed(2)}');
+            '  ${entry.key.padRight(24)} +${CurrencyFormatter.exact((entry.value).toDouble(), currency: currency)}');
       }
     }
     buffer.writeln(
-        'TOTAL AMOUNT:             $currency${widget.sale.totalAmount.toStringAsFixed(2)}');
+        'TOTAL AMOUNT:             ${CurrencyFormatter.exact((widget.sale.totalAmount).toDouble(), currency: currency)}');
     buffer.writeln(
-        'PAID AMOUNT:              $currency${widget.sale.paidAmount.toStringAsFixed(2)}');
+        'PAID AMOUNT:              ${CurrencyFormatter.exact((widget.sale.paidAmount).toDouble(), currency: currency)}');
     if (widget.sale.dueAmount > 0) {
       buffer.writeln(
-          'BALANCE DUE:              $currency${widget.sale.dueAmount.toStringAsFixed(2)}');
+          'BALANCE DUE:              ${CurrencyFormatter.exact((widget.sale.dueAmount).toDouble(), currency: currency)}');
     }
     buffer.writeln(
         '========================================================================');
@@ -942,7 +943,7 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
                           subject:
                               '${widget.settings.businessName} - Invoice #${widget.sale.invoiceNo}',
                           body:
-                              'Dear ${widget.sale.customerName},\n\nPlease find attached your invoice #${widget.sale.invoiceNo} for ${widget.settings.currencySymbol}${widget.sale.totalAmount.toStringAsFixed(2)}.\n\nThank you for your business!\n${widget.settings.businessName}',
+                              'Dear ${widget.sale.customerName},\n\nPlease find attached your invoice #${widget.sale.invoiceNo} for ${CurrencyFormatter.exact((widget.sale.totalAmount).toDouble(), currency: widget.settings.currencySymbol)}.\n\nThank you for your business!\n${widget.settings.businessName}',
                         );
                         messenger.showSnackBar(
                           SnackBar(
@@ -1230,10 +1231,10 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
                     ? Text(
                         widget.sale.taxAmount > 0
                             ? (widget.sale.taxBreakdownMap.isNotEmpty
-                                ? 'Taxes (${widget.sale.taxBreakdownMap.entries.map((e) => '${e.key}: $currency${e.value.toStringAsFixed(2)}').join(' + ')}) = $currency${widget.sale.taxAmount.toStringAsFixed(2)}'
+                                ? 'Taxes (${widget.sale.taxBreakdownMap.entries.map((e) => '${e.key}: ${CurrencyFormatter.exact((e.value).toDouble(), currency: currency)}').join(' + ')}) = ${CurrencyFormatter.exact((widget.sale.taxAmount).toDouble(), currency: currency)}'
                                 : (widget.settings.isPharmacy
-                                    ? 'Advance Tax Under Section(236H)= ${(widget.sale.taxRate > 0 ? widget.sale.taxRate : widget.settings.defaultTaxRate).toStringAsFixed(2)}%    $currency${widget.sale.taxAmount.toStringAsFixed(2)}'
-                                    : 'Tax Amount: $currency${widget.sale.taxAmount.toStringAsFixed(2)}'))
+                                    ? 'Advance Tax Under Section(236H)= ${(widget.sale.taxRate > 0 ? widget.sale.taxRate : widget.settings.defaultTaxRate).toStringAsFixed(2)}%    ${CurrencyFormatter.exact((widget.sale.taxAmount).toDouble(), currency: currency)}'
+                                    : 'Tax Amount: ${CurrencyFormatter.exact((widget.sale.taxAmount).toDouble(), currency: currency)}'))
                             : 'Tax: Exempt (0.00%)',
                         style: const TextStyle(
                             fontWeight: FontWeight.bold, fontSize: 11),
@@ -1243,7 +1244,7 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
               const SizedBox(width: 12),
               if (widget.sale.shipping > 0) ...[
                 Text(
-                  'Shipping: +$currency${widget.sale.shipping.toStringAsFixed(2)}  |  ',
+                  'Shipping: +${CurrencyFormatter.exact((widget.sale.shipping).toDouble(), currency: currency)}  |  ',
                   style: const TextStyle(
                       fontWeight: FontWeight.w600,
                       fontSize: 11,
@@ -1256,7 +1257,9 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
                       style:
                           TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
                   Text(
-                    '$currency${widget.sale.totalAmount.toStringAsFixed(2)}',
+                    CurrencyFormatter.exact(
+                        (widget.sale.totalAmount).toDouble(),
+                        currency: currency),
                     style: const TextStyle(
                         fontWeight: FontWeight.w900,
                         fontSize: 13,
@@ -1302,22 +1305,31 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
                 _ledgerItem(
                   PosLocalization.tr('PREVIOUS BALANCE',
                       settings: widget.settings),
-                  '$currency${(widget.customerPreviousBalance ?? 0.0).toStringAsFixed(2)}',
+                  CurrencyFormatter.exact(
+                      ((widget.customerPreviousBalance ?? 0.0)).toDouble(),
+                      currency: currency),
                 ),
                 _ledgerItem(
                   PosLocalization.tr('CURRENT INVOICE',
                       settings: widget.settings),
-                  '$currency${widget.sale.totalAmount.toStringAsFixed(2)}',
+                  CurrencyFormatter.exact((widget.sale.totalAmount).toDouble(),
+                      currency: currency),
                 ),
                 _ledgerItem(
                   PosLocalization.tr('RECEIVED TODAY',
                       settings: widget.settings),
-                  '$currency${widget.sale.paidAmount.toStringAsFixed(2)}',
+                  CurrencyFormatter.exact((widget.sale.paidAmount).toDouble(),
+                      currency: currency),
                 ),
                 _ledgerItem(
                   PosLocalization.tr('NET CLOSING KHATA',
                       settings: widget.settings),
-                  '$currency${((widget.customerPreviousBalance ?? 0.0) + widget.sale.totalAmount - widget.sale.paidAmount).toStringAsFixed(2)}',
+                  CurrencyFormatter.exact(
+                      (((widget.customerPreviousBalance ?? 0.0) +
+                              widget.sale.totalAmount -
+                              widget.sale.paidAmount))
+                          .toDouble(),
+                      currency: currency),
                   isBoldRed: true,
                 ),
               ],
@@ -1336,15 +1348,18 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
               children: [
                 _ledgerItem(
                   'BILL AMOUNT',
-                  '$currency${widget.sale.totalAmount.toStringAsFixed(2)}',
+                  CurrencyFormatter.exact((widget.sale.totalAmount).toDouble(),
+                      currency: currency),
                 ),
                 _ledgerItem(
                   'PAID (${widget.sale.paymentMethod.toUpperCase()})',
-                  '$currency${widget.sale.paidAmount.toStringAsFixed(2)}',
+                  CurrencyFormatter.exact((widget.sale.paidAmount).toDouble(),
+                      currency: currency),
                 ),
                 _ledgerItem(
                   'BALANCE DUE',
-                  '$currency${widget.sale.dueAmount.toStringAsFixed(2)}',
+                  CurrencyFormatter.exact((widget.sale.dueAmount).toDouble(),
+                      currency: currency),
                   isBoldRed: widget.sale.dueAmount > 0,
                 ),
                 _ledgerItem(
@@ -1614,7 +1629,8 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
                         ),
                       ),
                       Text(
-                        '$currency${item.subtotal.toStringAsFixed(2)}',
+                        CurrencyFormatter.exact((item.subtotal).toDouble(),
+                            currency: currency),
                         style: TextStyle(
                             fontSize: is58mm ? 11 : 12,
                             fontWeight: FontWeight.bold),
@@ -1625,7 +1641,7 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Text(
-                        '${_formatQtyWithUnit(item.quantity, item.unitName)} x $currency${item.unitPrice.toStringAsFixed(2)}${item.bonusQuantity > 0 ? " (+${_formatQty(item.bonusQuantity)} Free)" : ""}',
+                        '${_formatQtyWithUnit(item.quantity, item.unitName)} x ${CurrencyFormatter.exact((item.unitPrice).toDouble(), currency: currency)}${item.bonusQuantity > 0 ? " (+${_formatQty(item.bonusQuantity)} Free)" : ""}',
                         style: const TextStyle(
                             fontSize: 10, color: Color(0xFF64748B)),
                       ),
@@ -1661,36 +1677,44 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
         const SizedBox(height: 8),
 
         _calcRow(
-            'Subtotal', '$currency${widget.sale.subtotal.toStringAsFixed(2)}'),
+            'Subtotal',
+            CurrencyFormatter.exact((widget.sale.subtotal).toDouble(),
+                currency: currency)),
         if (widget.sale.discount > 0)
           _calcRow(widget.settings.isPharmacy ? 'Pack Discount' : 'Discount',
-              '-$currency${widget.sale.discount.toStringAsFixed(2)}'),
+              '-${CurrencyFormatter.exact((widget.sale.discount).toDouble(), currency: currency)}'),
         if (widget.sale.shipping > 0)
           _calcRow('Shipping / Delivery',
-              '+$currency${widget.sale.shipping.toStringAsFixed(2)}'),
+              '+${CurrencyFormatter.exact((widget.sale.shipping).toDouble(), currency: currency)}'),
         if (widget.sale.taxAmount > 0) ...[
           if (widget.sale.taxBreakdownMap.isNotEmpty) ...[
             for (final entry in widget.sale.taxBreakdownMap.entries)
-              _calcRow(
-                  entry.key, '+$currency${entry.value.toStringAsFixed(2)}'),
+              _calcRow(entry.key,
+                  '+${CurrencyFormatter.exact((entry.value).toDouble(), currency: currency)}'),
           ],
           _calcRow(
               widget.settings.isPharmacy ? 'Advance Tax (236H)' : 'Total Tax',
-              '+$currency${widget.sale.taxAmount.toStringAsFixed(2)}'),
+              '+${CurrencyFormatter.exact((widget.sale.taxAmount).toDouble(), currency: currency)}'),
         ],
 
         const SizedBox(height: 6),
         _dottedDivider(),
         const SizedBox(height: 6),
 
-        _calcRow('TOTAL PAYABLE',
-            '$currency${widget.sale.totalAmount.toStringAsFixed(2)}',
+        _calcRow(
+            'TOTAL PAYABLE',
+            CurrencyFormatter.exact((widget.sale.totalAmount).toDouble(),
+                currency: currency),
             isBold: true),
-        _calcRow('Amount Paid',
-            '$currency${widget.sale.paidAmount.toStringAsFixed(2)}'),
+        _calcRow(
+            'Amount Paid',
+            CurrencyFormatter.exact((widget.sale.paidAmount).toDouble(),
+                currency: currency)),
         if (widget.sale.dueAmount > 0)
-          _calcRow('Balance Due',
-              '$currency${widget.sale.dueAmount.toStringAsFixed(2)}',
+          _calcRow(
+              'Balance Due',
+              CurrencyFormatter.exact((widget.sale.dueAmount).toDouble(),
+                  currency: currency),
               isBold: true),
 
         if (widget.settings.isPharmacy) ...[

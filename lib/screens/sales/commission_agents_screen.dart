@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../models/models.dart';
 import '../../services/database_service.dart';
 import '../../services/localization_service.dart';
+import '../../utils/currency_formatter.dart';
 
 /// Step 6.4: Commission Agents Directory & Live Sales Commission Report.
 class CommissionAgentsScreen extends StatefulWidget {
@@ -227,7 +228,8 @@ class _CommissionAgentsScreenState extends State<CommissionAgentsScreen> {
                 const SizedBox(width: 12),
                 _chip(
                     'Total Commission Earned',
-                    '$cur${totalEarned.toStringAsFixed(2)}',
+                    CurrencyFormatter.exact((totalEarned).toDouble(),
+                        currency: cur),
                     const Color(0xFF10B981),
                     cardBg,
                     borderColor),
@@ -299,7 +301,7 @@ class _CommissionAgentsScreenState extends State<CommissionAgentsScreen> {
                                   ],
                                 ),
                                 subtitle: Text(
-                                  'Invoices: ${r['saleCount']} • Sales: $cur${((r['totalSales'] as double?) ?? 0.0).toStringAsFixed(2)} • Earned: $cur${((r['totalCommission'] as double?) ?? 0.0).toStringAsFixed(2)}',
+                                  'Invoices: ${r['saleCount']} • Sales: ${CurrencyFormatter.exact((((r['totalSales'] as double?) ?? 0.0)).toDouble(), currency: cur)} • Earned: ${CurrencyFormatter.exact((((r['totalCommission'] as double?) ?? 0.0)).toDouble(), currency: cur)}',
                                   style: const TextStyle(fontSize: 12),
                                 ),
                                 trailing: Row(

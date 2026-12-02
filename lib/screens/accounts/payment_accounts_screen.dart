@@ -8,6 +8,7 @@ import '../../services/localization_service.dart';
 import '../../utils/input_validators.dart';
 import '../../widgets/searchable_select_dialog.dart';
 import '../../widgets/smart_menu_dropdown.dart';
+import '../../utils/currency_formatter.dart';
 
 class PaymentAccountsScreen extends StatefulWidget {
   final BusinessSettings settings;
@@ -514,7 +515,7 @@ class _PaymentAccountsScreenState extends State<PaymentAccountsScreen>
                           selectedItem: fromAcc,
                           items: _accounts,
                           labelBuilder: (a) =>
-                              '${a.name} ($currency${a.currentBalance.toStringAsFixed(2)})',
+                              '${a.name} (${CurrencyFormatter.exact((a.currentBalance).toDouble(), currency: currency)})',
                           subtitleBuilder: (a) => a.accountType.isNotEmpty
                               ? a.accountType.toUpperCase()
                               : null,
@@ -532,7 +533,7 @@ class _PaymentAccountsScreenState extends State<PaymentAccountsScreen>
                           selectedItem: toAcc,
                           items: _accounts,
                           labelBuilder: (a) =>
-                              '${a.name} ($currency${a.currentBalance.toStringAsFixed(2)})',
+                              '${a.name} (${CurrencyFormatter.exact((a.currentBalance).toDouble(), currency: currency)})',
                           subtitleBuilder: (a) => a.accountType.isNotEmpty
                               ? a.accountType.toUpperCase()
                               : null,
@@ -678,7 +679,7 @@ class _PaymentAccountsScreenState extends State<PaymentAccountsScreen>
                                       AppToast.of(context).showSnackBar(
                                         SnackBar(
                                           content: Text(
-                                              'Transferred $currency${amount.toStringAsFixed(2)} from ${fromAcc.name} to ${toAcc.name}!'),
+                                              'Transferred ${CurrencyFormatter.exact((amount).toDouble(), currency: currency)} from ${fromAcc.name} to ${toAcc.name}!'),
                                           backgroundColor:
                                               const Color(0xFF10B981),
                                         ),
@@ -765,7 +766,7 @@ class _PaymentAccountsScreenState extends State<PaymentAccountsScreen>
                                       color: Color(0xFF0F172A))),
                               const SizedBox(height: 2),
                               Text(
-                                  'Current Balance: $currency${acc.currentBalance.toStringAsFixed(2)}',
+                                  'Current Balance: ${CurrencyFormatter.exact((acc.currentBalance).toDouble(), currency: currency)}',
                                   style: const TextStyle(
                                       fontSize: 12, color: Color(0xFF64748B))),
                             ],
@@ -929,7 +930,7 @@ class _PaymentAccountsScreenState extends State<PaymentAccountsScreen>
                                       AppToast.of(context).showSnackBar(
                                         SnackBar(
                                           content: Text(
-                                              'Deposited $currency${amt.toStringAsFixed(2)} into ${acc.name}!'),
+                                              'Deposited ${CurrencyFormatter.exact((amt).toDouble(), currency: currency)} into ${acc.name}!'),
                                           backgroundColor:
                                               const Color(0xFF10B981),
                                         ),
@@ -965,8 +966,8 @@ class _PaymentAccountsScreenState extends State<PaymentAccountsScreen>
         title: Text(PosLocalization.tr('Reverse & Delete Fund Transfer?')),
         content: Text(
           'Are you sure you want to reverse transfer ${t.refNo}?\n\n'
-          'This will restore $currency${t.amount.toStringAsFixed(2)} back to "${t.fromAccountName}" and '
-          'deduct $currency${t.amount.toStringAsFixed(2)} from "${t.toAccountName}".',
+          'This will restore ${CurrencyFormatter.exact((t.amount).toDouble(), currency: currency)} back to "${t.fromAccountName}" and '
+          'deduct ${CurrencyFormatter.exact((t.amount).toDouble(), currency: currency)} from "${t.toAccountName}".',
         ),
         actions: [
           TextButton(
@@ -1093,7 +1094,8 @@ class _PaymentAccountsScreenState extends State<PaymentAccountsScreen>
               children: [
                 _mini(
                     'Total Liquid Assets',
-                    '$currency${totalFunds.toStringAsFixed(2)}',
+                    CurrencyFormatter.exact((totalFunds).toDouble(),
+                        currency: currency),
                     const Color(0xFF4F46E5)),
                 const SizedBox(width: 14),
                 _mini('Active Accounts', '${_accounts.length}',
@@ -1230,11 +1232,15 @@ class _PaymentAccountsScreenState extends State<PaymentAccountsScreen>
                                             style:
                                                 const TextStyle(fontSize: 12))),
                                         DataCell(Text(
-                                            '$currency${a.openingBalance.toStringAsFixed(2)}',
+                                            CurrencyFormatter.exact(
+                                                (a.openingBalance).toDouble(),
+                                                currency: currency),
                                             style:
                                                 const TextStyle(fontSize: 12))),
                                         DataCell(Text(
-                                          '$currency${a.currentBalance.toStringAsFixed(2)}',
+                                          CurrencyFormatter.exact(
+                                              (a.currentBalance).toDouble(),
+                                              currency: currency),
                                           style: const TextStyle(
                                               fontWeight: FontWeight.w900,
                                               color: Color(0xFF0F172A),
@@ -1425,7 +1431,9 @@ class _PaymentAccountsScreenState extends State<PaymentAccountsScreen>
                                                 color: Colors.green,
                                                 fontWeight: FontWeight.w600))),
                                         DataCell(Text(
-                                            '$currency${t.amount.toStringAsFixed(2)}',
+                                            CurrencyFormatter.exact(
+                                                (t.amount).toDouble(),
+                                                currency: currency),
                                             style: const TextStyle(
                                                 fontWeight: FontWeight.w900))),
                                         DataCell(Text(

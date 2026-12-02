@@ -7,6 +7,7 @@ import '../../services/pdf_export_service.dart';
 import '../../services/thermal_printer_service.dart';
 import '../../widgets/universal_print_preview_dialog.dart';
 import '../../services/localization_service.dart';
+import '../../utils/currency_formatter.dart';
 
 // ==========================================
 // 1. KITCHEN ORDER TICKET (KOT) DIALOG
@@ -334,41 +335,51 @@ class RegisterReportDialog extends StatelessWidget {
               // Breakdown
               _amountRow(
                   'Opening Cash Float:',
-                  '$currency${register.openingAmount.toStringAsFixed(2)}',
+                  CurrencyFormatter.exact((register.openingAmount).toDouble(),
+                      currency: currency),
                   isDark),
               _amountRow(
                   'Total Cash Sales:',
-                  '$currency${register.totalSalesCash.toStringAsFixed(2)}',
+                  CurrencyFormatter.exact((register.totalSalesCash).toDouble(),
+                      currency: currency),
                   isDark),
               _amountRow(
                   'Total Card Sales:',
-                  '$currency${register.totalSalesCard.toStringAsFixed(2)}',
+                  CurrencyFormatter.exact((register.totalSalesCard).toDouble(),
+                      currency: currency),
                   isDark),
               _amountRow(
                   'Other / Bank Sales:',
-                  '$currency${register.totalSalesOther.toStringAsFixed(2)}',
+                  CurrencyFormatter.exact((register.totalSalesOther).toDouble(),
+                      currency: currency),
                   isDark),
               if (register.totalCashIn > 0)
                 _amountRow(
                     'Cash In (Float Top-up):',
-                    '+$currency${register.totalCashIn.toStringAsFixed(2)}',
+                    '+${CurrencyFormatter.exact((register.totalCashIn).toDouble(), currency: currency)}',
                     isDark),
               if (register.totalCashOut > 0)
                 _amountRow(
                     'Cash Out (Safe Drop):',
-                    '-$currency${register.totalCashOut.toStringAsFixed(2)}',
+                    '-${CurrencyFormatter.exact((register.totalCashOut).toDouble(), currency: currency)}',
                     isDark),
               const Divider(height: 16),
 
               _amountRow(
                 'NET REGISTER SALES:',
-                '$currency${(register.totalSalesCash + register.totalSalesCard + register.totalSalesOther).toStringAsFixed(2)}',
+                CurrencyFormatter.exact(
+                    ((register.totalSalesCash +
+                            register.totalSalesCard +
+                            register.totalSalesOther))
+                        .toDouble(),
+                    currency: currency),
                 isDark,
                 isBold: true,
               ),
               _amountRow(
                 'EXPECTED CASH IN DRAWER:',
-                '$currency${expectedCash.toStringAsFixed(2)}',
+                CurrencyFormatter.exact((expectedCash).toDouble(),
+                    currency: currency),
                 isDark,
                 isBold: true,
               ),
@@ -377,7 +388,8 @@ class RegisterReportDialog extends StatelessWidget {
                 const SizedBox(height: 8),
                 _amountRow(
                   'ACTUAL COUNTED CASH:',
-                  '$currency${actual.toStringAsFixed(2)}',
+                  CurrencyFormatter.exact((actual).toDouble(),
+                      currency: currency),
                   isDark,
                   isBold: true,
                 ),
@@ -415,7 +427,10 @@ class RegisterReportDialog extends StatelessWidget {
                           Text(
                             isBalanced
                                 ? '$currency 0.00'
-                                : '$currency${(discrepancyPaisa.abs() / 100.0).toStringAsFixed(2)}',
+                                : CurrencyFormatter.exact(
+                                    ((discrepancyPaisa.abs() / 100.0))
+                                        .toDouble(),
+                                    currency: currency),
                             style: TextStyle(
                               fontWeight: FontWeight.w900,
                               fontSize: 14,
@@ -467,33 +482,44 @@ class RegisterReportDialog extends StatelessWidget {
                           ['Shift Opened', register.openedAt],
                           [
                             'Opening Cash Float',
-                            '$currency${register.openingAmount.toStringAsFixed(2)}'
+                            CurrencyFormatter.exact(
+                                (register.openingAmount).toDouble(),
+                                currency: currency)
                           ],
                           [
                             'Net Cash Sales',
-                            '$currency${register.totalSalesCash.toStringAsFixed(2)}'
+                            CurrencyFormatter.exact(
+                                (register.totalSalesCash).toDouble(),
+                                currency: currency)
                           ],
                           [
                             'Card Sales',
-                            '$currency${register.totalSalesCard.toStringAsFixed(2)}'
+                            CurrencyFormatter.exact(
+                                (register.totalSalesCard).toDouble(),
+                                currency: currency)
                           ],
                           [
                             'Other / Bank Sales',
-                            '$currency${register.totalSalesOther.toStringAsFixed(2)}'
+                            CurrencyFormatter.exact(
+                                (register.totalSalesOther).toDouble(),
+                                currency: currency)
                           ],
                           [
                             'Expected Drawer Cash',
-                            '$currency${expectedCash.toStringAsFixed(2)}'
+                            CurrencyFormatter.exact((expectedCash).toDouble(),
+                                currency: currency)
                           ],
                           if (isZReport)
                             [
                               'Actual Counted Cash',
-                              '$currency${actual.toStringAsFixed(2)}'
+                              CurrencyFormatter.exact((actual).toDouble(),
+                                  currency: currency)
                             ],
                           if (isZReport)
                             [
                               'Variance / Discrepancy',
-                              '$currency${discrepancy.toStringAsFixed(2)}'
+                              CurrencyFormatter.exact((discrepancy).toDouble(),
+                                  currency: currency)
                             ],
                         ];
                         final plainText = StringBuffer()
@@ -950,7 +976,7 @@ class _SolarBundleDialogState extends State<SolarBundleDialog> {
                                 crossAxisAlignment: CrossAxisAlignment.end,
                                 children: [
                                   Text(
-                                    '$currency${(pkg['price'] as double).toStringAsFixed(0)}',
+                                    '$currency ${CurrencyFormatter.count(((pkg['price'] as double)).round())}',
                                     style: const TextStyle(
                                       fontWeight: FontWeight.w900,
                                       fontSize: 18,

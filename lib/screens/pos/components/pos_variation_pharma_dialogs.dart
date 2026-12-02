@@ -5,6 +5,7 @@ import '../../../models/models.dart';
 import '../../../services/database_service.dart';
 import '../../../widgets/product_thumbnail.dart';
 import '../../../widgets/universal_print_preview_dialog.dart';
+import '../../../utils/currency_formatter.dart';
 
 /// Controlled-drug prescription / DRAP register dialogs, variation picker,
 /// and FEFO batch selector modals for PosTerminalScreen.
@@ -607,7 +608,8 @@ class PosVariationPharmaDialogs {
                             borderRadius: BorderRadius.circular(8),
                           ),
                           child: Text(
-                            '$currency ${v.sellingPrice.toStringAsFixed(2)}',
+                            CurrencyFormatter.exact((v.sellingPrice).toDouble(),
+                                currency: currency),
                             style: const TextStyle(
                               fontWeight: FontWeight.w900,
                               fontSize: 13,
@@ -842,7 +844,8 @@ class PosVariationPharmaDialogs {
                         ),
                         if (b.sellingPrice > 0)
                           Text(
-                            '$currency${b.sellingPrice.toStringAsFixed(2)}',
+                            CurrencyFormatter.exact((b.sellingPrice).toDouble(),
+                                currency: currency),
                             style: const TextStyle(
                               fontSize: 14,
                               fontWeight: FontWeight.bold,

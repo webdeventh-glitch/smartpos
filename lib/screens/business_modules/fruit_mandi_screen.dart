@@ -6,6 +6,7 @@ import '../../services/database_service.dart';
 import '../../services/pdf_export_service.dart';
 import '../../widgets/universal_print_preview_dialog.dart';
 import '../../services/localization_service.dart';
+import '../../utils/currency_formatter.dart';
 
 class FruitMandiScreen extends StatefulWidget {
   final BusinessSettings settings;
@@ -123,12 +124,12 @@ class _FruitMandiScreenState extends State<FruitMandiScreen>
       <p><strong>Zamindar:</strong> $zamindar<br>
       <strong>Buyer:</strong> $buyer<br>
       <strong>Commodity:</strong> $item (${a['naga']} $unitType)<br>
-      <strong>Weight:</strong> ${(a['grossWeight'] as num).toStringAsFixed(1)} kg (${(a['netWeightMuns'] as num).toStringAsFixed(2)} Muns @ $currency${(a['ratePerMun'] as num).toStringAsFixed(0)}/Mun)</p>
+      <strong>Weight:</strong> ${(a['grossWeight'] as num).toStringAsFixed(1)} kg (${(a['netWeightMuns'] as num).toStringAsFixed(2)} Muns @ $currency ${CurrencyFormatter.count(((a['ratePerMun'] as num)).round())}/Mun)</p>
       <table border="1" cellspacing="0" cellpadding="6" width="100%">
-        <tr><td>Gross Boli Total</td><td align="right">$currency${gross.toStringAsFixed(0)}</td></tr>
-        <tr><td>Arhat Commission (${a['commissionPct']}%)</td><td align="right">-$currency${comm.toStringAsFixed(0)}</td></tr>
-        <tr><td>Mazdoori / Unloading</td><td align="right">-$currency${maz.toStringAsFixed(0)}</td></tr>
-        <tr><th>Net Payable to Zamindar</th><th align="right">$currency${net.toStringAsFixed(0)}</th></tr>
+        <tr><td>Gross Boli Total</td><td align="right">$currency ${CurrencyFormatter.count((gross).round())}</td></tr>
+        <tr><td>Arhat Commission (${a['commissionPct']}%)</td><td align="right">-$currency ${CurrencyFormatter.count((comm).round())}</td></tr>
+        <tr><td>Mazdoori / Unloading</td><td align="right">-$currency ${CurrencyFormatter.count((maz).round())}</td></tr>
+        <tr><th>Net Payable to Zamindar</th><th align="right">$currency ${CurrencyFormatter.count((net).round())}</th></tr>
       </table>
     ''';
     showDialog(
@@ -146,7 +147,7 @@ class _FruitMandiScreenState extends State<FruitMandiScreen>
             [
               'Commodity',
               '${a['item']} (${a['naga']} ${a['unitType']})',
-              '$currency${gross.toStringAsFixed(0)}'
+              '$currency ${CurrencyFormatter.count((gross).round())}'
             ],
             [
               'Weight',
@@ -156,17 +157,17 @@ class _FruitMandiScreenState extends State<FruitMandiScreen>
             [
               'Arhat Commission',
               '${a['commissionPct']}%',
-              '-$currency${comm.toStringAsFixed(0)}'
+              '-$currency ${CurrencyFormatter.count((comm).round())}'
             ],
             [
               'Mazdoori',
               'Unloading & Labor',
-              '-$currency${maz.toStringAsFixed(0)}'
+              '-$currency ${CurrencyFormatter.count((maz).round())}'
             ],
             [
               'Net Zamindar Payable',
               '${a['status']}',
-              '$currency${net.toStringAsFixed(0)}'
+              '$currency ${CurrencyFormatter.count((net).round())}'
             ],
           ],
           settings: widget.settings,
@@ -557,7 +558,7 @@ class _FruitMandiScreenState extends State<FruitMandiScreen>
                                 ],
                               ),
                               Text(
-                                'Gross: $currency${(a['grossTotal'] as double).toStringAsFixed(0)}',
+                                'Gross: $currency ${CurrencyFormatter.count(((a['grossTotal'] as double)).round())}',
                                 style: const TextStyle(
                                     fontWeight: FontWeight.w900,
                                     fontSize: 16,
@@ -593,7 +594,7 @@ class _FruitMandiScreenState extends State<FruitMandiScreen>
                           ),
                           const SizedBox(height: 8),
                           Text(
-                            'Weight: ${(a['grossWeight'] as double).toStringAsFixed(0)} kg = ${(a['netWeightMuns'] as double).toStringAsFixed(2)} Muns  •  Rate: $currency${(a['ratePerMun'] as double).toStringAsFixed(0)} / Mun  •  ${a['naga']} ${a['unitType']}',
+                            'Weight: ${(a['grossWeight'] as double).toStringAsFixed(0)} kg = ${(a['netWeightMuns'] as double).toStringAsFixed(2)} Muns  •  Rate: $currency ${CurrencyFormatter.count(((a['ratePerMun'] as double)).round())} / Mun  •  ${a['naga']} ${a['unitType']}',
                             style: TextStyle(
                                 fontSize: 12,
                                 color: isDark
@@ -607,7 +608,7 @@ class _FruitMandiScreenState extends State<FruitMandiScreen>
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
                               Text(
-                                'Deductions: Commission (${a['commissionPct']}%) = $currency${(a['commissionAmount'] as double).toStringAsFixed(0)} | Mazdoori: $currency${(a['mazdoori'] as double).toStringAsFixed(0)}',
+                                'Deductions: Commission (${a['commissionPct']}%) = $currency ${CurrencyFormatter.count(((a['commissionAmount'] as double)).round())} | Mazdoori: $currency ${CurrencyFormatter.count(((a['mazdoori'] as double)).round())}',
                                 style: TextStyle(
                                     fontSize: 11,
                                     color: isDark
@@ -617,7 +618,7 @@ class _FruitMandiScreenState extends State<FruitMandiScreen>
                               Row(
                                 children: [
                                   Text(
-                                    'Net to Zamindar: $currency${(a['netZamindarPayable'] as double).toStringAsFixed(0)}',
+                                    'Net to Zamindar: $currency ${CurrencyFormatter.count(((a['netZamindarPayable'] as double)).round())}',
                                     style: const TextStyle(
                                         fontWeight: FontWeight.w900,
                                         color: Color(0xFF16A34A),
@@ -703,7 +704,7 @@ class _FruitMandiScreenState extends State<FruitMandiScreen>
                                   ),
                                   const SizedBox(height: 4),
                                   Text(
-                                    'Gross: $currency${gross.toStringAsFixed(0)}  •  Arhat (${a['commissionPct']}%): -$currency${comm.toStringAsFixed(0)}  •  Mazdoori: -$currency${maz.toStringAsFixed(0)}',
+                                    'Gross: $currency ${CurrencyFormatter.count((gross).round())}  •  Arhat (${a['commissionPct']}%): -$currency ${CurrencyFormatter.count((comm).round())}  •  Mazdoori: -$currency ${CurrencyFormatter.count((maz).round())}',
                                     style: TextStyle(
                                       fontSize: 12,
                                       color: isDark
@@ -717,7 +718,7 @@ class _FruitMandiScreenState extends State<FruitMandiScreen>
                             Row(
                               children: [
                                 Text(
-                                  '$currency${net.toStringAsFixed(0)}',
+                                  '$currency ${CurrencyFormatter.count((net).round())}',
                                   style: const TextStyle(
                                     fontWeight: FontWeight.w900,
                                     fontSize: 15,

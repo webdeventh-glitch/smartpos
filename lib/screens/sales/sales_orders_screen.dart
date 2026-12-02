@@ -8,6 +8,7 @@ import '../../widgets/data_table_pagination_bar.dart';
 import '../../widgets/searchable_select_dialog.dart';
 import '../../widgets/smart_menu_dropdown.dart';
 import '../../services/localization_service.dart';
+import '../../utils/currency_formatter.dart';
 
 /// Step 6.1: Sales Orders Management Screen (Ordered -> Partial -> Completed).
 class SalesOrdersScreen extends StatefulWidget {
@@ -302,7 +303,7 @@ class _SalesOrdersScreenState extends State<SalesOrdersScreen> {
                                       fontSize: 12,
                                       fontWeight: FontWeight.w600)),
                               subtitle: Text(
-                                  '${q.toStringAsFixed(2)} x $cur${p.toStringAsFixed(2)} = $cur${(q * p).toStringAsFixed(2)}',
+                                  '${q.toStringAsFixed(2)} x ${CurrencyFormatter.exact((p).toDouble(), currency: cur)} = ${CurrencyFormatter.exact(((q * p)).toDouble(), currency: cur)}',
                                   style: const TextStyle(fontSize: 11)),
                               trailing: IconButton(
                                 icon: const Icon(Icons.delete_outline,
@@ -329,7 +330,7 @@ class _SalesOrdersScreenState extends State<SalesOrdersScreen> {
                       mainAxisAlignment: MainAxisAlignment.end,
                       children: [
                         Text(
-                          'Order Total: $cur${total.toStringAsFixed(2)}',
+                          'Order Total: ${CurrencyFormatter.exact((total).toDouble(), currency: cur)}',
                           style: const TextStyle(
                               fontSize: 14,
                               fontWeight: FontWeight.bold,
@@ -638,7 +639,7 @@ class _SalesOrdersScreenState extends State<SalesOrdersScreen> {
                                 decimal: true),
                             decoration: InputDecoration(
                               labelText:
-                                  'Paid ($cur${planned.toStringAsFixed(2)})',
+                                  'Paid (${CurrencyFormatter.exact((planned).toDouble(), currency: cur)})',
                               isDense: true,
                               border: const OutlineInputBorder(),
                             ),
@@ -711,7 +712,7 @@ class _SalesOrdersScreenState extends State<SalesOrdersScreen> {
                 icon: const Icon(Icons.check_circle_outline, size: 16),
                 label: Text(converting
                     ? 'Converting...'
-                    : 'Create Invoice ($cur${planned.toStringAsFixed(2)})'),
+                    : 'Create Invoice (${CurrencyFormatter.exact((planned).toDouble(), currency: cur)})'),
                 onPressed: converting
                     ? null
                     : () async {
@@ -829,7 +830,10 @@ class _SalesOrdersScreenState extends State<SalesOrdersScreen> {
                 const SizedBox(width: 12),
                 _kpiCard(
                   'Pending Order Value',
-                  '$cur${((_summary['totalAmount'] as num?)?.toDouble() ?? 0.0).toStringAsFixed(2)}',
+                  CurrencyFormatter.exact(
+                      (((_summary['totalAmount'] as num?)?.toDouble() ?? 0.0))
+                          .toDouble(),
+                      currency: cur),
                   const Color(0xFFF59E0B),
                   cardBg,
                   borderColor,
@@ -954,7 +958,9 @@ class _SalesOrdersScreenState extends State<SalesOrdersScreen> {
                                         mainAxisSize: MainAxisSize.min,
                                         children: [
                                           Text(
-                                            '$cur${order.totalAmount.toStringAsFixed(2)}',
+                                            CurrencyFormatter.exact(
+                                                (order.totalAmount).toDouble(),
+                                                currency: cur),
                                             style: const TextStyle(
                                                 fontWeight: FontWeight.w800,
                                                 fontSize: 14),
