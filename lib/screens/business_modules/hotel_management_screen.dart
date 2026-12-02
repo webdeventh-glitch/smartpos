@@ -60,101 +60,113 @@ class _HotelManagementScreenState extends State<HotelManagementScreen> {
     final typeCtrl = TextEditingController(text: 'Executive Deluxe');
     final floorCtrl = TextEditingController(text: '1st Floor');
     final rateCtrl = TextEditingController(text: '7500');
+    String? roomError;
 
     showDialog(
       context: context,
-      builder: (ctx) {
-        final isDark = Theme.of(context).brightness == Brightness.dark;
-        return AlertDialog(
-          backgroundColor: isDark ? const Color(0xFF1E293B) : Colors.white,
-          title: Text(
-            PosLocalization.tr('Add New Room to Hotel',
-                settings: widget.settings),
-            style: TextStyle(
-              color: isDark ? Colors.white : const Color(0xFF0F172A),
-              fontWeight: FontWeight.bold,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDlgState) {
+          final isDark = Theme.of(context).brightness == Brightness.dark;
+          return AlertDialog(
+            backgroundColor: isDark ? const Color(0xFF1E293B) : Colors.white,
+            title: Text(
+              PosLocalization.tr('Add New Room to Hotel',
+                  settings: widget.settings),
+              style: TextStyle(
+                color: isDark ? Colors.white : const Color(0xFF0F172A),
+                fontWeight: FontWeight.bold,
+              ),
             ),
-          ),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: roomNoCtrl,
-                style: TextStyle(
-                    color: isDark ? Colors.white : const Color(0xFF0F172A)),
-                decoration: InputDecoration(
-                  labelText: PosLocalization.tr('Room Number (e.g. 301)*',
-                      settings: widget.settings),
-                  labelStyle: TextStyle(
-                      color: isDark
-                          ? const Color(0xFF94A3B8)
-                          : const Color(0xFF64748B)),
-                ),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: typeCtrl,
-                style: TextStyle(
-                    color: isDark ? Colors.white : const Color(0xFF0F172A)),
-                decoration: InputDecoration(
-                  labelText: PosLocalization.tr('Room Category / Type',
-                      settings: widget.settings),
-                  labelStyle: TextStyle(
-                      color: isDark
-                          ? const Color(0xFF94A3B8)
-                          : const Color(0xFF64748B)),
-                ),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: floorCtrl,
-                style: TextStyle(
-                    color: isDark ? Colors.white : const Color(0xFF0F172A)),
-                decoration: InputDecoration(
-                  labelText: PosLocalization.tr(
-                      'Floor Location (e.g. 3rd Floor)',
-                      settings: widget.settings),
-                  labelStyle: TextStyle(
-                      color: isDark
-                          ? const Color(0xFF94A3B8)
-                          : const Color(0xFF64748B)),
-                ),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: rateCtrl,
-                keyboardType: TextInputType.number,
-                style: TextStyle(
-                    color: isDark ? Colors.white : const Color(0xFF0F172A)),
-                decoration: InputDecoration(
-                  labelText: PosLocalization.trParams(
-                      'Nightly Rate ({currency})',
-                      {'currency': widget.settings.currencySymbol},
-                      settings: widget.settings),
-                  labelStyle: TextStyle(
-                      color: isDark
-                          ? const Color(0xFF94A3B8)
-                          : const Color(0xFF64748B)),
-                ),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: Text(
-                  PosLocalization.tr('Cancel', settings: widget.settings),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: roomNoCtrl,
+                  autofocus: true,
+                  onChanged: (_) {
+                    if (roomError != null) {
+                      setDlgState(() => roomError = null);
+                    }
+                  },
                   style: TextStyle(
-                      color: isDark
-                          ? const Color(0xFF94A3B8)
-                          : const Color(0xFF64748B))),
+                      color: isDark ? Colors.white : const Color(0xFF0F172A)),
+                  decoration: InputDecoration(
+                    labelText: PosLocalization.tr('Room Number (e.g. 301)*',
+                        settings: widget.settings),
+                    errorText: roomError,
+                    labelStyle: TextStyle(
+                        color: isDark
+                            ? const Color(0xFF94A3B8)
+                            : const Color(0xFF64748B)),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: typeCtrl,
+                  style: TextStyle(
+                      color: isDark ? Colors.white : const Color(0xFF0F172A)),
+                  decoration: InputDecoration(
+                    labelText: PosLocalization.tr('Room Category / Type',
+                        settings: widget.settings),
+                    labelStyle: TextStyle(
+                        color: isDark
+                            ? const Color(0xFF94A3B8)
+                            : const Color(0xFF64748B)),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: floorCtrl,
+                  style: TextStyle(
+                      color: isDark ? Colors.white : const Color(0xFF0F172A)),
+                  decoration: InputDecoration(
+                    labelText: PosLocalization.tr(
+                        'Floor Location (e.g. 3rd Floor)',
+                        settings: widget.settings),
+                    labelStyle: TextStyle(
+                        color: isDark
+                            ? const Color(0xFF94A3B8)
+                            : const Color(0xFF64748B)),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: rateCtrl,
+                  keyboardType: TextInputType.number,
+                  style: TextStyle(
+                      color: isDark ? Colors.white : const Color(0xFF0F172A)),
+                  decoration: InputDecoration(
+                    labelText: PosLocalization.trParams(
+                        'Nightly Rate ({currency})',
+                        {'currency': widget.settings.currencySymbol},
+                        settings: widget.settings),
+                    labelStyle: TextStyle(
+                        color: isDark
+                            ? const Color(0xFF94A3B8)
+                            : const Color(0xFF64748B)),
+                  ),
+                ),
+              ],
             ),
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF3B82F6),
-                  foregroundColor: Colors.white),
-              onPressed: () async {
-                if (roomNoCtrl.text.trim().isNotEmpty) {
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: Text(
+                    PosLocalization.tr('Cancel', settings: widget.settings),
+                    style: TextStyle(
+                        color: isDark
+                            ? const Color(0xFF94A3B8)
+                            : const Color(0xFF64748B))),
+              ),
+              ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF3B82F6),
+                    foregroundColor: Colors.white),
+                onPressed: () async {
+                  if (roomNoCtrl.text.trim().isEmpty) {
+                    setDlgState(() => roomError = 'Room number is required');
+                    return;
+                  }
                   final db = await DatabaseService.initialize();
                   await db.addHotelRoom({
                     'room': roomNoCtrl.text.trim(),
@@ -169,14 +181,14 @@ class _HotelManagementScreenState extends State<HotelManagementScreen> {
                   });
                   if (ctx.mounted) Navigator.pop(ctx);
                   _loadRooms();
-                }
-              },
-              child: Text(
-                  PosLocalization.tr('Add Room', settings: widget.settings)),
-            ),
-          ],
-        );
-      },
+                },
+                child: Text(
+                    PosLocalization.tr('Add Room', settings: widget.settings)),
+              ),
+            ],
+          );
+        },
+      ),
     );
   }
 

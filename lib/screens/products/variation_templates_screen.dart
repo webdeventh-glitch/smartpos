@@ -1,6 +1,5 @@
 import 'dart:math';
 import 'package:flutter/material.dart';
-import '../../widgets/app_toast.dart';
 import '../../models/models.dart';
 import '../../services/database_service.dart';
 import '../../services/localization_service.dart';
@@ -44,6 +43,8 @@ class _VariationTemplatesScreenState extends State<VariationTemplatesScreen> {
     final nameCtrl = TextEditingController(text: toEdit?.name ?? '');
     final valCtrl = TextEditingController();
     List<String> values = List.from(toEdit?.values ?? []);
+    String? nameError;
+    String? valuesError;
 
     showDialog(
       context: context,
@@ -98,13 +99,20 @@ class _VariationTemplatesScreenState extends State<VariationTemplatesScreen> {
                     const SizedBox(height: 6),
                     TextField(
                       controller: nameCtrl,
+                      autofocus: true,
+                      onChanged: (_) {
+                        if (nameError != null) {
+                          setDlgState(() => nameError = null);
+                        }
+                      },
                       style: TextStyle(
                           color:
                               isDark ? Colors.white : const Color(0xFF0F172A)),
                       decoration: _inputDeco(
-                          PosLocalization.tr('e.g. Size',
-                              settings: widget.settings),
-                          isDark: isDark),
+                              PosLocalization.tr('e.g. Size',
+                                  settings: widget.settings),
+                              isDark: isDark)
+                          .copyWith(errorText: nameError),
                     ),
                     const SizedBox(height: 16),
                     _fieldLabel(
@@ -114,23 +122,42 @@ class _VariationTemplatesScreenState extends State<VariationTemplatesScreen> {
                         isDark: isDark),
                     const SizedBox(height: 6),
                     Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Expanded(
                           child: TextField(
                             controller: valCtrl,
+                            onChanged: (_) {
+                              if (valuesError != null) {
+                                setDlgState(() => valuesError = null);
+                              }
+                            },
                             style: TextStyle(
                                 color: isDark
                                     ? Colors.white
                                     : const Color(0xFF0F172A)),
                             decoration: _inputDeco(
-                                PosLocalization.tr('Type a value and click Add',
-                                    settings: widget.settings),
-                                isDark: isDark),
+                                    PosLocalization.tr(
+                                        'Type a value and click Add',
+                                        settings: widget.settings),
+                                    isDark: isDark)
+                                .copyWith(errorText: valuesError),
                             onSubmitted: (text) {
                               final val = text.trim();
-                              if (val.isNotEmpty && !values.contains(val)) {
-                                setDlgState(() => values.add(val));
+                              if (val.isEmpty) {
+                                setDlgState(() =>
+                                    valuesError = 'Enter a variation value');
+                                return;
+                              }
+                              if (!values.contains(val)) {
+                                setDlgState(() {
+                                  values.add(val);
+                                  valuesError = null;
+                                });
                                 valCtrl.clear();
+                              } else {
+                                setDlgState(
+                                    () => valuesError = 'Value already added');
                               }
                             },
                           ),
@@ -155,9 +182,20 @@ class _VariationTemplatesScreenState extends State<VariationTemplatesScreen> {
                               settings: widget.settings)),
                           onPressed: () {
                             final val = valCtrl.text.trim();
-                            if (val.isNotEmpty && !values.contains(val)) {
-                              setDlgState(() => values.add(val));
+                            if (val.isEmpty) {
+                              setDlgState(() =>
+                                  valuesError = 'Enter a variation value');
+                              return;
+                            }
+                            if (!values.contains(val)) {
+                              setDlgState(() {
+                                values.add(val);
+                                valuesError = null;
+                              });
                               valCtrl.clear();
+                            } else {
+                              setDlgState(
+                                  () => valuesError = 'Value already added');
                             }
                           },
                         ),
@@ -249,20 +287,21 @@ class _VariationTemplatesScreenState extends State<VariationTemplatesScreen> {
                           ),
                           onPressed: () async {
                             final name = nameCtrl.text.trim();
-                            if (name.isEmpty) {
-                              AppToast.of(context).showSnackBar(
-                                const SnackBar(
-                                    content: Text(
-                                        'Please enter variation template name')),
-                              );
-                              return;
+                            final pendingVal = valCtrl.text.trim();
+                            if (pendingVal.isNotEmpty &&
+                                !values.contains(pendingVal)) {
+                              values.add(pendingVal);
+                              valCtrl.clear();
                             }
-                            if (values.isEmpty) {
-                              AppToast.of(context).showSnackBar(
-                                const SnackBar(
-                                    content:
-                                        Text('Please add at least one value')),
-                              );
+                            if (name.isEmpty || values.isEmpty) {
+                              setDlgState(() {
+                                nameError = name.isEmpty
+                                    ? 'Variation name is required'
+                                    : null;
+                                valuesError = values.isEmpty
+                                    ? 'Add at least one variation value'
+                                    : null;
+                              });
                               return;
                             }
 
@@ -373,6 +412,25 @@ class _VariationTemplatesScreenState extends State<VariationTemplatesScreen> {
       focusedBorder: const OutlineInputBorder(
         borderRadius: BorderRadius.all(Radius.circular(8)),
         borderSide: BorderSide(color: Color(0xFF4F46E5), width: 1.5),
+      ),
+      errorBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(8),
+        borderSide: BorderSide(
+          color: isDark ? const Color(0xFFF87171) : const Color(0xFFDC2626),
+          width: 1.4,
+        ),
+      ),
+      focusedErrorBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(8),
+        borderSide: BorderSide(
+          color: isDark ? const Color(0xFFF87171) : const Color(0xFFDC2626),
+          width: 1.8,
+        ),
+      ),
+      errorStyle: TextStyle(
+        color: isDark ? const Color(0xFFF87171) : const Color(0xFFDC2626),
+        fontSize: 11.5,
+        fontWeight: FontWeight.w600,
       ),
     );
   }

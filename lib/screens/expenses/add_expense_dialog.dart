@@ -95,33 +95,56 @@ class _AddExpenseDialogState extends State<AddExpenseDialog> {
 
   Future<void> _promptAddCategory() async {
     final ctrl = TextEditingController();
+    String? nameError;
     final added = await showDialog<String>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(PosLocalization.tr('Add Expense Category',
-            settings: widget.settings)),
-        content: TextField(
-          controller: ctrl,
-          autofocus: true,
-          inputFormatters: InputValidators.titleCaseFormatters,
-          decoration: const InputDecoration(
-            labelText: 'Category Name',
-            border: OutlineInputBorder(),
-          ),
-        ),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: Text(
-                  PosLocalization.tr('Cancel', settings: widget.settings))),
-          ElevatedButton(
-            onPressed: () {
-              final v = InputValidators.toTitleCase(ctrl.text);
-              if (v.isNotEmpty) Navigator.pop(ctx, v);
-            },
-            child: Text(PosLocalization.tr('Add', settings: widget.settings)),
-          ),
-        ],
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDlgState) {
+          void trySubmit() {
+            final v = InputValidators.toTitleCase(ctrl.text);
+            final err = InputValidators.personOrTitleName(
+              v,
+              label: 'Category Name',
+            );
+            if (err != null) {
+              setDlgState(() => nameError = err);
+              return;
+            }
+            Navigator.pop(ctx, v);
+          }
+
+          return AlertDialog(
+            title: Text(PosLocalization.tr('Add Expense Category',
+                settings: widget.settings)),
+            content: TextField(
+              controller: ctrl,
+              autofocus: true,
+              inputFormatters: InputValidators.titleCaseFormatters,
+              onChanged: (_) {
+                if (nameError != null) {
+                  setDlgState(() => nameError = null);
+                }
+              },
+              onSubmitted: (_) => trySubmit(),
+              decoration: InputDecoration(
+                labelText: 'Category Name *',
+                border: const OutlineInputBorder(),
+                errorText: nameError,
+              ),
+            ),
+            actions: [
+              TextButton(
+                  onPressed: () => Navigator.pop(ctx),
+                  child: Text(
+                      PosLocalization.tr('Cancel', settings: widget.settings))),
+              ElevatedButton(
+                onPressed: trySubmit,
+                child:
+                    Text(PosLocalization.tr('Add', settings: widget.settings)),
+              ),
+            ],
+          );
+        },
       ),
     );
     if (added != null && mounted) {

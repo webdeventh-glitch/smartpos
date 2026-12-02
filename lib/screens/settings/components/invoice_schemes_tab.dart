@@ -47,6 +47,7 @@ class InvoiceSchemesTab extends StatelessWidget {
     String schemeType = existing?.schemeType ?? 'blank';
     bool isDefault = existing?.isDefault ?? schemes.isEmpty;
     bool isSubmitting = false;
+    String? nameError;
 
     try {
       await showDialog<void>(
@@ -79,9 +80,16 @@ class InvoiceSchemesTab extends StatelessWidget {
                 children: [
                   TextField(
                     controller: nameCtrl,
-                    decoration: const InputDecoration(
+                    autofocus: true,
+                    onChanged: (_) {
+                      if (nameError != null) {
+                        setDlgState(() => nameError = null);
+                      }
+                    },
+                    decoration: InputDecoration(
                       labelText: 'Scheme Name *',
                       isDense: true,
+                      errorText: nameError,
                     ),
                   ),
                   const SizedBox(height: 12),
@@ -165,7 +173,11 @@ class InvoiceSchemesTab extends StatelessWidget {
                 onPressed: isSubmitting
                     ? null
                     : () async {
-                        if (nameCtrl.text.trim().isEmpty) return;
+                        if (nameCtrl.text.trim().isEmpty) {
+                          setDlgState(
+                              () => nameError = 'Scheme name is required');
+                          return;
+                        }
                         setDlgState(() => isSubmitting = true);
                         try {
                           final sc = InvoiceScheme(

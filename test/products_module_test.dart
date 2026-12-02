@@ -4,7 +4,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:desktop_starter/models/models.dart';
 import 'package:desktop_starter/services/auth_service.dart';
 import 'package:desktop_starter/services/database_service.dart';
+import 'package:desktop_starter/services/theme_service.dart';
 import 'package:desktop_starter/widgets/barcode_type_badge.dart';
+import 'package:desktop_starter/widgets/searchable_select_dialog.dart';
 import 'package:desktop_starter/screens/products/add_product_screen.dart';
 import 'package:desktop_starter/screens/products/brands_screen.dart';
 import 'package:desktop_starter/screens/products/units_screen.dart';
@@ -303,5 +305,90 @@ void main() {
     await tester.pump();
 
     expect(find.text('MM-YYYY (e.g. 12-2028)'), findsOneWidget);
+  });
+
+  testWidgets(
+      'Add Brand and Add Category dialogs show visible inline validation errors in Dark Mode',
+      (tester) async {
+    AuthService.switchUser(User(
+      id: 1,
+      name: 'Admin User',
+      username: 'admin',
+      password: 'x',
+      role: 'Superadmin',
+    ));
+    addTearDown(AuthService.logout);
+    tester.view.physicalSize = const Size(1400, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() => tester.view.resetPhysicalSize());
+
+    late BusinessSettings settings;
+    await tester.runAsync(() async {
+      final db =
+          await DatabaseService.initialize(customPath: inMemoryDatabasePath);
+      settings = await db.getBusinessSettings();
+    });
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeService.darkTheme,
+        home: AddProductScreen(
+          settings: settings,
+          onProductCreated: () {},
+          onCancel: () {},
+        ),
+      ),
+    );
+    await tester.runAsync(() async {
+      await Future<void>.delayed(const Duration(milliseconds: 250));
+    });
+    await tester.pump();
+
+    // Open Quick Add Brand dialog via the [+] button next to Brand dropdown
+    final addBrandBtn = find.descendant(
+      of: find.byType(SearchableDropdownField<Brand>),
+      matching: find.byIcon(Icons.add),
+    );
+    await tester.ensureVisible(addBrandBtn);
+    await tester.tap(addBrandBtn);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Add Brand'), findsOneWidget);
+    expect(find.text('Brand Name is required'), findsNothing);
+
+    // Clicking Save Brand on empty input must display inline validation error
+    await tester.tap(find.text('Save Brand'));
+    await tester.pump();
+    expect(find.text('Brand Name is required'), findsOneWidget);
+
+    // Typing clears the validation error immediately
+    final brandNameField = find.widgetWithText(TextField, 'Brand Name *');
+    await tester.enterText(brandNameField, 'Canadian Solar');
+    await tester.pump();
+    expect(find.text('Brand Name is required'), findsNothing);
+
+    await tester.tap(
+      find.descendant(of: find.byType(Dialog), matching: find.text('Cancel')),
+    );
+    await tester.pumpAndSettle();
+
+    // Open Quick Add Category dialog via the [+] button next to Category dropdown
+    final addCatBtn = find.descendant(
+      of: find.byType(SearchableDropdownField<Category>),
+      matching: find.byIcon(Icons.add),
+    );
+    await tester.ensureVisible(addCatBtn);
+    await tester.tap(addCatBtn);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Add Category'), findsOneWidget);
+    await tester.tap(find.text('Save Category'));
+    await tester.pump();
+    expect(find.text('Category Name is required'), findsOneWidget);
+
+    await tester.tap(
+      find.descendant(of: find.byType(Dialog), matching: find.text('Cancel')),
+    );
+    await tester.pumpAndSettle();
   });
 }

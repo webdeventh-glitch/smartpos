@@ -56,68 +56,82 @@ class _RestaurantCafeScreenState extends State<RestaurantCafeScreen>
     final nameCtrl = TextEditingController();
     final capCtrl = TextEditingController(text: '4');
     String section = 'Main Dining';
+    String? nameError;
 
     showDialog(
       context: context,
-      builder: (ctx) {
-        final isDark = Theme.of(context).brightness == Brightness.dark;
-        return AlertDialog(
-          backgroundColor: isDark ? const Color(0xFF1E293B) : Colors.white,
-          title: Text(
-              PosLocalization.tr('Add Dining Table', settings: widget.settings),
-              style: TextStyle(
-                  color: isDark ? Colors.white : const Color(0xFF0F172A),
-                  fontWeight: FontWeight.bold)),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: nameCtrl,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDlgState) {
+          final isDark = Theme.of(context).brightness == Brightness.dark;
+          return AlertDialog(
+            backgroundColor: isDark ? const Color(0xFF1E293B) : Colors.white,
+            title: Text(
+                PosLocalization.tr('Add Dining Table',
+                    settings: widget.settings),
                 style: TextStyle(
-                    color: isDark ? Colors.white : const Color(0xFF0F172A)),
-                decoration: InputDecoration(
-                  labelText: PosLocalization.tr(
-                      'Table Name / Number (e.g. Table 5, VIP 3)',
-                      settings: widget.settings),
-                  labelStyle: TextStyle(
-                      color: isDark
-                          ? const Color(0xFF94A3B8)
-                          : const Color(0xFF64748B)),
-                ),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: capCtrl,
-                keyboardType: TextInputType.number,
-                style: TextStyle(
-                    color: isDark ? Colors.white : const Color(0xFF0F172A)),
-                decoration: InputDecoration(
-                  labelText: PosLocalization.tr('Seating Capacity',
-                      settings: widget.settings),
-                  labelStyle: TextStyle(
-                      color: isDark
-                          ? const Color(0xFF94A3B8)
-                          : const Color(0xFF64748B)),
-                ),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: Text(
-                  PosLocalization.tr('Cancel', settings: widget.settings),
+                    color: isDark ? Colors.white : const Color(0xFF0F172A),
+                    fontWeight: FontWeight.bold)),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: nameCtrl,
+                  autofocus: true,
+                  onChanged: (_) {
+                    if (nameError != null) {
+                      setDlgState(() => nameError = null);
+                    }
+                  },
                   style: TextStyle(
-                      color: isDark
-                          ? const Color(0xFF94A3B8)
-                          : const Color(0xFF64748B))),
+                      color: isDark ? Colors.white : const Color(0xFF0F172A)),
+                  decoration: InputDecoration(
+                    labelText: PosLocalization.tr(
+                        'Table Name / Number * (e.g. Table 5, VIP 3)',
+                        settings: widget.settings),
+                    errorText: nameError,
+                    labelStyle: TextStyle(
+                        color: isDark
+                            ? const Color(0xFF94A3B8)
+                            : const Color(0xFF64748B)),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: capCtrl,
+                  keyboardType: TextInputType.number,
+                  style: TextStyle(
+                      color: isDark ? Colors.white : const Color(0xFF0F172A)),
+                  decoration: InputDecoration(
+                    labelText: PosLocalization.tr('Seating Capacity',
+                        settings: widget.settings),
+                    labelStyle: TextStyle(
+                        color: isDark
+                            ? const Color(0xFF94A3B8)
+                            : const Color(0xFF64748B)),
+                  ),
+                ),
+              ],
             ),
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFFF97316),
-                  foregroundColor: Colors.white),
-              onPressed: () async {
-                if (nameCtrl.text.trim().isNotEmpty) {
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: Text(
+                    PosLocalization.tr('Cancel', settings: widget.settings),
+                    style: TextStyle(
+                        color: isDark
+                            ? const Color(0xFF94A3B8)
+                            : const Color(0xFF64748B))),
+              ),
+              ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFFF97316),
+                    foregroundColor: Colors.white),
+                onPressed: () async {
+                  if (nameCtrl.text.trim().isEmpty) {
+                    setDlgState(
+                        () => nameError = 'Table name/number is required');
+                    return;
+                  }
                   final newTable = {
                     'name': nameCtrl.text.trim(),
                     'section': section,
@@ -133,14 +147,14 @@ class _RestaurantCafeScreenState extends State<RestaurantCafeScreen>
                     Navigator.pop(ctx);
                   }
                   await _loadData();
-                }
-              },
-              child: Text(
-                  PosLocalization.tr('Add Table', settings: widget.settings)),
-            ),
-          ],
-        );
-      },
+                },
+                child: Text(
+                    PosLocalization.tr('Add Table', settings: widget.settings)),
+              ),
+            ],
+          );
+        },
+      ),
     );
   }
 

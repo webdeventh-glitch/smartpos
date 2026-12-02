@@ -425,74 +425,87 @@ class _HrmEmployeeScreenState extends State<HrmEmployeeScreen>
     final roleCtrl = TextEditingController();
     final phoneCtrl = TextEditingController();
     final salCtrl = TextEditingController(text: '40000');
+    String? nameError;
 
     showDialog(
       context: context,
-      builder: (ctx) {
-        final isDark = Theme.of(context).brightness == Brightness.dark;
-        return AlertDialog(
-          backgroundColor: isDark ? const Color(0xFF1E293B) : Colors.white,
-          shape:
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-          title: Text(PosLocalization.tr('Add New Staff Member'),
-              style: TextStyle(
-                  color: isDark ? Colors.white : const Color(0xFF0F172A),
-                  fontWeight: FontWeight.bold)),
-          content: SizedBox(
-            width: 400,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextField(
-                  controller: nameCtrl,
-                  decoration: InputDecoration(
-                    labelText: PosLocalization.tr('Staff Full Name*'),
-                    border: const OutlineInputBorder(),
-                    isDense: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDlgState) {
+          final isDark = Theme.of(context).brightness == Brightness.dark;
+          return AlertDialog(
+            backgroundColor: isDark ? const Color(0xFF1E293B) : Colors.white,
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+            title: Text(PosLocalization.tr('Add New Staff Member'),
+                style: TextStyle(
+                    color: isDark ? Colors.white : const Color(0xFF0F172A),
+                    fontWeight: FontWeight.bold)),
+            content: SizedBox(
+              width: 400,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TextField(
+                    controller: nameCtrl,
+                    autofocus: true,
+                    onChanged: (_) {
+                      if (nameError != null) {
+                        setDlgState(() => nameError = null);
+                      }
+                    },
+                    decoration: InputDecoration(
+                      labelText: PosLocalization.tr('Staff Full Name*'),
+                      border: const OutlineInputBorder(),
+                      isDense: true,
+                      errorText: nameError,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: roleCtrl,
-                  decoration: InputDecoration(
-                    labelText: PosLocalization.tr('Designation / Role*'),
-                    border: const OutlineInputBorder(),
-                    isDense: true,
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: roleCtrl,
+                    decoration: InputDecoration(
+                      labelText: PosLocalization.tr('Designation / Role*'),
+                      border: const OutlineInputBorder(),
+                      isDense: true,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: phoneCtrl,
-                  decoration: InputDecoration(
-                    labelText: PosLocalization.tr('Mobile Phone Number'),
-                    border: const OutlineInputBorder(),
-                    isDense: true,
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: phoneCtrl,
+                    decoration: InputDecoration(
+                      labelText: PosLocalization.tr('Mobile Phone Number'),
+                      border: const OutlineInputBorder(),
+                      isDense: true,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: salCtrl,
-                  keyboardType: TextInputType.number,
-                  decoration: InputDecoration(
-                    labelText: PosLocalization.tr('Monthly Basic Salary'),
-                    border: const OutlineInputBorder(),
-                    isDense: true,
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: salCtrl,
+                    keyboardType: TextInputType.number,
+                    decoration: InputDecoration(
+                      labelText: PosLocalization.tr('Monthly Basic Salary'),
+                      border: const OutlineInputBorder(),
+                      isDense: true,
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: Text(PosLocalization.tr('Cancel')),
-            ),
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF2563EB),
-                  foregroundColor: Colors.white),
-              onPressed: () async {
-                if (nameCtrl.text.trim().isNotEmpty) {
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: Text(PosLocalization.tr('Cancel')),
+              ),
+              ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF2563EB),
+                    foregroundColor: Colors.white),
+                onPressed: () async {
+                  if (nameCtrl.text.trim().isEmpty) {
+                    setDlgState(
+                        () => nameError = 'Staff full name is required');
+                    return;
+                  }
                   final emp = <String, dynamic>{
                     'empId': 'EMP-0${_staff.length + 1}',
                     'name': nameCtrl.text.trim(),
@@ -516,13 +529,13 @@ class _HrmEmployeeScreenState extends State<HrmEmployeeScreen>
                     _loadDailyAttendance();
                   }
                   if (ctx.mounted) Navigator.pop(ctx);
-                }
-              },
-              child: Text(PosLocalization.tr('Add Employee')),
-            ),
-          ],
-        );
-      },
+                },
+                child: Text(PosLocalization.tr('Add Employee')),
+              ),
+            ],
+          );
+        },
+      ),
     );
   }
 

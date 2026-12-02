@@ -831,49 +831,108 @@ class _AddProductScreenState extends State<AddProductScreen> {
   Future<void> _quickAddCategory() async {
     final nameCtrl = TextEditingController();
     final codeCtrl = TextEditingController();
+    String? nameError;
 
     final result = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Add Category',
-            style: TextStyle(fontWeight: FontWeight.bold)),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-                controller: nameCtrl,
-                decoration: const InputDecoration(labelText: 'Category Name*')),
-            const SizedBox(height: 12),
-            TextField(
-                controller: codeCtrl,
-                decoration:
-                    const InputDecoration(labelText: 'Short Code (e.g. ELEC)')),
-          ],
-        ),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Cancel')),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF4F46E5),
-                foregroundColor: Colors.white),
-            onPressed: () {
-              if (nameCtrl.text.trim().isNotEmpty) Navigator.pop(ctx, true);
-            },
-            child: const Text('Add'),
-          ),
-        ],
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDlgState) {
+          void trySubmit() {
+            final err = InputValidators.personOrTitleName(
+              nameCtrl.text,
+              label: 'Category Name',
+            );
+            if (err != null) {
+              setDlgState(() => nameError = err);
+              return;
+            }
+            Navigator.pop(ctx, true);
+          }
+
+          return AlertDialog(
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+            title: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                const Text('Add Category',
+                    style:
+                        TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
+                IconButton(
+                  icon: const Icon(Icons.close, size: 20),
+                  onPressed: () => Navigator.pop(ctx, false),
+                ),
+              ],
+            ),
+            content: SizedBox(
+              width: 420,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TextField(
+                    controller: nameCtrl,
+                    autofocus: true,
+                    onChanged: (_) {
+                      if (nameError != null) {
+                        setDlgState(() => nameError = null);
+                      }
+                    },
+                    onSubmitted: (_) => trySubmit(),
+                    decoration: InputDecoration(
+                      labelText: 'Category Name *',
+                      hintText: 'e.g. Solar Panels, Beverages, Electronics',
+                      border: const OutlineInputBorder(),
+                      errorText: nameError,
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  TextField(
+                    controller: codeCtrl,
+                    textCapitalization: TextCapitalization.characters,
+                    onSubmitted: (_) => trySubmit(),
+                    decoration: const InputDecoration(
+                      labelText: 'Short Code (Optional, e.g. ELEC)',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                  onPressed: () => Navigator.pop(ctx, false),
+                  child: const Text('Cancel')),
+              ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF4F46E5),
+                    foregroundColor: Colors.white),
+                onPressed: trySubmit,
+                child: const Text('Save Category'),
+              ),
+            ],
+          );
+        },
       ),
     );
 
     if (result == true) {
+      final name = nameCtrl.text.trim();
+      if (name.isEmpty) return;
+      final rawCode = codeCtrl.text.trim().toUpperCase();
+      final resolvedCode = rawCode.isNotEmpty
+          ? rawCode
+          : name
+              .replaceAll(RegExp(r'[^A-Za-z0-9]'), '')
+              .toUpperCase()
+              .padRight(3, 'X')
+              .substring(0, 3);
       final db = await DatabaseService.initialize();
       final id = await db.insertCategory(Category(
-        name: nameCtrl.text.trim(),
-        code: codeCtrl.text.trim().toUpperCase(),
+        name: name,
+        code: resolvedCode,
       ));
       await _loadMetadata();
+      if (!mounted) return;
       setState(() {
         _selectedCategory = _categories.firstWhere((c) => c.id == id,
             orElse: () => _categories.last);
@@ -884,71 +943,94 @@ class _AddProductScreenState extends State<AddProductScreen> {
   Future<void> _quickAddBrand() async {
     final nameCtrl = TextEditingController();
     final descCtrl = TextEditingController();
+    String? nameError;
 
     final result = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            const Text('Add Brand',
-                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
-            IconButton(
-              icon: const Icon(Icons.close, size: 20),
-              onPressed: () => Navigator.pop(ctx, false),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDlgState) {
+          void trySubmit() {
+            final err = InputValidators.personOrTitleName(
+              nameCtrl.text,
+              label: 'Brand Name',
+            );
+            if (err != null) {
+              setDlgState(() => nameError = err);
+              return;
+            }
+            Navigator.pop(ctx, true);
+          }
+
+          return AlertDialog(
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+            title: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                const Text('Add Brand',
+                    style:
+                        TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
+                IconButton(
+                  icon: const Icon(Icons.close, size: 20),
+                  onPressed: () => Navigator.pop(ctx, false),
+                ),
+              ],
             ),
-          ],
-        ),
-        content: SizedBox(
-          width: 420,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              TextField(
-                controller: nameCtrl,
-                autofocus: true,
-                decoration: const InputDecoration(
-                  labelText: 'Brand Name *',
-                  hintText: 'e.g. Canadian Solar, Inverex, Samsung',
-                  border: OutlineInputBorder(),
-                ),
+            content: SizedBox(
+              width: 420,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  TextField(
+                    controller: nameCtrl,
+                    autofocus: true,
+                    onChanged: (_) {
+                      if (nameError != null) {
+                        setDlgState(() => nameError = null);
+                      }
+                    },
+                    onSubmitted: (_) => trySubmit(),
+                    decoration: InputDecoration(
+                      labelText: 'Brand Name *',
+                      hintText: 'e.g. Canadian Solar, Inverex, Samsung',
+                      border: const OutlineInputBorder(),
+                      errorText: nameError,
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  TextField(
+                    controller: descCtrl,
+                    maxLines: 2,
+                    decoration: const InputDecoration(
+                      labelText: 'Short Description (Optional)',
+                      hintText: 'Notes, warranty, specs or origin',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(height: 14),
-              TextField(
-                controller: descCtrl,
-                maxLines: 2,
-                decoration: const InputDecoration(
-                  labelText: 'Short Description (Optional)',
-                  hintText: 'Notes, warranty, specs or origin',
-                  border: OutlineInputBorder(),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('Cancel'),
+              ),
+              ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFF4F46E5),
+                  foregroundColor: Colors.white,
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8)),
                 ),
+                onPressed: trySubmit,
+                child: const Text('Save Brand'),
               ),
             ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancel'),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF4F46E5),
-              foregroundColor: Colors.white,
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-              shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(8)),
-            ),
-            onPressed: () {
-              if (nameCtrl.text.trim().isNotEmpty) {
-                Navigator.pop(ctx, true);
-              }
-            },
-            child: const Text('Save Brand'),
-          ),
-        ],
+          );
+        },
       ),
     );
 
@@ -1009,99 +1091,161 @@ class _AddProductScreenState extends State<AddProductScreen> {
     final sellingCtrl =
         TextEditingController(text: _sellingPriceCtrl.text.trim());
     final stockCtrl = TextEditingController(text: '10');
+    String? nameError;
+    String? purchaseError;
+    String? sellingError;
 
     showDialog(
       context: context,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        title: const Row(
-          children: [
-            Icon(Icons.style, color: Color(0xFF0038B8)),
-            SizedBox(width: 8),
-            Text('Add Product Variation',
-                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
-          ],
-        ),
-        content: SizedBox(
-          width: 400,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDlgState) => AlertDialog(
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          title: const Row(
             children: [
-              TextField(
-                controller: nameCtrl,
-                decoration: const InputDecoration(
-                    labelText: 'Variation Value (e.g. Small, Medium, XL, Red)*',
-                    isDense: true),
-              ),
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: purchaseCtrl,
-                      keyboardType:
-                          const TextInputType.numberWithOptions(decimal: true),
-                      decoration: const InputDecoration(
-                          labelText: 'Purchase Price*', isDense: true),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: TextField(
-                      controller: sellingCtrl,
-                      keyboardType:
-                          const TextInputType.numberWithOptions(decimal: true),
-                      decoration: const InputDecoration(
-                          labelText: 'Selling Price*', isDense: true),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: stockCtrl,
-                keyboardType:
-                    const TextInputType.numberWithOptions(decimal: true),
-                decoration: const InputDecoration(
-                    labelText: 'Opening Stock', isDense: true),
-              ),
+              Icon(Icons.style, color: Color(0xFF0038B8)),
+              SizedBox(width: 8),
+              Text('Add Product Variation',
+                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
             ],
           ),
-        ),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF0038B8),
-                foregroundColor: Colors.white),
-            onPressed: () {
-              if (nameCtrl.text.trim().isEmpty) return;
-              final valName = nameCtrl.text.trim();
-              final baseSku =
-                  _skuCtrl.text.trim().isEmpty ? 'PRD' : _skuCtrl.text.trim();
-              final subSku =
-                  '$baseSku-${valName.toUpperCase().replaceAll(' ', '-')}';
-              final pPrice = double.tryParse(purchaseCtrl.text.trim()) ?? 0.0;
-              final sPrice = double.tryParse(sellingCtrl.text.trim()) ?? 0.0;
-              final st = double.tryParse(stockCtrl.text.trim()) ?? 0.0;
-
-              setState(() {
-                _variations.add(
-                  ProductVariation(
-                    name: valName,
-                    subSku: subSku,
-                    purchasePrice: pPrice,
-                    sellingPrice: sPrice,
-                    stockQuantity: st,
+          content: SizedBox(
+            width: 420,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: nameCtrl,
+                  autofocus: true,
+                  onChanged: (_) {
+                    if (nameError != null) {
+                      setDlgState(() => nameError = null);
+                    }
+                  },
+                  decoration: InputDecoration(
+                    labelText: 'Variation Value (e.g. Small, Medium, XL, Red)*',
+                    isDense: true,
+                    errorText: nameError,
                   ),
-                );
-              });
-              Navigator.pop(ctx);
-            },
-            child: const Text('Add Variation'),
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: purchaseCtrl,
+                        keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true),
+                        inputFormatters: InputValidators.decimalFormatters,
+                        onChanged: (_) {
+                          if (purchaseError != null || sellingError != null) {
+                            setDlgState(() {
+                              purchaseError = null;
+                              sellingError = null;
+                            });
+                          }
+                        },
+                        decoration: InputDecoration(
+                          labelText: 'Purchase Price*',
+                          isDense: true,
+                          errorText: purchaseError,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: TextField(
+                        controller: sellingCtrl,
+                        keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true),
+                        inputFormatters: InputValidators.decimalFormatters,
+                        onChanged: (_) {
+                          if (sellingError != null) {
+                            setDlgState(() => sellingError = null);
+                          }
+                        },
+                        decoration: InputDecoration(
+                          labelText: 'Selling Price*',
+                          isDense: true,
+                          errorText: sellingError,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: stockCtrl,
+                  keyboardType:
+                      const TextInputType.numberWithOptions(decimal: true),
+                  inputFormatters: InputValidators.decimalFormatters,
+                  decoration: const InputDecoration(
+                      labelText: 'Opening Stock', isDense: true),
+                ),
+              ],
+            ),
           ),
-        ],
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('Cancel')),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFF0038B8),
+                  foregroundColor: Colors.white),
+              onPressed: () {
+                final valName = nameCtrl.text.trim();
+                final pErr = InputValidators.nonNegativeDecimal(
+                  purchaseCtrl.text,
+                  label: 'Purchase Price',
+                );
+                final sErr = InputValidators.positiveDecimal(
+                  sellingCtrl.text,
+                  label: 'Selling Price',
+                );
+                final pPrice = InputValidators.parseAmount(purchaseCtrl.text);
+                final sPrice = InputValidators.parseAmount(sellingCtrl.text);
+                final lossErr = (sErr == null && pPrice > 0 && sPrice < pPrice)
+                    ? 'Cannot be lower than cost'
+                    : null;
+
+                if (valName.isEmpty ||
+                    pErr != null ||
+                    sErr != null ||
+                    lossErr != null) {
+                  setDlgState(() {
+                    nameError =
+                        valName.isEmpty ? 'Variation value is required' : null;
+                    purchaseError = pErr;
+                    sellingError = sErr ?? lossErr;
+                  });
+                  return;
+                }
+
+                final baseSku =
+                    _skuCtrl.text.trim().isEmpty ? 'PRD' : _skuCtrl.text.trim();
+                final subSku =
+                    '$baseSku-${valName.toUpperCase().replaceAll(' ', '-')}';
+                final st = InputValidators.parseAmount(stockCtrl.text);
+
+                setState(() {
+                  _variations.add(
+                    ProductVariation(
+                      name: valName,
+                      subSku: subSku,
+                      purchasePrice: pPrice,
+                      sellingPrice: sPrice,
+                      stockQuantity: st < 0 ? 0.0 : st,
+                    ),
+                  );
+                });
+                Navigator.pop(ctx);
+              },
+              child: const Text('Add Variation'),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -1747,6 +1891,25 @@ class _AddProductScreenState extends State<AddProductScreen> {
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(6),
         borderSide: const BorderSide(color: Color(0xFF4F46E5), width: 1.5),
+      ),
+      errorBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(6),
+        borderSide: BorderSide(
+          color: isDark ? const Color(0xFFF87171) : const Color(0xFFDC2626),
+          width: 1.4,
+        ),
+      ),
+      focusedErrorBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(6),
+        borderSide: BorderSide(
+          color: isDark ? const Color(0xFFF87171) : const Color(0xFFDC2626),
+          width: 1.8,
+        ),
+      ),
+      errorStyle: TextStyle(
+        color: isDark ? const Color(0xFFF87171) : const Color(0xFFDC2626),
+        fontSize: 11.5,
+        fontWeight: FontWeight.w600,
       ),
       isDense: true,
     );

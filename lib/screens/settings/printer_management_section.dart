@@ -101,6 +101,8 @@ class _PrinterManagementSectionState extends State<PrinterManagementSection> {
     bool isKot = existing?.isKotPrinter ?? false;
     bool autoCut = existing?.autoCut ?? true;
     bool openDrawer = existing?.openCashDrawer ?? false;
+    String? nameError;
+    String? ipError;
 
     await showDialog<void>(
       context: context,
@@ -125,9 +127,15 @@ class _PrinterManagementSectionState extends State<PrinterManagementSection> {
                 children: [
                   TextField(
                     controller: nameCtrl,
+                    onChanged: (_) {
+                      if (nameError != null) {
+                        setDlgState(() => nameError = null);
+                      }
+                    },
                     decoration: InputDecoration(
                       labelText: PosLocalization.tr('Printer Name *'),
                       isDense: true,
+                      errorText: nameError,
                       border: const OutlineInputBorder(),
                     ),
                   ),
@@ -174,16 +182,23 @@ class _PrinterManagementSectionState extends State<PrinterManagementSection> {
                   const SizedBox(height: 12),
                   if (connType == 'network') ...[
                     Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Expanded(
                           flex: 3,
                           child: TextField(
                             controller: ipCtrl,
+                            onChanged: (_) {
+                              if (ipError != null) {
+                                setDlgState(() => ipError = null);
+                              }
+                            },
                             decoration: InputDecoration(
                               labelText:
                                   PosLocalization.tr('Printer IP Address *'),
                               hintText: '192.168.1.100',
                               isDense: true,
+                              errorText: ipError,
                               border: const OutlineInputBorder(),
                             ),
                           ),
@@ -283,7 +298,17 @@ class _PrinterManagementSectionState extends State<PrinterManagementSection> {
               icon: const Icon(Icons.save_rounded, size: 17),
               label: Text(PosLocalization.tr('Save Printer')),
               onPressed: () async {
-                if (nameCtrl.text.trim().isEmpty) return;
+                final cleanName = nameCtrl.text.trim();
+                final cleanIp = ipCtrl.text.trim();
+                final missingIp = connType == 'network' && cleanIp.isEmpty;
+                if (cleanName.isEmpty || missingIp) {
+                  setDlgState(() {
+                    nameError =
+                        cleanName.isEmpty ? 'Printer name is required' : null;
+                    ipError = missingIp ? 'Printer IP is required' : null;
+                  });
+                  return;
+                }
                 final config = ThermalPrinterConfig(
                   id: existing?.id,
                   name: nameCtrl.text.trim(),

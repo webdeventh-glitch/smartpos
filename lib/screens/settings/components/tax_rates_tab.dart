@@ -118,106 +118,120 @@ class _TaxRatesTabState extends State<TaxRatesTab>
   void _showAddTaxDialog() {
     final nameCtrl = TextEditingController();
     final rateCtrl = TextEditingController();
+    String? nameError;
+    String? rateError;
 
     showDialog(
       context: context,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        title: const Row(
-          children: [
-            Icon(Icons.percent, color: Color(0xFF0038B8)),
-            SizedBox(width: 8),
-            Text(
-              'Add Tax Rate',
-              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
-            ),
-          ],
-        ),
-        content: SizedBox(
-          width: 380,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDlgState) => AlertDialog(
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          title: const Row(
             children: [
-              TextField(
-                controller: nameCtrl,
-                decoration: const InputDecoration(
-                  labelText: 'Tax Name (e.g. VAT 10%) *',
-                  isDense: true,
-                ),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: rateCtrl,
-                keyboardType:
-                    const TextInputType.numberWithOptions(decimal: true),
-                inputFormatters: InputValidators.decimalFormatters,
-                decoration: const InputDecoration(
-                  labelText: 'Rate Percentage (%) *',
-                  isDense: true,
-                ),
+              Icon(Icons.percent, color: Color(0xFF0038B8)),
+              SizedBox(width: 8),
+              Text(
+                'Add Tax Rate',
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
               ),
             ],
           ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancel'),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF0038B8),
-              foregroundColor: Colors.white,
-            ),
-            onPressed: () async {
-              final name = nameCtrl.text.trim();
-              final rate =
-                  double.tryParse(rateCtrl.text.trim().replaceAll(',', ''));
-              if (name.isEmpty ||
-                  rate == null ||
-                  !rate.isFinite ||
-                  rate < 0 ||
-                  rate > 100) {
-                AppToast.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text(
-                        'Please enter a tax name and a valid rate between 0% and 100%.'),
-                    backgroundColor: Colors.red,
+          content: SizedBox(
+            width: 380,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: nameCtrl,
+                  autofocus: true,
+                  onChanged: (_) {
+                    if (nameError != null) {
+                      setDlgState(() => nameError = null);
+                    }
+                  },
+                  decoration: InputDecoration(
+                    labelText: 'Tax Name (e.g. VAT 10%) *',
+                    isDense: true,
+                    errorText: nameError,
                   ),
-                );
-                return;
-              }
-              try {
-                final tax = TaxRate(name: name, amount: rate);
-                final db = await DatabaseService.initialize();
-                await db.addTaxRate(tax);
-                if (ctx.mounted) Navigator.pop(ctx);
-                widget.onTaxesChanged();
-              } catch (e) {
-                if (mounted) {
-                  AppToast.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text('Failed to save tax rate: $e'),
-                      backgroundColor: Colors.red,
-                    ),
-                  );
-                }
-              }
-            },
-            child: const Text('Save Tax Rate'),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: rateCtrl,
+                  keyboardType:
+                      const TextInputType.numberWithOptions(decimal: true),
+                  inputFormatters: InputValidators.decimalFormatters,
+                  onChanged: (_) {
+                    if (rateError != null) {
+                      setDlgState(() => rateError = null);
+                    }
+                  },
+                  decoration: InputDecoration(
+                    labelText: 'Rate Percentage (%) *',
+                    isDense: true,
+                    errorText: rateError,
+                  ),
+                ),
+              ],
+            ),
           ),
-        ],
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF0038B8),
+                foregroundColor: Colors.white,
+              ),
+              onPressed: () async {
+                final name = nameCtrl.text.trim();
+                final rate =
+                    double.tryParse(rateCtrl.text.trim().replaceAll(',', ''));
+                final badRate =
+                    rate == null || !rate.isFinite || rate < 0 || rate > 100;
+                if (name.isEmpty || badRate) {
+                  setDlgState(() {
+                    nameError = name.isEmpty ? 'Tax name is required' : null;
+                    rateError = badRate
+                        ? 'Enter a valid rate between 0% and 100%'
+                        : null;
+                  });
+                  return;
+                }
+                try {
+                  final tax = TaxRate(name: name, amount: rate);
+                  final db = await DatabaseService.initialize();
+                  await db.addTaxRate(tax);
+                  if (ctx.mounted) Navigator.pop(ctx);
+                  widget.onTaxesChanged();
+                } catch (e) {
+                  if (mounted) {
+                    AppToast.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text('Failed to save tax rate: $e'),
+                        backgroundColor: Colors.red,
+                      ),
+                    );
+                  }
+                }
+              },
+              child: const Text('Save Tax Rate'),
+            ),
+          ],
+        ),
       ),
-    ).whenComplete(() {
-      nameCtrl.dispose();
-      rateCtrl.dispose();
-    });
+    );
   }
 
   void _showTaxGroupDialog([TaxGroup? existing]) {
     final nameCtrl = TextEditingController(text: existing?.name ?? '');
     final selectedIds = List<int>.from(existing?.subTaxIds ?? []);
     bool isCompound = existing?.isCompound ?? false;
+    String? nameError;
+    String? subTaxError;
 
     showDialog(
       context: context,
@@ -255,9 +269,16 @@ class _TaxRatesTabState extends State<TaxRatesTab>
                   children: [
                     TextField(
                       controller: nameCtrl,
-                      decoration: const InputDecoration(
+                      autofocus: true,
+                      onChanged: (_) {
+                        if (nameError != null) {
+                          setDlgState(() => nameError = null);
+                        }
+                      },
+                      decoration: InputDecoration(
                         labelText: 'Tax Group Name (e.g. GST + PST Compound) *',
                         isDense: true,
+                        errorText: nameError,
                       ),
                     ),
                     const SizedBox(height: 12),
@@ -306,6 +327,7 @@ class _TaxRatesTabState extends State<TaxRatesTab>
                           ),
                           onChanged: (v) {
                             setDlgState(() {
+                              subTaxError = null;
                               if (v == true) {
                                 if (!selectedIds.contains(r.id!)) {
                                   selectedIds.add(r.id!);
@@ -317,6 +339,18 @@ class _TaxRatesTabState extends State<TaxRatesTab>
                           },
                         );
                       }),
+                    if (subTaxError != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: Text(
+                          subTaxError!,
+                          style: const TextStyle(
+                            color: Color(0xFFDC2626),
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
                     const SizedBox(height: 10),
                     Container(
                       padding: const EdgeInsets.all(10),
@@ -362,7 +396,16 @@ class _TaxRatesTabState extends State<TaxRatesTab>
                   foregroundColor: Colors.white,
                 ),
                 onPressed: () async {
-                  if (nameCtrl.text.trim().isEmpty || selectedIds.isEmpty) {
+                  final cleanName = nameCtrl.text.trim();
+                  if (cleanName.isEmpty || selectedIds.isEmpty) {
+                    setDlgState(() {
+                      nameError = cleanName.isEmpty
+                          ? 'Tax group name is required'
+                          : null;
+                      subTaxError = selectedIds.isEmpty
+                          ? 'Select at least one component sub-tax'
+                          : null;
+                    });
                     return;
                   }
                   final messenger = AppToast.of(context);

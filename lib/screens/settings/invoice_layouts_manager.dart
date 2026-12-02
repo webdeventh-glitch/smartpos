@@ -104,6 +104,7 @@ class _InvoiceLayoutsManagerState extends State<InvoiceLayoutsManager> {
     bool isDefault = existing?.isDefault ?? false;
 
     const swatches = ['#0F172A', '#1E40AF', '#047857', '#7C3AED', '#B91C1C'];
+    String? nameError;
 
     await showDialog<void>(
       context: context,
@@ -128,16 +129,23 @@ class _InvoiceLayoutsManagerState extends State<InvoiceLayoutsManager> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Expanded(
                         flex: 2,
                         child: TextField(
                           controller: nameCtrl,
+                          onChanged: (_) {
+                            if (nameError != null) {
+                              setDlgState(() => nameError = null);
+                            }
+                          },
                           decoration: InputDecoration(
                             labelText: PosLocalization.tr('Template Name *'),
                             hintText: PosLocalization.tr(
                                 'e.g. Wholesale A4, Counter 80mm'),
                             isDense: true,
+                            errorText: nameError,
                             border: const OutlineInputBorder(),
                           ),
                         ),
@@ -480,7 +488,10 @@ class _InvoiceLayoutsManagerState extends State<InvoiceLayoutsManager> {
               icon: const Icon(Icons.save_rounded, size: 17),
               label: Text(PosLocalization.tr('Save Template')),
               onPressed: () async {
-                if (nameCtrl.text.trim().isEmpty) return;
+                if (nameCtrl.text.trim().isEmpty) {
+                  setDlgState(() => nameError = 'Template name is required');
+                  return;
+                }
                 final layout = InvoiceLayout(
                   id: existing?.id,
                   name: nameCtrl.text.trim(),

@@ -78,6 +78,8 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
     final codeCtrl = TextEditingController(text: toEdit?.code ?? '');
     final descCtrl = TextEditingController(text: toEdit?.description ?? '');
     int? selectedParent = toEdit?.parentId;
+    String? nameError;
+    String? codeError;
 
     try {
       await showDialog<void>(
@@ -128,16 +130,24 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
                     const SizedBox(height: 6),
                     TextField(
                       controller: nameCtrl,
+                      autofocus: true,
                       inputFormatters: InputValidators.titleCaseFormatters,
+                      onChanged: (_) {
+                        if (nameError != null) {
+                          setDlgState(() => nameError = null);
+                        }
+                      },
                       style: TextStyle(
                           fontSize: 13,
                           color:
                               isDark ? Colors.white : const Color(0xFF0F172A)),
                       decoration: _inputDeco(
-                          'e.g. Beverages, Groceries, Bakery', isDark),
+                              'e.g. Beverages, Groceries, Bakery', isDark)
+                          .copyWith(errorText: nameError),
                     ),
                     const SizedBox(height: 14),
                     Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Expanded(
                           child: Column(
@@ -149,12 +159,18 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
                                 controller: codeCtrl,
                                 textCapitalization:
                                     TextCapitalization.characters,
+                                onChanged: (_) {
+                                  if (codeError != null) {
+                                    setDlgState(() => codeError = null);
+                                  }
+                                },
                                 style: TextStyle(
                                     fontSize: 13,
                                     color: isDark
                                         ? Colors.white
                                         : const Color(0xFF0F172A)),
-                                decoration: _inputDeco('e.g. BEV, BAK', isDark),
+                                decoration: _inputDeco('e.g. BEV, BAK', isDark)
+                                    .copyWith(errorText: codeError),
                               ),
                             ],
                           ),
@@ -238,12 +254,13 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
                             );
 
                             if (nameErr != null || code.isEmpty) {
-                              AppToast.of(context).showSnackBar(
-                                SnackBar(
-                                    content: Text(nameErr ??
-                                        PosLocalization.tr(
-                                            'Please enter category code'))),
-                              );
+                              setDlgState(() {
+                                nameError = nameErr;
+                                codeError = code.isEmpty
+                                    ? PosLocalization.tr(
+                                        'Category code is required')
+                                    : null;
+                              });
                               return;
                             }
 
@@ -369,6 +386,25 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
       focusedBorder: const OutlineInputBorder(
         borderRadius: BorderRadius.all(Radius.circular(8)),
         borderSide: BorderSide(color: Color(0xFF4F46E5), width: 1.5),
+      ),
+      errorBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(8),
+        borderSide: BorderSide(
+          color: isDark ? const Color(0xFFF87171) : const Color(0xFFDC2626),
+          width: 1.4,
+        ),
+      ),
+      focusedErrorBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(8),
+        borderSide: BorderSide(
+          color: isDark ? const Color(0xFFF87171) : const Color(0xFFDC2626),
+          width: 1.8,
+        ),
+      ),
+      errorStyle: TextStyle(
+        color: isDark ? const Color(0xFFF87171) : const Color(0xFFDC2626),
+        fontSize: 11.5,
+        fontWeight: FontWeight.w600,
       ),
     );
   }

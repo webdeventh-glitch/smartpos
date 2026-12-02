@@ -252,6 +252,19 @@ class ThemeService {
           borderRadius: BorderRadius.circular(AppRadius.sm),
           borderSide: const BorderSide(color: _brandSeed, width: 1.5),
         ),
+        errorBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(AppRadius.sm),
+          borderSide: const BorderSide(color: Color(0xFFDC2626), width: 1.4),
+        ),
+        focusedErrorBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(AppRadius.sm),
+          borderSide: const BorderSide(color: Color(0xFFDC2626), width: 1.8),
+        ),
+        errorStyle: const TextStyle(
+          color: Color(0xFFDC2626),
+          fontSize: 11.5,
+          fontWeight: FontWeight.w600,
+        ),
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
@@ -449,6 +462,19 @@ class ThemeService {
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(AppRadius.sm),
           borderSide: const BorderSide(color: accentIndigo, width: 1.5),
+        ),
+        errorBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(AppRadius.sm),
+          borderSide: const BorderSide(color: Color(0xFFF87171), width: 1.4),
+        ),
+        focusedErrorBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(AppRadius.sm),
+          borderSide: const BorderSide(color: Color(0xFFF87171), width: 1.8),
+        ),
+        errorStyle: const TextStyle(
+          color: Color(0xFFF87171),
+          fontSize: 11.5,
+          fontWeight: FontWeight.w600,
         ),
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(

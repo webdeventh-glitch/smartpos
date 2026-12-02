@@ -310,79 +310,92 @@ class _PoultryBusinessScreenState extends State<PoultryBusinessScreen>
     final flockCtrl = TextEditingController();
     final shedCtrl = TextEditingController();
     final chicksCtrl = TextEditingController(text: '5000');
+    String? flockError;
 
     showDialog(
       context: context,
-      builder: (ctx) {
-        final isDark = Theme.of(context).brightness == Brightness.dark;
-        return AlertDialog(
-          backgroundColor: isDark ? const Color(0xFF1E293B) : Colors.white,
-          title: Text(PosLocalization.tr('Start New Poultry Flock / Batch'),
-              style: TextStyle(
-                  color: isDark ? Colors.white : const Color(0xFF0F172A),
-                  fontWeight: FontWeight.bold)),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: flockCtrl,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDlgState) {
+          final isDark = Theme.of(context).brightness == Brightness.dark;
+          return AlertDialog(
+            backgroundColor: isDark ? const Color(0xFF1E293B) : Colors.white,
+            title: Text(PosLocalization.tr('Start New Poultry Flock / Batch'),
                 style: TextStyle(
-                    color: isDark ? Colors.white : const Color(0xFF0F172A)),
-                decoration: InputDecoration(
-                  labelText: PosLocalization.tr(
-                      'Flock / Batch Number (e.g. FLOCK-90)*'),
-                  labelStyle: TextStyle(
-                      color: isDark
-                          ? const Color(0xFF94A3B8)
-                          : const Color(0xFF64748B)),
-                ),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: shedCtrl,
-                style: TextStyle(
-                    color: isDark ? Colors.white : const Color(0xFF0F172A)),
-                decoration: InputDecoration(
-                  labelText:
-                      PosLocalization.tr('Shed Name / Location (e.g. Shed 4)*'),
-                  labelStyle: TextStyle(
-                      color: isDark
-                          ? const Color(0xFF94A3B8)
-                          : const Color(0xFF64748B)),
-                ),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: chicksCtrl,
-                keyboardType: TextInputType.number,
-                style: TextStyle(
-                    color: isDark ? Colors.white : const Color(0xFF0F172A)),
-                decoration: InputDecoration(
-                  labelText:
-                      PosLocalization.tr('Initial Day-Old Chicks (DOC) Count*'),
-                  labelStyle: TextStyle(
-                      color: isDark
-                          ? const Color(0xFF94A3B8)
-                          : const Color(0xFF64748B)),
-                ),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: Text(PosLocalization.tr('Cancel'),
+                    color: isDark ? Colors.white : const Color(0xFF0F172A),
+                    fontWeight: FontWeight.bold)),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: flockCtrl,
+                  autofocus: true,
+                  onChanged: (_) {
+                    if (flockError != null) {
+                      setDlgState(() => flockError = null);
+                    }
+                  },
                   style: TextStyle(
-                      color: isDark
-                          ? const Color(0xFF94A3B8)
-                          : const Color(0xFF64748B))),
+                      color: isDark ? Colors.white : const Color(0xFF0F172A)),
+                  decoration: InputDecoration(
+                    labelText: PosLocalization.tr(
+                        'Flock / Batch Number (e.g. FLOCK-90)*'),
+                    errorText: flockError,
+                    labelStyle: TextStyle(
+                        color: isDark
+                            ? const Color(0xFF94A3B8)
+                            : const Color(0xFF64748B)),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: shedCtrl,
+                  style: TextStyle(
+                      color: isDark ? Colors.white : const Color(0xFF0F172A)),
+                  decoration: InputDecoration(
+                    labelText: PosLocalization.tr(
+                        'Shed Name / Location (e.g. Shed 4)*'),
+                    labelStyle: TextStyle(
+                        color: isDark
+                            ? const Color(0xFF94A3B8)
+                            : const Color(0xFF64748B)),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: chicksCtrl,
+                  keyboardType: TextInputType.number,
+                  style: TextStyle(
+                      color: isDark ? Colors.white : const Color(0xFF0F172A)),
+                  decoration: InputDecoration(
+                    labelText: PosLocalization.tr(
+                        'Initial Day-Old Chicks (DOC) Count*'),
+                    labelStyle: TextStyle(
+                        color: isDark
+                            ? const Color(0xFF94A3B8)
+                            : const Color(0xFF64748B)),
+                  ),
+                ),
+              ],
             ),
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFFF59E0B),
-                  foregroundColor: Colors.black),
-              onPressed: () async {
-                if (flockCtrl.text.trim().isNotEmpty) {
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: Text(PosLocalization.tr('Cancel'),
+                    style: TextStyle(
+                        color: isDark
+                            ? const Color(0xFF94A3B8)
+                            : const Color(0xFF64748B))),
+              ),
+              ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFFF59E0B),
+                    foregroundColor: Colors.black),
+                onPressed: () async {
+                  if (flockCtrl.text.trim().isEmpty) {
+                    setDlgState(
+                        () => flockError = 'Flock / Batch number is required');
+                    return;
+                  }
                   final chicks = int.tryParse(chicksCtrl.text) ?? 5000;
                   final flock = <String, dynamic>{
                     'flockNo': flockCtrl.text.trim(),
@@ -411,14 +424,14 @@ class _PoultryBusinessScreenState extends State<PoultryBusinessScreen>
                     setState(() => _flocks.add(flock));
                   }
                   if (ctx.mounted) Navigator.pop(ctx);
-                }
-              },
-              child: Text(PosLocalization.tr('Start Flock'),
-                  style: const TextStyle(fontWeight: FontWeight.bold)),
-            ),
-          ],
-        );
-      },
+                },
+                child: Text(PosLocalization.tr('Start Flock'),
+                    style: const TextStyle(fontWeight: FontWeight.bold)),
+              ),
+            ],
+          );
+        },
+      ),
     );
   }
 

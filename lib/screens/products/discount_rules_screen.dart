@@ -98,6 +98,8 @@ class _DiscountRulesScreenState extends State<DiscountRulesScreen> {
             : <int>{};
     bool isActive = existing?.isActive ?? true;
     bool saving = false;
+    String? nameError;
+    String? amountError;
 
     const weekdayLabels = [
       (1, 'Mon'),
@@ -128,10 +130,17 @@ class _DiscountRulesScreenState extends State<DiscountRulesScreen> {
                 children: [
                   TextField(
                     controller: nameCtrl,
+                    autofocus: true,
+                    onChanged: (_) {
+                      if (nameError != null) {
+                        setDlg(() => nameError = null);
+                      }
+                    },
                     decoration: InputDecoration(
                         labelText: PosLocalization.tr(
-                            'Rule Name (e.g., Weekend 15% Off)'),
+                            'Rule Name * (e.g., Weekend 15% Off)'),
                         isDense: true,
+                        errorText: nameError,
                         border: const OutlineInputBorder()),
                   ),
                   const SizedBox(height: 10),
@@ -225,9 +234,15 @@ class _DiscountRulesScreenState extends State<DiscountRulesScreen> {
                             controller: amountCtrl,
                             keyboardType: const TextInputType.numberWithOptions(
                                 decimal: true),
+                            onChanged: (_) {
+                              if (amountError != null) {
+                                setDlg(() => amountError = null);
+                              }
+                            },
                             decoration: InputDecoration(
-                                labelText: PosLocalization.tr('Value'),
+                                labelText: PosLocalization.tr('Value *'),
                                 isDense: true,
+                                errorText: amountError,
                                 border: const OutlineInputBorder()),
                           ),
                         ),
@@ -386,7 +401,24 @@ class _DiscountRulesScreenState extends State<DiscountRulesScreen> {
                   ? null
                   : () async {
                       final name = nameCtrl.text.trim();
-                      if (name.isEmpty) return;
+                      final amt =
+                          double.tryParse(amountCtrl.text.trim()) ?? -1.0;
+                      final needsAmt = ruleType != 'buy_x_get_y';
+                      final invalidAmt = needsAmt &&
+                          (amt <= 0 ||
+                              (discountType == 'percentage' && amt > 100));
+                      if (name.isEmpty || invalidAmt) {
+                        setDlg(() {
+                          nameError =
+                              name.isEmpty ? 'Rule name is required' : null;
+                          amountError = invalidAmt
+                              ? (discountType == 'percentage'
+                                  ? 'Enter a valid % (0 - 100)'
+                                  : 'Enter an amount > 0')
+                              : null;
+                        });
+                        return;
+                      }
                       setDlg(() => saving = true);
                       try {
                         final rule = DiscountRule(
@@ -436,18 +468,7 @@ class _DiscountRulesScreenState extends State<DiscountRulesScreen> {
           ],
         ),
       ),
-    ).whenComplete(() {
-      nameCtrl.dispose();
-      amountCtrl.dispose();
-      startsCtrl.dispose();
-      endsCtrl.dispose();
-      startTimeCtrl.dispose();
-      endTimeCtrl.dispose();
-      minQtyCtrl.dispose();
-      buyQtyCtrl.dispose();
-      freeQtyCtrl.dispose();
-      priorityCtrl.dispose();
-    });
+    );
   }
 
   String _describeRule(DiscountRule r) {

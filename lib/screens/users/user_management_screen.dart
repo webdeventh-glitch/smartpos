@@ -2114,6 +2114,7 @@ class _UserManagementScreenState extends State<UserManagementScreen>
     for (final perm in PermissionCatalog.all) {
       grouped.putIfAbsent(perm.category, () => []).add(perm);
     }
+    String? displayError;
 
     await showDialog(
       context: context,
@@ -2151,14 +2152,21 @@ class _UserManagementScreenState extends State<UserManagementScreen>
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Expanded(
                       child: TextField(
                         controller: displayCtrl,
-                        decoration: const InputDecoration(
+                        onChanged: (_) {
+                          if (displayError != null) {
+                            setDlgState(() => displayError = null);
+                          }
+                        },
+                        decoration: InputDecoration(
                           labelText:
                               'Role Display Name * (e.g. Senior Cashier)',
                           isDense: true,
+                          errorText: displayError,
                         ),
                       ),
                     ),
@@ -2272,7 +2280,11 @@ class _UserManagementScreenState extends State<UserManagementScreen>
                 final rawName = nameCtrl.text.trim().isNotEmpty
                     ? nameCtrl.text.trim()
                     : disp.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), '_');
-                if (disp.isEmpty || rawName.isEmpty) return;
+                if (disp.isEmpty || rawName.isEmpty) {
+                  setDlgState(
+                      () => displayError = 'Role display name is required');
+                  return;
+                }
                 final messenger = AppToast.of(context);
                 final roleObj = AppRole(
                   id: existing?.id,

@@ -68,6 +68,8 @@ class _WarrantiesScreenState extends State<WarrantiesScreen> {
     final durCtrl = TextEditingController(
         text: toEdit != null ? toEdit.duration.toString() : '12');
     String durationType = toEdit?.durationType ?? 'months';
+    String? nameError;
+    String? durError;
 
     try {
       await showDialog<void>(
@@ -126,18 +128,27 @@ class _WarrantiesScreenState extends State<WarrantiesScreen> {
                     const SizedBox(height: 6),
                     TextField(
                       controller: nameCtrl,
+                      autofocus: true,
                       inputFormatters: InputValidators.titleCaseFormatters,
+                      onChanged: (_) {
+                        if (nameError != null) {
+                          setDlgState(() => nameError = null);
+                        }
+                      },
                       style: TextStyle(
                           fontSize: 13,
                           color:
                               isDark ? Colors.white : const Color(0xFF0F172A)),
                       decoration: _inputDeco(
-                          PosLocalization.tr('e.g. 1 Year Standard Warranty',
-                              settings: widget.settings),
-                          isDark),
+                              PosLocalization.tr(
+                                  'e.g. 1 Year Standard Warranty',
+                                  settings: widget.settings),
+                              isDark)
+                          .copyWith(errorText: nameError),
                     ),
                     const SizedBox(height: 14),
                     Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Expanded(
                           child: Column(
@@ -150,12 +161,20 @@ class _WarrantiesScreenState extends State<WarrantiesScreen> {
                               TextField(
                                 controller: durCtrl,
                                 keyboardType: TextInputType.number,
+                                inputFormatters:
+                                    InputValidators.integerFormatters,
+                                onChanged: (_) {
+                                  if (durError != null) {
+                                    setDlgState(() => durError = null);
+                                  }
+                                },
                                 style: TextStyle(
                                     fontSize: 13,
                                     color: isDark
                                         ? Colors.white
                                         : const Color(0xFF0F172A)),
-                                decoration: _inputDeco('12', isDark),
+                                decoration: _inputDeco('12', isDark)
+                                    .copyWith(errorText: durError),
                               ),
                             ],
                           ),
@@ -244,21 +263,16 @@ class _WarrantiesScreenState extends State<WarrantiesScreen> {
                               name,
                               label: 'Warranty Name',
                             );
-                            if (nameErr != null) {
-                              AppToast.of(context).showSnackBar(
-                                SnackBar(content: Text(nameErr)),
-                              );
-                              return;
-                            }
-                            if (dur <= 0) {
-                              AppToast.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Text(PosLocalization.tr(
-                                    'Duration must be greater than 0',
-                                    settings: widget.settings,
-                                  )),
-                                ),
-                              );
+                            if (nameErr != null || dur <= 0) {
+                              setDlgState(() {
+                                nameError = nameErr;
+                                durError = dur <= 0
+                                    ? PosLocalization.tr(
+                                        'Duration must be greater than 0',
+                                        settings: widget.settings,
+                                      )
+                                    : null;
+                              });
                               return;
                             }
 
@@ -373,6 +387,25 @@ class _WarrantiesScreenState extends State<WarrantiesScreen> {
       focusedBorder: const OutlineInputBorder(
         borderRadius: BorderRadius.all(Radius.circular(8)),
         borderSide: BorderSide(color: Color(0xFF4F46E5), width: 1.5),
+      ),
+      errorBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(8),
+        borderSide: BorderSide(
+          color: isDark ? const Color(0xFFF87171) : const Color(0xFFDC2626),
+          width: 1.4,
+        ),
+      ),
+      focusedErrorBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(8),
+        borderSide: BorderSide(
+          color: isDark ? const Color(0xFFF87171) : const Color(0xFFDC2626),
+          width: 1.8,
+        ),
+      ),
+      errorStyle: TextStyle(
+        color: isDark ? const Color(0xFFF87171) : const Color(0xFFDC2626),
+        fontSize: 11.5,
+        fontWeight: FontWeight.w600,
       ),
     );
   }

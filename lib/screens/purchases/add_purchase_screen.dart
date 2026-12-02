@@ -1113,6 +1113,9 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
               startCtrl.text, int.tryParse(countCtrl.text) ?? 36),
     );
     int selectedWarranty = it.warrantyMonths > 0 ? it.warrantyMonths : 144;
+    String? lotError;
+    String? countError;
+    String? startError;
 
     showDialog(
       context: context,
@@ -1176,10 +1179,16 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
                   ),
                   const Divider(height: 24),
                   Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Expanded(
                         child: TextField(
                           controller: lotCtrl,
+                          onChanged: (_) {
+                            if (lotError != null) {
+                              setDlgState(() => lotError = null);
+                            }
+                          },
                           decoration: InputDecoration(
                             labelText:
                                 '${PosLocalization.tr('Pallet / Lot No.', settings: widget.settings)} *',
@@ -1187,23 +1196,27 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
                             prefixIcon: const Icon(Icons.inventory_2_outlined,
                                 size: 18),
                             isDense: true,
+                            errorText: lotError,
                           ),
                         ),
                       ),
                       const SizedBox(width: 12),
                       SizedBox(
-                        width: 130,
+                        width: 140,
                         child: TextField(
                           controller: countCtrl,
                           keyboardType: TextInputType.number,
                           inputFormatters: InputValidators.integerFormatters,
-                          decoration: const InputDecoration(
+                          decoration: InputDecoration(
                             labelText: 'Panels Qty *',
                             hintText: '36',
-                            prefixIcon: Icon(Icons.numbers_rounded, size: 18),
+                            prefixIcon:
+                                const Icon(Icons.numbers_rounded, size: 18),
                             isDense: true,
+                            errorText: countError,
                           ),
                           onChanged: (val) {
+                            countError = null;
                             final cnt = int.tryParse(val.trim()) ?? 0;
                             if (cnt > 0) {
                               endCtrl.text = SerialHelper.calculateEndSerial(
@@ -1217,6 +1230,7 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
                   ),
                   const SizedBox(height: 14),
                   Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Expanded(
                         child: TextField(
@@ -1228,8 +1242,10 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
                             prefixIcon:
                                 const Icon(Icons.barcode_reader, size: 18),
                             isDense: true,
+                            errorText: startError,
                           ),
                           onChanged: (val) {
+                            startError = null;
                             final cnt =
                                 int.tryParse(countCtrl.text.trim()) ?? 0;
                             if (cnt > 0) {
@@ -1344,7 +1360,18 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
                           final start = startCtrl.text.trim();
                           final end = endCtrl.text.trim();
                           final cnt = int.tryParse(countCtrl.text.trim()) ?? 0;
-                          if (lot.isEmpty || start.isEmpty || cnt <= 0) return;
+                          if (lot.isEmpty || start.isEmpty || cnt <= 0) {
+                            setDlgState(() {
+                              lotError = lot.isEmpty
+                                  ? 'Pallet/Lot No. required'
+                                  : null;
+                              startError = start.isEmpty
+                                  ? 'Start serial required'
+                                  : null;
+                              countError = cnt <= 0 ? 'Qty > 0' : null;
+                            });
+                            return;
+                          }
 
                           final generated =
                               SerialHelper.generateRange(start, cnt);

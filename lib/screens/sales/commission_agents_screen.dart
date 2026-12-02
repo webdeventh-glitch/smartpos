@@ -47,6 +47,8 @@ class _CommissionAgentsScreenState extends State<CommissionAgentsScreen> {
     );
     bool isActive = existing?.isActive ?? true;
     bool saving = false;
+    String? nameError;
+    String? pctError;
 
     await showDialog(
       context: context,
@@ -65,13 +67,21 @@ class _CommissionAgentsScreenState extends State<CommissionAgentsScreen> {
               children: [
                 TextField(
                   controller: nameCtrl,
+                  autofocus: true,
+                  onChanged: (_) {
+                    if (nameError != null) {
+                      setDlg(() => nameError = null);
+                    }
+                  },
                   decoration: InputDecoration(
                       labelText: PosLocalization.tr('Agent Name *'),
                       isDense: true,
+                      errorText: nameError,
                       border: const OutlineInputBorder()),
                 ),
                 const SizedBox(height: 10),
                 Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Expanded(
                       child: TextField(
@@ -88,9 +98,15 @@ class _CommissionAgentsScreenState extends State<CommissionAgentsScreen> {
                         controller: pctCtrl,
                         keyboardType: const TextInputType.numberWithOptions(
                             decimal: true),
+                        onChanged: (_) {
+                          if (pctError != null) {
+                            setDlg(() => pctError = null);
+                          }
+                        },
                         decoration: InputDecoration(
                             labelText: PosLocalization.tr('Commission % *'),
                             isDense: true,
+                            errorText: pctError,
                             border: const OutlineInputBorder()),
                       ),
                     ),
@@ -132,9 +148,18 @@ class _CommissionAgentsScreenState extends State<CommissionAgentsScreen> {
                   ? null
                   : () async {
                       final name = nameCtrl.text.trim();
-                      if (name.isEmpty) return;
+                      final pct = double.tryParse(pctCtrl.text.trim());
+                      final invalidPct =
+                          pct == null || !pct.isFinite || pct < 0 || pct > 100;
+                      if (name.isEmpty || invalidPct) {
+                        setDlg(() {
+                          nameError =
+                              name.isEmpty ? 'Agent name is required' : null;
+                          pctError = invalidPct ? 'Enter 0 - 100%' : null;
+                        });
+                        return;
+                      }
                       setDlg(() => saving = true);
-                      final pct = double.tryParse(pctCtrl.text.trim()) ?? 0.0;
                       final db = await DatabaseService.initialize();
                       final agent = CommissionAgent(
                         id: existing?.id,

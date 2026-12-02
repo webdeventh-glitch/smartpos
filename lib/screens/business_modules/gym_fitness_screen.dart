@@ -490,107 +490,119 @@ class _GymFitnessScreenState extends State<GymFitnessScreen> {
     final trainerCtrl = TextEditingController(text: 'General Floor');
     final feeCtrl = TextEditingController(text: '4000');
     String plan = 'Monthly Basic (Rs 4,000)';
+    String? nameError;
 
     showDialog(
       context: context,
-      builder: (ctx) {
-        final isDark = Theme.of(context).brightness == Brightness.dark;
-        return AlertDialog(
-          backgroundColor: isDark ? const Color(0xFF1E293B) : Colors.white,
-          title: Text(
-            'Register New Gym Member',
-            style: TextStyle(
-              color: isDark ? Colors.white : const Color(0xFF0F172A),
-              fontWeight: FontWeight.bold,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDlgState) {
+          final isDark = Theme.of(context).brightness == Brightness.dark;
+          return AlertDialog(
+            backgroundColor: isDark ? const Color(0xFF1E293B) : Colors.white,
+            title: Text(
+              'Register New Gym Member',
+              style: TextStyle(
+                color: isDark ? Colors.white : const Color(0xFF0F172A),
+                fontWeight: FontWeight.bold,
+              ),
             ),
-          ),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextField(
-                  controller: nameCtrl,
-                  style: TextStyle(
-                      color: isDark ? Colors.white : const Color(0xFF0F172A)),
-                  decoration: InputDecoration(
-                    labelText: 'Member Full Name*',
-                    labelStyle: TextStyle(
-                        color: isDark
-                            ? const Color(0xFF94A3B8)
-                            : const Color(0xFF64748B)),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TextField(
+                    controller: nameCtrl,
+                    autofocus: true,
+                    onChanged: (_) {
+                      if (nameError != null) {
+                        setDlgState(() => nameError = null);
+                      }
+                    },
+                    style: TextStyle(
+                        color: isDark ? Colors.white : const Color(0xFF0F172A)),
+                    decoration: InputDecoration(
+                      labelText: 'Member Full Name*',
+                      errorText: nameError,
+                      labelStyle: TextStyle(
+                          color: isDark
+                              ? const Color(0xFF94A3B8)
+                              : const Color(0xFF64748B)),
+                    ),
                   ),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: phoneCtrl,
-                  style: TextStyle(
-                      color: isDark ? Colors.white : const Color(0xFF0F172A)),
-                  decoration: InputDecoration(
-                    labelText: 'Mobile Phone Number*',
-                    labelStyle: TextStyle(
-                        color: isDark
-                            ? const Color(0xFF94A3B8)
-                            : const Color(0xFF64748B)),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: phoneCtrl,
+                    style: TextStyle(
+                        color: isDark ? Colors.white : const Color(0xFF0F172A)),
+                    decoration: InputDecoration(
+                      labelText: 'Mobile Phone Number*',
+                      labelStyle: TextStyle(
+                          color: isDark
+                              ? const Color(0xFF94A3B8)
+                              : const Color(0xFF64748B)),
+                    ),
                   ),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: lockerCtrl,
-                  style: TextStyle(
-                      color: isDark ? Colors.white : const Color(0xFF0F172A)),
-                  decoration: InputDecoration(
-                    labelText: 'Assigned Locker (e.g. L-15)',
-                    labelStyle: TextStyle(
-                        color: isDark
-                            ? const Color(0xFF94A3B8)
-                            : const Color(0xFF64748B)),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: lockerCtrl,
+                    style: TextStyle(
+                        color: isDark ? Colors.white : const Color(0xFF0F172A)),
+                    decoration: InputDecoration(
+                      labelText: 'Assigned Locker (e.g. L-15)',
+                      labelStyle: TextStyle(
+                          color: isDark
+                              ? const Color(0xFF94A3B8)
+                              : const Color(0xFF64748B)),
+                    ),
                   ),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: trainerCtrl,
-                  style: TextStyle(
-                      color: isDark ? Colors.white : const Color(0xFF0F172A)),
-                  decoration: InputDecoration(
-                    labelText: 'Assigned Trainer',
-                    labelStyle: TextStyle(
-                        color: isDark
-                            ? const Color(0xFF94A3B8)
-                            : const Color(0xFF64748B)),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: trainerCtrl,
+                    style: TextStyle(
+                        color: isDark ? Colors.white : const Color(0xFF0F172A)),
+                    decoration: InputDecoration(
+                      labelText: 'Assigned Trainer',
+                      labelStyle: TextStyle(
+                          color: isDark
+                              ? const Color(0xFF94A3B8)
+                              : const Color(0xFF64748B)),
+                    ),
                   ),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: feeCtrl,
-                  keyboardType: TextInputType.number,
-                  style: TextStyle(
-                      color: isDark ? Colors.white : const Color(0xFF0F172A)),
-                  decoration: InputDecoration(
-                    labelText: 'Membership Fee Amount',
-                    labelStyle: TextStyle(
-                        color: isDark
-                            ? const Color(0xFF94A3B8)
-                            : const Color(0xFF64748B)),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: feeCtrl,
+                    keyboardType: TextInputType.number,
+                    style: TextStyle(
+                        color: isDark ? Colors.white : const Color(0xFF0F172A)),
+                    decoration: InputDecoration(
+                      labelText: 'Membership Fee Amount',
+                      labelStyle: TextStyle(
+                          color: isDark
+                              ? const Color(0xFF94A3B8)
+                              : const Color(0xFF64748B)),
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: Text('Cancel',
-                  style: TextStyle(
-                      color: isDark
-                          ? const Color(0xFF94A3B8)
-                          : const Color(0xFF64748B))),
-            ),
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFFEF4444),
-                  foregroundColor: Colors.white),
-              onPressed: () async {
-                if (nameCtrl.text.trim().isNotEmpty) {
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: Text('Cancel',
+                    style: TextStyle(
+                        color: isDark
+                            ? const Color(0xFF94A3B8)
+                            : const Color(0xFF64748B))),
+              ),
+              ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFFEF4444),
+                    foregroundColor: Colors.white),
+                onPressed: () async {
+                  if (nameCtrl.text.trim().isEmpty) {
+                    setDlgState(() => nameError = 'Member name is required');
+                    return;
+                  }
                   final db = await DatabaseService.initialize();
                   await db.addGymMember({
                     'member_id': 'GYM-${101 + _members.length}',
@@ -614,13 +626,13 @@ class _GymFitnessScreenState extends State<GymFitnessScreen> {
                   });
                   if (ctx.mounted) Navigator.pop(ctx);
                   _loadMembers();
-                }
-              },
-              child: const Text('Register Member'),
-            ),
-          ],
-        );
-      },
+                },
+                child: const Text('Register Member'),
+              ),
+            ],
+          );
+        },
+      ),
     );
   }
 
