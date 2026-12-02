@@ -161,158 +161,149 @@ class _CustomersScreenState extends State<CustomersScreen> {
             int? selectedPriceGroupId = existing?.sellingPriceGroupId ??
                 (priceGroups.isNotEmpty ? priceGroups.first.id : null);
 
-            try {
-              await showDialog(
-                context: ctx,
-                builder: (formCtx) => StatefulBuilder(
-                  builder: (formCtx, setFormState) => AlertDialog(
-                    shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12)),
-                    title: Text(existing == null
-                        ? 'New Customer Group'
-                        : 'Edit Customer Group'),
-                    content: SizedBox(
-                      width: 380,
-                      child: Form(
-                        key: groupFormKey,
-                        autovalidateMode: AutovalidateMode.onUserInteraction,
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
+            await showDialog(
+              context: ctx,
+              builder: (formCtx) => StatefulBuilder(
+                builder: (formCtx, setFormState) => AlertDialog(
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12)),
+                  title: Text(existing == null
+                      ? 'New Customer Group'
+                      : 'Edit Customer Group'),
+                  content: SizedBox(
+                    width: 380,
+                    child: Form(
+                      key: groupFormKey,
+                      autovalidateMode: AutovalidateMode.onUserInteraction,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          TextFormField(
+                            controller: nameCtrl,
+                            inputFormatters:
+                                InputValidators.titleCaseFormatters,
+                            decoration: InputDecoration(
+                              labelText: PosLocalization.tr(
+                                  'Group Name (e.g. Wholesale, VIP) *'),
+                              isDense: true,
+                            ),
+                            validator: (v) => InputValidators.personOrTitleName(
+                              v,
+                              label: 'Group Name',
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          SmartMenuDropdown<String>(
+                            value: calcType,
+                            items: [
+                              'percentage',
+                              if (priceGroups.isNotEmpty) 'selling_price_group',
+                            ],
+                            decoration: InputDecoration(
+                              labelText:
+                                  PosLocalization.tr('Price Calculation Type'),
+                              isDense: true,
+                            ),
+                            labelBuilder: (val) => PosLocalization.tr(
+                              val == 'selling_price_group'
+                                  ? 'Selling Price Group'
+                                  : 'Percentage (% Discount / Markup)',
+                            ),
+                            onChanged: (v) => setFormState(() => calcType = v),
+                          ),
+                          const SizedBox(height: 12),
+                          if (calcType == 'percentage')
                             TextFormField(
-                              controller: nameCtrl,
-                              inputFormatters:
-                                  InputValidators.titleCaseFormatters,
+                              controller: amountCtrl,
+                              keyboardType:
+                                  const TextInputType.numberWithOptions(
+                                      signed: true, decimal: true),
                               decoration: InputDecoration(
                                 labelText: PosLocalization.tr(
-                                    'Group Name (e.g. Wholesale, VIP) *'),
+                                    'Price Adjustment % (-10 = 10% off, +5 = 5% markup)'),
                                 isDense: true,
                               ),
-                              validator: (v) =>
-                                  InputValidators.personOrTitleName(
-                                v,
-                                label: 'Group Name',
-                              ),
+                              validator: (v) {
+                                final parsed =
+                                    double.tryParse((v ?? '').trim());
+                                if (parsed == null) {
+                                  return PosLocalization.tr(
+                                      'Enter a valid percentage');
+                                }
+                                if (parsed < -100 || parsed > 1000) {
+                                  return PosLocalization.tr(
+                                      'Percentage must be between -100% and 1000%');
+                                }
+                                return null;
+                              },
+                            )
+                          else
+                            SearchableDropdownField<SellingPriceGroup>(
+                              label: PosLocalization.tr(
+                                  'Linked Selling Price Group'),
+                              selectedItem: selectedPriceGroupId == null
+                                  ? null
+                                  : priceGroups
+                                      .where(
+                                          (pg) => pg.id == selectedPriceGroupId)
+                                      .firstOrNull,
+                              items: priceGroups,
+                              labelBuilder: (pg) => pg.name,
+                              placeholder: 'Select Price Group...',
+                              searchHint: 'Search price group...',
+                              prefixIcon: Icons.sell_outlined,
+                              height: 40,
+                              onChanged: (v) => setFormState(
+                                  () => selectedPriceGroupId = v?.id),
                             ),
-                            const SizedBox(height: 12),
-                            SmartMenuDropdown<String>(
-                              value: calcType,
-                              items: [
-                                'percentage',
-                                if (priceGroups.isNotEmpty)
-                                  'selling_price_group',
-                              ],
-                              decoration: InputDecoration(
-                                labelText: PosLocalization.tr(
-                                    'Price Calculation Type'),
-                                isDense: true,
-                              ),
-                              labelBuilder: (val) => PosLocalization.tr(
-                                val == 'selling_price_group'
-                                    ? 'Selling Price Group'
-                                    : 'Percentage (% Discount / Markup)',
-                              ),
-                              onChanged: (v) =>
-                                  setFormState(() => calcType = v),
-                            ),
-                            const SizedBox(height: 12),
-                            if (calcType == 'percentage')
-                              TextFormField(
-                                controller: amountCtrl,
-                                keyboardType:
-                                    const TextInputType.numberWithOptions(
-                                        signed: true, decimal: true),
-                                decoration: InputDecoration(
-                                  labelText: PosLocalization.tr(
-                                      'Price Adjustment % (-10 = 10% off, +5 = 5% markup)'),
-                                  isDense: true,
-                                ),
-                                validator: (v) {
-                                  final parsed =
-                                      double.tryParse((v ?? '').trim());
-                                  if (parsed == null) {
-                                    return PosLocalization.tr(
-                                        'Enter a valid percentage');
-                                  }
-                                  if (parsed < -100 || parsed > 1000) {
-                                    return PosLocalization.tr(
-                                        'Percentage must be between -100% and 1000%');
-                                  }
-                                  return null;
-                                },
-                              )
-                            else
-                              SearchableDropdownField<SellingPriceGroup>(
-                                label: PosLocalization.tr(
-                                    'Linked Selling Price Group'),
-                                selectedItem: selectedPriceGroupId == null
-                                    ? null
-                                    : priceGroups
-                                        .where((pg) =>
-                                            pg.id == selectedPriceGroupId)
-                                        .firstOrNull,
-                                items: priceGroups,
-                                labelBuilder: (pg) => pg.name,
-                                placeholder: 'Select Price Group...',
-                                searchHint: 'Search price group...',
-                                prefixIcon: Icons.sell_outlined,
-                                height: 40,
-                                onChanged: (v) => setFormState(
-                                    () => selectedPriceGroupId = v?.id),
-                              ),
-                          ],
-                        ),
+                        ],
                       ),
                     ),
-                    actions: [
-                      TextButton(
-                        onPressed: () => Navigator.pop(formCtx),
-                        child: Text(PosLocalization.tr('Cancel')),
-                      ),
-                      ElevatedButton(
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFF4F46E5),
-                          foregroundColor: Colors.white,
-                        ),
-                        onPressed: () async {
-                          if (!groupFormKey.currentState!.validate()) return;
-                          final pct = calcType == 'percentage'
-                              ? (double.tryParse(amountCtrl.text.trim()) ?? 0.0)
-                              : 0.0;
-                          final next = CustomerGroup(
-                            id: existing?.id,
-                            name: InputValidators.toTitleCase(nameCtrl.text),
-                            amount: pct,
-                            priceCalculationType: calcType,
-                            sellingPriceGroupId:
-                                calcType == 'selling_price_group'
-                                    ? selectedPriceGroupId
-                                    : null,
-                          );
-                          if (existing?.id != null) {
-                            await db.updateCustomerGroup(next);
-                          } else {
-                            await db.addCustomerGroup(next);
-                          }
-                          final refreshed = await db.getCustomerGroups();
-                          if (ctx.mounted) {
-                            setDlgState(() => groups = refreshed);
-                          }
-                          if (formCtx.mounted) {
-                            Navigator.pop(formCtx);
-                          }
-                          _load();
-                        },
-                        child: Text(PosLocalization.tr('Save Group')),
-                      ),
-                    ],
                   ),
+                  actions: [
+                    TextButton(
+                      onPressed: () => Navigator.pop(formCtx),
+                      child: Text(PosLocalization.tr('Cancel')),
+                    ),
+                    ElevatedButton(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFF4F46E5),
+                        foregroundColor: Colors.white,
+                      ),
+                      onPressed: () async {
+                        if (!groupFormKey.currentState!.validate()) return;
+                        final pct = calcType == 'percentage'
+                            ? (double.tryParse(amountCtrl.text.trim()) ?? 0.0)
+                            : 0.0;
+                        final next = CustomerGroup(
+                          id: existing?.id,
+                          name: InputValidators.toTitleCase(nameCtrl.text),
+                          amount: pct,
+                          priceCalculationType: calcType,
+                          sellingPriceGroupId: calcType == 'selling_price_group'
+                              ? selectedPriceGroupId
+                              : null,
+                        );
+                        if (existing?.id != null) {
+                          await db.updateCustomerGroup(next);
+                        } else {
+                          await db.addCustomerGroup(next);
+                        }
+                        final refreshed = await db.getCustomerGroups();
+                        if (ctx.mounted) {
+                          setDlgState(() => groups = refreshed);
+                        }
+                        if (formCtx.mounted) {
+                          Navigator.pop(formCtx);
+                        }
+                        _load();
+                      },
+                      child: Text(PosLocalization.tr('Save Group')),
+                    ),
+                  ],
                 ),
-              );
-            } finally {
-              nameCtrl.dispose();
-              amountCtrl.dispose();
-            }
+              ),
+            );
           }
 
           return AlertDialog(

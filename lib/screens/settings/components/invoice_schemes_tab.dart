@@ -49,176 +49,166 @@ class InvoiceSchemesTab extends StatelessWidget {
     bool isSubmitting = false;
     String? nameError;
 
-    try {
-      await showDialog<void>(
-        context: context,
-        builder: (ctx) => StatefulBuilder(
-          builder: (ctx, setDlgState) => AlertDialog(
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-            ),
-            title: Row(
-              children: [
-                const Icon(Icons.receipt_long, color: Color(0xFF0038B8)),
-                const SizedBox(width: 8),
-                Text(
-                  existing == null
-                      ? 'Add Invoice Scheme'
-                      : 'Edit Invoice Scheme',
-                  style: const TextStyle(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 18,
-                  ),
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDlgState) => AlertDialog(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
+          title: Row(
+            children: [
+              const Icon(Icons.receipt_long, color: Color(0xFF0038B8)),
+              const SizedBox(width: 8),
+              Text(
+                existing == null ? 'Add Invoice Scheme' : 'Edit Invoice Scheme',
+                style: const TextStyle(
+                  fontWeight: FontWeight.bold,
+                  fontSize: 18,
                 ),
-              ],
-            ),
-            content: SizedBox(
-              width: 420,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  TextField(
-                    controller: nameCtrl,
-                    autofocus: true,
-                    onChanged: (_) {
-                      if (nameError != null) {
-                        setDlgState(() => nameError = null);
-                      }
-                    },
-                    decoration: InputDecoration(
-                      labelText: 'Scheme Name *',
-                      isDense: true,
-                      errorText: nameError,
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          controller: prefixCtrl,
-                          decoration: const InputDecoration(
-                            labelText: 'Prefix (e.g. INV-)',
-                            isDense: true,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: SmartMenuDropdown<String>(
-                          value: schemeType,
-                          items: const ['blank', 'year'],
-                          decoration: const InputDecoration(
-                            labelText: 'Numbering Type',
-                            isDense: true,
-                          ),
-                          labelBuilder: (val) => val == 'year'
-                              ? 'Year-based (INV-${DateTime.now().year}-0001)'
-                              : 'Sequential (INV-0001)',
-                          onChanged: (val) =>
-                              setDlgState(() => schemeType = val),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          controller: startNumCtrl,
-                          keyboardType: TextInputType.number,
-                          decoration: const InputDecoration(
-                            labelText: 'Start Number',
-                            isDense: true,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: TextField(
-                          controller: digitsCtrl,
-                          keyboardType: TextInputType.number,
-                          decoration: const InputDecoration(
-                            labelText: 'Total Digits',
-                            isDense: true,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  CheckboxListTile(
-                    value: isDefault,
-                    contentPadding: EdgeInsets.zero,
-                    dense: true,
-                    controlAffinity: ListTileControlAffinity.leading,
-                    title: const Text('Set as default invoice scheme'),
-                    onChanged: (v) => setDlgState(() => isDefault = v ?? false),
-                  ),
-                ],
-              ),
-            ),
-            actions: [
-              TextButton(
-                onPressed: isSubmitting ? null : () => Navigator.pop(ctx),
-                child: const Text('Cancel'),
-              ),
-              ElevatedButton(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF0038B8),
-                  foregroundColor: Colors.white,
-                ),
-                onPressed: isSubmitting
-                    ? null
-                    : () async {
-                        if (nameCtrl.text.trim().isEmpty) {
-                          setDlgState(
-                              () => nameError = 'Scheme name is required');
-                          return;
-                        }
-                        setDlgState(() => isSubmitting = true);
-                        try {
-                          final sc = InvoiceScheme(
-                            id: existing?.id,
-                            name: nameCtrl.text.trim(),
-                            prefix: prefixCtrl.text.trim(),
-                            schemeType: schemeType,
-                            startNumber:
-                                int.tryParse(startNumCtrl.text.trim()) ?? 1,
-                            totalDigits:
-                                (int.tryParse(digitsCtrl.text.trim()) ?? 4)
-                                    .clamp(1, 10),
-                            invoiceCount: existing?.invoiceCount ?? 0,
-                            isDefault: isDefault,
-                          );
-                          final db = await DatabaseService.initialize();
-                          if (existing == null) {
-                            await db.addInvoiceScheme(sc);
-                          } else {
-                            await db.updateInvoiceScheme(sc);
-                          }
-                          if (ctx.mounted) Navigator.pop(ctx);
-                          onSchemesChanged();
-                        } finally {
-                          if (ctx.mounted) {
-                            setDlgState(() => isSubmitting = false);
-                          }
-                        }
-                      },
-                child: Text(existing == null ? 'Save Scheme' : 'Update Scheme'),
               ),
             ],
           ),
+          content: SizedBox(
+            width: 420,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                TextField(
+                  controller: nameCtrl,
+                  autofocus: true,
+                  onChanged: (_) {
+                    if (nameError != null) {
+                      setDlgState(() => nameError = null);
+                    }
+                  },
+                  decoration: InputDecoration(
+                    labelText: 'Scheme Name *',
+                    isDense: true,
+                    errorText: nameError,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: prefixCtrl,
+                        decoration: const InputDecoration(
+                          labelText: 'Prefix (e.g. INV-)',
+                          isDense: true,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: SmartMenuDropdown<String>(
+                        value: schemeType,
+                        items: const ['blank', 'year'],
+                        decoration: const InputDecoration(
+                          labelText: 'Numbering Type',
+                          isDense: true,
+                        ),
+                        labelBuilder: (val) => val == 'year'
+                            ? 'Year-based (INV-${DateTime.now().year}-0001)'
+                            : 'Sequential (INV-0001)',
+                        onChanged: (val) => setDlgState(() => schemeType = val),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: startNumCtrl,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(
+                          labelText: 'Start Number',
+                          isDense: true,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: TextField(
+                        controller: digitsCtrl,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(
+                          labelText: 'Total Digits',
+                          isDense: true,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                CheckboxListTile(
+                  value: isDefault,
+                  contentPadding: EdgeInsets.zero,
+                  dense: true,
+                  controlAffinity: ListTileControlAffinity.leading,
+                  title: const Text('Set as default invoice scheme'),
+                  onChanged: (v) => setDlgState(() => isDefault = v ?? false),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: isSubmitting ? null : () => Navigator.pop(ctx),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF0038B8),
+                foregroundColor: Colors.white,
+              ),
+              onPressed: isSubmitting
+                  ? null
+                  : () async {
+                      if (nameCtrl.text.trim().isEmpty) {
+                        setDlgState(
+                            () => nameError = 'Scheme name is required');
+                        return;
+                      }
+                      setDlgState(() => isSubmitting = true);
+                      try {
+                        final sc = InvoiceScheme(
+                          id: existing?.id,
+                          name: nameCtrl.text.trim(),
+                          prefix: prefixCtrl.text.trim(),
+                          schemeType: schemeType,
+                          startNumber:
+                              int.tryParse(startNumCtrl.text.trim()) ?? 1,
+                          totalDigits:
+                              (int.tryParse(digitsCtrl.text.trim()) ?? 4)
+                                  .clamp(1, 10),
+                          invoiceCount: existing?.invoiceCount ?? 0,
+                          isDefault: isDefault,
+                        );
+                        final db = await DatabaseService.initialize();
+                        if (existing == null) {
+                          await db.addInvoiceScheme(sc);
+                        } else {
+                          await db.updateInvoiceScheme(sc);
+                        }
+                        if (ctx.mounted) Navigator.pop(ctx);
+                        onSchemesChanged();
+                      } finally {
+                        if (ctx.mounted) {
+                          setDlgState(() => isSubmitting = false);
+                        }
+                      }
+                    },
+              child: Text(existing == null ? 'Save Scheme' : 'Update Scheme'),
+            ),
+          ],
         ),
-      );
-    } finally {
-      nameCtrl.dispose();
-      prefixCtrl.dispose();
-      startNumCtrl.dispose();
-      digitsCtrl.dispose();
-    }
+      ),
+    );
   }
 
   @override

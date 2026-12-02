@@ -431,13 +431,7 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
           ),
         ),
       ),
-    ).whenComplete(() {
-      nameCtrl.dispose();
-      bizCtrl.dispose();
-      phoneCtrl.dispose();
-      emailCtrl.dispose();
-      addrCtrl.dispose();
-    });
+    );
   }
 
   Future<void> _openPaySupplierDialog(Contact supplier) async {

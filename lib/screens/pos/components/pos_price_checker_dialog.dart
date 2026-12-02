@@ -192,7 +192,7 @@ class PosPriceCheckDialogs {
           );
         },
       ),
-    ).then((_) => queryCtrl.dispose());
+    );
   }
 
   /// Fast single-item barcode/SKU price & variation checker modal.
@@ -382,6 +382,6 @@ class PosPriceCheckDialogs {
           );
         },
       ),
-    ).then((_) => codeCtrl.dispose());
+    );
   }
 }

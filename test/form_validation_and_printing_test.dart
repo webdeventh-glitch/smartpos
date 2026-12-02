@@ -1,12 +1,14 @@
 import 'dart:io';
-import 'package:flutter/services.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:desktop_starter/models/models.dart';
+import 'package:desktop_starter/screens/pos/register_details_dialog.dart';
 import 'package:desktop_starter/services/database_encryption_service.dart';
 import 'package:desktop_starter/services/database_service.dart';
 import 'package:desktop_starter/services/print_service.dart';
+import 'package:desktop_starter/services/theme_service.dart';
 import 'package:desktop_starter/services/thermal_printer_service.dart';
 import 'package:desktop_starter/services/windows_credential_store.dart';
 import 'package:desktop_starter/utils/currency_formatter.dart';
@@ -316,6 +318,168 @@ void main() {
       expect(cashierPerms, isNot(contains('accounting.view')));
       expect(cashierPerms, isNot(contains('purchase.view')));
       expect(cashierPerms, isNot(contains('product.view_cost')));
+    });
+
+    test(
+        'Cash Register opening & Cash In sync with Main Store Cash Drawer and heal legacy negative balance',
+        () async {
+      sqfliteFfiInit();
+      WindowsCredentialStore.useInMemoryForTest = true;
+      WindowsCredentialStore.clearTestStore();
+      DatabaseEncryptionService.clearKeyCache();
+      final tmp =
+          Directory.systemTemp.createTempSync('smartpos_reg_drawer_sync_');
+      final db = await DatabaseService.initialize(
+        customPath: p.join(tmp.path, 'reg_drawer.db'),
+      );
+      try {
+        // Simulate legacy pre-guard negative balance (-59,337,150.00) on Main Store Cash Drawer
+        final accounts = await db.getPaymentAccounts();
+        final cashAcc = accounts.firstWhere(
+          (a) => a.accountType.toLowerCase() == 'cash',
+        );
+        await db.db.update(
+          'payment_accounts',
+          {'opening_balance': 0.0, 'current_balance': -59337150.00},
+          where: 'id = ?',
+          whereArgs: [cashAcc.id],
+        );
+
+        // Open register with Rs 120,000 float and record Rs 8,000,000 Cash In -> Rs 8,120,000
+        await db.openRegister('Tayyab Khan', 120000.0);
+        final reg = (await db.getActiveRegister())!;
+        await db.recordRegisterCashMovement(
+          registerId: reg.id,
+          type: 'cash_in',
+          amount: 8000000.0,
+          reason: 'Owner purchase capital',
+          createdBy: 'Tayyab Khan',
+        );
+
+        final regAfterIn = (await db.getActiveRegister())!;
+        expect(regAfterIn.totalCashInRegister, closeTo(8120000.0, 0.01));
+
+        final syncedCash = (await db.getPaymentAccounts())
+            .firstWhere((a) => a.id == cashAcc.id);
+        expect(syncedCash.currentBalance, closeTo(8120000.0, 0.01));
+
+        // Recording a Rs 2,808,000 cash purchase succeeds and keeps register & cash drawer synchronized
+        final supId = await db.addContact(
+          Contact(name: 'Solar Vendor', type: 'supplier', phone: '03001234567'),
+        );
+        final prodId = await db.addProduct(
+          Product(
+            name: '585W Bifacial Panel',
+            sku: 'SOL-585',
+            barcode: '8905850001',
+            purchasePrice: 28080.0,
+            sellingPrice: 31000.0,
+            stockQuantity: 0,
+          ),
+        );
+        await db.createPurchase(
+          purchase: Purchase(
+            refNo: 'PUR-SYNC-001',
+            supplierId: supId,
+            supplierName: 'Solar Vendor',
+            totalAmount: 2808000.0,
+            paidAmount: 2808000.0,
+            status: 'received',
+            paymentStatus: 'paid',
+            createdAt: '2026-12-02 23:35:00',
+            purchaseDate: '2026-12-02 23:35:00',
+            paymentMethod: 'cash',
+            paymentAccountId: cashAcc.id,
+          ),
+          items: [
+            {
+              'product_id': prodId,
+              'product_name': '585W Bifacial Panel',
+              'sku': 'SOL-585',
+              'quantity': 100.0,
+              'purchase_price': 28080.0,
+              'selling_price': 31000.0,
+            },
+          ],
+        );
+
+        final regAfterPurchase = (await db.getActiveRegister())!;
+        final cashAfterPurchase = (await db.getPaymentAccounts())
+            .firstWhere((a) => a.id == cashAcc.id);
+        expect(regAfterPurchase.totalCashInRegister, closeTo(5312000.0, 0.01));
+        expect(cashAfterPurchase.currentBalance, closeTo(5312000.0, 0.01));
+      } finally {
+        if (db.db.isOpen) await db.db.close();
+        if (tmp.existsSync()) tmp.deleteSync(recursive: true);
+      }
+    });
+
+    testWidgets(
+        'RegisterDetailsDialog Cash In shows inline validation and closes without controller disposal crash',
+        (tester) async {
+      tester.view.physicalSize = const Size(1440, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+
+      sqfliteFfiInit();
+      WindowsCredentialStore.useInMemoryForTest = true;
+      WindowsCredentialStore.clearTestStore();
+      DatabaseEncryptionService.clearKeyCache();
+      final tmp =
+          Directory.systemTemp.createTempSync('smartpos_reg_dlg_crash_');
+      late DatabaseService db;
+      await tester.runAsync(() async {
+        db = await DatabaseService.initialize(
+          customPath: p.join(tmp.path, 'reg_dlg.db'),
+        );
+        await db.openRegister('Tayyab Khan', 100000.0);
+      });
+      addTearDown(() async {
+        if (db.db.isOpen) await db.db.close();
+        if (tmp.existsSync()) tmp.deleteSync(recursive: true);
+      });
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeService.darkTheme,
+          home: Scaffold(
+            body: RegisterDetailsDialog(
+              settings: BusinessSettings(
+                businessName: 'Alhamdulillah Solar',
+                currencySymbol: 'Rs',
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.runAsync(() async {
+        await Future<void>.delayed(const Duration(milliseconds: 200));
+      });
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Cash In (Float)'));
+      await tester.pumpAndSettle();
+
+      // Empty submit shows inline validation error
+      await tester.tap(find.text('Record Cash In'));
+      await tester.pump();
+      expect(find.text('Amount must be greater than 0'), findsOneWidget);
+
+      // Enter valid amount and submit -> dialog closes cleanly without controller-disposed crash
+      final amtField = find.widgetWithText(TextField, 'Amount (Rs) *');
+      await tester.enterText(amtField, '500000');
+      await tester.pump();
+      expect(find.text('Amount must be greater than 0'), findsNothing);
+
+      await tester.runAsync(() async {
+        await tester.tap(find.text('Record Cash In'));
+        await Future<void>.delayed(const Duration(milliseconds: 200));
+      });
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
     });
   });
 }

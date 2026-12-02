@@ -444,14 +444,60 @@ abstract class BaseRepository {
     }
     final rows = await txn.query(
       'payment_accounts',
-      columns: ['current_balance'],
+      columns: ['current_balance', 'opening_balance', 'account_type'],
       where: 'id = ?',
       whereArgs: [accountId],
       limit: 1,
     );
     if (rows.isEmpty) return;
-    final currentBal =
+    double currentBal =
         (rows.first['current_balance'] as num?)?.toDouble() ?? 0.0;
+    final accType =
+        (rows.first['account_type'] as String? ?? '').trim().toLowerCase();
+
+    // Self-heal if this is the Cash Drawer account and an active open Cash Register
+    // holds physical cash higher than a stale/legacy current_balance.
+    if (accType == 'cash' &&
+        Money.toPaisa(currentBal) < Money.toPaisa(requiredAmount)) {
+      final regRows = await txn.query(
+        'cash_registers',
+        columns: [
+          'opening_amount',
+          'total_sales_cash',
+          'total_cash_in',
+          'total_cash_out',
+        ],
+        where: "status = 'open'",
+        orderBy: 'id DESC',
+        limit: 1,
+      );
+      if (regRows.isNotEmpty) {
+        final r = regRows.first;
+        final drawerCash = Money.round2(
+          ((r['opening_amount'] as num?)?.toDouble() ?? 0.0) +
+              ((r['total_sales_cash'] as num?)?.toDouble() ?? 0.0) +
+              ((r['total_cash_in'] as num?)?.toDouble() ?? 0.0) -
+              ((r['total_cash_out'] as num?)?.toDouble() ?? 0.0),
+        );
+        if (Money.toPaisa(drawerCash) > Money.toPaisa(currentBal) &&
+            drawerCash >= 0) {
+          final openBal =
+              (rows.first['opening_balance'] as num?)?.toDouble() ?? 0.0;
+          final delta = Money.round2(drawerCash - currentBal);
+          await txn.update(
+            'payment_accounts',
+            {
+              'opening_balance': Money.round2(openBal + delta),
+              'current_balance': drawerCash,
+            },
+            where: 'id = ?',
+            whereArgs: [accountId],
+          );
+          currentBal = drawerCash;
+        }
+      }
+    }
+
     if (Money.toPaisa(currentBal) < Money.toPaisa(requiredAmount)) {
       throw StateError(
         'Insufficient balance in "$accountName"! Available: ${CurrencyFormatter.exact(currentBal)}, Required: ${CurrencyFormatter.exact(requiredAmount)}. Please deposit funds or choose another account.',

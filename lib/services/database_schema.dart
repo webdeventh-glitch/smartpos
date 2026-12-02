@@ -3591,6 +3591,95 @@ class DatabaseSchema {
           'DatabaseMigration', 'Failed seeding types_of_services', e, st);
     }
 
+    // Reconcile open Cash Register physical drawer balance & heal any legacy
+    // pre-guard negative payment_accounts balances so Cash in Hand and
+    // "Main Store Cash Drawer" start synchronized.
+    try {
+      final regRows = await db.query(
+        'cash_registers',
+        columns: [
+          'opening_amount',
+          'total_sales_cash',
+          'total_cash_in',
+          'total_cash_out',
+        ],
+        where: "status = 'open'",
+        orderBy: 'id DESC',
+        limit: 1,
+      );
+      if (regRows.isNotEmpty) {
+        final r = regRows.first;
+        final drawerCash = double.parse(
+          (((r['opening_amount'] as num?)?.toDouble() ?? 0.0) +
+                  ((r['total_sales_cash'] as num?)?.toDouble() ?? 0.0) +
+                  ((r['total_cash_in'] as num?)?.toDouble() ?? 0.0) -
+                  ((r['total_cash_out'] as num?)?.toDouble() ?? 0.0))
+              .toStringAsFixed(2),
+        );
+        if (drawerCash >= 0) {
+          final cashAccs = await db.query(
+            'payment_accounts',
+            columns: ['id', 'opening_balance', 'current_balance'],
+            where: "LOWER(account_type) = 'cash'",
+            orderBy: 'id ASC',
+            limit: 1,
+          );
+          if (cashAccs.isNotEmpty) {
+            final accId = cashAccs.first['id'] as int?;
+            final curBal =
+                (cashAccs.first['current_balance'] as num?)?.toDouble() ?? 0.0;
+            final openBal =
+                (cashAccs.first['opening_balance'] as num?)?.toDouble() ?? 0.0;
+            if (accId != null && curBal + 0.005 < drawerCash) {
+              final delta =
+                  double.parse((drawerCash - curBal).toStringAsFixed(2));
+              await db.update(
+                'payment_accounts',
+                {
+                  'opening_balance':
+                      double.parse((openBal + delta).toStringAsFixed(2)),
+                  'current_balance': drawerCash,
+                },
+                where: 'id = ?',
+                whereArgs: [accId],
+              );
+            }
+          }
+        }
+      }
+
+      // Heal any remaining legacy negative payment_accounts seeded at 0 opening balance
+      final negAccs = await db.query(
+        'payment_accounts',
+        columns: ['id', 'opening_balance', 'current_balance'],
+        where: 'current_balance < -0.005 AND COALESCE(opening_balance, 0) <= 0',
+      );
+      for (final row in negAccs) {
+        final accId = row['id'] as int?;
+        final curBal = (row['current_balance'] as num?)?.toDouble() ?? 0.0;
+        final openBal = (row['opening_balance'] as num?)?.toDouble() ?? 0.0;
+        if (accId != null && curBal < 0) {
+          await db.update(
+            'payment_accounts',
+            {
+              'opening_balance':
+                  double.parse((openBal - curBal).toStringAsFixed(2)),
+              'current_balance': 0.0,
+            },
+            where: 'id = ?',
+            whereArgs: [accId],
+          );
+        }
+      }
+    } catch (e, st) {
+      AppLogger.warning(
+        'DatabaseMigration',
+        'Failed reconciling cash drawer & legacy negative payment accounts',
+        e,
+        st,
+      );
+    }
+
     // Canonical starter invoice layouts are seeded in _applyV5Phase4Migrations.
   }
 

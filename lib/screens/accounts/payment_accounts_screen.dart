@@ -160,329 +160,320 @@ class _PaymentAccountsScreenState extends State<PaymentAccountsScreen>
     final textPrimary = isDark ? Colors.white : const Color(0xFF0F172A);
     final textSecondary =
         isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B);
-    try {
-      await showDialog<void>(
-        context: context,
-        builder: (ctx) => StatefulBuilder(
-          builder: (ctx, setDlgState) => Dialog(
-            backgroundColor: Colors.transparent,
-            insetPadding:
-                const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
-            child: Container(
-              width: 480,
-              decoration: BoxDecoration(
-                color: dlgBg,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: borderCol),
-                boxShadow: const [
-                  BoxShadow(
-                      color: Color(0x1F000000),
-                      blurRadius: 24,
-                      offset: Offset(0, 8))
-                ],
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  // Header
-                  Container(
-                    padding: const EdgeInsets.fromLTRB(22, 18, 16, 16),
-                    decoration: BoxDecoration(
-                        border: Border(bottom: BorderSide(color: borderCol))),
-                    child: Row(
-                      children: [
-                        Container(
-                          width: 40,
-                          height: 40,
-                          decoration: BoxDecoration(
-                              color: isDark
-                                  ? const Color(0xFF312E81)
-                                  : const Color(0xFFEEF2FF),
-                              borderRadius: BorderRadius.circular(10)),
-                          child: const Icon(Icons.account_balance_rounded,
-                              color: Color(0xFF4F46E5), size: 22),
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDlgState) => Dialog(
+          backgroundColor: Colors.transparent,
+          insetPadding:
+              const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+          child: Container(
+            width: 480,
+            decoration: BoxDecoration(
+              color: dlgBg,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: borderCol),
+              boxShadow: const [
+                BoxShadow(
+                    color: Color(0x1F000000),
+                    blurRadius: 24,
+                    offset: Offset(0, 8))
+              ],
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // Header
+                Container(
+                  padding: const EdgeInsets.fromLTRB(22, 18, 16, 16),
+                  decoration: BoxDecoration(
+                      border: Border(bottom: BorderSide(color: borderCol))),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 40,
+                        height: 40,
+                        decoration: BoxDecoration(
+                            color: isDark
+                                ? const Color(0xFF312E81)
+                                : const Color(0xFFEEF2FF),
+                            borderRadius: BorderRadius.circular(10)),
+                        child: const Icon(Icons.account_balance_rounded,
+                            color: Color(0xFF4F46E5), size: 22),
+                      ),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(PosLocalization.tr('Add Payment Account'),
+                                style: TextStyle(
+                                    fontSize: 17,
+                                    fontWeight: FontWeight.w800,
+                                    color: textPrimary)),
+                            const SizedBox(height: 2),
+                            Text(
+                                PosLocalization.tr(
+                                    'Register a bank account, cash drawer or merchant terminal'),
+                                style: TextStyle(
+                                    fontSize: 12, color: textSecondary)),
+                          ],
                         ),
-                        const SizedBox(width: 14),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(PosLocalization.tr('Add Payment Account'),
-                                  style: TextStyle(
-                                      fontSize: 17,
-                                      fontWeight: FontWeight.w800,
-                                      color: textPrimary)),
-                              const SizedBox(height: 2),
-                              Text(
-                                  PosLocalization.tr(
-                                      'Register a bank account, cash drawer or merchant terminal'),
-                                  style: TextStyle(
-                                      fontSize: 12, color: textSecondary)),
-                            ],
-                          ),
-                        ),
-                        IconButton(
-                          icon: Icon(Icons.close_rounded,
-                              size: 20, color: textSecondary),
-                          onPressed: () => Navigator.pop(ctx),
-                        ),
-                      ],
-                    ),
+                      ),
+                      IconButton(
+                        icon: Icon(Icons.close_rounded,
+                            size: 20, color: textSecondary),
+                        onPressed: () => Navigator.pop(ctx),
+                      ),
+                    ],
                   ),
+                ),
 
-                  // Form
-                  Padding(
-                    padding: const EdgeInsets.all(22),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        _fieldLabel('Account Name', isRequired: true),
-                        TextField(
-                          controller: nameCtrl,
-                          inputFormatters: InputValidators.titleCaseFormatters,
-                          style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
-                              color: textPrimary),
-                          decoration: InputDecoration(
-                            hintText: PosLocalization.tr(
-                                'e.g. Meezan Main Operating, Cash Drawer'),
-                            isDense: true,
-                            contentPadding: const EdgeInsets.symmetric(
-                                horizontal: 14, vertical: 12),
-                            filled: true,
-                            fillColor: inputBg,
-                            border: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(8),
-                                borderSide: BorderSide(color: borderCol)),
-                            enabledBorder: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(8),
-                                borderSide: BorderSide(color: borderCol)),
-                          ),
+                // Form
+                Padding(
+                  padding: const EdgeInsets.all(22),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _fieldLabel('Account Name', isRequired: true),
+                      TextField(
+                        controller: nameCtrl,
+                        inputFormatters: InputValidators.titleCaseFormatters,
+                        style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: textPrimary),
+                        decoration: InputDecoration(
+                          hintText: PosLocalization.tr(
+                              'e.g. Meezan Main Operating, Cash Drawer'),
+                          isDense: true,
+                          contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 14, vertical: 12),
+                          filled: true,
+                          fillColor: inputBg,
+                          border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(8),
+                              borderSide: BorderSide(color: borderCol)),
+                          enabledBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(8),
+                              borderSide: BorderSide(color: borderCol)),
                         ),
-                        const SizedBox(height: 14),
-                        _fieldLabel('Account Number / IBAN'),
-                        TextField(
-                          controller: numCtrl,
-                          style: TextStyle(fontSize: 13, color: textPrimary),
-                          decoration: InputDecoration(
-                            hintText:
-                                PosLocalization.tr('e.g. PK36MEZN000123456789'),
-                            isDense: true,
-                            contentPadding: const EdgeInsets.symmetric(
-                                horizontal: 14, vertical: 12),
-                            filled: true,
-                            fillColor: inputBg,
-                            border: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(8),
-                                borderSide: BorderSide(color: borderCol)),
-                            enabledBorder: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(8),
-                                borderSide: BorderSide(color: borderCol)),
-                          ),
+                      ),
+                      const SizedBox(height: 14),
+                      _fieldLabel('Account Number / IBAN'),
+                      TextField(
+                        controller: numCtrl,
+                        style: TextStyle(fontSize: 13, color: textPrimary),
+                        decoration: InputDecoration(
+                          hintText:
+                              PosLocalization.tr('e.g. PK36MEZN000123456789'),
+                          isDense: true,
+                          contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 14, vertical: 12),
+                          filled: true,
+                          fillColor: inputBg,
+                          border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(8),
+                              borderSide: BorderSide(color: borderCol)),
+                          enabledBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(8),
+                              borderSide: BorderSide(color: borderCol)),
                         ),
-                        const SizedBox(height: 14),
-                        _fieldLabel('Account Type', isRequired: true),
-                        SmartMenuDropdown<String>(
-                          value: type,
-                          items: const ['cash', 'bank', 'pos_terminal'],
-                          textStyle: TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
-                              color: textPrimary),
-                          decoration: InputDecoration(
-                            isDense: true,
-                            contentPadding: const EdgeInsets.symmetric(
-                                horizontal: 14, vertical: 12),
-                            filled: true,
-                            fillColor: inputBg,
-                            border: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(8),
-                                borderSide: BorderSide(color: borderCol)),
-                            enabledBorder: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(8),
-                                borderSide: BorderSide(color: borderCol)),
-                          ),
-                          labelBuilder: (val) =>
-                              PosLocalization.tr(switch (val) {
-                            'bank' => 'Bank Operating Account',
-                            'pos_terminal' => 'POS Merchant Terminal / Gateway',
-                            _ => 'Cash Drawer / Register',
-                          }),
-                          onChanged: (val) => setDlgState(() => type = val),
+                      ),
+                      const SizedBox(height: 14),
+                      _fieldLabel('Account Type', isRequired: true),
+                      SmartMenuDropdown<String>(
+                        value: type,
+                        items: const ['cash', 'bank', 'pos_terminal'],
+                        textStyle: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: textPrimary),
+                        decoration: InputDecoration(
+                          isDense: true,
+                          contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 14, vertical: 12),
+                          filled: true,
+                          fillColor: inputBg,
+                          border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(8),
+                              borderSide: BorderSide(color: borderCol)),
+                          enabledBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(8),
+                              borderSide: BorderSide(color: borderCol)),
                         ),
-                        const SizedBox(height: 14),
-                        _fieldLabel('Opening Balance ($currency)',
-                            isRequired: true),
-                        TextField(
-                          controller: balCtrl,
-                          keyboardType: const TextInputType.numberWithOptions(
-                              decimal: true),
-                          inputFormatters:
-                              InputValidators.currencyInputFormatters,
-                          style: TextStyle(
+                        labelBuilder: (val) => PosLocalization.tr(switch (val) {
+                          'bank' => 'Bank Operating Account',
+                          'pos_terminal' => 'POS Merchant Terminal / Gateway',
+                          _ => 'Cash Drawer / Register',
+                        }),
+                        onChanged: (val) => setDlgState(() => type = val),
+                      ),
+                      const SizedBox(height: 14),
+                      _fieldLabel('Opening Balance ($currency)',
+                          isRequired: true),
+                      TextField(
+                        controller: balCtrl,
+                        keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true),
+                        inputFormatters:
+                            InputValidators.currencyInputFormatters,
+                        style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.bold,
+                            color: textPrimary),
+                        decoration: InputDecoration(
+                          isDense: true,
+                          prefixText: '$currency ',
+                          prefixStyle: TextStyle(
                               fontSize: 14,
                               fontWeight: FontWeight.bold,
-                              color: textPrimary),
-                          decoration: InputDecoration(
-                            isDense: true,
-                            prefixText: '$currency ',
-                            prefixStyle: TextStyle(
-                                fontSize: 14,
-                                fontWeight: FontWeight.bold,
-                                color: textSecondary),
-                            contentPadding: const EdgeInsets.symmetric(
-                                horizontal: 14, vertical: 12),
-                            filled: true,
-                            fillColor: inputBg,
-                            border: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(8),
-                                borderSide: BorderSide(color: borderCol)),
-                            enabledBorder: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(8),
-                                borderSide: BorderSide(color: borderCol)),
-                          ),
+                              color: textSecondary),
+                          contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 14, vertical: 12),
+                          filled: true,
+                          fillColor: inputBg,
+                          border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(8),
+                              borderSide: BorderSide(color: borderCol)),
+                          enabledBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(8),
+                              borderSide: BorderSide(color: borderCol)),
                         ),
-                        const SizedBox(height: 14),
-                        _fieldLabel('Description / Note'),
-                        TextField(
-                          controller: noteCtrl,
-                          style: TextStyle(fontSize: 13, color: textPrimary),
-                          decoration: InputDecoration(
-                            hintText: PosLocalization.tr(
-                                'Additional account details...'),
-                            isDense: true,
-                            contentPadding: const EdgeInsets.symmetric(
-                                horizontal: 14, vertical: 12),
-                            filled: true,
-                            fillColor: inputBg,
-                            border: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(8),
-                                borderSide: BorderSide(color: borderCol)),
-                            enabledBorder: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(8),
-                                borderSide: BorderSide(color: borderCol)),
-                          ),
+                      ),
+                      const SizedBox(height: 14),
+                      _fieldLabel('Description / Note'),
+                      TextField(
+                        controller: noteCtrl,
+                        style: TextStyle(fontSize: 13, color: textPrimary),
+                        decoration: InputDecoration(
+                          hintText: PosLocalization.tr(
+                              'Additional account details...'),
+                          isDense: true,
+                          contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 14, vertical: 12),
+                          filled: true,
+                          fillColor: inputBg,
+                          border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(8),
+                              borderSide: BorderSide(color: borderCol)),
+                          enabledBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(8),
+                              borderSide: BorderSide(color: borderCol)),
                         ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
+                ),
 
-                  // Footer
-                  Container(
-                    padding: const EdgeInsets.fromLTRB(22, 14, 22, 18),
-                    decoration: BoxDecoration(
-                      color: inputBg,
-                      borderRadius: const BorderRadius.vertical(
-                          bottom: Radius.circular(16)),
-                      border: Border(top: BorderSide(color: borderCol)),
-                    ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.end,
-                      children: [
-                        OutlinedButton(
-                          style: OutlinedButton.styleFrom(
-                            backgroundColor: dlgBg,
-                            foregroundColor: textSecondary,
-                            side: BorderSide(color: borderCol),
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 18, vertical: 12),
-                            shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(8)),
-                          ),
-                          onPressed: () => Navigator.pop(ctx),
-                          child: Text(PosLocalization.tr('Cancel'),
-                              style: const TextStyle(
-                                  fontWeight: FontWeight.w600, fontSize: 13)),
+                // Footer
+                Container(
+                  padding: const EdgeInsets.fromLTRB(22, 14, 22, 18),
+                  decoration: BoxDecoration(
+                    color: inputBg,
+                    borderRadius: const BorderRadius.vertical(
+                        bottom: Radius.circular(16)),
+                    border: Border(top: BorderSide(color: borderCol)),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: [
+                      OutlinedButton(
+                        style: OutlinedButton.styleFrom(
+                          backgroundColor: dlgBg,
+                          foregroundColor: textSecondary,
+                          side: BorderSide(color: borderCol),
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 18, vertical: 12),
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(8)),
                         ),
-                        const SizedBox(width: 10),
-                        ElevatedButton.icon(
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: const Color(0xFF4F46E5),
-                            foregroundColor: Colors.white,
-                            elevation: 0,
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 20, vertical: 12),
-                            shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(8)),
-                          ),
-                          icon: const Icon(Icons.check_rounded, size: 18),
-                          label: Text(PosLocalization.tr('Save Account'),
-                              style: const TextStyle(
-                                  fontWeight: FontWeight.bold, fontSize: 13)),
-                          onPressed: isSubmitting
-                              ? null
-                              : () async {
-                                  final name = InputValidators.toTitleCase(
-                                      nameCtrl.text);
-                                  final nameErr =
-                                      InputValidators.personOrTitleName(
-                                    name,
-                                    label: 'Account Name',
+                        onPressed: () => Navigator.pop(ctx),
+                        child: Text(PosLocalization.tr('Cancel'),
+                            style: const TextStyle(
+                                fontWeight: FontWeight.w600, fontSize: 13)),
+                      ),
+                      const SizedBox(width: 10),
+                      ElevatedButton.icon(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFF4F46E5),
+                          foregroundColor: Colors.white,
+                          elevation: 0,
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 20, vertical: 12),
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(8)),
+                        ),
+                        icon: const Icon(Icons.check_rounded, size: 18),
+                        label: Text(PosLocalization.tr('Save Account'),
+                            style: const TextStyle(
+                                fontWeight: FontWeight.bold, fontSize: 13)),
+                        onPressed: isSubmitting
+                            ? null
+                            : () async {
+                                final name =
+                                    InputValidators.toTitleCase(nameCtrl.text);
+                                final nameErr =
+                                    InputValidators.personOrTitleName(
+                                  name,
+                                  label: 'Account Name',
+                                );
+                                final bal =
+                                    InputValidators.parseAmount(balCtrl.text);
+                                final balErr = bal < 0
+                                    ? 'Opening Balance cannot be negative'
+                                    : null;
+                                final firstErr = nameErr ?? balErr;
+                                if (firstErr != null) {
+                                  AppToast.of(context).showSnackBar(
+                                    SnackBar(
+                                      content: Text(firstErr),
+                                      backgroundColor: Colors.red,
+                                    ),
                                   );
-                                  final bal =
-                                      InputValidators.parseAmount(balCtrl.text);
-                                  final balErr = bal < 0
-                                      ? 'Opening Balance cannot be negative'
-                                      : null;
-                                  final firstErr = nameErr ?? balErr;
-                                  if (firstErr != null) {
+                                  return;
+                                }
+                                setDlgState(() => isSubmitting = true);
+                                try {
+                                  final db = await DatabaseService.initialize();
+                                  await db.addPaymentAccount(PaymentAccount(
+                                    name: name,
+                                    accountNumber: numCtrl.text.trim(),
+                                    accountType: type,
+                                    openingBalance: bal,
+                                    currentBalance: bal,
+                                    note: noteCtrl.text.trim(),
+                                  ));
+
+                                  if (ctx.mounted) Navigator.pop(ctx);
+                                  _load();
+
+                                  if (mounted) {
                                     AppToast.of(context).showSnackBar(
                                       SnackBar(
-                                        content: Text(firstErr),
-                                        backgroundColor: Colors.red,
-                                      ),
+                                          content: Text(
+                                              'Payment account "$name" created successfully!'),
+                                          backgroundColor:
+                                              const Color(0xFF10B981)),
                                     );
-                                    return;
                                   }
-                                  setDlgState(() => isSubmitting = true);
-                                  try {
-                                    final db =
-                                        await DatabaseService.initialize();
-                                    await db.addPaymentAccount(PaymentAccount(
-                                      name: name,
-                                      accountNumber: numCtrl.text.trim(),
-                                      accountType: type,
-                                      openingBalance: bal,
-                                      currentBalance: bal,
-                                      note: noteCtrl.text.trim(),
-                                    ));
-
-                                    if (ctx.mounted) Navigator.pop(ctx);
-                                    _load();
-
-                                    if (mounted) {
-                                      AppToast.of(context).showSnackBar(
-                                        SnackBar(
-                                            content: Text(
-                                                'Payment account "$name" created successfully!'),
-                                            backgroundColor:
-                                                const Color(0xFF10B981)),
-                                      );
-                                    }
-                                  } finally {
-                                    if (ctx.mounted) {
-                                      setDlgState(() => isSubmitting = false);
-                                    }
+                                } finally {
+                                  if (ctx.mounted) {
+                                    setDlgState(() => isSubmitting = false);
                                   }
-                                },
-                        ),
-                      ],
-                    ),
+                                }
+                              },
+                      ),
+                    ],
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
         ),
-      );
-    } finally {
-      nameCtrl.dispose();
-      numCtrl.dispose();
-      balCtrl.dispose();
-      noteCtrl.dispose();
-    }
+      ),
+    );
   }
 
   Future<void> _showTransferFundsDialog(
@@ -516,297 +507,291 @@ class _PaymentAccountsScreenState extends State<PaymentAccountsScreen>
     final textSecondary =
         isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B);
 
-    try {
-      await showDialog<void>(
-        context: context,
-        builder: (ctx) => StatefulBuilder(
-          builder: (ctx, setDlgState) => Dialog(
-            backgroundColor: Colors.transparent,
-            insetPadding:
-                const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
-            child: Container(
-              width: 500,
-              decoration: BoxDecoration(
-                color: dlgBg,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: borderCol),
-                boxShadow: const [
-                  BoxShadow(
-                      color: Color(0x1F000000),
-                      blurRadius: 24,
-                      offset: Offset(0, 8))
-                ],
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  // Header
-                  Container(
-                    padding: const EdgeInsets.fromLTRB(22, 18, 16, 16),
-                    decoration: BoxDecoration(
-                        border: Border(bottom: BorderSide(color: borderCol))),
-                    child: Row(
-                      children: [
-                        Container(
-                          width: 40,
-                          height: 40,
-                          decoration: BoxDecoration(
-                              color: isDark
-                                  ? const Color(0xFF064E3B)
-                                      .withValues(alpha: 0.45)
-                                  : const Color(0xFFECFDF5),
-                              borderRadius: BorderRadius.circular(10)),
-                          child: const Icon(Icons.sync_alt_rounded,
-                              color: Color(0xFF059669), size: 22),
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDlgState) => Dialog(
+          backgroundColor: Colors.transparent,
+          insetPadding:
+              const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+          child: Container(
+            width: 500,
+            decoration: BoxDecoration(
+              color: dlgBg,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: borderCol),
+              boxShadow: const [
+                BoxShadow(
+                    color: Color(0x1F000000),
+                    blurRadius: 24,
+                    offset: Offset(0, 8))
+              ],
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // Header
+                Container(
+                  padding: const EdgeInsets.fromLTRB(22, 18, 16, 16),
+                  decoration: BoxDecoration(
+                      border: Border(bottom: BorderSide(color: borderCol))),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 40,
+                        height: 40,
+                        decoration: BoxDecoration(
+                            color: isDark
+                                ? const Color(0xFF064E3B)
+                                    .withValues(alpha: 0.45)
+                                : const Color(0xFFECFDF5),
+                            borderRadius: BorderRadius.circular(10)),
+                        child: const Icon(Icons.sync_alt_rounded,
+                            color: Color(0xFF059669), size: 22),
+                      ),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                                PosLocalization.tr(
+                                    'Transfer Funds Between Accounts'),
+                                style: TextStyle(
+                                    fontSize: 17,
+                                    fontWeight: FontWeight.w800,
+                                    color: textPrimary)),
+                            const SizedBox(height: 2),
+                            Text(
+                                PosLocalization.tr(
+                                    'Double-entry bookkeeping between drawers and banks'),
+                                style: TextStyle(
+                                    fontSize: 12, color: textSecondary)),
+                          ],
                         ),
-                        const SizedBox(width: 14),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                  PosLocalization.tr(
-                                      'Transfer Funds Between Accounts'),
-                                  style: TextStyle(
-                                      fontSize: 17,
-                                      fontWeight: FontWeight.w800,
-                                      color: textPrimary)),
-                              const SizedBox(height: 2),
-                              Text(
-                                  PosLocalization.tr(
-                                      'Double-entry bookkeeping between drawers and banks'),
-                                  style: TextStyle(
-                                      fontSize: 12, color: textSecondary)),
-                            ],
-                          ),
-                        ),
-                        IconButton(
-                          icon: Icon(Icons.close_rounded,
-                              size: 20, color: textSecondary),
-                          onPressed: () => Navigator.pop(ctx),
-                        ),
-                      ],
-                    ),
+                      ),
+                      IconButton(
+                        icon: Icon(Icons.close_rounded,
+                            size: 20, color: textSecondary),
+                        onPressed: () => Navigator.pop(ctx),
+                      ),
+                    ],
                   ),
+                ),
 
-                  // Form
-                  Padding(
-                    padding: const EdgeInsets.all(22),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        _fieldLabel('From Account (Source)', isRequired: true),
-                        SearchableDropdownField<PaymentAccount>(
-                          selectedItem: fromAcc,
-                          items: _accounts,
-                          labelBuilder: (a) =>
-                              '${a.name} (${CurrencyFormatter.exact((a.currentBalance).toDouble(), currency: currency)})',
-                          subtitleBuilder: (a) => a.accountType.isNotEmpty
-                              ? a.accountType.toUpperCase()
-                              : null,
-                          placeholder: 'Select Source Account...',
-                          searchHint: 'Search account...',
-                          prefixIcon: Icons.account_balance_outlined,
-                          height: 40,
-                          onChanged: (val) =>
-                              setDlgState(() => fromAcc = val ?? fromAcc),
+                // Form
+                Padding(
+                  padding: const EdgeInsets.all(22),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _fieldLabel('From Account (Source)', isRequired: true),
+                      SearchableDropdownField<PaymentAccount>(
+                        selectedItem: fromAcc,
+                        items: _accounts,
+                        labelBuilder: (a) =>
+                            '${a.name} (${CurrencyFormatter.exact((a.currentBalance).toDouble(), currency: currency)})',
+                        subtitleBuilder: (a) => a.accountType.isNotEmpty
+                            ? a.accountType.toUpperCase()
+                            : null,
+                        placeholder: 'Select Source Account...',
+                        searchHint: 'Search account...',
+                        prefixIcon: Icons.account_balance_outlined,
+                        height: 40,
+                        onChanged: (val) =>
+                            setDlgState(() => fromAcc = val ?? fromAcc),
+                      ),
+                      const SizedBox(height: 14),
+                      _fieldLabel('To Account (Destination)', isRequired: true),
+                      SearchableDropdownField<PaymentAccount>(
+                        selectedItem: toAcc,
+                        items: _accounts,
+                        labelBuilder: (a) =>
+                            '${a.name} (${CurrencyFormatter.exact((a.currentBalance).toDouble(), currency: currency)})',
+                        subtitleBuilder: (a) => a.accountType.isNotEmpty
+                            ? a.accountType.toUpperCase()
+                            : null,
+                        placeholder: 'Select Destination Account...',
+                        searchHint: 'Search account...',
+                        prefixIcon: Icons.account_balance_outlined,
+                        height: 40,
+                        onChanged: (val) =>
+                            setDlgState(() => toAcc = val ?? toAcc),
+                      ),
+                      const SizedBox(height: 14),
+                      _fieldLabel('Transfer Amount ($currency)',
+                          isRequired: true),
+                      TextField(
+                        controller: amountCtrl,
+                        keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true),
+                        inputFormatters:
+                            InputValidators.currencyInputFormatters,
+                        style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.bold,
+                            color: textPrimary),
+                        decoration: InputDecoration(
+                          isDense: true,
+                          prefixText: '$currency ',
+                          contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 14, vertical: 12),
+                          filled: true,
+                          fillColor: inputBg,
+                          border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(8),
+                              borderSide: BorderSide(color: borderCol)),
+                          enabledBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(8),
+                              borderSide: BorderSide(color: borderCol)),
                         ),
-                        const SizedBox(height: 14),
-                        _fieldLabel('To Account (Destination)',
-                            isRequired: true),
-                        SearchableDropdownField<PaymentAccount>(
-                          selectedItem: toAcc,
-                          items: _accounts,
-                          labelBuilder: (a) =>
-                              '${a.name} (${CurrencyFormatter.exact((a.currentBalance).toDouble(), currency: currency)})',
-                          subtitleBuilder: (a) => a.accountType.isNotEmpty
-                              ? a.accountType.toUpperCase()
-                              : null,
-                          placeholder: 'Select Destination Account...',
-                          searchHint: 'Search account...',
-                          prefixIcon: Icons.account_balance_outlined,
-                          height: 40,
-                          onChanged: (val) =>
-                              setDlgState(() => toAcc = val ?? toAcc),
+                      ),
+                      const SizedBox(height: 14),
+                      _fieldLabel('Reference Note / Reason'),
+                      TextField(
+                        controller: noteCtrl,
+                        style: TextStyle(fontSize: 13, color: textPrimary),
+                        decoration: InputDecoration(
+                          hintText: PosLocalization.tr(
+                              'e.g. Daily cash register deposit to bank...'),
+                          isDense: true,
+                          contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 14, vertical: 12),
+                          filled: true,
+                          fillColor: inputBg,
+                          border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(8),
+                              borderSide: BorderSide(color: borderCol)),
+                          enabledBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(8),
+                              borderSide: BorderSide(color: borderCol)),
                         ),
-                        const SizedBox(height: 14),
-                        _fieldLabel('Transfer Amount ($currency)',
-                            isRequired: true),
-                        TextField(
-                          controller: amountCtrl,
-                          keyboardType: const TextInputType.numberWithOptions(
-                              decimal: true),
-                          inputFormatters:
-                              InputValidators.currencyInputFormatters,
-                          style: TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.bold,
-                              color: textPrimary),
-                          decoration: InputDecoration(
-                            isDense: true,
-                            prefixText: '$currency ',
-                            contentPadding: const EdgeInsets.symmetric(
-                                horizontal: 14, vertical: 12),
-                            filled: true,
-                            fillColor: inputBg,
-                            border: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(8),
-                                borderSide: BorderSide(color: borderCol)),
-                            enabledBorder: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(8),
-                                borderSide: BorderSide(color: borderCol)),
-                          ),
-                        ),
-                        const SizedBox(height: 14),
-                        _fieldLabel('Reference Note / Reason'),
-                        TextField(
-                          controller: noteCtrl,
-                          style: TextStyle(fontSize: 13, color: textPrimary),
-                          decoration: InputDecoration(
-                            hintText: PosLocalization.tr(
-                                'e.g. Daily cash register deposit to bank...'),
-                            isDense: true,
-                            contentPadding: const EdgeInsets.symmetric(
-                                horizontal: 14, vertical: 12),
-                            filled: true,
-                            fillColor: inputBg,
-                            border: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(8),
-                                borderSide: BorderSide(color: borderCol)),
-                            enabledBorder: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(8),
-                                borderSide: BorderSide(color: borderCol)),
-                          ),
-                        ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
+                ),
 
-                  // Footer
-                  Container(
-                    padding: const EdgeInsets.fromLTRB(22, 14, 22, 18),
-                    decoration: BoxDecoration(
-                      color: inputBg,
-                      borderRadius: const BorderRadius.vertical(
-                          bottom: Radius.circular(16)),
-                      border: Border(top: BorderSide(color: borderCol)),
-                    ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.end,
-                      children: [
-                        OutlinedButton(
-                          style: OutlinedButton.styleFrom(
-                            backgroundColor: dlgBg,
-                            foregroundColor: textSecondary,
-                            side: BorderSide(color: borderCol),
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 18, vertical: 12),
-                            shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(8)),
-                          ),
-                          onPressed: () => Navigator.pop(ctx),
-                          child: Text(PosLocalization.tr('Cancel'),
-                              style: const TextStyle(
-                                  fontWeight: FontWeight.w600, fontSize: 13)),
+                // Footer
+                Container(
+                  padding: const EdgeInsets.fromLTRB(22, 14, 22, 18),
+                  decoration: BoxDecoration(
+                    color: inputBg,
+                    borderRadius: const BorderRadius.vertical(
+                        bottom: Radius.circular(16)),
+                    border: Border(top: BorderSide(color: borderCol)),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: [
+                      OutlinedButton(
+                        style: OutlinedButton.styleFrom(
+                          backgroundColor: dlgBg,
+                          foregroundColor: textSecondary,
+                          side: BorderSide(color: borderCol),
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 18, vertical: 12),
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(8)),
                         ),
-                        const SizedBox(width: 10),
-                        ElevatedButton.icon(
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: const Color(0xFF059669),
-                            foregroundColor: Colors.white,
-                            elevation: 0,
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 20, vertical: 12),
-                            shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(8)),
-                          ),
-                          icon: const Icon(Icons.sync_alt_rounded, size: 18),
-                          label: Text(PosLocalization.tr('Transfer Funds'),
-                              style: const TextStyle(
-                                  fontWeight: FontWeight.bold, fontSize: 13)),
-                          onPressed: isSubmitting
-                              ? null
-                              : () async {
-                                  if (fromAcc.id == toAcc.id) {
+                        onPressed: () => Navigator.pop(ctx),
+                        child: Text(PosLocalization.tr('Cancel'),
+                            style: const TextStyle(
+                                fontWeight: FontWeight.w600, fontSize: 13)),
+                      ),
+                      const SizedBox(width: 10),
+                      ElevatedButton.icon(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFF059669),
+                          foregroundColor: Colors.white,
+                          elevation: 0,
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 20, vertical: 12),
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(8)),
+                        ),
+                        icon: const Icon(Icons.sync_alt_rounded, size: 18),
+                        label: Text(PosLocalization.tr('Transfer Funds'),
+                            style: const TextStyle(
+                                fontWeight: FontWeight.bold, fontSize: 13)),
+                        onPressed: isSubmitting
+                            ? null
+                            : () async {
+                                if (fromAcc.id == toAcc.id) {
+                                  AppToast.of(context).showSnackBar(
+                                    SnackBar(
+                                        content: Text(PosLocalization.tr(
+                                            'Source and destination accounts cannot be the same!')),
+                                        backgroundColor: Colors.red),
+                                  );
+                                  return;
+                                }
+
+                                final amount = InputValidators.parseAmount(
+                                    amountCtrl.text);
+                                if (amount <= 0 || !amount.isFinite) {
+                                  AppToast.of(context).showSnackBar(
+                                    const SnackBar(
+                                        content: Text(
+                                            'Please enter a valid transfer amount greater than 0.'),
+                                        backgroundColor: Colors.red),
+                                  );
+                                  return;
+                                }
+
+                                setDlgState(() => isSubmitting = true);
+                                try {
+                                  final transfer = AccountTransfer(
+                                    fromAccountId: fromAcc.id!,
+                                    fromAccountName: fromAcc.name,
+                                    toAccountId: toAcc.id!,
+                                    toAccountName: toAcc.name,
+                                    amount: amount,
+                                    date: DateFormat('yyyy-MM-dd HH:mm:ss')
+                                        .format(DateTime.now()),
+                                    refNo: nextRef,
+                                    note: noteCtrl.text.trim(),
+                                  );
+
+                                  await db.transferAccountFunds(transfer);
+                                  if (ctx.mounted) Navigator.pop(ctx);
+                                  _load();
+
+                                  if (mounted) {
                                     AppToast.of(context).showSnackBar(
                                       SnackBar(
-                                          content: Text(PosLocalization.tr(
-                                              'Source and destination accounts cannot be the same!')),
-                                          backgroundColor: Colors.red),
+                                        content: Text(
+                                            'Transferred ${CurrencyFormatter.exact((amount).toDouble(), currency: currency)} from ${fromAcc.name} to ${toAcc.name}!'),
+                                        backgroundColor:
+                                            const Color(0xFF10B981),
+                                      ),
                                     );
-                                    return;
                                   }
-
-                                  final amount = InputValidators.parseAmount(
-                                      amountCtrl.text);
-                                  if (amount <= 0 || !amount.isFinite) {
+                                } catch (e) {
+                                  if (mounted) {
                                     AppToast.of(context).showSnackBar(
-                                      const SnackBar(
-                                          content: Text(
-                                              'Please enter a valid transfer amount greater than 0.'),
-                                          backgroundColor: Colors.red),
+                                      SnackBar(
+                                        content: Text('Transfer failed: $e'),
+                                        backgroundColor: Colors.red,
+                                      ),
                                     );
-                                    return;
                                   }
-
-                                  setDlgState(() => isSubmitting = true);
-                                  try {
-                                    final transfer = AccountTransfer(
-                                      fromAccountId: fromAcc.id!,
-                                      fromAccountName: fromAcc.name,
-                                      toAccountId: toAcc.id!,
-                                      toAccountName: toAcc.name,
-                                      amount: amount,
-                                      date: DateFormat('yyyy-MM-dd HH:mm:ss')
-                                          .format(DateTime.now()),
-                                      refNo: nextRef,
-                                      note: noteCtrl.text.trim(),
-                                    );
-
-                                    await db.transferAccountFunds(transfer);
-                                    if (ctx.mounted) Navigator.pop(ctx);
-                                    _load();
-
-                                    if (mounted) {
-                                      AppToast.of(context).showSnackBar(
-                                        SnackBar(
-                                          content: Text(
-                                              'Transferred ${CurrencyFormatter.exact((amount).toDouble(), currency: currency)} from ${fromAcc.name} to ${toAcc.name}!'),
-                                          backgroundColor:
-                                              const Color(0xFF10B981),
-                                        ),
-                                      );
-                                    }
-                                  } catch (e) {
-                                    if (mounted) {
-                                      AppToast.of(context).showSnackBar(
-                                        SnackBar(
-                                          content: Text('Transfer failed: $e'),
-                                          backgroundColor: Colors.red,
-                                        ),
-                                      );
-                                    }
-                                  } finally {
-                                    if (ctx.mounted) {
-                                      setDlgState(() => isSubmitting = false);
-                                    }
+                                } finally {
+                                  if (ctx.mounted) {
+                                    setDlgState(() => isSubmitting = false);
                                   }
-                                },
-                        ),
-                      ],
-                    ),
+                                }
+                              },
+                      ),
+                    ],
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
         ),
-      );
-    } finally {
-      amountCtrl.dispose();
-      noteCtrl.dispose();
-    }
+      ),
+    );
   }
 
   Future<void> _showDepositDialog(PaymentAccount acc) async {
@@ -824,268 +809,261 @@ class _PaymentAccountsScreenState extends State<PaymentAccountsScreen>
     final textSecondary =
         isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B);
 
-    try {
-      await showDialog<void>(
-        context: context,
-        builder: (ctx) => StatefulBuilder(
-          builder: (ctx, setDlgState) => Dialog(
-            backgroundColor: Colors.transparent,
-            insetPadding:
-                const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
-            child: Container(
-              width: 480,
-              decoration: BoxDecoration(
-                color: dlgBg,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: borderCol),
-                boxShadow: const [
-                  BoxShadow(
-                      color: Color(0x1F000000),
-                      blurRadius: 24,
-                      offset: Offset(0, 8))
-                ],
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Container(
-                    padding: const EdgeInsets.fromLTRB(22, 18, 16, 16),
-                    decoration: BoxDecoration(
-                        border: Border(bottom: BorderSide(color: borderCol))),
-                    child: Row(
-                      children: [
-                        Container(
-                          width: 40,
-                          height: 40,
-                          decoration: BoxDecoration(
-                              color: isDark
-                                  ? const Color(0xFF064E3B)
-                                      .withValues(alpha: 0.45)
-                                  : const Color(0xFFECFDF5),
-                              borderRadius: BorderRadius.circular(10)),
-                          child: const Icon(Icons.arrow_downward_rounded,
-                              color: Color(0xFF059669), size: 22),
-                        ),
-                        const SizedBox(width: 14),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text('Deposit Funds into ${acc.name}',
-                                  style: TextStyle(
-                                      fontSize: 16,
-                                      fontWeight: FontWeight.w800,
-                                      color: textPrimary)),
-                              const SizedBox(height: 2),
-                              Text(
-                                  'Current Balance: ${CurrencyFormatter.exact((acc.currentBalance).toDouble(), currency: currency)}',
-                                  style: TextStyle(
-                                      fontSize: 12, color: textSecondary)),
-                            ],
-                          ),
-                        ),
-                        IconButton(
-                          icon: Icon(Icons.close_rounded,
-                              size: 20, color: textSecondary),
-                          onPressed: () => Navigator.pop(ctx),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.all(22),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        _fieldLabel('Deposit Amount ($currency)',
-                            isRequired: true),
-                        TextField(
-                          controller: amountCtrl,
-                          keyboardType: const TextInputType.numberWithOptions(
-                              decimal: true),
-                          inputFormatters:
-                              InputValidators.currencyInputFormatters,
-                          style: TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.bold,
-                              color: textPrimary),
-                          decoration: InputDecoration(
-                            isDense: true,
-                            prefixText: '$currency ',
-                            contentPadding: const EdgeInsets.symmetric(
-                                horizontal: 14, vertical: 12),
-                            filled: true,
-                            fillColor: inputBg,
-                            border: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(8)),
-                            enabledBorder: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(8),
-                                borderSide: BorderSide(color: borderCol)),
-                          ),
-                        ),
-                        const SizedBox(height: 14),
-                        _fieldLabel('Payment Method', isRequired: true),
-                        SmartMenuDropdown<String>(
-                          value: paymentMethod,
-                          items: const [
-                            'cash',
-                            'bank_transfer',
-                            'card',
-                            'other',
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDlgState) => Dialog(
+          backgroundColor: Colors.transparent,
+          insetPadding:
+              const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+          child: Container(
+            width: 480,
+            decoration: BoxDecoration(
+              color: dlgBg,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: borderCol),
+              boxShadow: const [
+                BoxShadow(
+                    color: Color(0x1F000000),
+                    blurRadius: 24,
+                    offset: Offset(0, 8))
+              ],
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Container(
+                  padding: const EdgeInsets.fromLTRB(22, 18, 16, 16),
+                  decoration: BoxDecoration(
+                      border: Border(bottom: BorderSide(color: borderCol))),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 40,
+                        height: 40,
+                        decoration: BoxDecoration(
+                            color: isDark
+                                ? const Color(0xFF064E3B)
+                                    .withValues(alpha: 0.45)
+                                : const Color(0xFFECFDF5),
+                            borderRadius: BorderRadius.circular(10)),
+                        child: const Icon(Icons.arrow_downward_rounded,
+                            color: Color(0xFF059669), size: 22),
+                      ),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text('Deposit Funds into ${acc.name}',
+                                style: TextStyle(
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.w800,
+                                    color: textPrimary)),
+                            const SizedBox(height: 2),
+                            Text(
+                                'Current Balance: ${CurrencyFormatter.exact((acc.currentBalance).toDouble(), currency: currency)}',
+                                style: TextStyle(
+                                    fontSize: 12, color: textSecondary)),
                           ],
-                          decoration: InputDecoration(
-                            isDense: true,
-                            contentPadding: const EdgeInsets.symmetric(
-                                horizontal: 14, vertical: 12),
-                            filled: true,
-                            fillColor: inputBg,
-                            border: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(8)),
-                            enabledBorder: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(8),
-                                borderSide: BorderSide(color: borderCol)),
-                          ),
-                          labelBuilder: (val) =>
-                              PosLocalization.tr(switch (val) {
-                            'bank_transfer' => 'Bank Transfer / Cheque',
-                            'card' => 'Card / Online Terminal',
-                            'other' => 'Owner Capital / Other',
-                            _ => 'Cash',
-                          }),
-                          onChanged: (val) =>
-                              setDlgState(() => paymentMethod = val),
                         ),
-                        const SizedBox(height: 14),
-                        _fieldLabel('Description / Deposit Note'),
-                        TextField(
-                          controller: noteCtrl,
-                          style: TextStyle(fontSize: 13, color: textPrimary),
-                          decoration: InputDecoration(
-                            hintText: PosLocalization.tr(
-                                'e.g. Cash top-up, Director loan, Bank profit...'),
-                            isDense: true,
-                            contentPadding: const EdgeInsets.symmetric(
-                                horizontal: 14, vertical: 12),
-                            filled: true,
-                            fillColor: inputBg,
-                            border: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(8)),
-                            enabledBorder: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(8),
-                                borderSide: BorderSide(color: borderCol)),
-                          ),
-                        ),
-                      ],
-                    ),
+                      ),
+                      IconButton(
+                        icon: Icon(Icons.close_rounded,
+                            size: 20, color: textSecondary),
+                        onPressed: () => Navigator.pop(ctx),
+                      ),
+                    ],
                   ),
-                  Container(
-                    padding: const EdgeInsets.fromLTRB(22, 14, 22, 18),
-                    decoration: BoxDecoration(
-                      color: inputBg,
-                      borderRadius: const BorderRadius.vertical(
-                          bottom: Radius.circular(16)),
-                      border: Border(top: BorderSide(color: borderCol)),
-                    ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.end,
-                      children: [
-                        OutlinedButton(
-                          style: OutlinedButton.styleFrom(
-                            backgroundColor: dlgBg,
-                            foregroundColor: textSecondary,
-                            side: BorderSide(color: borderCol),
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 18, vertical: 12),
-                            shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(8)),
-                          ),
-                          onPressed: () => Navigator.pop(ctx),
-                          child: Text(PosLocalization.tr('Cancel'),
-                              style: const TextStyle(
-                                  fontWeight: FontWeight.w600, fontSize: 13)),
+                ),
+                Padding(
+                  padding: const EdgeInsets.all(22),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _fieldLabel('Deposit Amount ($currency)',
+                          isRequired: true),
+                      TextField(
+                        controller: amountCtrl,
+                        keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true),
+                        inputFormatters:
+                            InputValidators.currencyInputFormatters,
+                        style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.bold,
+                            color: textPrimary),
+                        decoration: InputDecoration(
+                          isDense: true,
+                          prefixText: '$currency ',
+                          contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 14, vertical: 12),
+                          filled: true,
+                          fillColor: inputBg,
+                          border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(8)),
+                          enabledBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(8),
+                              borderSide: BorderSide(color: borderCol)),
                         ),
-                        const SizedBox(width: 10),
-                        ElevatedButton.icon(
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: const Color(0xFF059669),
-                            foregroundColor: Colors.white,
-                            elevation: 0,
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 20, vertical: 12),
-                            shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(8)),
-                          ),
-                          icon: const Icon(Icons.check_rounded, size: 18),
-                          label: Text(PosLocalization.tr('Deposit Funds'),
-                              style: const TextStyle(
-                                  fontWeight: FontWeight.bold, fontSize: 13)),
-                          onPressed: isSubmitting
-                              ? null
-                              : () async {
-                                  final amt = InputValidators.parseAmount(
-                                      amountCtrl.text);
-                                  if (amt <= 0 || !amt.isFinite) {
+                      ),
+                      const SizedBox(height: 14),
+                      _fieldLabel('Payment Method', isRequired: true),
+                      SmartMenuDropdown<String>(
+                        value: paymentMethod,
+                        items: const [
+                          'cash',
+                          'bank_transfer',
+                          'card',
+                          'other',
+                        ],
+                        decoration: InputDecoration(
+                          isDense: true,
+                          contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 14, vertical: 12),
+                          filled: true,
+                          fillColor: inputBg,
+                          border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(8)),
+                          enabledBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(8),
+                              borderSide: BorderSide(color: borderCol)),
+                        ),
+                        labelBuilder: (val) => PosLocalization.tr(switch (val) {
+                          'bank_transfer' => 'Bank Transfer / Cheque',
+                          'card' => 'Card / Online Terminal',
+                          'other' => 'Owner Capital / Other',
+                          _ => 'Cash',
+                        }),
+                        onChanged: (val) =>
+                            setDlgState(() => paymentMethod = val),
+                      ),
+                      const SizedBox(height: 14),
+                      _fieldLabel('Description / Deposit Note'),
+                      TextField(
+                        controller: noteCtrl,
+                        style: TextStyle(fontSize: 13, color: textPrimary),
+                        decoration: InputDecoration(
+                          hintText: PosLocalization.tr(
+                              'e.g. Cash top-up, Director loan, Bank profit...'),
+                          isDense: true,
+                          contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 14, vertical: 12),
+                          filled: true,
+                          fillColor: inputBg,
+                          border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(8)),
+                          enabledBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(8),
+                              borderSide: BorderSide(color: borderCol)),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Container(
+                  padding: const EdgeInsets.fromLTRB(22, 14, 22, 18),
+                  decoration: BoxDecoration(
+                    color: inputBg,
+                    borderRadius: const BorderRadius.vertical(
+                        bottom: Radius.circular(16)),
+                    border: Border(top: BorderSide(color: borderCol)),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: [
+                      OutlinedButton(
+                        style: OutlinedButton.styleFrom(
+                          backgroundColor: dlgBg,
+                          foregroundColor: textSecondary,
+                          side: BorderSide(color: borderCol),
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 18, vertical: 12),
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(8)),
+                        ),
+                        onPressed: () => Navigator.pop(ctx),
+                        child: Text(PosLocalization.tr('Cancel'),
+                            style: const TextStyle(
+                                fontWeight: FontWeight.w600, fontSize: 13)),
+                      ),
+                      const SizedBox(width: 10),
+                      ElevatedButton.icon(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFF059669),
+                          foregroundColor: Colors.white,
+                          elevation: 0,
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 20, vertical: 12),
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(8)),
+                        ),
+                        icon: const Icon(Icons.check_rounded, size: 18),
+                        label: Text(PosLocalization.tr('Deposit Funds'),
+                            style: const TextStyle(
+                                fontWeight: FontWeight.bold, fontSize: 13)),
+                        onPressed: isSubmitting
+                            ? null
+                            : () async {
+                                final amt = InputValidators.parseAmount(
+                                    amountCtrl.text);
+                                if (amt <= 0 || !amt.isFinite) {
+                                  AppToast.of(context).showSnackBar(
+                                    const SnackBar(
+                                        content: Text(
+                                            'Please enter a valid deposit amount greater than 0.'),
+                                        backgroundColor: Colors.red),
+                                  );
+                                  return;
+                                }
+                                final noteVal = noteCtrl.text.trim();
+                                setDlgState(() => isSubmitting = true);
+                                try {
+                                  final db = await DatabaseService.initialize();
+                                  await db.depositToAccount(
+                                    accountId: acc.id!,
+                                    amount: amt,
+                                    note: noteVal,
+                                    paymentMethod: paymentMethod,
+                                  );
+                                  if (ctx.mounted) Navigator.pop(ctx);
+                                  _load();
+                                  if (mounted) {
                                     AppToast.of(context).showSnackBar(
-                                      const SnackBar(
-                                          content: Text(
-                                              'Please enter a valid deposit amount greater than 0.'),
-                                          backgroundColor: Colors.red),
+                                      SnackBar(
+                                        content: Text(
+                                            'Deposited ${CurrencyFormatter.exact((amt).toDouble(), currency: currency)} into ${acc.name}!'),
+                                        backgroundColor:
+                                            const Color(0xFF10B981),
+                                      ),
                                     );
-                                    return;
                                   }
-                                  final noteVal = noteCtrl.text.trim();
-                                  setDlgState(() => isSubmitting = true);
-                                  try {
-                                    final db =
-                                        await DatabaseService.initialize();
-                                    await db.depositToAccount(
-                                      accountId: acc.id!,
-                                      amount: amt,
-                                      note: noteVal,
-                                      paymentMethod: paymentMethod,
+                                } catch (e) {
+                                  if (mounted) {
+                                    AppToast.of(context).showSnackBar(
+                                      SnackBar(
+                                        content: Text('Deposit failed: $e'),
+                                        backgroundColor: Colors.red,
+                                      ),
                                     );
-                                    if (ctx.mounted) Navigator.pop(ctx);
-                                    _load();
-                                    if (mounted) {
-                                      AppToast.of(context).showSnackBar(
-                                        SnackBar(
-                                          content: Text(
-                                              'Deposited ${CurrencyFormatter.exact((amt).toDouble(), currency: currency)} into ${acc.name}!'),
-                                          backgroundColor:
-                                              const Color(0xFF10B981),
-                                        ),
-                                      );
-                                    }
-                                  } catch (e) {
-                                    if (mounted) {
-                                      AppToast.of(context).showSnackBar(
-                                        SnackBar(
-                                          content: Text('Deposit failed: $e'),
-                                          backgroundColor: Colors.red,
-                                        ),
-                                      );
-                                    }
-                                  } finally {
-                                    if (ctx.mounted) {
-                                      setDlgState(() => isSubmitting = false);
-                                    }
                                   }
-                                },
-                        ),
-                      ],
-                    ),
+                                } finally {
+                                  if (ctx.mounted) {
+                                    setDlgState(() => isSubmitting = false);
+                                  }
+                                }
+                              },
+                      ),
+                    ],
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
         ),
-      );
-    } finally {
-      amountCtrl.dispose();
-      noteCtrl.dispose();
-    }
+      ),
+    );
   }
 
   Future<void> _deleteTransfer(AccountTransfer t) async {

@@ -40,9 +40,10 @@ class RegisterRepository extends BaseRepository {
         whereArgs: ['open'],
       );
 
+      final cleanOpening = Money.round2(openingAmount);
       await txn.insert('cash_registers', {
         'cashier_name': cashierName,
-        'opening_amount': Money.round2(openingAmount),
+        'opening_amount': cleanOpening,
         'closing_amount': 0.0,
         'total_sales_cash': 0.0,
         'total_sales_card': 0.0,
@@ -54,6 +55,39 @@ class RegisterRepository extends BaseRepository {
         'closed_at': null,
         'note': note.trim(),
       });
+
+      // Keep primary Cash Payment Account ("Main Store Cash Drawer") at least at
+      // the physical opening cash counted into the register (without double-counting
+      // if the cash account already holds >= cleanOpening).
+      if (cleanOpening >= 0) {
+        final cashRows = await txn.query(
+          'payment_accounts',
+          columns: ['id', 'opening_balance', 'current_balance'],
+          where: "LOWER(account_type) = 'cash'",
+          orderBy: 'id ASC',
+          limit: 1,
+        );
+        if (cashRows.isNotEmpty) {
+          final cashId = cashRows.first['id'] as int?;
+          final curBal =
+              (cashRows.first['current_balance'] as num?)?.toDouble() ?? 0.0;
+          final openBal =
+              (cashRows.first['opening_balance'] as num?)?.toDouble() ?? 0.0;
+          if (cashId != null &&
+              Money.toPaisa(curBal) < Money.toPaisa(cleanOpening)) {
+            final shortfall = Money.round2(cleanOpening - curBal);
+            await txn.update(
+              'payment_accounts',
+              {
+                'opening_balance': Money.round2(openBal + shortfall),
+                'current_balance': cleanOpening,
+              },
+              where: 'id = ?',
+              whereArgs: [cashId],
+            );
+          }
+        }
+      }
     });
   }
 
@@ -207,12 +241,14 @@ class RegisterRepository extends BaseRepository {
       }
       resolvedRegisterId = targetId;
 
+      final cleanCreator =
+          createdBy.trim().isEmpty ? 'Cashier' : createdBy.trim();
       final id = await txn.insert('cash_register_movements', {
         'cash_register_id': targetId,
         'type': normalizedType,
         'amount': cleanAmt,
         'reason': reason.trim(),
-        'created_by': createdBy.trim().isEmpty ? 'Cashier' : createdBy.trim(),
+        'created_by': cleanCreator,
         'created_at': now,
       });
 
@@ -222,6 +258,69 @@ class RegisterRepository extends BaseRepository {
         'UPDATE cash_registers SET $col = COALESCE($col, 0.0) + ? WHERE id = ?',
         [cleanAmt, targetId],
       );
+
+      // Synchronize Register Cash In / Cash Out with the primary Cash Payment Account
+      // ("Main Store Cash Drawer") and payment_transactions ledger so top-bar Cash
+      // and Payment Account balances never diverge.
+      final resolvedCash = await resolvePaymentAccount(txn, 'cash');
+      final cashAccId = resolvedCash.$1;
+      final cashAccName = resolvedCash.$2;
+      if (cashAccId != null) {
+        final accRows = await txn.query(
+          'payment_accounts',
+          columns: ['opening_balance', 'current_balance'],
+          where: 'id = ?',
+          whereArgs: [cashAccId],
+          limit: 1,
+        );
+        if (accRows.isNotEmpty) {
+          double curBal =
+              (accRows.first['current_balance'] as num?)?.toDouble() ?? 0.0;
+          double openBal =
+              (accRows.first['opening_balance'] as num?)?.toDouble() ?? 0.0;
+          if (curBal < 0) {
+            openBal = Money.round2(openBal - curBal);
+            curBal = 0.0;
+          }
+          final nextBal = normalizedType == 'cash_in'
+              ? Money.round2(curBal + cleanAmt)
+              : Money.round2((curBal - cleanAmt).clamp(0.0, double.infinity));
+          await txn.update(
+            'payment_accounts',
+            {
+              'opening_balance': openBal,
+              'current_balance': nextBal,
+            },
+            where: 'id = ?',
+            whereArgs: [cashAccId],
+          );
+          await txn.insert('payment_transactions', {
+            'transaction_type':
+                normalizedType == 'cash_in' ? 'deposit' : 'withdrawal',
+            'parent_id': id,
+            'contact_id': null,
+            'contact_name': normalizedType == 'cash_in'
+                ? 'Cash Register Float'
+                : 'Cash Register Safe Drop',
+            'payment_method': 'cash',
+            'amount': cleanAmt,
+            'account_id': cashAccId,
+            'account_name': cashAccName,
+            'transaction_date': now,
+            'ref_no':
+                normalizedType == 'cash_in' ? 'REG-IN-$id' : 'REG-OUT-$id',
+            'note': reason.trim().isNotEmpty
+                ? (normalizedType == 'cash_in'
+                    ? 'Register Cash In: ${reason.trim()}'
+                    : 'Register Safe Drop: ${reason.trim()}')
+                : (normalizedType == 'cash_in'
+                    ? 'Register Cash In Float Top-up'
+                    : 'Register Safe Drop / Cash Out'),
+            'created_by': cleanCreator,
+            'created_at': now,
+          });
+        }
+      }
       return id;
     });
 

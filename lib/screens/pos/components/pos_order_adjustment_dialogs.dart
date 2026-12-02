@@ -1687,6 +1687,6 @@ class PosOrderAdjustmentDialogs {
           ),
         ],
       ),
-    ).whenComplete(controller.dispose);
+    );
   }
 }

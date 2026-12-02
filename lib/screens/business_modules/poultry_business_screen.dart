@@ -173,7 +173,7 @@ class _PoultryBusinessScreenState extends State<PoultryBusinessScreen>
           ),
         ],
       ),
-    ).whenComplete(ctrl.dispose);
+    );
 
     if (entered == null || entered <= 0 || !mounted) return;
     setState(() => onApply(entered));

@@ -769,12 +769,7 @@ class _UserManagementScreenState extends State<UserManagementScreen>
           ],
         ),
       ),
-    ).whenComplete(() {
-      nameCtrl.dispose();
-      emailCtrl.dispose();
-      phoneCtrl.dispose();
-      newPassCtrl.dispose();
-    });
+    );
   }
 
   // =========================================================================

@@ -389,12 +389,7 @@ class _PurchaseOrdersScreenState extends State<PurchaseOrdersScreen> {
           );
         },
       ),
-    ).whenComplete(() {
-      refCtrl.dispose();
-      noteCtrl.dispose();
-      qtyCtrl.dispose();
-      costCtrl.dispose();
-    });
+    );
   }
 
   Future<void> _showReceiveGoodsDialog(Purchase po) async {

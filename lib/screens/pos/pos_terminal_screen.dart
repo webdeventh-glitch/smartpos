@@ -2390,7 +2390,6 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
         },
       ),
     );
-    waiterCtrl.dispose();
   }
 
   void _openKotDialog() {

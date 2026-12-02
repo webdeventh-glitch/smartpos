@@ -217,6 +217,7 @@ class _MainShellState extends ConsumerState<MainShell> {
     );
     if (mounted) {
       await ref.read(activeRegisterProvider.notifier).refresh();
+      if (mounted) setState(() {});
     }
   }
 

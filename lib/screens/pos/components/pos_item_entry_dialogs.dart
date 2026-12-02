@@ -1166,6 +1166,6 @@ class PosItemEntryDialogs {
           );
         },
       ),
-    ).whenComplete(qtyCtrl.dispose);
+    );
   }
 }

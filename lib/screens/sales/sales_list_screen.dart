@@ -350,10 +350,7 @@ class _SalesListScreenState extends State<SalesListScreen> {
           ],
         ),
       ),
-    ).whenComplete(() {
-      paidCtrl.dispose();
-      noteCtrl.dispose();
-    });
+    );
   }
 
   void _deleteSaleRecord(Sale s) async {
@@ -601,8 +598,6 @@ class _SalesListScreenState extends State<SalesListScreen> {
         );
       }
     }
-    noteCtrl.dispose();
-    shipCtrl.dispose();
   }
 
   void _printReceipt(Sale s) async {
@@ -709,7 +704,7 @@ class _SalesListScreenState extends State<SalesListScreen> {
           ),
         ],
       ),
-    ).whenComplete(phoneCtrl.dispose);
+    );
   }
 
   Future<void> _showTransferSaleDialog(Sale s) async {
@@ -982,7 +977,7 @@ class _SalesListScreenState extends State<SalesListScreen> {
           },
         );
       },
-    ).whenComplete(searchCtrl.dispose);
+    );
 
     if (confirmed == true && selectedCustomer != null && s.id != null) {
       await db.transferSaleToCustomer(

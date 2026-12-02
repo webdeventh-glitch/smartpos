@@ -249,15 +249,7 @@ class PosVariationPharmaDialogs {
           ),
         ],
       ),
-    ).whenComplete(() {
-      docNameCtrl.dispose();
-      docLicCtrl.dispose();
-      clinicCtrl.dispose();
-      patientNameCtrl.dispose();
-      patientCnicCtrl.dispose();
-      patientPhoneCtrl.dispose();
-      prescDateCtrl.dispose();
-    });
+    );
   }
 
   static Future<void> showNarcoticRegister(

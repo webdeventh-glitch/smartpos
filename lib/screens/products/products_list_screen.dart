@@ -535,10 +535,7 @@ class _ProductsListScreenState extends State<ProductsListScreen> {
           );
         },
       ),
-    ).whenComplete(() {
-      sellDeltaCtrl.dispose();
-      buyDeltaCtrl.dispose();
-    });
+    );
   }
 
   void _viewProductDetails(Product product) {
@@ -820,10 +817,7 @@ class _ProductsListScreenState extends State<ProductsListScreen> {
           ],
         ),
       ),
-    ).whenComplete(() {
-      qtyCtrl.dispose();
-      costCtrl.dispose();
-    });
+    );
   }
 
   Future<void> _printPriceList(List<Product> prods) async {

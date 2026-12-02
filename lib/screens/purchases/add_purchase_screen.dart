@@ -184,6 +184,29 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
   }
 
   @override
+  void didUpdateWidget(covariant AddPurchaseScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _refreshPaymentAccounts();
+  }
+
+  Future<void> _refreshPaymentAccounts() async {
+    try {
+      final db = await DatabaseService.initialize();
+      final accounts = await db.getPaymentAccounts();
+      if (!mounted) return;
+      setState(() {
+        _paymentAccounts = accounts;
+        if (_selectedPaymentAccount?.id != null) {
+          _selectedPaymentAccount = accounts
+                  .where((a) => a.id == _selectedPaymentAccount!.id)
+                  .firstOrNull ??
+              _selectedPaymentAccount;
+        }
+      });
+    } catch (_) {}
+  }
+
+  @override
   void reassemble() {
     _closeProductDropdown();
     super.reassemble();
@@ -693,7 +716,6 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
         },
       ),
     );
-    ctrl.dispose();
     if (applied == null || !mounted) return;
     setState(() {
       final discFactor = (1.0 - (it.discountPercent / 100.0)).clamp(0.01, 1.0);
@@ -1672,10 +1694,13 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
         }
       }
     } catch (e) {
+      await _refreshPaymentAccounts();
       if (mounted) {
+        final cleanMsg = e.toString().replaceFirst(
+            RegExp(r'^(Bad state|Invalid argument\(s\)):\s*'), '');
         AppToast.of(context).showSnackBar(
           SnackBar(
-              content: Text('Failed to save purchase: $e'),
+              content: Text('Failed to save purchase: $cleanMsg'),
               backgroundColor: Colors.red),
         );
       }

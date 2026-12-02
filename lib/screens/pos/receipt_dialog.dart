@@ -375,7 +375,7 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
           );
         },
       ),
-    ).whenComplete(phoneCtrl.dispose);
+    );
   }
 
   String _generatePlainTextReceipt() {

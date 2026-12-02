@@ -142,7 +142,6 @@ class _SoftwareUpdateBackupTabState extends State<SoftwareUpdateBackupTab>
       ),
     );
     final enteredPass = passCtrl.text.trim();
-    passCtrl.dispose();
     if (proceed != true || !mounted) return;
 
     setState(() => _isCreatingBackup = true);
@@ -236,7 +235,6 @@ class _SoftwareUpdateBackupTabState extends State<SoftwareUpdateBackupTab>
         ],
       ),
     );
-    passCtrl.dispose();
 
     if (confirmed == true) {
       if (!mounted) return;

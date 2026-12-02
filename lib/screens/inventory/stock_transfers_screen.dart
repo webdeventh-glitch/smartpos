@@ -703,13 +703,7 @@ class _StockTransfersScreenState extends State<StockTransfersScreen>
           );
         },
       ),
-    ).whenComplete(() {
-      refCtrl.dispose();
-      shippingCtrl.dispose();
-      noteCtrl.dispose();
-      qtyCtrl.dispose();
-      unitPriceCtrl.dispose();
-    });
+    );
   }
 
   Future<void> _showAddAdjustmentDialog() async {

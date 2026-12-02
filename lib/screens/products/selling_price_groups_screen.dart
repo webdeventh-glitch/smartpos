@@ -60,243 +60,233 @@ class _SellingPriceGroupsScreenState extends State<SellingPriceGroupsScreen> {
     bool isSubmitting = false;
     final formKey = GlobalKey<FormState>();
 
-    try {
-      await showDialog<void>(
-        context: context,
-        builder: (ctx) => StatefulBuilder(
-          builder: (context, setModalState) {
-            final isDark = Theme.of(context).brightness == Brightness.dark;
-            return Dialog(
-              shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(16)),
-              backgroundColor: isDark ? const Color(0xFF1E293B) : Colors.white,
-              child: Container(
-                width: 480,
-                padding: const EdgeInsets.all(24),
-                child: Form(
-                  key: formKey,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (context, setModalState) {
+          final isDark = Theme.of(context).brightness == Brightness.dark;
+          return Dialog(
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+            backgroundColor: isDark ? const Color(0xFF1E293B) : Colors.white,
+            child: Container(
+              width: 480,
+              padding: const EdgeInsets.all(24),
+              child: Form(
+                key: formKey,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          group != null
+                              ? PosLocalization.tr('Edit Selling Price Group',
+                                  settings: widget.settings)
+                              : PosLocalization.tr('Add Selling Price Group',
+                                  settings: widget.settings),
+                          style: TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w800,
+                            color:
+                                isDark ? Colors.white : const Color(0xFF0F172A),
+                          ),
+                        ),
+                        IconButton(
+                          onPressed: () => Navigator.pop(ctx),
+                          icon: Icon(Icons.close,
+                              size: 20,
+                              color: isDark
+                                  ? const Color(0xFF94A3B8)
+                                  : const Color(0xFF64748B)),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 18),
+
+                    // Name
+                    _buildFieldLabel(
+                        PosLocalization.tr('Group Name',
+                            settings: widget.settings),
+                        isRequired: true,
+                        isDark: isDark),
+                    TextFormField(
+                      controller: nameCtrl,
+                      style: TextStyle(
+                          color:
+                              isDark ? Colors.white : const Color(0xFF0F172A)),
+                      decoration: _inputDecor(
+                          PosLocalization.tr(
+                              'e.g. Wholesale, Distributor, VIP Customer',
+                              settings: widget.settings),
+                          isDark: isDark),
+                      validator: (val) => val == null || val.trim().isEmpty
+                          ? PosLocalization.tr('Please enter a name',
+                              settings: widget.settings)
+                          : null,
+                    ),
+                    const SizedBox(height: 16),
+
+                    // Description
+                    _buildFieldLabel(
+                        PosLocalization.tr('Description',
+                            settings: widget.settings),
+                        isDark: isDark),
+                    TextFormField(
+                      controller: descCtrl,
+                      maxLines: 2,
+                      style: TextStyle(
+                          color:
+                              isDark ? Colors.white : const Color(0xFF0F172A)),
+                      decoration: _inputDecor(
+                          PosLocalization.tr(
+                              'e.g. Standard wholesale pricing with 15% discount',
+                              settings: widget.settings),
+                          isDark: isDark),
+                    ),
+                    const SizedBox(height: 16),
+
+                    // Active Switch
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 14, vertical: 10),
+                      decoration: BoxDecoration(
+                        color: isDark
+                            ? const Color(0xFF0F172A)
+                            : const Color(0xFFF8FAFC),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(
+                            color: isDark
+                                ? const Color(0xFF334155)
+                                : const Color(0xFFE2E8F0)),
+                      ),
+                      child: Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Text(
-                            group != null
-                                ? PosLocalization.tr('Edit Selling Price Group',
-                                    settings: widget.settings)
-                                : PosLocalization.tr('Add Selling Price Group',
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                PosLocalization.tr('Active Status',
                                     settings: widget.settings),
-                            style: TextStyle(
-                              fontSize: 18,
-                              fontWeight: FontWeight.w800,
-                              color: isDark
-                                  ? Colors.white
-                                  : const Color(0xFF0F172A),
-                            ),
-                          ),
-                          IconButton(
-                            onPressed: () => Navigator.pop(ctx),
-                            icon: Icon(Icons.close,
-                                size: 20,
-                                color: isDark
-                                    ? const Color(0xFF94A3B8)
-                                    : const Color(0xFF64748B)),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 18),
-
-                      // Name
-                      _buildFieldLabel(
-                          PosLocalization.tr('Group Name',
-                              settings: widget.settings),
-                          isRequired: true,
-                          isDark: isDark),
-                      TextFormField(
-                        controller: nameCtrl,
-                        style: TextStyle(
-                            color: isDark
-                                ? Colors.white
-                                : const Color(0xFF0F172A)),
-                        decoration: _inputDecor(
-                            PosLocalization.tr(
-                                'e.g. Wholesale, Distributor, VIP Customer',
-                                settings: widget.settings),
-                            isDark: isDark),
-                        validator: (val) => val == null || val.trim().isEmpty
-                            ? PosLocalization.tr('Please enter a name',
-                                settings: widget.settings)
-                            : null,
-                      ),
-                      const SizedBox(height: 16),
-
-                      // Description
-                      _buildFieldLabel(
-                          PosLocalization.tr('Description',
-                              settings: widget.settings),
-                          isDark: isDark),
-                      TextFormField(
-                        controller: descCtrl,
-                        maxLines: 2,
-                        style: TextStyle(
-                            color: isDark
-                                ? Colors.white
-                                : const Color(0xFF0F172A)),
-                        decoration: _inputDecor(
-                            PosLocalization.tr(
-                                'e.g. Standard wholesale pricing with 15% discount',
-                                settings: widget.settings),
-                            isDark: isDark),
-                      ),
-                      const SizedBox(height: 16),
-
-                      // Active Switch
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 14, vertical: 10),
-                        decoration: BoxDecoration(
-                          color: isDark
-                              ? const Color(0xFF0F172A)
-                              : const Color(0xFFF8FAFC),
-                          borderRadius: BorderRadius.circular(8),
-                          border: Border.all(
-                              color: isDark
-                                  ? const Color(0xFF334155)
-                                  : const Color(0xFFE2E8F0)),
-                        ),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  PosLocalization.tr('Active Status',
-                                      settings: widget.settings),
-                                  style: TextStyle(
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w700,
-                                    color: isDark
-                                        ? Colors.white
-                                        : const Color(0xFF1E293B),
-                                  ),
-                                ),
-                                Text(
-                                  PosLocalization.tr(
-                                      'Enable this price group during billing',
-                                      settings: widget.settings),
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    color: isDark
-                                        ? const Color(0xFF94A3B8)
-                                        : const Color(0xFF64748B),
-                                  ),
-                                ),
-                              ],
-                            ),
-                            Switch(
-                              value: isActive,
-                              activeThumbColor: const Color(0xFF6366F1),
-                              onChanged: (val) =>
-                                  setModalState(() => isActive = val),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 24),
-
-                      // Actions
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.end,
-                        children: [
-                          OutlinedButton(
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor: isDark
-                                  ? const Color(0xFF94A3B8)
-                                  : const Color(0xFF64748B),
-                              side: BorderSide(
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w700,
                                   color: isDark
-                                      ? const Color(0xFF334155)
-                                      : const Color(0xFFCBD5E1)),
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 18, vertical: 12),
-                              shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(8)),
-                            ),
-                            onPressed: () => Navigator.pop(ctx),
-                            child: Text(PosLocalization.tr('Cancel',
-                                settings: widget.settings)),
+                                      ? Colors.white
+                                      : const Color(0xFF1E293B),
+                                ),
+                              ),
+                              Text(
+                                PosLocalization.tr(
+                                    'Enable this price group during billing',
+                                    settings: widget.settings),
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  color: isDark
+                                      ? const Color(0xFF94A3B8)
+                                      : const Color(0xFF64748B),
+                                ),
+                              ),
+                            ],
                           ),
-                          const SizedBox(width: 10),
-                          ElevatedButton.icon(
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: const Color(0xFF4F46E5),
-                              foregroundColor: Colors.white,
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 20, vertical: 12),
-                              shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(8)),
-                              elevation: 0,
-                            ),
-                            onPressed: isSubmitting
-                                ? null
-                                : () async {
-                                    if (!formKey.currentState!.validate()) {
-                                      return;
-                                    }
-                                    setModalState(() => isSubmitting = true);
-                                    try {
-                                      final db =
-                                          await DatabaseService.initialize();
-                                      if (group != null) {
-                                        final updated = SellingPriceGroup(
-                                          id: group.id,
-                                          name: nameCtrl.text.trim(),
-                                          description: descCtrl.text.trim(),
-                                          isActive: isActive,
-                                        );
-                                        await db
-                                            .updateSellingPriceGroup(updated);
-                                      } else {
-                                        final newG = SellingPriceGroup(
-                                          name: nameCtrl.text.trim(),
-                                          description: descCtrl.text.trim(),
-                                          isActive: isActive,
-                                        );
-                                        await db.addSellingPriceGroup(newG);
-                                      }
-                                      if (ctx.mounted) Navigator.pop(ctx);
-                                      _loadGroups();
-                                    } finally {
-                                      if (ctx.mounted) {
-                                        setModalState(
-                                            () => isSubmitting = false);
-                                      }
-                                    }
-                                  },
-                            icon: const Icon(Icons.check, size: 16),
-                            label: Text(group != null
-                                ? PosLocalization.tr('Update Group',
-                                    settings: widget.settings)
-                                : PosLocalization.tr('Save Group',
-                                    settings: widget.settings)),
+                          Switch(
+                            value: isActive,
+                            activeThumbColor: const Color(0xFF6366F1),
+                            onChanged: (val) =>
+                                setModalState(() => isActive = val),
                           ),
                         ],
                       ),
-                    ],
-                  ),
+                    ),
+                    const SizedBox(height: 24),
+
+                    // Actions
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      children: [
+                        OutlinedButton(
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: isDark
+                                ? const Color(0xFF94A3B8)
+                                : const Color(0xFF64748B),
+                            side: BorderSide(
+                                color: isDark
+                                    ? const Color(0xFF334155)
+                                    : const Color(0xFFCBD5E1)),
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 18, vertical: 12),
+                            shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(8)),
+                          ),
+                          onPressed: () => Navigator.pop(ctx),
+                          child: Text(PosLocalization.tr('Cancel',
+                              settings: widget.settings)),
+                        ),
+                        const SizedBox(width: 10),
+                        ElevatedButton.icon(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: const Color(0xFF4F46E5),
+                            foregroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 20, vertical: 12),
+                            shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(8)),
+                            elevation: 0,
+                          ),
+                          onPressed: isSubmitting
+                              ? null
+                              : () async {
+                                  if (!formKey.currentState!.validate()) {
+                                    return;
+                                  }
+                                  setModalState(() => isSubmitting = true);
+                                  try {
+                                    final db =
+                                        await DatabaseService.initialize();
+                                    if (group != null) {
+                                      final updated = SellingPriceGroup(
+                                        id: group.id,
+                                        name: nameCtrl.text.trim(),
+                                        description: descCtrl.text.trim(),
+                                        isActive: isActive,
+                                      );
+                                      await db.updateSellingPriceGroup(updated);
+                                    } else {
+                                      final newG = SellingPriceGroup(
+                                        name: nameCtrl.text.trim(),
+                                        description: descCtrl.text.trim(),
+                                        isActive: isActive,
+                                      );
+                                      await db.addSellingPriceGroup(newG);
+                                    }
+                                    if (ctx.mounted) Navigator.pop(ctx);
+                                    _loadGroups();
+                                  } finally {
+                                    if (ctx.mounted) {
+                                      setModalState(() => isSubmitting = false);
+                                    }
+                                  }
+                                },
+                          icon: const Icon(Icons.check, size: 16),
+                          label: Text(group != null
+                              ? PosLocalization.tr('Update Group',
+                                  settings: widget.settings)
+                              : PosLocalization.tr('Save Group',
+                                  settings: widget.settings)),
+                        ),
+                      ],
+                    ),
+                  ],
                 ),
               ),
-            );
-          },
-        ),
-      );
-    } finally {
-      nameCtrl.dispose();
-      descCtrl.dispose();
-    }
+            ),
+          );
+        },
+      ),
+    );
   }
 
   Future<void> _showProductPriceMatrixDialog(SellingPriceGroup group) async {
@@ -316,122 +306,115 @@ class _SellingPriceGroupsScreenState extends State<SellingPriceGroupsScreen> {
       );
     }
 
-    try {
-      await showDialog<void>(
-        context: context,
-        builder: (ctx) {
-          final isDark = Theme.of(ctx).brightness == Brightness.dark;
-          final currency = widget.settings.currencySymbol;
-          return AlertDialog(
-            backgroundColor: isDark ? const Color(0xFF1E293B) : Colors.white,
-            shape:
-                RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-            title: Text(
-              '${group.name} — Product Price Matrix',
-              style: TextStyle(
-                fontWeight: FontWeight.w800,
-                fontSize: 17,
-                color: isDark ? Colors.white : const Color(0xFF0F172A),
-              ),
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) {
+        final isDark = Theme.of(ctx).brightness == Brightness.dark;
+        final currency = widget.settings.currencySymbol;
+        return AlertDialog(
+          backgroundColor: isDark ? const Color(0xFF1E293B) : Colors.white,
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          title: Text(
+            '${group.name} — Product Price Matrix',
+            style: TextStyle(
+              fontWeight: FontWeight.w800,
+              fontSize: 17,
+              color: isDark ? Colors.white : const Color(0xFF0F172A),
             ),
-            content: SizedBox(
-              width: 620,
-              height: 440,
-              child: products.isEmpty
-                  ? const Center(child: Text('No products in catalog.'))
-                  : ListView.separated(
-                      itemCount: products.length,
-                      separatorBuilder: (_, __) => const Divider(height: 1),
-                      itemBuilder: (_, idx) {
-                        final p = products[idx];
-                        if (p.id == null) return const SizedBox.shrink();
-                        return Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 6),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                flex: 3,
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(p.name,
-                                        style: const TextStyle(
-                                            fontWeight: FontWeight.w700,
-                                            fontSize: 13)),
-                                    Text(
-                                      'SKU: ${p.sku} • Standard: ${CurrencyFormatter.exact((p.sellingPrice).toDouble(), currency: currency)}',
+          ),
+          content: SizedBox(
+            width: 620,
+            height: 440,
+            child: products.isEmpty
+                ? const Center(child: Text('No products in catalog.'))
+                : ListView.separated(
+                    itemCount: products.length,
+                    separatorBuilder: (_, __) => const Divider(height: 1),
+                    itemBuilder: (_, idx) {
+                      final p = products[idx];
+                      if (p.id == null) return const SizedBox.shrink();
+                      return Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 6),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              flex: 3,
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(p.name,
                                       style: const TextStyle(
-                                          fontSize: 11,
-                                          color: Color(0xFF64748B)),
-                                    ),
-                                  ],
-                                ),
+                                          fontWeight: FontWeight.w700,
+                                          fontSize: 13)),
+                                  Text(
+                                    'SKU: ${p.sku} • Standard: ${CurrencyFormatter.exact((p.sellingPrice).toDouble(), currency: currency)}',
+                                    style: const TextStyle(
+                                        fontSize: 11, color: Color(0xFF64748B)),
+                                  ),
+                                ],
                               ),
-                              SizedBox(
-                                width: 150,
-                                child: TextField(
-                                  controller: ctrls[p.id!],
-                                  keyboardType:
-                                      const TextInputType.numberWithOptions(
-                                          decimal: true),
-                                  decoration: InputDecoration(
-                                    prefixText: '$currency ',
-                                    hintText: p.sellingPrice.toStringAsFixed(2),
-                                    isDense: true,
-                                    border: OutlineInputBorder(
-                                      borderRadius: BorderRadius.circular(6),
-                                    ),
+                            ),
+                            SizedBox(
+                              width: 150,
+                              child: TextField(
+                                controller: ctrls[p.id!],
+                                keyboardType:
+                                    const TextInputType.numberWithOptions(
+                                        decimal: true),
+                                decoration: InputDecoration(
+                                  prefixText: '$currency ',
+                                  hintText: p.sellingPrice.toStringAsFixed(2),
+                                  isDense: true,
+                                  border: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(6),
                                   ),
                                 ),
                               ),
-                            ],
-                          ),
-                        );
-                      },
-                    ),
+                            ),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Cancel'),
             ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(ctx),
-                child: const Text('Cancel'),
+            ElevatedButton.icon(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF4F46E5),
+                foregroundColor: Colors.white,
               ),
-              ElevatedButton.icon(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF4F46E5),
-                  foregroundColor: Colors.white,
-                ),
-                onPressed: () async {
-                  final nextMap = <int, double>{};
-                  for (final entry in ctrls.entries) {
-                    final val = double.tryParse(entry.value.text.trim());
-                    if (val != null && val > 0) {
-                      nextMap[entry.key] = val;
-                    }
+              onPressed: () async {
+                final nextMap = <int, double>{};
+                for (final entry in ctrls.entries) {
+                  final val = double.tryParse(entry.value.text.trim());
+                  if (val != null && val > 0) {
+                    nextMap[entry.key] = val;
                   }
-                  await db.saveProductGroupPricesBatch(group.id!, nextMap);
-                  if (ctx.mounted) Navigator.pop(ctx);
-                  if (mounted) {
-                    AppToast.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text(
-                            'Saved ${nextMap.length} product prices for "${group.name}".'),
-                        backgroundColor: const Color(0xFF059669),
-                      ),
-                    );
-                  }
-                },
-                icon: const Icon(Icons.save_outlined, size: 16),
-                label: const Text('Save Price Matrix'),
-              ),
-            ],
-          );
-        },
-      );
-    } finally {
-      for (final c in ctrls.values) {
-        c.dispose();
-      }
-    }
+                }
+                await db.saveProductGroupPricesBatch(group.id!, nextMap);
+                if (ctx.mounted) Navigator.pop(ctx);
+                if (mounted) {
+                  AppToast.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text(
+                          'Saved ${nextMap.length} product prices for "${group.name}".'),
+                      backgroundColor: const Color(0xFF059669),
+                    ),
+                  );
+                }
+              },
+              icon: const Icon(Icons.save_outlined, size: 16),
+              label: const Text('Save Price Matrix'),
+            ),
+          ],
+        );
+      },
+    );
   }
 
   Future<void> _deleteGroup(SellingPriceGroup group) async {

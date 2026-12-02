@@ -324,7 +324,6 @@ class _ModuleSettingsScreenState extends State<ModuleSettingsScreen> {
         ),
       ),
     );
-    keyCtrl.dispose();
   }
 
   void _resetToDefaults() {

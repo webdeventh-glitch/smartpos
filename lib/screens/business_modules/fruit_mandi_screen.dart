@@ -423,16 +423,7 @@ class _FruitMandiScreenState extends State<FruitMandiScreen>
           ],
         );
       },
-    ).whenComplete(() {
-      zamindarCtrl.dispose();
-      buyerCtrl.dispose();
-      itemCtrl.dispose();
-      nagaCtrl.dispose();
-      weightKgCtrl.dispose();
-      ratePerMunCtrl.dispose();
-      commPctCtrl.dispose();
-      mazdooriCtrl.dispose();
-    });
+    );
   }
 
   @override
