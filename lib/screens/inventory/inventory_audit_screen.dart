@@ -847,13 +847,18 @@ class _InventoryAuditScreenState extends State<InventoryAuditScreen>
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
                             Text(p.name,
-                                style: const TextStyle(
+                                style: TextStyle(
                                     fontWeight: FontWeight.bold,
                                     fontSize: 13,
-                                    color: Color(0xFF0F172A))),
+                                    color: isDark
+                                        ? Colors.white
+                                        : const Color(0xFF0F172A))),
                             Text('${p.categoryName} • ${p.brandName}',
-                                style: const TextStyle(
-                                    fontSize: 11, color: Color(0xFF64748B))),
+                                style: TextStyle(
+                                    fontSize: 11,
+                                    color: isDark
+                                        ? const Color(0xFF94A3B8)
+                                        : const Color(0xFF64748B))),
                           ],
                         ),
                       ),
@@ -863,10 +868,12 @@ class _InventoryAuditScreenState extends State<InventoryAuditScreen>
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
                             Text(p.sku,
-                                style: const TextStyle(
+                                style: TextStyle(
                                     fontWeight: FontWeight.w700,
                                     fontSize: 12,
-                                    color: Color(0xFF334155))),
+                                    color: isDark
+                                        ? const Color(0xFFCBD5E1)
+                                        : const Color(0xFF334155))),
                             if (p.batchNumber != null &&
                                 p.batchNumber!.isNotEmpty)
                               Text('Batch: ${p.batchNumber}',
@@ -913,13 +920,15 @@ class _InventoryAuditScreenState extends State<InventoryAuditScreen>
                       ),
                       DataCell(
                         Text(
-                          '${p.stockQuantity.toInt()} ${p.unit}',
+                          '${CurrencyFormatter.count(p.stockQuantity.toInt())} ${p.unit}',
                           style: TextStyle(
                             fontWeight: FontWeight.w900,
                             fontSize: 13,
                             color: p.stockQuantity <= 0
-                                ? const Color(0xFFDC2626)
-                                : const Color(0xFF0F172A),
+                                ? const Color(0xFFEF4444)
+                                : (isDark
+                                    ? Colors.white
+                                    : const Color(0xFF0F172A)),
                           ),
                         ),
                       ),
@@ -1047,13 +1056,16 @@ class _InventoryAuditScreenState extends State<InventoryAuditScreen>
     required Color color,
     required Color bgColor,
   }) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Expanded(
       child: Container(
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: isDark ? const Color(0xFF1E293B) : Colors.white,
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: const Color(0xFFE2E8F0)),
+          border: Border.all(
+              color:
+                  isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0)),
         ),
         child: Row(
           children: [
@@ -1061,7 +1073,7 @@ class _InventoryAuditScreenState extends State<InventoryAuditScreen>
               width: 44,
               height: 44,
               decoration: BoxDecoration(
-                color: bgColor,
+                color: isDark ? color.withValues(alpha: 0.16) : bgColor,
                 borderRadius: BorderRadius.circular(10),
               ),
               child: Icon(icon, color: color, size: 22),
@@ -1072,9 +1084,11 @@ class _InventoryAuditScreenState extends State<InventoryAuditScreen>
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(title,
-                      style: const TextStyle(
+                      style: TextStyle(
                           fontSize: 12,
-                          color: Color(0xFF64748B),
+                          color: isDark
+                              ? const Color(0xFF94A3B8)
+                              : const Color(0xFF64748B),
                           fontWeight: FontWeight.w600)),
                   const SizedBox(height: 2),
                   Text(value,
@@ -1084,8 +1098,11 @@ class _InventoryAuditScreenState extends State<InventoryAuditScreen>
                           color: color)),
                   const SizedBox(height: 2),
                   Text(subtitle,
-                      style: const TextStyle(
-                          fontSize: 11, color: Color(0xFF94A3B8))),
+                      style: TextStyle(
+                          fontSize: 11,
+                          color: isDark
+                              ? const Color(0xFF64748B)
+                              : const Color(0xFF94A3B8))),
                 ],
               ),
             ),

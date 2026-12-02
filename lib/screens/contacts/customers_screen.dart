@@ -45,6 +45,7 @@ class _CustomersScreenState extends State<CustomersScreen> {
   double _totalReceivable = 0.0;
   Timer? _searchDebounce;
   final TextEditingController _searchCtrl = TextEditingController();
+  final ScrollController _tableHScroll = ScrollController();
 
   @override
   void initState() {
@@ -56,6 +57,7 @@ class _CustomersScreenState extends State<CustomersScreen> {
   void dispose() {
     _searchDebounce?.cancel();
     _searchCtrl.dispose();
+    _tableHScroll.dispose();
     super.dispose();
   }
 
@@ -812,9 +814,10 @@ class _CustomersScreenState extends State<CustomersScreen> {
                               final double tableWidth =
                                   math.max(constraints.maxWidth, 950.0);
                               return Scrollbar(
-                                thumbVisibility: true,
-                                trackVisibility: true,
+                                controller: _tableHScroll,
+                                thumbVisibility: false,
                                 child: SingleChildScrollView(
+                                  controller: _tableHScroll,
                                   scrollDirection: Axis.horizontal,
                                   physics:
                                       const AlwaysScrollableScrollPhysics(),

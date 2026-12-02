@@ -65,10 +65,20 @@ class _PaymentAccountsScreenState extends State<PaymentAccountsScreen>
         double pur = 0.0;
         double exp = 0.0;
         for (final r in rows) {
-          if (r is! Map) continue;
-          final type = (r['type'] ?? '').toString().toLowerCase();
-          final debit = (r['debit'] as num?)?.toDouble() ?? 0.0;
-          final credit = (r['credit'] as num?)?.toDouble() ?? 0.0;
+          String type = '';
+          double debit = 0.0;
+          double credit = 0.0;
+          if (r is LedgerEntry) {
+            type = r.transactionType.toLowerCase();
+            debit = r.debit;
+            credit = r.credit;
+          } else if (r is Map) {
+            type = (r['type'] ?? '').toString().toLowerCase();
+            debit = (r['debit'] as num?)?.toDouble() ?? 0.0;
+            credit = (r['credit'] as num?)?.toDouble() ?? 0.0;
+          } else {
+            continue;
+          }
           if (debit > 0) {
             rec += debit;
             if (type != 'transfer_in') grandReceived += debit;
@@ -107,16 +117,18 @@ class _PaymentAccountsScreenState extends State<PaymentAccountsScreen>
   }
 
   Widget _fieldLabel(String text, {bool isRequired = false}) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Padding(
       padding: const EdgeInsets.only(bottom: 5),
       child: Row(
         children: [
           Text(
             text,
-            style: const TextStyle(
+            style: TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w600,
-                color: Color(0xFF334155)),
+                color:
+                    isDark ? const Color(0xFFCBD5E1) : const Color(0xFF334155)),
           ),
           if (isRequired)
             const Text(
@@ -140,6 +152,14 @@ class _PaymentAccountsScreenState extends State<PaymentAccountsScreen>
     bool isSubmitting = false;
     final currency = widget.settings.currencySymbol;
 
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final dlgBg = isDark ? const Color(0xFF1E293B) : Colors.white;
+    final inputBg = isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC);
+    final borderCol =
+        isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0);
+    final textPrimary = isDark ? Colors.white : const Color(0xFF0F172A);
+    final textSecondary =
+        isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B);
     try {
       await showDialog<void>(
         context: context,
@@ -151,8 +171,9 @@ class _PaymentAccountsScreenState extends State<PaymentAccountsScreen>
             child: Container(
               width: 480,
               decoration: BoxDecoration(
-                color: Colors.white,
+                color: dlgBg,
                 borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: borderCol),
                 boxShadow: const [
                   BoxShadow(
                       color: Color(0x1F000000),
@@ -167,16 +188,17 @@ class _PaymentAccountsScreenState extends State<PaymentAccountsScreen>
                   // Header
                   Container(
                     padding: const EdgeInsets.fromLTRB(22, 18, 16, 16),
-                    decoration: const BoxDecoration(
-                        border: Border(
-                            bottom: BorderSide(color: Color(0xFFF1F5F9)))),
+                    decoration: BoxDecoration(
+                        border: Border(bottom: BorderSide(color: borderCol))),
                     child: Row(
                       children: [
                         Container(
                           width: 40,
                           height: 40,
                           decoration: BoxDecoration(
-                              color: const Color(0xFFEEF2FF),
+                              color: isDark
+                                  ? const Color(0xFF312E81)
+                                  : const Color(0xFFEEF2FF),
                               borderRadius: BorderRadius.circular(10)),
                           child: const Icon(Icons.account_balance_rounded,
                               color: Color(0xFF4F46E5), size: 22),
@@ -187,22 +209,22 @@ class _PaymentAccountsScreenState extends State<PaymentAccountsScreen>
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(PosLocalization.tr('Add Payment Account'),
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                       fontSize: 17,
                                       fontWeight: FontWeight.w800,
-                                      color: Color(0xFF0F172A))),
+                                      color: textPrimary)),
                               const SizedBox(height: 2),
                               Text(
                                   PosLocalization.tr(
                                       'Register a bank account, cash drawer or merchant terminal'),
-                                  style: const TextStyle(
-                                      fontSize: 12, color: Color(0xFF64748B))),
+                                  style: TextStyle(
+                                      fontSize: 12, color: textSecondary)),
                             ],
                           ),
                         ),
                         IconButton(
-                          icon: const Icon(Icons.close_rounded,
-                              size: 20, color: Color(0xFF94A3B8)),
+                          icon: Icon(Icons.close_rounded,
+                              size: 20, color: textSecondary),
                           onPressed: () => Navigator.pop(ctx),
                         ),
                       ],
@@ -219,8 +241,10 @@ class _PaymentAccountsScreenState extends State<PaymentAccountsScreen>
                         TextField(
                           controller: nameCtrl,
                           inputFormatters: InputValidators.titleCaseFormatters,
-                          style: const TextStyle(
-                              fontSize: 13, fontWeight: FontWeight.w600),
+                          style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                              color: textPrimary),
                           decoration: InputDecoration(
                             hintText: PosLocalization.tr(
                                 'e.g. Meezan Main Operating, Cash Drawer'),
@@ -228,22 +252,20 @@ class _PaymentAccountsScreenState extends State<PaymentAccountsScreen>
                             contentPadding: const EdgeInsets.symmetric(
                                 horizontal: 14, vertical: 12),
                             filled: true,
-                            fillColor: const Color(0xFFF8FAFC),
+                            fillColor: inputBg,
                             border: OutlineInputBorder(
                                 borderRadius: BorderRadius.circular(8),
-                                borderSide:
-                                    const BorderSide(color: Color(0xFFCBD5E1))),
+                                borderSide: BorderSide(color: borderCol)),
                             enabledBorder: OutlineInputBorder(
                                 borderRadius: BorderRadius.circular(8),
-                                borderSide:
-                                    const BorderSide(color: Color(0xFFE2E8F0))),
+                                borderSide: BorderSide(color: borderCol)),
                           ),
                         ),
                         const SizedBox(height: 14),
                         _fieldLabel('Account Number / IBAN'),
                         TextField(
                           controller: numCtrl,
-                          style: const TextStyle(fontSize: 13),
+                          style: TextStyle(fontSize: 13, color: textPrimary),
                           decoration: InputDecoration(
                             hintText:
                                 PosLocalization.tr('e.g. PK36MEZN000123456789'),
@@ -251,15 +273,13 @@ class _PaymentAccountsScreenState extends State<PaymentAccountsScreen>
                             contentPadding: const EdgeInsets.symmetric(
                                 horizontal: 14, vertical: 12),
                             filled: true,
-                            fillColor: const Color(0xFFF8FAFC),
+                            fillColor: inputBg,
                             border: OutlineInputBorder(
                                 borderRadius: BorderRadius.circular(8),
-                                borderSide:
-                                    const BorderSide(color: Color(0xFFCBD5E1))),
+                                borderSide: BorderSide(color: borderCol)),
                             enabledBorder: OutlineInputBorder(
                                 borderRadius: BorderRadius.circular(8),
-                                borderSide:
-                                    const BorderSide(color: Color(0xFFE2E8F0))),
+                                borderSide: BorderSide(color: borderCol)),
                           ),
                         ),
                         const SizedBox(height: 14),
@@ -267,20 +287,22 @@ class _PaymentAccountsScreenState extends State<PaymentAccountsScreen>
                         SmartMenuDropdown<String>(
                           value: type,
                           items: const ['cash', 'bank', 'pos_terminal'],
+                          textStyle: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                              color: textPrimary),
                           decoration: InputDecoration(
                             isDense: true,
                             contentPadding: const EdgeInsets.symmetric(
                                 horizontal: 14, vertical: 12),
                             filled: true,
-                            fillColor: const Color(0xFFF8FAFC),
+                            fillColor: inputBg,
                             border: OutlineInputBorder(
                                 borderRadius: BorderRadius.circular(8),
-                                borderSide:
-                                    const BorderSide(color: Color(0xFFCBD5E1))),
+                                borderSide: BorderSide(color: borderCol)),
                             enabledBorder: OutlineInputBorder(
                                 borderRadius: BorderRadius.circular(8),
-                                borderSide:
-                                    const BorderSide(color: Color(0xFFE2E8F0))),
+                                borderSide: BorderSide(color: borderCol)),
                           ),
                           labelBuilder: (val) =>
                               PosLocalization.tr(switch (val) {
@@ -297,31 +319,36 @@ class _PaymentAccountsScreenState extends State<PaymentAccountsScreen>
                           controller: balCtrl,
                           keyboardType: const TextInputType.numberWithOptions(
                               decimal: true),
-                          inputFormatters: InputValidators.decimalFormatters,
-                          style: const TextStyle(
-                              fontSize: 14, fontWeight: FontWeight.bold),
+                          inputFormatters:
+                              InputValidators.currencyInputFormatters,
+                          style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.bold,
+                              color: textPrimary),
                           decoration: InputDecoration(
                             isDense: true,
                             prefixText: '$currency ',
+                            prefixStyle: TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.bold,
+                                color: textSecondary),
                             contentPadding: const EdgeInsets.symmetric(
                                 horizontal: 14, vertical: 12),
                             filled: true,
-                            fillColor: const Color(0xFFF8FAFC),
+                            fillColor: inputBg,
                             border: OutlineInputBorder(
                                 borderRadius: BorderRadius.circular(8),
-                                borderSide:
-                                    const BorderSide(color: Color(0xFFCBD5E1))),
+                                borderSide: BorderSide(color: borderCol)),
                             enabledBorder: OutlineInputBorder(
                                 borderRadius: BorderRadius.circular(8),
-                                borderSide:
-                                    const BorderSide(color: Color(0xFFE2E8F0))),
+                                borderSide: BorderSide(color: borderCol)),
                           ),
                         ),
                         const SizedBox(height: 14),
                         _fieldLabel('Description / Note'),
                         TextField(
                           controller: noteCtrl,
-                          style: const TextStyle(fontSize: 13),
+                          style: TextStyle(fontSize: 13, color: textPrimary),
                           decoration: InputDecoration(
                             hintText: PosLocalization.tr(
                                 'Additional account details...'),
@@ -329,15 +356,13 @@ class _PaymentAccountsScreenState extends State<PaymentAccountsScreen>
                             contentPadding: const EdgeInsets.symmetric(
                                 horizontal: 14, vertical: 12),
                             filled: true,
-                            fillColor: const Color(0xFFF8FAFC),
+                            fillColor: inputBg,
                             border: OutlineInputBorder(
                                 borderRadius: BorderRadius.circular(8),
-                                borderSide:
-                                    const BorderSide(color: Color(0xFFCBD5E1))),
+                                borderSide: BorderSide(color: borderCol)),
                             enabledBorder: OutlineInputBorder(
                                 borderRadius: BorderRadius.circular(8),
-                                borderSide:
-                                    const BorderSide(color: Color(0xFFE2E8F0))),
+                                borderSide: BorderSide(color: borderCol)),
                           ),
                         ),
                       ],
@@ -347,20 +372,20 @@ class _PaymentAccountsScreenState extends State<PaymentAccountsScreen>
                   // Footer
                   Container(
                     padding: const EdgeInsets.fromLTRB(22, 14, 22, 18),
-                    decoration: const BoxDecoration(
-                      color: Color(0xFFF8FAFC),
-                      borderRadius:
-                          BorderRadius.vertical(bottom: Radius.circular(16)),
-                      border: Border(top: BorderSide(color: Color(0xFFE2E8F0))),
+                    decoration: BoxDecoration(
+                      color: inputBg,
+                      borderRadius: const BorderRadius.vertical(
+                          bottom: Radius.circular(16)),
+                      border: Border(top: BorderSide(color: borderCol)),
                     ),
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.end,
                       children: [
                         OutlinedButton(
                           style: OutlinedButton.styleFrom(
-                            backgroundColor: Colors.white,
-                            foregroundColor: const Color(0xFF475569),
-                            side: const BorderSide(color: Color(0xFFCBD5E1)),
+                            backgroundColor: dlgBg,
+                            foregroundColor: textSecondary,
+                            side: BorderSide(color: borderCol),
                             padding: const EdgeInsets.symmetric(
                                 horizontal: 18, vertical: 12),
                             shape: RoundedRectangleBorder(
@@ -396,11 +421,11 @@ class _PaymentAccountsScreenState extends State<PaymentAccountsScreen>
                                     name,
                                     label: 'Account Name',
                                   );
-                                  final balErr =
-                                      InputValidators.nonNegativeDecimal(
-                                    balCtrl.text,
-                                    label: 'Opening Balance',
-                                  );
+                                  final bal =
+                                      InputValidators.parseAmount(balCtrl.text);
+                                  final balErr = bal < 0
+                                      ? 'Opening Balance cannot be negative'
+                                      : null;
                                   final firstErr = nameErr ?? balErr;
                                   if (firstErr != null) {
                                     AppToast.of(context).showSnackBar(
@@ -413,10 +438,6 @@ class _PaymentAccountsScreenState extends State<PaymentAccountsScreen>
                                   }
                                   setDlgState(() => isSubmitting = true);
                                   try {
-                                    final bal =
-                                        double.tryParse(balCtrl.text.trim()) ??
-                                            0.0;
-
                                     final db =
                                         await DatabaseService.initialize();
                                     await db.addPaymentAccount(PaymentAccount(
@@ -1570,21 +1591,26 @@ class _PaymentAccountsScreenState extends State<PaymentAccountsScreen>
   }
 
   Widget _mini(String label, String value, Color color) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Expanded(
       child: Container(
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: isDark ? const Color(0xFF1E293B) : Colors.white,
           borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: const Color(0xFFE2E8F0)),
+          border: Border.all(
+              color:
+                  isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0)),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(label,
-                style: const TextStyle(
+                style: TextStyle(
                     fontSize: 11,
-                    color: Color(0xFF64748B),
+                    color: isDark
+                        ? const Color(0xFF94A3B8)
+                        : const Color(0xFF64748B),
                     fontWeight: FontWeight.w600)),
             const SizedBox(height: 4),
             Text(value,

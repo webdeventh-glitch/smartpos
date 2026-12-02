@@ -22,6 +22,13 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
   List<Contact> _suppliers = [];
   Contact? _activeLedgerSupplier;
   bool _loading = true;
+  final ScrollController _tableHScroll = ScrollController();
+
+  @override
+  void dispose() {
+    _tableHScroll.dispose();
+    super.dispose();
+  }
 
   @override
   void initState() {
@@ -605,9 +612,10 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
                               final double tableWidth =
                                   math.max(constraints.maxWidth, 950.0);
                               return Scrollbar(
-                                thumbVisibility: true,
-                                trackVisibility: true,
+                                controller: _tableHScroll,
+                                thumbVisibility: false,
                                 child: SingleChildScrollView(
+                                  controller: _tableHScroll,
                                   scrollDirection: Axis.horizontal,
                                   physics:
                                       const AlwaysScrollableScrollPhysics(),
