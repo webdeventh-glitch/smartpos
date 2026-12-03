@@ -233,10 +233,10 @@ class LocationsTab extends StatelessWidget {
     );
   }
 
-  void _showLocationFormDialog(
+  Future<void> _showLocationFormDialog(
     BuildContext context, {
     BusinessLocation? existing,
-  }) {
+  }) async {
     final isEdit = existing != null;
     final nameCtrl = TextEditingController(text: existing?.name ?? '');
     final locIdCtrl = TextEditingController(
@@ -255,6 +255,11 @@ class LocationsTab extends StatelessWidget {
       text: existing?.invoiceScheme ?? 'INV-',
     );
     bool isActive = existing?.isActive ?? true;
+    final defaultMap =
+        Map<String, int?>.from(existing?.defaultPaymentAccounts ?? const {});
+    final dbInit = await DatabaseService.initialize();
+    final paymentAccounts = await dbInit.getPaymentAccounts(activeOnly: true);
+    if (!context.mounted) return;
 
     showDialog(
       context: context,
@@ -455,6 +460,67 @@ class LocationsTab extends StatelessWidget {
                       ),
                     ],
                   ),
+                  if (paymentAccounts.isNotEmpty) ...[
+                    const SizedBox(height: 16),
+                    const Divider(),
+                    const SizedBox(height: 8),
+                    const Align(
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        'Default Payment Accounts (Ultimate POS)',
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 13,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    const Align(
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        'Auto-selects the default Payment Account on Purchase & Payment forms for each payment method.',
+                        style:
+                            TextStyle(fontSize: 11, color: Color(0xFF64748B)),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    for (final entry in const [
+                      ('cash', 'Cash Default Account'),
+                      ('bank_transfer', 'Bank Transfer Default Account'),
+                      ('card', 'Card / Online Default Account'),
+                      ('cheque', 'Cheque Default Account'),
+                    ]) ...[
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: DropdownButtonFormField<int?>(
+                          initialValue: paymentAccounts
+                                  .any((a) => a.id == defaultMap[entry.$1])
+                              ? defaultMap[entry.$1]
+                              : null,
+                          decoration: InputDecoration(
+                            labelText: entry.$2,
+                            isDense: true,
+                            border: const OutlineInputBorder(),
+                          ),
+                          items: [
+                            const DropdownMenuItem<int?>(
+                              value: null,
+                              child: Text('Auto / Method Default'),
+                            ),
+                            ...paymentAccounts.map(
+                              (a) => DropdownMenuItem<int?>(
+                                value: a.id,
+                                child: Text(
+                                    '${a.name} (${a.accountType.toUpperCase()})'),
+                              ),
+                            ),
+                          ],
+                          onChanged: (val) =>
+                              setDlgState(() => defaultMap[entry.$1] = val),
+                        ),
+                      ),
+                    ],
+                  ],
                 ],
               ),
             ),
@@ -509,6 +575,7 @@ class LocationsTab extends StatelessWidget {
                         ? 'INV-'
                         : schemeCtrl.text.trim(),
                     isActive: isActive,
+                    defaultPaymentAccounts: defaultMap,
                   );
                   await db.updateBusinessLocation(updated);
                 } else {
@@ -528,6 +595,7 @@ class LocationsTab extends StatelessWidget {
                         ? 'INV-'
                         : schemeCtrl.text.trim(),
                     isActive: isActive,
+                    defaultPaymentAccounts: defaultMap,
                   );
                   await db.addBusinessLocation(loc);
                 }

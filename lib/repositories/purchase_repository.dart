@@ -25,7 +25,8 @@ abstract class IPurchaseRepository {
     required int purchaseId,
     required double amountPaid,
     required String paymentMethod,
-    String accountName = 'Cash Register',
+    int? paymentAccountId,
+    String accountName = '',
     String refNo = '',
     String note = '',
     String createdBy = 'Cashier',
@@ -39,13 +40,150 @@ abstract class IPurchaseRepository {
 class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
   const PurchaseRepository([super.dbService]);
 
+  /// Records a purchase payment inside [txn], strictly separated from POS Cash Register:
+  /// - `'advance'`: deducts from supplier's pre-paid advance balance (`contacts.balance < 0`)
+  /// - `'cheque'`: records pending cheque without debiting bank until cleared
+  /// - Cash / Bank / Card / Wallet: debits selected/default Payment Account & logs `account_transactions` (`type = 'debit'`, `sub_type = 'purchase'`)
+  Future<int> _recordPurchasePaymentInTxn(
+    DatabaseExecutor txn, {
+    required int purchaseId,
+    required int locationId,
+    required int? supplierId,
+    required String supplierName,
+    required double amount,
+    required String paymentMethod,
+    int? preferredAccountId,
+    String accountNameHint = '',
+    required String refNo,
+    required String transactionDate,
+    required String note,
+    String createdBy = 'System',
+    String chequeNumber = '',
+    String bankName = '',
+    String chequeDueDate = '',
+  }) async {
+    final cleanAmt = Money.round2(amount);
+    if (Money.lte(cleanAmt, 0.0)) return 0;
+
+    final methodLower = paymentMethod.trim().toLowerCase();
+    final isCheque = methodLower == 'cheque';
+    final isAdvance = methodLower == 'advance';
+    final nowStr = DateTime.now().toIso8601String();
+    final opDate =
+        transactionDate.trim().isNotEmpty ? transactionDate.trim() : nowStr;
+
+    int? resolvedAccId;
+    String resolvedAccName;
+
+    if (isAdvance) {
+      if (supplierId == null || supplierId <= 0) {
+        throw StateError('Supplier is required to pay from Advance balance.');
+      }
+      final supRows = await txn.query(
+        'contacts',
+        columns: ['balance', 'name'],
+        where: 'id = ?',
+        whereArgs: [supplierId],
+        limit: 1,
+      );
+      final curBal = supRows.isNotEmpty
+          ? ((supRows.first['balance'] as num?)?.toDouble() ?? 0.0)
+          : 0.0;
+      final advanceAvailable = curBal < 0 ? Money.round2(-curBal) : 0.0;
+      if (Money.toPaisa(cleanAmt) > Money.toPaisa(advanceAvailable)) {
+        throw StateError(
+          'Insufficient supplier advance balance! Available: ${advanceAvailable.toStringAsFixed(2)}, Required: ${cleanAmt.toStringAsFixed(2)}.',
+        );
+      }
+      // Consume supplier advance (moves negative balance toward 0) without debiting Cash/Bank
+      await txn.rawUpdate(
+        'UPDATE contacts SET balance = balance + ? WHERE id = ?',
+        [cleanAmt, supplierId],
+      );
+      resolvedAccId = null;
+      resolvedAccName = 'Supplier Advance Balance';
+    } else if (isCheque) {
+      resolvedAccId = preferredAccountId ??
+          await resolveLocationDefaultAccountId(
+            txn,
+            locationId: locationId,
+            paymentMethod: methodLower,
+          );
+      final resolved = await resolvePaymentAccount(
+        txn,
+        methodLower,
+        preferredAccountId: resolvedAccId,
+        accountNameHint: accountNameHint,
+      );
+      resolvedAccId = resolved.$1;
+      resolvedAccName = resolved.$2;
+    } else {
+      final candidateAccountId =
+          (preferredAccountId != null && preferredAccountId > 0)
+              ? preferredAccountId
+              : await resolveLocationDefaultAccountId(
+                  txn,
+                  locationId: locationId,
+                  paymentMethod: methodLower,
+                );
+      final acc = await adjustPaymentAccountBalance(
+        txn,
+        paymentMethod: methodLower,
+        delta: -cleanAmt,
+        preferredAccountId: candidateAccountId,
+        accountNameHint: accountNameHint,
+      );
+      resolvedAccId = acc.$1;
+      resolvedAccName = acc.$2;
+    }
+
+    final paymentTxnId = await txn.insert('payment_transactions', {
+      'transaction_type': 'purchase',
+      'parent_id': purchaseId,
+      'contact_id': supplierId,
+      'contact_name': supplierName,
+      'payment_method': methodLower,
+      'amount': cleanAmt,
+      'account_id': resolvedAccId,
+      'account_name': resolvedAccName,
+      'transaction_date': opDate,
+      'ref_no': refNo,
+      'note': note,
+      'created_by': createdBy.trim().isNotEmpty ? createdBy.trim() : 'System',
+      'created_at': nowStr,
+      'cheque_number': isCheque ? chequeNumber : '',
+      'bank_name': isCheque ? bankName : '',
+      'cheque_due_date': isCheque ? chequeDueDate : '',
+      'cheque_status': isCheque ? 'pending' : '',
+    });
+
+    if (!isAdvance && !isCheque && resolvedAccId != null && resolvedAccId > 0) {
+      await recordAccountTransactionInTxn(
+        txn,
+        accountId: resolvedAccId,
+        type: 'debit',
+        subType: 'purchase',
+        amount: cleanAmt,
+        refNo: refNo,
+        operationDate: opDate,
+        note: note,
+        transactionId: purchaseId,
+        transactionPaymentId: paymentTxnId,
+        createdBy: createdBy,
+      );
+    }
+
+    return paymentTxnId;
+  }
+
   /// Settle purchase balance due to supplier and update supplier balance ledger
   @override
   Future<void> settlePurchasePayment({
     required int purchaseId,
     required double amountPaid,
     required String paymentMethod,
-    String accountName = 'Cash Register',
+    int? paymentAccountId,
+    String accountName = '',
     String refNo = '',
     String note = '',
     String createdBy = 'Cashier',
@@ -108,65 +246,307 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
         );
       }
 
-      // Debit payment account (enforcing balance guard) & sync open cash register when cash
-      final methodLower = paymentMethod.toLowerCase();
-      final isCheque = methodLower == 'cheque';
-      int? resolvedAccId = purchase.paymentAccountId;
-      String resolvedAccName = accountName;
-      if (!isCheque && amountPaid > 0) {
-        final acc = await adjustPaymentAccountBalance(
-          txn,
-          paymentMethod: methodLower,
-          delta: -amountPaid,
-          preferredAccountId: purchase.paymentAccountId,
-          accountNameHint: accountName,
-        );
-        resolvedAccId = acc.$1;
-        resolvedAccName = acc.$2;
-        if (methodLower == 'cash') {
-          await txn.rawUpdate(
-            "UPDATE cash_registers SET total_sales_cash = total_sales_cash - ? WHERE status = 'open'",
-            [amountPaid],
-          );
-        }
-      }
-
-      // Record in payment_transactions table
-      await txn.insert('payment_transactions', {
-        'transaction_type': 'purchase',
-        'parent_id': purchaseId,
-        'contact_id': purchase.supplierId,
-        'contact_name': purchase.supplierName,
-        'payment_method': paymentMethod,
-        'amount': amountPaid,
-        'account_id': resolvedAccId,
-        'account_name': resolvedAccName,
-        'transaction_date': nowStr,
-        'ref_no': refNo.isNotEmpty
+      await _recordPurchasePaymentInTxn(
+        txn,
+        purchaseId: purchaseId,
+        locationId: purchase.locationId,
+        supplierId: purchase.supplierId,
+        supplierName: purchase.supplierName,
+        amount: amountPaid,
+        paymentMethod: paymentMethod,
+        preferredAccountId: paymentAccountId ?? purchase.paymentAccountId,
+        accountNameHint: accountName,
+        refNo: refNo.isNotEmpty
             ? refNo
             : 'PAY-${DateTime.now().millisecondsSinceEpoch}',
-        'note': note.isNotEmpty
+        transactionDate: nowStr,
+        note: note.isNotEmpty
             ? note
             : 'Supplier installment payment for ${purchase.referenceNo}',
-        'created_by': createdBy,
-        'created_at': nowStr,
-        'cheque_number': isCheque ? chequeNumber : '',
-        'bank_name': isCheque ? bankName : '',
-        'cheque_due_date': isCheque ? chequeDueDate : '',
-        'cheque_status': isCheque ? 'pending' : '',
-      });
+        createdBy: createdBy,
+        chequeNumber: chequeNumber,
+        bankName: bankName,
+        chequeDueDate: chequeDueDate,
+      );
     });
     dbService.invalidateReportCache();
   }
 
-  /// Reverses all recorded `payment_transactions` installments for [purchaseId]
-  /// back into `payment_accounts` and open `cash_registers`, then deletes them.
+  /// Returns all recorded payment installments for [purchaseId].
+  Future<List<PaymentTransaction>> getPurchasePaymentTransactions(
+      int purchaseId) async {
+    final rows = await db.query(
+      'payment_transactions',
+      where: "transaction_type = 'purchase' AND parent_id = ?",
+      whereArgs: [purchaseId],
+      orderBy: 'transaction_date DESC, id DESC',
+    );
+    return rows.map((r) => PaymentTransaction.fromMap(r)).toList();
+  }
+
+  /// Edits an existing purchase payment installment atomically: reverses the old
+  /// `account_transactions` debit (or supplier advance), applies the new payment
+  /// amount/account, and recalculates the parent purchase's paid/due status.
+  Future<bool> updatePurchasePayment({
+    required int paymentTransactionId,
+    required double amountPaid,
+    required String paymentMethod,
+    int? paymentAccountId,
+    String accountName = '',
+    String note = '',
+    String chequeNumber = '',
+    String bankName = '',
+    String chequeDueDate = '',
+  }) async {
+    requirePermission('purchase.edit',
+        anyOf: const ['contact.khata_payment', 'purchase.create']);
+    if (!amountPaid.isFinite || Money.lte(amountPaid, 0.0)) {
+      throw ArgumentError('Payment amount must be greater than zero.');
+    }
+
+    final updated = await db.transaction((txn) async {
+      final ptRows = await txn.query(
+        'payment_transactions',
+        where: "id = ? AND transaction_type = 'purchase'",
+        whereArgs: [paymentTransactionId],
+        limit: 1,
+      );
+      if (ptRows.isEmpty) return false;
+      final oldPt = ptRows.first;
+      final purchaseId = (oldPt['parent_id'] as num?)?.toInt() ?? 0;
+      if (purchaseId <= 0) return false;
+
+      final purRows = await txn.query(
+        'purchases',
+        where: 'id = ? AND deleted_at IS NULL',
+        whereArgs: [purchaseId],
+        limit: 1,
+      );
+      if (purRows.isEmpty) return false;
+      final purchase = Purchase.fromMap(purRows.first);
+      await enforceFiscalLock(txn, purchase.createdAt);
+
+      final oldAmt = Money.round2((oldPt['amount'] as num?)?.toDouble() ?? 0.0);
+      final oldMethod =
+          (oldPt['payment_method'] as String? ?? 'cash').toLowerCase();
+      final oldChqStatus =
+          (oldPt['cheque_status'] as String? ?? '').toLowerCase();
+
+      // Check new total paid won't exceed purchase total
+      final otherPaidRows = await txn.rawQuery(
+        "SELECT COALESCE(SUM(amount), 0.0) as s FROM payment_transactions "
+        "WHERE transaction_type = 'purchase' AND parent_id = ? AND id != ?",
+        [purchaseId, paymentTransactionId],
+      );
+      final otherPaid = (otherPaidRows.first['s'] as num?)?.toDouble() ?? 0.0;
+      if (Money.toPaisa(otherPaid + amountPaid) >
+          Money.toPaisa(purchase.totalAmount)) {
+        throw ArgumentError('Updated payment exceeds purchase grand total.');
+      }
+
+      // 1. Reverse old account_transactions or fallback account balance
+      final reversedLedger = await reverseAccountTransactionsInTxn(
+        txn,
+        transactionPaymentId: paymentTransactionId,
+      );
+      if (!reversedLedger &&
+          oldAmt > 0 &&
+          oldMethod != 'advance' &&
+          oldChqStatus != 'pending' &&
+          oldChqStatus != 'bounced' &&
+          oldChqStatus != 'cancelled') {
+        await adjustPaymentAccountBalance(
+          txn,
+          paymentMethod: oldMethod,
+          delta: oldAmt,
+          preferredAccountId: (oldPt['account_id'] as num?)?.toInt(),
+          accountNameHint: (oldPt['account_name'] as String?) ?? '',
+          skipBalanceMutationForCheque: false,
+        );
+      }
+      if (oldMethod == 'advance' && purchase.supplierId != null && oldAmt > 0) {
+        await txn.rawUpdate(
+          'UPDATE contacts SET balance = balance - ? WHERE id = ?',
+          [oldAmt, purchase.supplierId],
+        );
+      }
+
+      // 2. Delete old payment row & insert new payment row + debit ledger
+      await txn.delete(
+        'payment_transactions',
+        where: 'id = ?',
+        whereArgs: [paymentTransactionId],
+      );
+
+      final wasReceived = purchase.status.trim().toLowerCase() == 'received' ||
+          purchase.status.trim().toLowerCase() == 'partial';
+      if (wasReceived && purchase.supplierId != null) {
+        // Restore old paid amount to supplier payable, then subtract new amount
+        await txn.rawUpdate(
+          'UPDATE contacts SET balance = balance + ? - ? WHERE id = ?',
+          [oldAmt, Money.round2(amountPaid), purchase.supplierId],
+        );
+      }
+
+      await _recordPurchasePaymentInTxn(
+        txn,
+        purchaseId: purchaseId,
+        locationId: purchase.locationId,
+        supplierId: purchase.supplierId,
+        supplierName: purchase.supplierName,
+        amount: amountPaid,
+        paymentMethod: paymentMethod,
+        preferredAccountId: paymentAccountId,
+        accountNameHint: accountName,
+        refNo: (oldPt['ref_no'] as String?) ?? purchase.refNo,
+        transactionDate:
+            (oldPt['transaction_date'] as String?) ?? purchase.purchaseDate,
+        note: note.isNotEmpty
+            ? note
+            : ((oldPt['note'] as String?) ?? 'Purchase payment'),
+        createdBy: currentActorName,
+        chequeNumber: chequeNumber,
+        bankName: bankName,
+        chequeDueDate: chequeDueDate,
+      );
+
+      // 3. Recalculate purchase paid_amount & payment_status
+      final newPaid = Money.round2(otherPaid + amountPaid);
+      final newStatus = Money.gte(newPaid, purchase.totalAmount)
+          ? 'paid'
+          : (Money.gt(newPaid, 0) ? 'partial' : 'due');
+      await txn.update(
+        'purchases',
+        {
+          'paid_amount': newPaid,
+          'payment_status': newStatus,
+        },
+        where: 'id = ?',
+        whereArgs: [purchaseId],
+      );
+      return true;
+    });
+    if (updated) dbService.invalidateReportCache();
+    return updated;
+  }
+
+  /// Deletes a single purchase payment installment atomically, reversing its
+  /// `account_transactions` debit (restoring Payment Account balance) or
+  /// supplier advance, and recalculating purchase `paid_amount` / `payment_status`.
+  Future<bool> deletePurchasePayment(int paymentTransactionId) async {
+    requirePermission('purchase.edit',
+        anyOf: const ['contact.khata_payment', 'purchase.delete']);
+    final deleted = await db.transaction((txn) async {
+      final ptRows = await txn.query(
+        'payment_transactions',
+        where: "id = ? AND transaction_type = 'purchase'",
+        whereArgs: [paymentTransactionId],
+        limit: 1,
+      );
+      if (ptRows.isEmpty) return false;
+      final pt = ptRows.first;
+      final purchaseId = (pt['parent_id'] as num?)?.toInt() ?? 0;
+      if (purchaseId <= 0) return false;
+
+      final purRows = await txn.query(
+        'purchases',
+        where: 'id = ? AND deleted_at IS NULL',
+        whereArgs: [purchaseId],
+        limit: 1,
+      );
+      if (purRows.isEmpty) return false;
+      final purchase = Purchase.fromMap(purRows.first);
+      await enforceFiscalLock(txn, purchase.createdAt);
+
+      final ptAmt = Money.round2((pt['amount'] as num?)?.toDouble() ?? 0.0);
+      final ptMethod =
+          (pt['payment_method'] as String? ?? 'cash').toLowerCase();
+      final chqStatus = (pt['cheque_status'] as String? ?? '').toLowerCase();
+
+      final reversedLedger = await reverseAccountTransactionsInTxn(
+        txn,
+        transactionPaymentId: paymentTransactionId,
+      );
+      if (!reversedLedger &&
+          ptAmt > 0 &&
+          ptMethod != 'advance' &&
+          chqStatus != 'pending' &&
+          chqStatus != 'bounced' &&
+          chqStatus != 'cancelled') {
+        await adjustPaymentAccountBalance(
+          txn,
+          paymentMethod: ptMethod,
+          delta: ptAmt,
+          preferredAccountId: (pt['account_id'] as num?)?.toInt(),
+          accountNameHint: (pt['account_name'] as String?) ?? '',
+          skipBalanceMutationForCheque: false,
+        );
+      }
+
+      if (ptMethod == 'advance' && purchase.supplierId != null && ptAmt > 0) {
+        await txn.rawUpdate(
+          'UPDATE contacts SET balance = balance - ? WHERE id = ?',
+          [ptAmt, purchase.supplierId],
+        );
+      }
+
+      await txn.delete(
+        'payment_transactions',
+        where: 'id = ?',
+        whereArgs: [paymentTransactionId],
+      );
+
+      final wasReceived = purchase.status.trim().toLowerCase() == 'received' ||
+          purchase.status.trim().toLowerCase() == 'partial';
+      if (wasReceived && purchase.supplierId != null && ptAmt > 0) {
+        await txn.rawUpdate(
+          'UPDATE contacts SET balance = balance + ? WHERE id = ?',
+          [ptAmt, purchase.supplierId],
+        );
+      }
+
+      final remRows = await txn.rawQuery(
+        "SELECT COALESCE(SUM(amount), 0.0) as s FROM payment_transactions "
+        "WHERE transaction_type = 'purchase' AND parent_id = ?",
+        [purchaseId],
+      );
+      final newPaid =
+          Money.round2((remRows.first['s'] as num?)?.toDouble() ?? 0.0);
+      final newStatus = Money.gte(newPaid, purchase.totalAmount)
+          ? 'paid'
+          : (Money.gt(newPaid, 0) ? 'partial' : 'due');
+      await txn.update(
+        'purchases',
+        {
+          'paid_amount': newPaid,
+          'payment_status': newStatus,
+        },
+        where: 'id = ?',
+        whereArgs: [purchaseId],
+      );
+      return true;
+    });
+    if (deleted) dbService.invalidateReportCache();
+    return deleted;
+  }
+
+  /// Reverses all recorded `payment_transactions` and `account_transactions`
+  /// installments for [purchase] back into `payment_accounts` (or supplier advance),
+  /// then deletes them. Never touches `cash_registers`.
   Future<void> _reversePurchasePaymentsInTxn(
     DatabaseExecutor txn,
     Purchase purchase,
   ) async {
     final purchaseId = purchase.id;
     if (purchaseId == null) return;
+
+    // 1. Reverse all account_transactions linked to this purchase
+    final reversedFromLedger = await reverseAccountTransactionsInTxn(
+      txn,
+      subType: 'purchase',
+      transactionId: purchaseId,
+    );
+
     final txns = await txn.query(
       'payment_transactions',
       where: "transaction_type = 'purchase' AND parent_id = ?",
@@ -176,14 +556,24 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
       for (final pt in txns) {
         final ptAmt = (pt['amount'] as num?)?.toDouble() ?? 0.0;
         if (Money.lte(ptAmt, 0.0)) continue;
+        final ptMethod =
+            (pt['payment_method'] as String? ?? 'cash').toLowerCase();
+        if (ptMethod == 'advance') {
+          if (purchase.supplierId != null) {
+            await txn.rawUpdate(
+              'UPDATE contacts SET balance = balance - ? WHERE id = ?',
+              [ptAmt, purchase.supplierId],
+            );
+          }
+          continue;
+        }
+        if (reversedFromLedger) continue;
         final chqStatus = (pt['cheque_status'] as String? ?? '').toLowerCase();
         if (chqStatus == 'pending' ||
             chqStatus == 'bounced' ||
             chqStatus == 'cancelled') {
           continue;
         }
-        final ptMethod =
-            (pt['payment_method'] as String? ?? 'cash').toLowerCase();
         final ptAccId = (pt['account_id'] as num?)?.toInt();
         final ptAccName = (pt['account_name'] as String?) ?? '';
         await adjustPaymentAccountBalance(
@@ -194,31 +584,25 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
           accountNameHint: ptAccName,
           skipBalanceMutationForCheque: false,
         );
-        if (ptMethod == 'cash') {
-          await txn.rawUpdate(
-            "UPDATE cash_registers SET total_sales_cash = total_sales_cash + ? WHERE status = 'open'",
-            [ptAmt],
-          );
-        }
       }
       await txn.delete(
         'payment_transactions',
         where: "transaction_type = 'purchase' AND parent_id = ?",
         whereArgs: [purchaseId],
       );
-    } else if (purchase.paidAmount > 0 &&
-        purchase.paymentMethod.toLowerCase() != 'cheque') {
+    } else if (!reversedFromLedger && purchase.paidAmount > 0) {
       final methodLower = purchase.paymentMethod.toLowerCase();
-      await adjustPaymentAccountBalance(
-        txn,
-        paymentMethod: methodLower,
-        delta: purchase.paidAmount,
-        preferredAccountId: purchase.paymentAccountId,
-      );
-      if (methodLower == 'cash') {
+      if (methodLower == 'advance' && purchase.supplierId != null) {
         await txn.rawUpdate(
-          "UPDATE cash_registers SET total_sales_cash = total_sales_cash + ? WHERE status = 'open'",
-          [purchase.paidAmount],
+          'UPDATE contacts SET balance = balance - ? WHERE id = ?',
+          [purchase.paidAmount, purchase.supplierId],
+        );
+      } else if (methodLower != 'cheque') {
+        await adjustPaymentAccountBalance(
+          txn,
+          paymentMethod: methodLower,
+          delta: purchase.paidAmount,
+          preferredAccountId: purchase.paymentAccountId,
         );
       }
     }
@@ -802,54 +1186,29 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
       );
     }
 
-    // If supplier was paid, debit the payment account or cash register and log payment_transaction.
-    // Pending cheques are NOT debited until cleared in Cheque Management.
+    // If supplier was paid, debit the selected/default Payment Account (never Cash Register)
+    // and log both `payment_transactions` and `account_transactions` (`type = 'debit'`).
+    // Pending cheques are NOT debited until cleared; 'advance' deducts from supplier advance balance.
     if (purchase.paidAmount > 0) {
-      final methodLower = purchase.paymentMethod.toLowerCase();
-      final isCheque = methodLower == 'cheque';
-      int? resolvedAccId = purchase.paymentAccountId;
-      String resolvedAccName =
-          methodLower == 'cash' ? 'Cash Register' : 'Main Bank Account';
-      if (!isCheque) {
-        final acc = await adjustPaymentAccountBalance(
-          txn,
-          paymentMethod: methodLower,
-          delta: -purchase.paidAmount,
-          preferredAccountId: purchase.paymentAccountId,
-        );
-        resolvedAccId = acc.$1;
-        resolvedAccName = acc.$2;
-        if (methodLower == 'cash') {
-          await txn.rawUpdate(
-            "UPDATE cash_registers SET total_sales_cash = total_sales_cash - ? WHERE status = 'open'",
-            [purchase.paidAmount],
-          );
-        }
-      }
-
-      final nowStr = DateTime.now().toIso8601String();
-      await txn.insert('payment_transactions', {
-        'transaction_type': 'purchase',
-        'parent_id': purchaseId,
-        'contact_id': purchase.supplierId,
-        'contact_name': purchase.supplierName,
-        'payment_method': purchase.paymentMethod,
-        'amount': purchase.paidAmount,
-        'account_id': resolvedAccId,
-        'account_name': resolvedAccName,
-        'transaction_date':
-            purchase.purchaseDate.isNotEmpty ? purchase.purchaseDate : nowStr,
-        'ref_no': purchase.refNo,
-        'note': purchase.paymentNote.isNotEmpty
+      await _recordPurchasePaymentInTxn(
+        txn,
+        purchaseId: purchaseId,
+        locationId: purchase.locationId,
+        supplierId: purchase.supplierId,
+        supplierName: purchase.supplierName,
+        amount: purchase.paidAmount,
+        paymentMethod: purchase.paymentMethod,
+        preferredAccountId: purchase.paymentAccountId,
+        refNo: purchase.refNo,
+        transactionDate: purchase.purchaseDate,
+        note: purchase.paymentNote.isNotEmpty
             ? purchase.paymentNote
             : 'Payment for Purchase ${purchase.refNo}',
-        'created_by': 'System',
-        'created_at': nowStr,
-        'cheque_number': isCheque ? chequeNumber : '',
-        'bank_name': isCheque ? bankName : '',
-        'cheque_due_date': isCheque ? chequeDueDate : '',
-        'cheque_status': isCheque ? 'pending' : '',
-      });
+        createdBy: 'System',
+        chequeNumber: chequeNumber,
+        bankName: bankName,
+        chequeDueDate: chequeDueDate,
+      );
     }
     return affectedProductIds;
   }
@@ -1736,7 +2095,7 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
         }
       }
 
-      // Reduce supplier payable on credit_note / debit_note; otherwise credit cash/bank ledger
+      // Reduce supplier payable on credit_note / debit_note; otherwise credit Payment Account ledger (never Cash Register)
       if (pr.supplierId != null &&
           pr.refundAmount > 0 &&
           (resolvedMethod == 'credit_note' || resolvedMethod == 'debit_note')) {
@@ -1748,21 +2107,25 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
           (resolvedMethod == 'cash' ||
               resolvedMethod == 'bank' ||
               resolvedMethod == 'bank_transfer')) {
-        if (resolvedMethod == 'cash') {
-          await txn.rawUpdate(
-            "UPDATE cash_registers SET total_sales_cash = total_sales_cash + ? WHERE status = 'open'",
-            [pr.refundAmount],
-          );
-        }
+        final defaultAccId = await resolveLocationDefaultAccountId(
+          txn,
+          locationId: locationId,
+          paymentMethod: resolvedMethod,
+        );
         final acc = await adjustPaymentAccountBalance(
           txn,
           paymentMethod: resolvedMethod,
           delta: pr.refundAmount,
+          preferredAccountId: defaultAccId,
         );
         final acctId = acc.$1;
         final acctName = acc.$2;
         final nowStr = DateTime.now().toIso8601String();
-        await txn.insert('payment_transactions', {
+        final opDate = pr.date.isNotEmpty ? pr.date : nowStr;
+        final returnNote = pr.note.isNotEmpty
+            ? pr.note
+            : 'Vendor refund for Purchase Return ${pr.returnNo}';
+        final ptId = await txn.insert('payment_transactions', {
           'transaction_type': 'purchase_return',
           'parent_id': id,
           'contact_id': pr.supplierId,
@@ -1771,14 +2134,27 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
           'amount': pr.refundAmount,
           'account_id': acctId,
           'account_name': acctName,
-          'transaction_date': pr.date.isNotEmpty ? pr.date : nowStr,
+          'transaction_date': opDate,
           'ref_no': pr.returnNo,
-          'note': pr.note.isNotEmpty
-              ? pr.note
-              : 'Vendor refund for Purchase Return ${pr.returnNo}',
+          'note': returnNote,
           'created_by': 'System',
           'created_at': nowStr,
         });
+        if (acctId != null && acctId > 0) {
+          await recordAccountTransactionInTxn(
+            txn,
+            accountId: acctId,
+            type: 'credit',
+            subType: 'purchase_return',
+            amount: pr.refundAmount,
+            refNo: pr.returnNo,
+            operationDate: opDate,
+            note: returnNote,
+            transactionId: id,
+            transactionPaymentId: ptId,
+            createdBy: 'System',
+          );
+        }
       }
       await queueSyncItemInTxn(
         txn,
@@ -2102,47 +2478,23 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
       }
 
       if (clampedPaid > 0) {
-        final methodLower = paymentMethod.toLowerCase();
-        final isCheque = methodLower == 'cheque';
-        int? resolvedAccId = paymentAccountId;
-        String resolvedAccName =
-            methodLower == 'cash' ? 'Cash Register' : 'Main Bank Account';
-        if (!isCheque) {
-          final acc = await adjustPaymentAccountBalance(
-            txn,
-            paymentMethod: methodLower,
-            delta: -clampedPaid,
-            preferredAccountId: paymentAccountId,
-          );
-          resolvedAccId = acc.$1;
-          resolvedAccName = acc.$2;
-          if (methodLower == 'cash') {
-            await txn.rawUpdate(
-              "UPDATE cash_registers SET total_sales_cash = total_sales_cash - ? WHERE status = 'open'",
-              [clampedPaid],
-            );
-          }
-        }
-
-        await txn.insert('payment_transactions', {
-          'transaction_type': 'purchase',
-          'parent_id': grnId,
-          'contact_id': po.supplierId,
-          'contact_name': po.supplierName,
-          'payment_method': paymentMethod,
-          'amount': clampedPaid,
-          'account_id': resolvedAccId,
-          'account_name': resolvedAccName,
-          'transaction_date': nowStr,
-          'ref_no': effectiveRef,
-          'note': 'GRN payment for PO ${po.refNo}',
-          'created_by': 'System',
-          'created_at': nowStr,
-          'cheque_number': isCheque ? chequeNumber : '',
-          'bank_name': isCheque ? bankName : '',
-          'cheque_due_date': isCheque ? chequeDueDate : '',
-          'cheque_status': isCheque ? 'pending' : '',
-        });
+        await _recordPurchasePaymentInTxn(
+          txn,
+          purchaseId: grnId,
+          locationId: poLocId,
+          supplierId: po.supplierId,
+          supplierName: po.supplierName,
+          amount: clampedPaid,
+          paymentMethod: paymentMethod,
+          preferredAccountId: paymentAccountId,
+          refNo: effectiveRef,
+          transactionDate: nowStr,
+          note: 'GRN payment for PO ${po.refNo}',
+          createdBy: 'System',
+          chequeNumber: chequeNumber,
+          bankName: bankName,
+          chequeDueDate: chequeDueDate,
+        );
       }
 
       await queueSyncItemInTxn(

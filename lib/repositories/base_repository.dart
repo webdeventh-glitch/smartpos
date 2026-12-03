@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import '../core/money.dart';
+import '../models/models.dart';
 import '../services/app_logger.dart';
 import '../services/auth_service.dart';
 import '../services/database_service.dart';
@@ -444,65 +445,155 @@ abstract class BaseRepository {
     }
     final rows = await txn.query(
       'payment_accounts',
-      columns: ['current_balance', 'opening_balance', 'account_type'],
+      columns: ['current_balance'],
       where: 'id = ?',
       whereArgs: [accountId],
       limit: 1,
     );
     if (rows.isEmpty) return;
-    double currentBal =
+    final currentBal =
         (rows.first['current_balance'] as num?)?.toDouble() ?? 0.0;
-    final accType =
-        (rows.first['account_type'] as String? ?? '').trim().toLowerCase();
-
-    // Self-heal if this is the Cash Drawer account and an active open Cash Register
-    // holds physical cash higher than a stale/legacy current_balance.
-    if (accType == 'cash' &&
-        Money.toPaisa(currentBal) < Money.toPaisa(requiredAmount)) {
-      final regRows = await txn.query(
-        'cash_registers',
-        columns: [
-          'opening_amount',
-          'total_sales_cash',
-          'total_cash_in',
-          'total_cash_out',
-        ],
-        where: "status = 'open'",
-        orderBy: 'id DESC',
-        limit: 1,
-      );
-      if (regRows.isNotEmpty) {
-        final r = regRows.first;
-        final drawerCash = Money.round2(
-          ((r['opening_amount'] as num?)?.toDouble() ?? 0.0) +
-              ((r['total_sales_cash'] as num?)?.toDouble() ?? 0.0) +
-              ((r['total_cash_in'] as num?)?.toDouble() ?? 0.0) -
-              ((r['total_cash_out'] as num?)?.toDouble() ?? 0.0),
-        );
-        if (Money.toPaisa(drawerCash) > Money.toPaisa(currentBal) &&
-            drawerCash >= 0) {
-          final openBal =
-              (rows.first['opening_balance'] as num?)?.toDouble() ?? 0.0;
-          final delta = Money.round2(drawerCash - currentBal);
-          await txn.update(
-            'payment_accounts',
-            {
-              'opening_balance': Money.round2(openBal + delta),
-              'current_balance': drawerCash,
-            },
-            where: 'id = ?',
-            whereArgs: [accountId],
-          );
-          currentBal = drawerCash;
-        }
-      }
-    }
-
     if (Money.toPaisa(currentBal) < Money.toPaisa(requiredAmount)) {
       throw StateError(
         'Insufficient balance in "$accountName"! Available: ${CurrencyFormatter.exact(currentBal)}, Required: ${CurrencyFormatter.exact(requiredAmount)}. Please deposit funds or choose another account.',
       );
     }
+  }
+
+  /// Resolves the configured default PaymentAccount ID for [locationId] and [paymentMethod]
+  /// from `business_locations.default_payment_accounts`, or returns `null` if none is set.
+  Future<int?> resolveLocationDefaultAccountId(
+    DatabaseExecutor txn, {
+    int? locationId,
+    required String paymentMethod,
+  }) async {
+    if (locationId == null || locationId <= 0) return null;
+    try {
+      final rows = await txn.query(
+        'business_locations',
+        columns: ['default_payment_accounts'],
+        where: 'id = ?',
+        whereArgs: [locationId],
+        limit: 1,
+      );
+      if (rows.isEmpty) return null;
+      final map = BusinessLocation.parseDefaultPaymentAccounts(
+        rows.first['default_payment_accounts'],
+      );
+      final key = paymentMethod.trim().toLowerCase();
+      final candidate =
+          map[key] ?? (key == 'bank' ? map['bank_transfer'] : null);
+      if (candidate == null || candidate <= 0) return null;
+      final accRows = await txn.query(
+        'payment_accounts',
+        columns: ['id'],
+        where: 'id = ? AND COALESCE(is_closed, 0) = 0',
+        whereArgs: [candidate],
+        limit: 1,
+      );
+      return accRows.isNotEmpty ? (accRows.first['id'] as num?)?.toInt() : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Inserts an immutable `account_transactions` ledger entry (`type`: `'debit'` or `'credit'`).
+  Future<int> recordAccountTransactionInTxn(
+    DatabaseExecutor txn, {
+    required int accountId,
+    required String type,
+    required String subType,
+    required double amount,
+    String refNo = '',
+    String? operationDate,
+    String note = '',
+    int? transactionId,
+    int? transactionPaymentId,
+    int? transferTransactionId,
+    String createdBy = 'System',
+  }) async {
+    final cleanType = type.trim().toLowerCase();
+    if (cleanType != 'debit' && cleanType != 'credit') {
+      throw ArgumentError('Account transaction type must be debit or credit.');
+    }
+    final cleanAmt = Money.round2(amount);
+    if (Money.lte(cleanAmt, 0.0)) return 0;
+    final now = DateTime.now().toIso8601String();
+    return txn.insert('account_transactions', {
+      'account_id': accountId,
+      'type': cleanType,
+      'sub_type': subType.trim().toLowerCase(),
+      'amount': cleanAmt,
+      'ref_no': refNo,
+      'operation_date':
+          (operationDate != null && operationDate.trim().isNotEmpty)
+              ? operationDate
+              : now,
+      'note': note,
+      'transaction_id': transactionId,
+      'transaction_payment_id': transactionPaymentId,
+      'transfer_transaction_id': transferTransactionId,
+      'created_by': createdBy.trim().isNotEmpty ? createdBy.trim() : 'System',
+      'deleted_at': null,
+      'created_at': now,
+    });
+  }
+
+  /// Reverses and removes/soft-deletes active `account_transactions` linked to
+  /// `[subType]` + `[transactionId]` or `[transactionPaymentId]`, restoring
+  /// each affected `payment_accounts.current_balance` atomically.
+  /// Returns `true` if at least one `account_transactions` entry was reversed.
+  Future<bool> reverseAccountTransactionsInTxn(
+    DatabaseExecutor txn, {
+    String? subType,
+    int? transactionId,
+    int? transactionPaymentId,
+  }) async {
+    final whereParts = <String>['deleted_at IS NULL'];
+    final args = <Object?>[];
+    if (transactionPaymentId != null && transactionPaymentId > 0) {
+      whereParts.add('transaction_payment_id = ?');
+      args.add(transactionPaymentId);
+    } else if (transactionId != null && transactionId > 0) {
+      whereParts.add('transaction_id = ?');
+      args.add(transactionId);
+      if (subType != null && subType.trim().isNotEmpty) {
+        whereParts.add('LOWER(sub_type) = ?');
+        args.add(subType.trim().toLowerCase());
+      }
+    } else {
+      return false;
+    }
+
+    final rows = await txn.query(
+      'account_transactions',
+      where: whereParts.join(' AND '),
+      whereArgs: args,
+    );
+    if (rows.isEmpty) return false;
+
+    for (final row in rows) {
+      final atId = (row['id'] as num?)?.toInt();
+      final accId = (row['account_id'] as num?)?.toInt();
+      final amt = Money.round2((row['amount'] as num?)?.toDouble() ?? 0.0);
+      final type = (row['type'] as String? ?? 'debit').trim().toLowerCase();
+      if (accId != null && accId > 0 && Money.gt(amt, 0.0)) {
+        // Reversing a debit restores (+amt); reversing a credit deducts (-amt).
+        final restoreDelta = type == 'debit' ? amt : -amt;
+        await txn.rawUpdate(
+          'UPDATE payment_accounts SET current_balance = current_balance + ? WHERE id = ?',
+          [restoreDelta, accId],
+        );
+      }
+      if (atId != null) {
+        await txn.delete(
+          'account_transactions',
+          where: 'id = ?',
+          whereArgs: [atId],
+        );
+      }
+    }
+    return true;
   }
 
   /// Resolves the payment account for [paymentMethod] and atomically applies

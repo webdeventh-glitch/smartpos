@@ -406,8 +406,217 @@ void main() {
         final regAfterPurchase = (await db.getActiveRegister())!;
         final cashAfterPurchase = (await db.getPaymentAccounts())
             .firstWhere((a) => a.id == cashAcc.id);
-        expect(regAfterPurchase.totalCashInRegister, closeTo(5312000.0, 0.01));
+        // Ultimate POS separation: Purchase deducts ONLY from PaymentAccount + logs
+        // account_transactions debit; Cash Register drawer remains untouched at 8,120,000!
+        expect(regAfterPurchase.totalCashInRegister, closeTo(8120000.0, 0.01));
         expect(cashAfterPurchase.currentBalance, closeTo(5312000.0, 0.01));
+        final accTxns = await db.getAccountTransactions(
+          accountId: cashAcc.id,
+          subType: 'purchase',
+        );
+        expect(accTxns.length, 1);
+        expect(accTxns.first.type, 'debit');
+        expect(accTxns.first.amount, closeTo(2808000.0, 0.01));
+      } finally {
+        if (db.db.isOpen) await db.db.close();
+        if (tmp.existsSync()) tmp.deleteSync(recursive: true);
+      }
+    });
+
+    test(
+        'Ultimate POS Purchase Accounting: location default account, partial/due, advance, and edit/delete reversal',
+        () async {
+      sqfliteFfiInit();
+      WindowsCredentialStore.useInMemoryForTest = true;
+      WindowsCredentialStore.clearTestStore();
+      DatabaseEncryptionService.clearKeyCache();
+      final tmp = Directory.systemTemp.createTempSync('smartpos_upos_pur_');
+      final db = await DatabaseService.initialize(
+        customPath: p.join(tmp.path, 'upos_pur.db'),
+      );
+      try {
+        // 1. Create custom wallet account & configure location default payment accounts
+        final walletId = await db.addPaymentAccount(
+          PaymentAccount(
+            name: 'Purchase Bank Vault',
+            accountNumber: 'PBV-01',
+            accountType: 'bank',
+            openingBalance: 500000.0,
+            currentBalance: 500000.0,
+          ),
+        );
+        final locs = await db.getBusinessLocations();
+        final mainLoc = locs.first;
+        await db.updateBusinessLocation(
+          mainLoc.copyWith(
+            defaultPaymentAccounts: {
+              'bank_transfer': walletId,
+            },
+          ),
+        );
+
+        // Open POS Cash Register (must remain untouched at 10,000 across all purchases)
+        await db.openRegister('Cashier 1', 10000.0);
+
+        final supId = await db.addContact(
+          Contact(
+            name: 'Alpha Distributors',
+            type: 'supplier',
+            phone: '03009876543',
+            balance: -15000.0, // Rs 15,000 pre-paid supplier advance
+          ),
+        );
+        final prodId = await db.addProduct(
+          Product(
+            name: 'Inverter 6KW',
+            sku: 'INV-6KW',
+            barcode: '8906000001',
+            purchasePrice: 100000.0,
+            sellingPrice: 120000.0,
+            stockQuantity: 0,
+          ),
+        );
+
+        // 2. Purchase paid via Supplier Advance (does NOT debit Cash/Bank or create account_transactions)
+        final advPurId = await db.createPurchase(
+          purchase: Purchase(
+            refNo: 'PUR-UPOS-ADV',
+            supplierId: supId,
+            supplierName: 'Alpha Distributors',
+            locationId: mainLoc.id ?? 1,
+            locationName: mainLoc.name,
+            totalAmount: 15000.0,
+            paidAmount: 15000.0,
+            status: 'received',
+            paymentStatus: 'paid',
+            createdAt: '2026-12-03 06:55:00',
+            purchaseDate: '2026-12-03 06:55:00',
+            paymentMethod: 'advance',
+          ),
+          items: [
+            {
+              'product_id': prodId,
+              'product_name': 'Inverter 6KW',
+              'sku': 'INV-6KW',
+              'quantity': 1.0,
+              'purchase_price': 15000.0,
+              'selling_price': 18000.0,
+            },
+          ],
+        );
+        expect((await db.getContactById(supId))!.balance, closeTo(0.0, 0.01));
+        expect(
+          (await db.getPaymentAccounts())
+              .firstWhere((a) => a.id == walletId)
+              .currentBalance,
+          closeTo(500000.0, 0.01),
+        );
+        expect(
+          await db.getAccountTransactions(
+              accountId: walletId,
+              subType: 'purchase',
+              transactionId: advPurId),
+          isEmpty,
+        );
+        // Deleting advance purchase restores supplier's -15,000 advance
+        await db.deletePurchase(advPurId);
+        expect(
+          (await db.getContactById(supId))!.balance,
+          closeTo(-15000.0, 0.01),
+        );
+
+        // 3. Partial Purchase using Location Default Account (omitting paymentAccountId)
+        final purId = await db.createPurchase(
+          purchase: Purchase(
+            refNo: 'PUR-UPOS-1',
+            supplierId: supId,
+            supplierName: 'Alpha Distributors',
+            locationId: mainLoc.id ?? 1,
+            locationName: mainLoc.name,
+            totalAmount: 100000.0,
+            paidAmount: 40000.0,
+            status: 'received',
+            paymentStatus: 'partial',
+            createdAt: '2026-12-03 07:00:00',
+            purchaseDate: '2026-12-03 07:00:00',
+            paymentMethod: 'bank_transfer',
+          ),
+          items: [
+            {
+              'product_id': prodId,
+              'product_name': 'Inverter 6KW',
+              'sku': 'INV-6KW',
+              'quantity': 1.0,
+              'purchase_price': 100000.0,
+              'selling_price': 120000.0,
+            },
+          ],
+        );
+
+        // Wallet debited by 40,000 -> 460,000; POS Register untouched at 10,000
+        final walletAfterPartial =
+            (await db.getPaymentAccounts()).firstWhere((a) => a.id == walletId);
+        expect(walletAfterPartial.currentBalance, closeTo(460000.0, 0.01));
+        expect((await db.getActiveRegister())!.totalCashInRegister,
+            closeTo(10000.0, 0.01));
+
+        final ledger1 = await db.getAccountTransactions(
+          accountId: walletId,
+          subType: 'purchase',
+          transactionId: purId,
+        );
+        expect(ledger1.length, 1);
+        expect(ledger1.first.type, 'debit');
+        expect(ledger1.first.amount, closeTo(40000.0, 0.01));
+
+        // 4. Pay Rs 45,000 via bank_transfer -> wallet -> 415,000
+        await db.settlePurchasePayment(
+          purchaseId: purId,
+          amountPaid: 45000.0,
+          paymentMethod: 'bank_transfer',
+          paymentAccountId: walletId,
+        );
+        final walletAfterFull =
+            (await db.getPaymentAccounts()).firstWhere((a) => a.id == walletId);
+        expect(walletAfterFull.currentBalance, closeTo(415000.0, 0.01));
+
+        // 5. Edit installment (45,000 -> 25,000) restores 20,000 to wallet
+        final payments = await db.getPurchasePaymentTransactions(purId);
+        final lastPay = payments.firstWhere((pt) => pt.amount == 45000.0);
+        await db.updatePurchasePayment(
+          paymentTransactionId: lastPay.id!,
+          amountPaid: 25000.0,
+          paymentMethod: 'bank_transfer',
+          paymentAccountId: walletId,
+        );
+        final walletAfterEditPay =
+            (await db.getPaymentAccounts()).firstWhere((a) => a.id == walletId);
+        expect(walletAfterEditPay.currentBalance, closeTo(435000.0, 0.01));
+
+        // 6. Delete edited installment restores remaining 25,000 to wallet
+        final paymentsAfterEdit =
+            await db.getPurchasePaymentTransactions(purId);
+        final editedPay =
+            paymentsAfterEdit.firstWhere((pt) => pt.amount == 25000.0);
+        await db.deletePurchasePayment(editedPay.id!);
+        final walletAfterDelPay =
+            (await db.getPaymentAccounts()).firstWhere((a) => a.id == walletId);
+        expect(walletAfterDelPay.currentBalance, closeTo(460000.0, 0.01));
+
+        // 7. Delete entire purchase restores initial 40,000 debit
+        await db.deletePurchase(purId);
+        final walletAfterDelPur =
+            (await db.getPaymentAccounts()).firstWhere((a) => a.id == walletId);
+        expect(walletAfterDelPur.currentBalance, closeTo(500000.0, 0.01));
+        expect(
+          await db.getAccountTransactions(
+              accountId: walletId, subType: 'purchase', transactionId: purId),
+          isEmpty,
+        );
+        final supAfterDel = await db.getContactById(supId);
+        expect(supAfterDel!.balance, closeTo(-15000.0, 0.01));
+        expect((await db.getActiveRegister())!.totalCashInRegister,
+            closeTo(10000.0, 0.01));
       } finally {
         if (db.db.isOpen) await db.db.close();
         if (tmp.existsSync()) tmp.deleteSync(recursive: true);

@@ -22,6 +22,7 @@ class PayDueDialog extends StatefulWidget {
   final String reference;
   final String contactName;
   final int? contactId;
+  final int? locationId;
   final double totalAmount;
   final double paidAmount;
   final double dueAmount;
@@ -35,6 +36,7 @@ class PayDueDialog extends StatefulWidget {
     required this.reference,
     required this.contactName,
     this.contactId,
+    this.locationId,
     required this.totalAmount,
     required this.paidAmount,
     required this.dueAmount,
@@ -54,9 +56,12 @@ class _PayDueDialogState extends State<PayDueDialog> {
   final TextEditingController _chequeDueDateController =
       TextEditingController();
 
-  String _paymentMethod = 'cash'; // 'cash', 'card', 'bank_transfer', 'cheque'
-  String _accountName = 'Cash Register';
+  String _paymentMethod =
+      'cash'; // 'cash', 'card', 'bank_transfer', 'cheque', 'advance'
+  String _accountName = 'Main Store Cash Drawer';
   List<PaymentAccount> _paymentAccounts = [];
+  BusinessLocation? _location;
+  double _supplierAdvanceBalance = 0.0;
   bool _submitting = false;
   String? _errorMessage;
 
@@ -72,10 +77,24 @@ class _PayDueDialogState extends State<PayDueDialog> {
   Future<void> _loadPaymentAccounts() async {
     try {
       final db = await DatabaseService.initialize();
-      final accounts = await db.getPaymentAccounts();
-      if (mounted && accounts.isNotEmpty) {
+      final accounts = await db.getPaymentAccounts(activeOnly: true);
+      BusinessLocation? loc;
+      if (widget.locationId != null && widget.locationId! > 0) {
+        final locs = await db.getBusinessLocations();
+        loc = locs.where((l) => l.id == widget.locationId).firstOrNull;
+      }
+      double advBal = 0.0;
+      if (widget.type == DuePaymentType.purchase && widget.contactId != null) {
+        final sup = await db.getContactById(widget.contactId!);
+        if (sup != null && sup.balance < -0.005) {
+          advBal = -sup.balance;
+        }
+      }
+      if (mounted) {
         setState(() {
           _paymentAccounts = accounts;
+          _location = loc;
+          _supplierAdvanceBalance = advBal;
           _syncAccountForMethod(_paymentMethod);
         });
       }
@@ -102,6 +121,9 @@ class _PayDueDialogState extends State<PayDueDialog> {
 
   List<PaymentAccount> get _filteredAccounts {
     if (_paymentAccounts.isEmpty) return const [];
+    if (widget.type == DuePaymentType.purchase) {
+      return _paymentAccounts;
+    }
     final isCash = _paymentMethod == 'cash';
     final filtered = _paymentAccounts
         .where((a) => isCash
@@ -115,7 +137,11 @@ class _PayDueDialogState extends State<PayDueDialog> {
       _filteredAccounts.where((a) => a.name == _accountName).firstOrNull;
 
   bool get _isInsufficientBalance {
-    if (!_isOutgoing || _paymentMethod == 'cheque') return false;
+    if (!_isOutgoing ||
+        _paymentMethod == 'cheque' ||
+        _paymentMethod == 'advance') {
+      return false;
+    }
     final acc = _selectedAccount;
     if (acc == null) return false;
     return _enteredAmount > (acc.currentBalance + 0.005);
@@ -123,8 +149,26 @@ class _PayDueDialogState extends State<PayDueDialog> {
 
   void _syncAccountForMethod(String method) {
     _paymentMethod = method;
+    if (method == 'advance') return;
     final list = _filteredAccounts;
-    if (list.isNotEmpty && !list.any((a) => a.name == _accountName)) {
+    if (list.isEmpty) return;
+    final locDefaultId = _location?.defaultAccountIdForMethod(method);
+    if (locDefaultId != null) {
+      final locMatch = list.where((a) => a.id == locDefaultId).firstOrNull;
+      if (locMatch != null) {
+        _accountName = locMatch.name;
+        return;
+      }
+    }
+    final isCash = method == 'cash';
+    final typeMatch = list
+        .where((a) => isCash
+            ? a.accountType.toLowerCase() == 'cash'
+            : a.accountType.toLowerCase() != 'cash')
+        .firstOrNull;
+    if (typeMatch != null) {
+      _accountName = typeMatch.name;
+    } else if (!list.any((a) => a.name == _accountName)) {
       _accountName = list.first.name;
     }
   }
@@ -199,7 +243,10 @@ class _PayDueDialogState extends State<PayDueDialog> {
             purchaseId: widget.entityId,
             amountPaid: amt,
             paymentMethod: _paymentMethod,
-            accountName: _accountName,
+            paymentAccountId:
+                _paymentMethod == 'advance' ? null : _selectedAccount?.id,
+            accountName:
+                _paymentMethod == 'advance' ? 'Supplier Advance' : _accountName,
             refNo: _refController.text.trim(),
             note: _noteController.text.trim(),
             chequeNumber: isCheque ? chequeNo : '',
@@ -549,11 +596,14 @@ class _PayDueDialogState extends State<PayDueDialog> {
                         const SizedBox(height: 6),
                         SmartMenuDropdown<String>(
                           value: _paymentMethod,
-                          items: const [
+                          items: [
                             'cash',
                             'card',
                             'bank_transfer',
-                            'cheque'
+                            'cheque',
+                            if (widget.type == DuePaymentType.purchase &&
+                                _supplierAdvanceBalance > 0.005)
+                              'advance',
                           ],
                           decoration: InputDecoration(
                             isDense: true,
@@ -571,6 +621,8 @@ class _PayDueDialogState extends State<PayDueDialog> {
                                 settings: widget.settings),
                             'cheque' => PosLocalization.tr('Cheque',
                                 settings: widget.settings),
+                            'advance' =>
+                              'Advance (${CurrencyFormatter.exact(_supplierAdvanceBalance, currency: '$currency ', settings: widget.settings)})',
                             _ => PosLocalization.tr('Cash',
                                 settings: widget.settings),
                           },
@@ -587,13 +639,15 @@ class _PayDueDialogState extends State<PayDueDialog> {
                       children: [
                         Text(
                           PosLocalization.tr(
-                              _isOutgoing
-                                  ? (_paymentMethod == 'cash'
-                                      ? 'CASH DRAWER ACCOUNT'
-                                      : 'PAYING BANK ACCOUNT')
-                                  : (_paymentMethod == 'cash'
-                                      ? 'CASH DRAWER ACCOUNT'
-                                      : 'RECEIVING BANK ACCOUNT'),
+                              widget.type == DuePaymentType.purchase
+                                  ? 'PAYMENT ACCOUNT'
+                                  : (_isOutgoing
+                                      ? (_paymentMethod == 'cash'
+                                          ? 'CASH DRAWER ACCOUNT'
+                                          : 'PAYING BANK ACCOUNT')
+                                      : (_paymentMethod == 'cash'
+                                          ? 'CASH DRAWER ACCOUNT'
+                                          : 'RECEIVING BANK ACCOUNT')),
                               settings: widget.settings),
                           style: TextStyle(
                             fontSize: 11,
@@ -604,40 +658,51 @@ class _PayDueDialogState extends State<PayDueDialog> {
                           ),
                         ),
                         const SizedBox(height: 6),
-                        SmartMenuDropdown<String>(
-                          value: _filteredAccounts
-                                  .any((a) => a.name == _accountName)
-                              ? _accountName
-                              : (_filteredAccounts.isNotEmpty
-                                  ? _filteredAccounts.first.name
-                                  : _accountName),
-                          items: _filteredAccounts.isNotEmpty
-                              ? _filteredAccounts.map((a) => a.name).toList()
-                              : const [
-                                  'Cash Register',
-                                  'Main Bank Account',
-                                  'Petty Cash',
-                                ],
-                          decoration: InputDecoration(
-                            isDense: true,
-                            filled: true,
-                            fillColor:
-                                isDark ? const Color(0xFF0F172A) : Colors.white,
-                            border: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(8)),
+                        Opacity(
+                          opacity: _paymentMethod == 'advance' ? 0.55 : 1.0,
+                          child: IgnorePointer(
+                            ignoring: _paymentMethod == 'advance',
+                            child: SmartMenuDropdown<String>(
+                              value: _filteredAccounts
+                                      .any((a) => a.name == _accountName)
+                                  ? _accountName
+                                  : (_filteredAccounts.isNotEmpty
+                                      ? _filteredAccounts.first.name
+                                      : _accountName),
+                              items: _filteredAccounts.isNotEmpty
+                                  ? _filteredAccounts
+                                      .map((a) => a.name)
+                                      .toList()
+                                  : const [
+                                      'Main Store Cash Drawer',
+                                      'Primary Bank Account',
+                                    ],
+                              decoration: InputDecoration(
+                                isDense: true,
+                                filled: true,
+                                fillColor: isDark
+                                    ? const Color(0xFF0F172A)
+                                    : Colors.white,
+                                border: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(8)),
+                              ),
+                              labelBuilder: (val) {
+                                if (_paymentMethod == 'advance') {
+                                  return 'Supplier Advance Balance';
+                                }
+                                final acc = _paymentAccounts
+                                    .where((a) => a.name == val)
+                                    .firstOrNull;
+                                if (acc != null) {
+                                  return '${acc.name} (${CurrencyFormatter.exact(acc.currentBalance, currency: currency, settings: widget.settings)})';
+                                }
+                                return PosLocalization.tr(val,
+                                    settings: widget.settings);
+                              },
+                              onChanged: (val) =>
+                                  setState(() => _accountName = val),
+                            ),
                           ),
-                          labelBuilder: (val) {
-                            final acc = _paymentAccounts
-                                .where((a) => a.name == val)
-                                .firstOrNull;
-                            if (acc != null) {
-                              return '${acc.name} (${CurrencyFormatter.exact(acc.currentBalance, currency: currency, settings: widget.settings)})';
-                            }
-                            return PosLocalization.tr(val,
-                                settings: widget.settings);
-                          },
-                          onChanged: (val) =>
-                              setState(() => _accountName = val),
                         ),
                       ],
                     ),

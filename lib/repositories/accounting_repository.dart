@@ -1071,9 +1071,42 @@ class AccountingRepository extends BaseRepository {
     return 'TRF-${DateTime.now().year}-${(maxId + 1).toString().padLeft(4, '0')}';
   }
 
-  Future<List<PaymentAccount>> getPaymentAccounts() async {
-    final rows = await db.query('payment_accounts', orderBy: 'id ASC');
+  Future<List<PaymentAccount>> getPaymentAccounts(
+      {bool activeOnly = false}) async {
+    final rows = await db.query(
+      'payment_accounts',
+      where: activeOnly ? 'COALESCE(is_closed, 0) = 0' : null,
+      orderBy: 'id ASC',
+    );
     return rows.map((e) => PaymentAccount.fromMap(e)).toList();
+  }
+
+  Future<List<AccountTransaction>> getAccountTransactions({
+    int? accountId,
+    String? subType,
+    int? transactionId,
+  }) async {
+    final whereParts = <String>['deleted_at IS NULL'];
+    final args = <Object?>[];
+    if (accountId != null && accountId > 0) {
+      whereParts.add('account_id = ?');
+      args.add(accountId);
+    }
+    if (subType != null && subType.trim().isNotEmpty) {
+      whereParts.add('LOWER(sub_type) = ?');
+      args.add(subType.trim().toLowerCase());
+    }
+    if (transactionId != null && transactionId > 0) {
+      whereParts.add('transaction_id = ?');
+      args.add(transactionId);
+    }
+    final rows = await db.query(
+      'account_transactions',
+      where: whereParts.join(' AND '),
+      whereArgs: args,
+      orderBy: 'operation_date DESC, id DESC',
+    );
+    return rows.map((e) => AccountTransaction.fromMap(e)).toList();
   }
 
   Future<int> addPaymentAccount(PaymentAccount account) async {

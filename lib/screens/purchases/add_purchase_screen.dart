@@ -192,7 +192,7 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
   Future<void> _refreshPaymentAccounts() async {
     try {
       final db = await DatabaseService.initialize();
-      final accounts = await db.getPaymentAccounts();
+      final accounts = await db.getPaymentAccounts(activeOnly: true);
       if (!mounted) return;
       setState(() {
         _paymentAccounts = accounts;
@@ -204,6 +204,27 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
         }
       });
     } catch (_) {}
+  }
+
+  /// Auto-selects the configured default Payment Account for [_selectedLocation]
+  /// and [method], falling back to the first matching account type.
+  PaymentAccount? _resolveDefaultPaymentAccount(String method) {
+    if (_paymentAccounts.isEmpty) return null;
+    final m = method.trim().toLowerCase();
+    if (m == 'advance') return null;
+    final locDefaultId = _selectedLocation?.defaultAccountIdForMethod(m);
+    if (locDefaultId != null) {
+      final exact =
+          _paymentAccounts.where((a) => a.id == locDefaultId).firstOrNull;
+      if (exact != null) return exact;
+    }
+    final isCash = m == 'cash';
+    return _paymentAccounts
+            .where((a) => isCash
+                ? a.accountType.toLowerCase() == 'cash'
+                : a.accountType.toLowerCase() != 'cash')
+            .firstOrNull ??
+        _paymentAccounts.first;
   }
 
   @override
@@ -239,7 +260,7 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
     final sups = await db.getContacts(type: 'supplier');
     final prods = await db.getProducts();
     final locs = await db.getBusinessLocations();
-    final accounts = await db.getPaymentAccounts();
+    final accounts = await db.getPaymentAccounts(activeOnly: true);
     final units = await db.getUnits();
     final autoRef = await db.generateNextPurchaseRef();
 
@@ -254,12 +275,7 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
 
         if (locs.isNotEmpty) _selectedLocation = locs.first;
         if (sups.isNotEmpty) _selectedSupplier = sups.first;
-        if (accounts.isNotEmpty) {
-          _selectedPaymentAccount = accounts.firstWhere(
-            (a) => a.accountType.toLowerCase() == 'cash',
-            orElse: () => accounts.first,
-          );
-        }
+        _selectedPaymentAccount = _resolveDefaultPaymentAccount(_paymentMethod);
 
         final editP = widget.purchaseToEdit;
         if (editP != null) {
@@ -3820,17 +3836,8 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
                           onChanged: (val) {
                             setState(() {
                               _paymentMethod = val;
-                              if (_paymentAccounts.isNotEmpty) {
-                                final isCash = val.toLowerCase() == 'cash';
-                                final match = _paymentAccounts
-                                    .where((a) => isCash
-                                        ? a.accountType.toLowerCase() == 'cash'
-                                        : a.accountType.toLowerCase() != 'cash')
-                                    .firstOrNull;
-                                if (match != null) {
-                                  _selectedPaymentAccount = match;
-                                }
-                              }
+                              _selectedPaymentAccount =
+                                  _resolveDefaultPaymentAccount(val);
                             });
                           },
                         );
@@ -3839,14 +3846,27 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
                         Padding(
                           padding: const EdgeInsets.only(top: 5),
                           child: Text(
-                            'No cash/bank debit (Full Credit)',
+                            'No payment account debit (Full Credit)',
                             style:
                                 TextStyle(fontSize: 11, color: textSecondary),
+                          ),
+                        )
+                      else if (_paymentMethod.toLowerCase() == 'advance')
+                        Padding(
+                          padding: const EdgeInsets.only(top: 5),
+                          child: Text(
+                            'Deducts from Supplier Advance (${CurrencyFormatter.exact((_selectedSupplier != null && _selectedSupplier!.balance < 0) ? -_selectedSupplier!.balance : 0.0, currency: '$currency ', settings: widget.settings)})',
+                            style: const TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                                color: Color(0xFF4F46E5)),
                           ),
                         ),
                     ],
                   );
 
+                  final isAdvance = _paymentMethod.toLowerCase() == 'advance';
+                  final disableAccountPicker = isCredit || isAdvance;
                   final paymentAccountField = Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -3857,18 +3877,21 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
                               color: textPrimary)),
                       const SizedBox(height: 6),
                       Opacity(
-                        opacity: isCredit ? 0.55 : 1.0,
+                        opacity: disableAccountPicker ? 0.55 : 1.0,
                         child: IgnorePointer(
-                          ignoring: isCredit,
+                          ignoring: disableAccountPicker,
                           child: SearchableDropdownField<PaymentAccount>(
-                            selectedItem: _selectedPaymentAccount,
+                            selectedItem:
+                                isAdvance ? null : _selectedPaymentAccount,
                             items: _paymentAccounts,
                             labelBuilder: (a) =>
                                 '${a.name} (${CurrencyFormatter.exact(a.currentBalance, currency: '$currency ', settings: widget.settings)})',
                             subtitleBuilder: (a) => a.accountType.isNotEmpty
                                 ? a.accountType.toUpperCase()
                                 : null,
-                            placeholder: 'Select Payment Account...',
+                            placeholder: isAdvance
+                                ? 'Supplier Advance Balance'
+                                : 'Select Payment Account...',
                             searchHint: 'Search payment account...',
                             prefixIcon: Icons.account_balance_wallet_outlined,
                             height: 40,
@@ -4341,14 +4364,18 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
 
   Map<String, String> _purchasePaymentMethodMap() {
     final presetMethods = <String, String>{
-      'cash': 'Cash in Hand',
+      'cash': 'Cash',
       'bank_transfer': 'Bank Transfer',
       'cheque': 'Cheque',
       'card': 'Card / Online',
+      if (_selectedSupplier != null && _selectedSupplier!.balance < -0.005)
+        'advance': 'Advance (Supplier Balance)',
     };
     final current = _paymentMethod.trim().isEmpty ? 'cash' : _paymentMethod;
     if (!presetMethods.containsKey(current)) {
-      presetMethods[current] = current.toUpperCase();
+      presetMethods[current] = current == 'advance'
+          ? 'Advance (Supplier Balance)'
+          : current.toUpperCase();
     }
     return presetMethods;
   }
@@ -4420,7 +4447,13 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
           searchHint: 'Search location...',
           prefixIcon: Icons.location_on_outlined,
           height: 40,
-          onChanged: (val) => setState(() => _selectedLocation = val),
+          onChanged: (val) => setState(() {
+            _selectedLocation = val;
+            if (widget.purchaseToEdit == null) {
+              _selectedPaymentAccount =
+                  _resolveDefaultPaymentAccount(_paymentMethod);
+            }
+          }),
         ),
       ],
     );

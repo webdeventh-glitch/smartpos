@@ -148,7 +148,7 @@ class _PurchasesListScreenState extends State<PurchasesListScreen> {
         content: Text(
           'Are you sure you want to delete purchase invoice "${p.refNo}" from ${p.supplierName}?\n\n'
           'This will automatically reverse the added stock quantity, subtract the payable from the supplier ledger, '
-          'and restore any payment recorded in the cash register / bank account.',
+          'and restore any payment recorded in the linked Payment Account ledger.',
         ),
         actions: [
           TextButton(
@@ -1319,6 +1319,7 @@ class _PurchasesListScreenState extends State<PurchasesListScreen> {
           reference: p.referenceNo,
           contactName: p.supplierName,
           contactId: p.supplierId,
+          locationId: p.locationId,
           totalAmount: p.totalAmount,
           paidAmount: p.paidAmount,
           dueAmount: p.dueAmount,

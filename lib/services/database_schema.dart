@@ -353,6 +353,77 @@ class DatabaseSchema {
         'parked_sales_tax_inclusive_and_purchase_return_variations',
       );
     }
+    if (fromVersion < 28 && toVersion >= 28) {
+      await _applyV28UltimatePosPurchaseAccounting(db);
+      await _recordMigration(
+        db,
+        28,
+        'ultimatepos_account_transactions_and_location_default_accounts',
+      );
+    }
+  }
+
+  static Future<void> _applyV28UltimatePosPurchaseAccounting(
+      DatabaseExecutor db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS account_transactions (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        account_id INTEGER NOT NULL,
+        type TEXT NOT NULL,
+        sub_type TEXT NOT NULL DEFAULT 'purchase',
+        amount REAL NOT NULL,
+        ref_no TEXT DEFAULT '',
+        operation_date TEXT NOT NULL,
+        note TEXT DEFAULT '',
+        transaction_id INTEGER,
+        transaction_payment_id INTEGER,
+        transfer_transaction_id INTEGER,
+        created_by TEXT DEFAULT 'System',
+        deleted_at TEXT,
+        created_at TEXT NOT NULL
+      )
+    ''');
+    await _ensureIndex(
+      db,
+      'idx_account_txns_account_id',
+      'account_transactions',
+      'account_id',
+    );
+    await _ensureIndex(
+      db,
+      'idx_account_txns_sub_txn',
+      'account_transactions',
+      'sub_type, transaction_id',
+    );
+    await _ensureIndex(
+      db,
+      'idx_account_txns_pay_id',
+      'account_transactions',
+      'transaction_payment_id',
+    );
+    await _ensureIndex(
+      db,
+      'idx_account_txns_deleted_at',
+      'account_transactions',
+      'deleted_at',
+    );
+
+    if (await _tableExists(db, 'business_locations')) {
+      await _addColumnIfMissing(
+        db,
+        'business_locations',
+        'default_payment_accounts',
+        "TEXT DEFAULT '{}'",
+      );
+    }
+    if (await _tableExists(db, 'payment_accounts')) {
+      await _addColumnIfMissing(
+        db,
+        'payment_accounts',
+        'is_closed',
+        'INTEGER DEFAULT 0',
+      );
+    }
   }
 
   /// One-time idempotent repair for databases affected by the legacy MySQL pull bug

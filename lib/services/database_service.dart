@@ -19,7 +19,7 @@ class DatabaseService {
   final String? dbFilePath;
   DatabaseService(this.db, {this.dbFilePath});
 
-  static const int currentSchemaVersion = 27;
+  static const int currentSchemaVersion = 28;
   static DatabaseService? _instance;
   static DatabaseService? get instanceOrNull => _instance;
   static DatabaseService get instance =>
@@ -532,7 +532,8 @@ class DatabaseService {
     required int purchaseId,
     required double amountPaid,
     required String paymentMethod,
-    String accountName = 'Cash Register',
+    int? paymentAccountId,
+    String accountName = '',
     String refNo = '',
     String note = '',
     String createdBy = 'Cashier',
@@ -544,6 +545,7 @@ class DatabaseService {
         purchaseId: purchaseId,
         amountPaid: amountPaid,
         paymentMethod: paymentMethod,
+        paymentAccountId: paymentAccountId,
         accountName: accountName,
         refNo: refNo,
         note: note,
@@ -552,6 +554,33 @@ class DatabaseService {
         bankName: bankName,
         chequeDueDate: chequeDueDate,
       );
+  Future<List<PaymentTransaction>> getPurchasePaymentTransactions(
+          int purchaseId) =>
+      purchaseRepo.getPurchasePaymentTransactions(purchaseId);
+  Future<bool> updatePurchasePayment({
+    required int paymentTransactionId,
+    required double amountPaid,
+    required String paymentMethod,
+    int? paymentAccountId,
+    String accountName = '',
+    String note = '',
+    String chequeNumber = '',
+    String bankName = '',
+    String chequeDueDate = '',
+  }) =>
+      purchaseRepo.updatePurchasePayment(
+        paymentTransactionId: paymentTransactionId,
+        amountPaid: amountPaid,
+        paymentMethod: paymentMethod,
+        paymentAccountId: paymentAccountId,
+        accountName: accountName,
+        note: note,
+        chequeNumber: chequeNumber,
+        bankName: bankName,
+        chequeDueDate: chequeDueDate,
+      );
+  Future<bool> deletePurchasePayment(int paymentTransactionId) =>
+      purchaseRepo.deletePurchasePayment(paymentTransactionId);
   Future<void> recordContactPayment({
     required int contactId,
     required double amount,
@@ -736,8 +765,18 @@ class DatabaseService {
       expenseRepo.addExpenseCategory(name);
   Future<String> generateNextAccountTransferRef() =>
       accountingRepo.generateNextAccountTransferRef();
-  Future<List<PaymentAccount>> getPaymentAccounts() =>
-      accountingRepo.getPaymentAccounts();
+  Future<List<PaymentAccount>> getPaymentAccounts({bool activeOnly = false}) =>
+      accountingRepo.getPaymentAccounts(activeOnly: activeOnly);
+  Future<List<AccountTransaction>> getAccountTransactions({
+    int? accountId,
+    String? subType,
+    int? transactionId,
+  }) =>
+      accountingRepo.getAccountTransactions(
+        accountId: accountId,
+        subType: subType,
+        transactionId: transactionId,
+      );
   Future<int> addPaymentAccount(PaymentAccount account) =>
       accountingRepo.addPaymentAccount(account);
   Future<List<AccountTransfer>> getAccountTransfers() =>
