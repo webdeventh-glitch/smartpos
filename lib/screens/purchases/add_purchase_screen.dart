@@ -207,7 +207,8 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
   }
 
   /// Auto-selects the configured default Payment Account for [_selectedLocation]
-  /// and [method], falling back to the first matching account type.
+  /// and [method]. Returns `null` (None) when no default account is configured,
+  /// matching Ultimate POS so purchases never silently deduct POS Cash Drawer.
   PaymentAccount? _resolveDefaultPaymentAccount(String method) {
     if (_paymentAccounts.isEmpty) return null;
     final m = method.trim().toLowerCase();
@@ -218,13 +219,7 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
           _paymentAccounts.where((a) => a.id == locDefaultId).firstOrNull;
       if (exact != null) return exact;
     }
-    final isCash = m == 'cash';
-    return _paymentAccounts
-            .where((a) => isCash
-                ? a.accountType.toLowerCase() == 'cash'
-                : a.accountType.toLowerCase() != 'cash')
-            .firstOrNull ??
-        _paymentAccounts.first;
+    return null;
   }
 
   @override
@@ -3941,12 +3936,12 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
                                 : null,
                             placeholder: isAdvance
                                 ? 'Supplier Advance Balance'
-                                : 'Select Payment Account...',
+                                : 'None (No Payment Account)',
                             searchHint: 'Search payment account...',
                             prefixIcon: Icons.account_balance_wallet_outlined,
                             height: 40,
                             allowClear: true,
-                            clearLabel: 'None / Default',
+                            clearLabel: 'None (No Payment Account)',
                             onChanged: (val) =>
                                 setState(() => _selectedPaymentAccount = val),
                           ),
@@ -4418,9 +4413,10 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
   Map<String, String> _purchasePaymentMethodMap() {
     final presetMethods = <String, String>{
       'cash': 'Cash',
-      'bank_transfer': 'Bank Transfer',
-      'cheque': 'Cheque',
       'card': 'Card / Online',
+      'cheque': 'Cheque',
+      'bank_transfer': 'Bank Transfer',
+      'other': 'Other',
       if (_selectedSupplier != null && _selectedSupplier!.balance < -0.005)
         'advance': 'Advance (Supplier Balance)',
     };

@@ -103,20 +103,30 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
       resolvedAccId = null;
       resolvedAccName = 'Supplier Advance Balance';
     } else if (isCheque) {
-      resolvedAccId = preferredAccountId ??
-          await resolveLocationDefaultAccountId(
-            txn,
-            locationId: locationId,
-            paymentMethod: methodLower,
-          );
-      final resolved = await resolvePaymentAccount(
-        txn,
-        methodLower,
-        preferredAccountId: resolvedAccId,
-        accountNameHint: accountNameHint,
-      );
-      resolvedAccId = resolved.$1;
-      resolvedAccName = resolved.$2;
+      resolvedAccId = (preferredAccountId != null && preferredAccountId > 0)
+          ? preferredAccountId
+          : await resolveLocationDefaultAccountId(
+              txn,
+              locationId: locationId,
+              paymentMethod: methodLower,
+            );
+      final explicitHint = accountNameHint.trim();
+      final hasHint = explicitHint.isNotEmpty &&
+          explicitHint.toLowerCase() != 'none' &&
+          explicitHint.toLowerCase() != 'cash register';
+      if (resolvedAccId != null || hasHint) {
+        final resolved = await resolvePaymentAccount(
+          txn,
+          methodLower,
+          preferredAccountId: resolvedAccId,
+          accountNameHint: hasHint ? explicitHint : null,
+        );
+        resolvedAccId = resolved.$1;
+        resolvedAccName = resolved.$2;
+      } else {
+        resolvedAccId = null;
+        resolvedAccName = '';
+      }
     } else {
       final candidateAccountId =
           (preferredAccountId != null && preferredAccountId > 0)
@@ -126,15 +136,28 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
                   locationId: locationId,
                   paymentMethod: methodLower,
                 );
-      final acc = await adjustPaymentAccountBalance(
-        txn,
-        paymentMethod: methodLower,
-        delta: -cleanAmt,
-        preferredAccountId: candidateAccountId,
-        accountNameHint: accountNameHint,
-      );
-      resolvedAccId = acc.$1;
-      resolvedAccName = acc.$2;
+      final explicitHint = accountNameHint.trim();
+      final hasHint = explicitHint.isNotEmpty &&
+          explicitHint.toLowerCase() != 'none' &&
+          explicitHint.toLowerCase() != 'cash register';
+      if (candidateAccountId != null || hasHint) {
+        // Ultimate POS behavior: purchases deduct from the linked Payment Account
+        // without blocking on low/zero drawer balance (and never auto-touch
+        // Main Store Cash Drawer when Payment Account is None).
+        final acc = await adjustPaymentAccountBalance(
+          txn,
+          paymentMethod: methodLower,
+          delta: -cleanAmt,
+          preferredAccountId: candidateAccountId,
+          accountNameHint: hasHint ? explicitHint : null,
+          enforceSufficientBalance: false,
+        );
+        resolvedAccId = acc.$1;
+        resolvedAccName = acc.$2;
+      } else {
+        resolvedAccId = null;
+        resolvedAccName = '';
+      }
     }
 
     final paymentTxnId = await txn.insert('payment_transactions', {

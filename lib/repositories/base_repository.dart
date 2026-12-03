@@ -609,6 +609,7 @@ abstract class BaseRepository {
     int? preferredAccountId,
     String? accountNameHint,
     bool skipBalanceMutationForCheque = true,
+    bool enforceSufficientBalance = true,
   }) async {
     final resolved = await resolvePaymentAccount(
       txn,
@@ -626,7 +627,7 @@ abstract class BaseRepository {
         Money.toPaisa(delta) != 0 &&
         !isCredit &&
         !(skipBalanceMutationForCheque && isCheque)) {
-      if (delta < 0) {
+      if (delta < 0 && enforceSufficientBalance) {
         await assertSufficientAccountBalance(
           txn,
           accountId: resolved.$1!,

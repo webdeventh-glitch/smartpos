@@ -779,6 +779,96 @@ void main() {
     final res2 = await QulopService.verifyQulopKey(macBoundKey);
     expect(res2.isValid, isTrue);
   });
+
+  test(
+      'Ultimate POS parity: cash purchase succeeds even when Cash Drawer is 0 and Payment Account None leaves drawer untouched',
+      () async {
+    final supId = await db.addContact(
+      Contact(
+        type: 'supplier',
+        name: 'Jinko Distributor',
+        phone: '03007778899',
+        balance: 0.0,
+      ),
+    );
+    final prodId = await db.addProduct(
+      Product(
+        name: 'Solar Panel 610W',
+        sku: 'SOL-610',
+        barcode: 'SOL-610',
+        purchasePrice: 20400,
+        sellingPrice: 23000,
+        stockQuantity: 0,
+      ),
+    );
+    await db.openRegister('Cashier', 50000.0);
+
+    final cashAccBefore = (await db.getPaymentAccounts())
+        .firstWhere((a) => a.accountType == 'cash');
+    expect(cashAccBefore.currentBalance, closeTo(50000.0, 0.01));
+
+    // 1. Purchase with Payment Account = None (null): succeeds for Rs 1,224,000
+    // without touching Cash Drawer (stays Rs 50,000) or Cash Register!
+    final purNoneId = await db.createPurchase(
+      purchase: Purchase(
+        refNo: 'PO-NONE-1224',
+        supplierId: supId,
+        supplierName: 'Jinko Distributor',
+        totalAmount: 1224000.0,
+        paidAmount: 1224000.0,
+        status: 'received',
+        paymentStatus: 'paid',
+        createdAt: '2026-12-03 08:30:00',
+        purchaseDate: '2026-12-03 08:30:00',
+        paymentMethod: 'cash',
+        paymentAccountId: null,
+      ),
+      items: [
+        {
+          'product_id': prodId,
+          'product_name': 'Solar Panel 610W',
+          'quantity': 60.0,
+          'purchase_price': 20400.0,
+        }
+      ],
+    );
+    expect(purNoneId, greaterThan(0));
+    final cashAccAfterNone = (await db.getPaymentAccounts())
+        .firstWhere((a) => a.id == cashAccBefore.id);
+    expect(cashAccAfterNone.currentBalance, closeTo(50000.0, 0.01));
+    expect((await db.getActiveRegister())!.totalCashInRegister,
+        closeTo(50000.0, 0.01));
+
+    // 2. Purchase explicitly linked to an account with Rs 0/50k ALSO succeeds
+    // (does not throw Insufficient Balance) and records ledger debit cleanly.
+    final purLinkedId = await db.createPurchase(
+      purchase: Purchase(
+        refNo: 'PO-OVERDRAFT-1',
+        supplierId: supId,
+        supplierName: 'Jinko Distributor',
+        totalAmount: 1224000.0,
+        paidAmount: 1224000.0,
+        status: 'received',
+        paymentStatus: 'paid',
+        createdAt: '2026-12-03 08:35:00',
+        purchaseDate: '2026-12-03 08:35:00',
+        paymentMethod: 'cash',
+        paymentAccountId: cashAccBefore.id,
+      ),
+      items: [
+        {
+          'product_id': prodId,
+          'product_name': 'Solar Panel 610W',
+          'quantity': 60.0,
+          'purchase_price': 20400.0,
+        }
+      ],
+    );
+    expect(purLinkedId, greaterThan(0));
+    final cashAccAfterLinked = (await db.getPaymentAccounts())
+        .firstWhere((a) => a.id == cashAccBefore.id);
+    expect(cashAccAfterLinked.currentBalance, closeTo(-1174000.0, 0.01));
+  });
 }
 
 class _ChildCallingSetActiveSettings extends StatefulWidget {

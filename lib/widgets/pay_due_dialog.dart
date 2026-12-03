@@ -136,7 +136,12 @@ class _PayDueDialogState extends State<PayDueDialog> {
   PaymentAccount? get _selectedAccount =>
       _filteredAccounts.where((a) => a.name == _accountName).firstOrNull;
 
+  static const String _noneAccountKey = '__none__';
+
   bool get _isInsufficientBalance {
+    if (widget.type == DuePaymentType.purchase) {
+      return false;
+    }
     if (!_isOutgoing ||
         _paymentMethod == 'cheque' ||
         _paymentMethod == 'advance') {
@@ -151,7 +156,6 @@ class _PayDueDialogState extends State<PayDueDialog> {
     _paymentMethod = method;
     if (method == 'advance') return;
     final list = _filteredAccounts;
-    if (list.isEmpty) return;
     final locDefaultId = _location?.defaultAccountIdForMethod(method);
     if (locDefaultId != null) {
       final locMatch = list.where((a) => a.id == locDefaultId).firstOrNull;
@@ -160,6 +164,11 @@ class _PayDueDialogState extends State<PayDueDialog> {
         return;
       }
     }
+    if (widget.type == DuePaymentType.purchase) {
+      _accountName = _noneAccountKey;
+      return;
+    }
+    if (list.isEmpty) return;
     final isCash = method == 'cash';
     final typeMatch = list
         .where((a) => isCash
@@ -239,14 +248,17 @@ class _PayDueDialogState extends State<PayDueDialog> {
           );
           break;
         case DuePaymentType.purchase:
+          final isNoneAccount = _accountName == _noneAccountKey;
           await db.settlePurchasePayment(
             purchaseId: widget.entityId,
             amountPaid: amt,
             paymentMethod: _paymentMethod,
-            paymentAccountId:
-                _paymentMethod == 'advance' ? null : _selectedAccount?.id,
-            accountName:
-                _paymentMethod == 'advance' ? 'Supplier Advance' : _accountName,
+            paymentAccountId: (_paymentMethod == 'advance' || isNoneAccount)
+                ? null
+                : _selectedAccount?.id,
+            accountName: _paymentMethod == 'advance'
+                ? 'Supplier Advance'
+                : (isNoneAccount ? '' : _accountName),
             refNo: _refController.text.trim(),
             note: _noteController.text.trim(),
             chequeNumber: isCheque ? chequeNo : '',
@@ -681,20 +693,30 @@ class _PayDueDialogState extends State<PayDueDialog> {
                           child: IgnorePointer(
                             ignoring: _paymentMethod == 'advance',
                             child: SmartMenuDropdown<String>(
-                              value: _filteredAccounts
-                                      .any((a) => a.name == _accountName)
-                                  ? _accountName
+                              value: widget.type == DuePaymentType.purchase &&
+                                      _accountName == _noneAccountKey
+                                  ? _noneAccountKey
+                                  : (_filteredAccounts
+                                          .any((a) => a.name == _accountName)
+                                      ? _accountName
+                                      : (widget.type == DuePaymentType.purchase
+                                          ? _noneAccountKey
+                                          : (_filteredAccounts.isNotEmpty
+                                              ? _filteredAccounts.first.name
+                                              : _accountName))),
+                              items: widget.type == DuePaymentType.purchase
+                                  ? [
+                                      _noneAccountKey,
+                                      ..._filteredAccounts.map((a) => a.name),
+                                    ]
                                   : (_filteredAccounts.isNotEmpty
-                                      ? _filteredAccounts.first.name
-                                      : _accountName),
-                              items: _filteredAccounts.isNotEmpty
-                                  ? _filteredAccounts
-                                      .map((a) => a.name)
-                                      .toList()
-                                  : const [
-                                      'Main Store Cash Drawer',
-                                      'Primary Bank Account',
-                                    ],
+                                      ? _filteredAccounts
+                                          .map((a) => a.name)
+                                          .toList()
+                                      : const [
+                                          'Main Store Cash Drawer',
+                                          'Primary Bank Account',
+                                        ]),
                               decoration: InputDecoration(
                                 isDense: true,
                                 filled: true,
@@ -707,6 +729,9 @@ class _PayDueDialogState extends State<PayDueDialog> {
                               labelBuilder: (val) {
                                 if (_paymentMethod == 'advance') {
                                   return 'Supplier Advance Balance';
+                                }
+                                if (val == _noneAccountKey) {
+                                  return 'None (No Payment Account)';
                                 }
                                 final acc = _paymentAccounts
                                     .where((a) => a.name == val)
