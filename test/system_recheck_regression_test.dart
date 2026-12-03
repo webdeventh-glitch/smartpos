@@ -14,6 +14,7 @@ import 'package:desktop_starter/services/auth_service.dart';
 import 'package:desktop_starter/services/database_encryption_service.dart';
 import 'package:desktop_starter/services/database_service.dart';
 import 'package:desktop_starter/services/localization_service.dart';
+import 'package:desktop_starter/services/qulop_service.dart';
 import 'package:desktop_starter/services/theme_service.dart';
 import 'package:desktop_starter/services/windows_credential_store.dart';
 import 'package:desktop_starter/services/print_service.dart';
@@ -752,6 +753,31 @@ void main() {
 
     notifier.addProduct(prod, quantity: 1);
     expect(container.read(cartProvider).orderTax, closeTo(34.0, 0.01));
+  });
+
+  test(
+      'QulopService hardware-bound key verifies against both primary HWID and secondary local MAC/HWID signatures',
+      () async {
+    final hwId = await QulopService.getHardwareId();
+    final mac = await QulopService.getDeviceMacAddress();
+    expect(hwId, startsWith('HWID-'));
+
+    final hwBoundKey = QulopService.generateHardwareBoundKey(
+      clientName: 'Hardware Test Client',
+      hardwareId: hwId,
+      tierCode: 'LFT',
+    );
+    final res1 = await QulopService.verifyQulopKey(hwBoundKey);
+    expect(res1.isValid, isTrue);
+
+    final macBoundKey = QulopService.generateHardwareBoundKey(
+      clientName: 'MAC Fallback Client',
+      hardwareId: mac,
+      tierCode: 'YRL',
+      expiryDate: DateTime.now().add(const Duration(days: 365)),
+    );
+    final res2 = await QulopService.verifyQulopKey(macBoundKey);
+    expect(res2.isValid, isTrue);
   });
 }
 

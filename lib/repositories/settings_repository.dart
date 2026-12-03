@@ -106,10 +106,7 @@ class SettingsRepository extends BaseRepository {
   }) async {
     final cleanKey = QulopService.sanitizeKeyInput(purchaseKey);
     final cleanHwId = (hardwareId ?? '').trim();
-    final verification = await QulopService.verifyQulopKey(
-      cleanKey,
-      hostMacOverride: cleanHwId.isNotEmpty ? cleanHwId : null,
-    );
+    final verification = await QulopService.verifyQulopKey(cleanKey);
     if (!verification.isValid) {
       throw StateError(
         'License activation rejected: ${verification.message}',

@@ -236,94 +236,152 @@ class QulopService {
 
   static String? _cachedHardwareId;
   static String? _cachedMacAddress;
+  static Set<String>? _cachedAllHardwareIds;
 
-  /// Detects the physical Hardware ID (Motherboard UUID / Disk Serial / MachineGuid / MAC Address)
+  static bool _isDegenerateHex(String hex) {
+    return hex.isEmpty ||
+        hex.replaceAll('0', '').isEmpty ||
+        hex.replaceAll('F', '').isEmpty;
+  }
+
+  static String? _formatHwIdFromRaw(String raw, {int minHexLen = 12}) {
+    final lower = raw.toLowerCase();
+    if (raw.trim().isEmpty || lower.contains('error')) return null;
+    final clean = raw.replaceAll(RegExp(r'[^A-Fa-f0-9]'), '').toUpperCase();
+    if (clean.length < minHexLen || _isDegenerateHex(clean)) return null;
+    return 'HWID-${clean.substring(0, clean.length >= 16 ? 16 : clean.length)}';
+  }
+
+  static Future<String?> _readWindowsMotherboardUuid() async {
+    // 1a. Fast native WMIC path (~50ms, avoids PowerShell cold-boot latency)
+    try {
+      final wmic = await Process.run('wmic', ['csproduct', 'get', 'uuid'])
+          .timeout(const Duration(seconds: 3));
+      if (wmic.exitCode == 0 && wmic.stdout != null) {
+        final lines = wmic.stdout
+            .toString()
+            .split(RegExp(r'[\r\n]+'))
+            .map((l) => l.trim())
+            .where((l) => l.isNotEmpty && l.toLowerCase() != 'uuid');
+        for (final line in lines) {
+          final parsed = _formatHwIdFromRaw(line);
+          if (parsed != null) return parsed;
+        }
+      }
+    } catch (_) {
+      // WMIC is absent on newer Windows 11 builds; fall back to PowerShell CIM.
+    }
+
+    // 1b. PowerShell CIM fallback with generous 12s timeout for cold CLR boot
+    try {
+      final res = await Process.run('powershell', [
+        '-NoProfile',
+        '-Command',
+        '(Get-CimInstance -ClassName Win32_ComputerSystemProduct).UUID'
+      ]).timeout(const Duration(seconds: 12));
+      if (res.exitCode == 0 && res.stdout != null) {
+        return _formatHwIdFromRaw(res.stdout.toString().trim());
+      }
+    } catch (e, st) {
+      AppLogger.warning(
+          'QulopService', 'WMI motherboard UUID lookup failed', e, st);
+    }
+    return null;
+  }
+
+  static Future<String?> _readWindowsRegistryMachineGuid() async {
+    try {
+      final res = await Process.run('reg', [
+        'query',
+        r'HKLM\SOFTWARE\Microsoft\Cryptography',
+        '/v',
+        'MachineGuid',
+      ]).timeout(const Duration(seconds: 3));
+      if (res.exitCode == 0 && res.stdout != null) {
+        final match = RegExp(r'MachineGuid\s+REG_SZ\s+([A-Za-z0-9-]+)',
+                caseSensitive: false)
+            .firstMatch(res.stdout.toString());
+        if (match != null) {
+          return _formatHwIdFromRaw(match.group(1)!);
+        }
+      }
+    } catch (e, st) {
+      AppLogger.warning(
+          'QulopService', 'Registry MachineGuid lookup failed', e, st);
+    }
+    return null;
+  }
+
+  static Future<String?> _readWindowsFixedDiskSerial() async {
+    try {
+      final res = await Process.run('powershell', [
+        '-NoProfile',
+        '-Command',
+        r"(Get-CimInstance -ClassName Win32_DiskDrive | Where-Object { $_.MediaType -match 'Fixed' } | Select-Object -First 1).SerialNumber"
+      ]).timeout(const Duration(seconds: 12));
+      if (res.exitCode == 0 && res.stdout != null) {
+        final fixed =
+            _formatHwIdFromRaw(res.stdout.toString().trim(), minHexLen: 6);
+        if (fixed != null) return fixed;
+      }
+    } catch (e, st) {
+      AppLogger.warning('QulopService', 'WMI disk serial lookup failed', e, st);
+    }
+    return null;
+  }
+
+  /// Collects all normalized local hardware identifiers (`HWID...` & hex MACs)
+  /// so transient timeouts or OS upgrades do not break keys locked to this PC.
+  static Future<Set<String>> _getAllLocalHardwareSignatures() async {
+    if (_cachedAllHardwareIds != null) return _cachedAllHardwareIds!;
+    final signatures = <String>{};
+    final mac = await getDeviceMacAddress();
+    final cleanMac = normalizeMac(mac);
+    if (cleanMac.isNotEmpty) {
+      signatures.add(cleanMac);
+      signatures.add('HWID$cleanMac');
+    }
+    if (Platform.isWindows) {
+      final results = await Future.wait<String?>([
+        _readWindowsMotherboardUuid(),
+        _readWindowsRegistryMachineGuid(),
+        _readWindowsFixedDiskSerial(),
+      ]);
+      for (final r in results) {
+        if (r != null && r.isNotEmpty) {
+          signatures.add(normalizeMac(r));
+          signatures.add(_legacyHexNormalize(r));
+        }
+      }
+    }
+    _cachedAllHardwareIds = Set<String>.unmodifiable(signatures);
+    return _cachedAllHardwareIds!;
+  }
+
+  /// Detects the physical Hardware ID (Motherboard UUID -> Registry MachineGuid -> Fixed Disk -> MAC).
   static Future<String> getHardwareId() async {
     if (_cachedHardwareId != null) return _cachedHardwareId!;
     try {
       if (Platform.isWindows) {
-        bool isDegenerateHex(String hex) {
-          return hex.isEmpty ||
-              hex.replaceAll('0', '').isEmpty ||
-              hex.replaceAll('F', '').isEmpty;
+        // 1. Primary: Motherboard UUID (fast WMIC -> 12s PowerShell CIM)
+        final uuidHw = await _readWindowsMotherboardUuid();
+        if (uuidHw != null) {
+          _cachedHardwareId = uuidHw;
+          return _cachedHardwareId!;
         }
 
-        // 1. Try querying Motherboard UUID via PowerShell (5s timeout for cold CLR boot)
-        try {
-          final res = await Process.run('powershell', [
-            '-NoProfile',
-            '-Command',
-            '(Get-CimInstance -ClassName Win32_ComputerSystemProduct).UUID'
-          ]).timeout(const Duration(seconds: 5));
-          if (res.exitCode == 0 && res.stdout != null) {
-            final uuid = res.stdout.toString().trim();
-            if (uuid.length >= 10 && !uuid.toLowerCase().contains('error')) {
-              final clean =
-                  uuid.replaceAll(RegExp(r'[^A-Fa-f0-9]'), '').toUpperCase();
-              if (clean.length >= 12 && !isDegenerateHex(clean)) {
-                _cachedHardwareId =
-                    'HWID-${clean.substring(0, clean.length >= 16 ? 16 : clean.length)}';
-                return _cachedHardwareId!;
-              }
-            }
-          }
-        } catch (e, st) {
-          AppLogger.warning(
-              'QulopService', 'WMI motherboard UUID lookup failed', e, st);
+        // 2. Deterministic ~10ms Windows Registry MachineGuid (immune to USB/NIC changes)
+        final regHw = await _readWindowsRegistryMachineGuid();
+        if (regHw != null) {
+          _cachedHardwareId = regHw;
+          return _cachedHardwareId!;
         }
 
-        // 2. Fallback to Disk Drive Serial
-        try {
-          final res = await Process.run('powershell', [
-            '-NoProfile',
-            '-Command',
-            '(Get-CimInstance -ClassName Win32_DiskDrive)[0].SerialNumber'
-          ]).timeout(const Duration(seconds: 5));
-          if (res.exitCode == 0 && res.stdout != null) {
-            final diskSerial = res.stdout.toString().trim();
-            final clean = diskSerial
-                .replaceAll(RegExp(r'[^A-Fa-f0-9]'), '')
-                .toUpperCase();
-            if (clean.length >= 6 &&
-                !isDegenerateHex(clean) &&
-                !diskSerial.toLowerCase().contains('error')) {
-              _cachedHardwareId =
-                  'HWID-${clean.substring(0, clean.length >= 16 ? 16 : clean.length)}';
-              return _cachedHardwareId!;
-            }
-          }
-        } catch (e, st) {
-          AppLogger.warning(
-              'QulopService', 'WMI disk serial lookup failed', e, st);
-        }
-
-        // 3. Fast Windows Registry MachineGuid fallback (~10ms, survives NIC switches)
-        try {
-          final res = await Process.run('reg', [
-            'query',
-            r'HKLM\SOFTWARE\Microsoft\Cryptography',
-            '/v',
-            'MachineGuid',
-          ]).timeout(const Duration(seconds: 3));
-          if (res.exitCode == 0 && res.stdout != null) {
-            final match = RegExp(r'MachineGuid\s+REG_SZ\s+([A-Za-z0-9-]+)',
-                    caseSensitive: false)
-                .firstMatch(res.stdout.toString());
-            if (match != null) {
-              final clean = match
-                  .group(1)!
-                  .replaceAll(RegExp(r'[^A-Fa-f0-9]'), '')
-                  .toUpperCase();
-              if (clean.length >= 12 && !isDegenerateHex(clean)) {
-                _cachedHardwareId =
-                    'HWID-${clean.substring(0, clean.length >= 16 ? 16 : clean.length)}';
-                return _cachedHardwareId!;
-              }
-            }
-          }
-        } catch (e, st) {
-          AppLogger.warning(
-              'QulopService', 'Registry MachineGuid lookup failed', e, st);
+        // 3. Fixed Disk Drive Serial fallback
+        final diskHw = await _readWindowsFixedDiskSerial();
+        if (diskHw != null) {
+          _cachedHardwareId = diskHw;
+          return _cachedHardwareId!;
         }
       }
     } catch (e, st) {
@@ -819,13 +877,19 @@ class QulopService {
       final legacyHwHex =
           currentHwId.isNotEmpty ? _legacyHexNormalize(currentHwId) : '';
 
-      final isMatched = isWildcard ||
+      bool isMatched = isWildcard ||
           (cleanTarget.isNotEmpty &&
               (cleanTarget == currentMac ||
                   (currentHwId.isNotEmpty &&
                       (cleanTarget == currentHwId ||
                           (legacyTargetHex.isNotEmpty &&
                               legacyTargetHex == legacyHwHex)))));
+
+      if (!isMatched && hostMacOverride == null && cleanTarget.isNotEmpty) {
+        final localSigs = await _getAllLocalHardwareSignatures();
+        isMatched = localSigs.contains(cleanTarget) ||
+            (legacyTargetHex.isNotEmpty && localSigs.contains(legacyTargetHex));
+      }
 
       if (!isMatched) {
         final machineSummary = currentHwId.isNotEmpty
