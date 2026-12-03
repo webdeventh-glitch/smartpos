@@ -339,11 +339,16 @@ class ContactsRepository extends BaseRepository implements IContactsRepository {
     String chequeDueDate = '',
   }) async {
     requirePermission('contact.khata_payment');
+    if (!amount.isFinite || amount <= 0) {
+      throw ArgumentError('Payment amount must be greater than zero.');
+    }
     final nowStr = DateTime.now().toIso8601String();
     await db.transaction((txn) async {
       await enforceFiscalLock(txn, nowStr);
       final rows = await txn.query('contacts',
-          where: 'id = ?', whereArgs: [contactId], limit: 1);
+          where: 'id = ? AND deleted_at IS NULL',
+          whereArgs: [contactId],
+          limit: 1);
       if (rows.isEmpty) throw Exception('Contact #$contactId not found');
       final contact = Contact.fromMap(rows.first);
 
@@ -487,12 +492,14 @@ class ContactsRepository extends BaseRepository implements IContactsRepository {
       await enforceFiscalLock(txn, effectiveDate);
       final cRows = await txn.query('contacts',
           columns: ['type'],
-          where: 'id = ?',
+          where: 'id = ? AND deleted_at IS NULL',
           whereArgs: [payment.contactId],
           limit: 1);
-      final cType = cRows.isNotEmpty
-          ? (cRows.first['type'] as String? ?? 'customer').toLowerCase()
-          : 'customer';
+      if (cRows.isEmpty) {
+        throw StateError('Contact #${payment.contactId} not found.');
+      }
+      final cType =
+          (cRows.first['type'] as String? ?? 'customer').toLowerCase();
       final isReceive = payment.paymentType == 'receive';
       final isSupplier = cType == 'supplier';
       final contactBalanceDelta = isSupplier
@@ -552,8 +559,11 @@ class ContactsRepository extends BaseRepository implements IContactsRepository {
 
       // Record in payment_transactions table for unified ledger history
       final nowStr = DateTime.now().toIso8601String();
+      final txnType = isSupplier
+          ? (isReceive ? 'supplier_refund' : 'supplier_payment')
+          : (isReceive ? 'customer_payment' : 'customer_refund');
       await txn.insert('payment_transactions', {
-        'transaction_type': isReceive ? 'customer_payment' : 'supplier_payment',
+        'transaction_type': txnType,
         'parent_id': paymentId,
         'contact_id': payment.contactId,
         'contact_name': payment.contactName,
@@ -686,30 +696,49 @@ class ContactsRepository extends BaseRepository implements IContactsRepository {
       final isInflow = type == 'sale' ||
           type == 'customer_payment' ||
           type == 'contact_payment' ||
+          type == 'supplier_refund' ||
           type == 'deposit' ||
           type == 'journal_debit' ||
           type == 'expense_refund' ||
           type == 'purchase_return';
 
       // 1. Reverse payment_accounts & open cash_registers if funds actually moved
+      final reversedLedger = await reverseAccountTransactionsInTxn(
+        txn,
+        transactionPaymentId: id,
+      );
       final chequeDidNotMoveFunds = chequeStatus == 'pending' ||
           chequeStatus == 'bounced' ||
           chequeStatus == 'cancelled';
       if (amount > 0 && !chequeDidNotMoveFunds) {
         final reverseDelta = isInflow ? -amount : amount;
-        if (method == 'cash') {
-          await txn.rawUpdate(
-            "UPDATE cash_registers SET total_sales_cash = total_sales_cash + ? WHERE status = 'open'",
-            [reverseDelta],
+        final isPurchaseTxn = type == 'purchase' || type == 'purchase_return';
+        if (!isPurchaseTxn && method != 'advance') {
+          if (type == 'sale') {
+            final col = method == 'cash'
+                ? 'total_sales_cash'
+                : (method == 'card' ? 'total_sales_card' : 'total_sales_other');
+            await txn.rawUpdate(
+              "UPDATE cash_registers SET $col = $col + ? WHERE status = 'open'",
+              [reverseDelta],
+            );
+          } else if (method == 'cash') {
+            await txn.rawUpdate(
+              "UPDATE cash_registers SET total_sales_cash = total_sales_cash + ? WHERE status = 'open'",
+              [reverseDelta],
+            );
+          }
+        }
+        if (!reversedLedger) {
+          await adjustPaymentAccountBalance(
+            txn,
+            paymentMethod: method,
+            delta: reverseDelta,
+            preferredAccountId: accountId,
+            accountNameHint: accountName,
+            skipBalanceMutationForCheque: false,
           );
         }
-        await adjustPaymentAccountBalance(
-          txn,
-          paymentMethod: method,
-          delta: reverseDelta,
-          preferredAccountId: accountId,
-          accountNameHint: accountName,
-        );
       }
 
       // 2. Reverse contact balance if payment affected it (and wasn't already voided cheque)
@@ -718,7 +747,9 @@ class ContactsRepository extends BaseRepository implements IContactsRepository {
       if (amount > 0 && !chequeVoided && contactId != null && contactId > 0) {
         if (type == 'customer_payment' ||
             type == 'supplier_payment' ||
-            type == 'contact_payment') {
+            type == 'contact_payment' ||
+            type == 'customer_refund' ||
+            type == 'supplier_refund') {
           final cRows = await txn.query('contacts',
               columns: ['type'],
               where: 'id = ?',
@@ -727,8 +758,9 @@ class ContactsRepository extends BaseRepository implements IContactsRepository {
           final isSupplier = cRows.isNotEmpty &&
               (cRows.first['type'] as String? ?? '').toLowerCase() ==
                   'supplier';
-          final wasReceive =
-              type == 'customer_payment' || type == 'contact_payment';
+          final wasReceive = type == 'customer_payment' ||
+              type == 'contact_payment' ||
+              type == 'supplier_refund';
           final origDelta = isSupplier
               ? (wasReceive ? amount : -amount)
               : (wasReceive ? -amount : amount);
@@ -736,11 +768,40 @@ class ContactsRepository extends BaseRepository implements IContactsRepository {
             'UPDATE contacts SET balance = balance - ? WHERE id = ?',
             [origDelta, contactId],
           );
-        } else if (type == 'sale' || type == 'purchase') {
+        } else if (type == 'sale') {
           await txn.rawUpdate(
             'UPDATE contacts SET balance = balance + ? WHERE id = ?',
             [amount, contactId],
           );
+        } else if (type == 'purchase') {
+          bool wasReceived = true;
+          if (parentId != null && parentId > 0) {
+            final pRows = await txn.query(
+              'purchases',
+              columns: ['status'],
+              where: 'id = ?',
+              whereArgs: [parentId],
+              limit: 1,
+            );
+            if (pRows.isNotEmpty) {
+              final st =
+                  (pRows.first['status'] as String? ?? '').trim().toLowerCase();
+              wasReceived = st == 'received' || st == 'partial';
+            }
+          }
+          if (method == 'advance') {
+            if (!wasReceived) {
+              await txn.rawUpdate(
+                'UPDATE contacts SET balance = balance - ? WHERE id = ?',
+                [amount, contactId],
+              );
+            }
+          } else if (wasReceived) {
+            await txn.rawUpdate(
+              'UPDATE contacts SET balance = balance + ? WHERE id = ?',
+              [amount, contactId],
+            );
+          }
         }
       }
 
@@ -795,6 +856,8 @@ class ContactsRepository extends BaseRepository implements IContactsRepository {
           }
         } else if (type == 'customer_payment' ||
             type == 'supplier_payment' ||
+            type == 'customer_refund' ||
+            type == 'supplier_refund' ||
             type == 'contact_payment') {
           await txn.delete('contact_payments',
               where: 'id = ?', whereArgs: [parentId]);

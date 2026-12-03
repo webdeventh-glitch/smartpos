@@ -98,6 +98,7 @@ class _SettingsScreenState extends State<SettingsScreen>
   List<TaxRate> _taxRates = [];
   List<TaxGroup> _taxGroups = [];
   List<InvoiceScheme> _schemes = [];
+  int _currencyClearVersion = 0;
   bool _isLoading = false;
   bool _isSaving = false;
 
@@ -1593,25 +1594,37 @@ class _SettingsScreenState extends State<SettingsScreen>
                           Container(
                             padding: const EdgeInsets.all(16),
                             decoration: BoxDecoration(
-                              color: const Color(0xFFF0FDF4),
+                              color: isDark
+                                  ? const Color(0xFF064E3B)
+                                      .withValues(alpha: 0.25)
+                                  : const Color(0xFFF0FDF4),
                               borderRadius: BorderRadius.circular(10),
-                              border:
-                                  Border.all(color: const Color(0xFFBBF7D0)),
+                              border: Border.all(
+                                  color: isDark
+                                      ? const Color(0xFF065F46)
+                                      : const Color(0xFFBBF7D0)),
                             ),
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                const Row(
+                                Row(
                                   children: [
                                     Icon(Icons.verified,
-                                        color: Color(0xFF16A34A), size: 18),
-                                    SizedBox(width: 8),
-                                    Text(
-                                      'Pharmaceutical & Drug Act 1976 Compliance Configuration',
-                                      style: TextStyle(
-                                          fontWeight: FontWeight.bold,
-                                          fontSize: 14,
-                                          color: Color(0xFF166534)),
+                                        color: isDark
+                                            ? const Color(0xFF34D399)
+                                            : const Color(0xFF16A34A),
+                                        size: 18),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: Text(
+                                        'Pharmaceutical & Drug Act 1976 Compliance Configuration',
+                                        style: TextStyle(
+                                            fontWeight: FontWeight.bold,
+                                            fontSize: 14,
+                                            color: isDark
+                                                ? const Color(0xFF6EE7B7)
+                                                : const Color(0xFF166534)),
+                                      ),
                                     ),
                                   ],
                                 ),
@@ -1621,12 +1634,14 @@ class _SettingsScreenState extends State<SettingsScreen>
                                     Expanded(
                                       child: TextFormField(
                                         controller: _drugLicenseCtrl,
-                                        decoration: const InputDecoration(
+                                        decoration: InputDecoration(
                                           labelText:
                                               'Drug License Number (e.g. DL-KZD-8891)',
                                           isDense: true,
                                           filled: true,
-                                          fillColor: Colors.white,
+                                          fillColor: isDark
+                                              ? const Color(0xFF0F172A)
+                                              : Colors.white,
                                         ),
                                       ),
                                     ),
@@ -1634,22 +1649,27 @@ class _SettingsScreenState extends State<SettingsScreen>
                                     Expanded(
                                       child: TextFormField(
                                         controller: _dlWarrantorCtrl,
-                                        decoration: const InputDecoration(
+                                        decoration: InputDecoration(
                                           labelText:
                                               'Form 2A Warrantor / Qualified Person',
                                           isDense: true,
                                           filled: true,
-                                          fillColor: Colors.white,
+                                          fillColor: isDark
+                                              ? const Color(0xFF0F172A)
+                                              : Colors.white,
                                         ),
                                       ),
                                     ),
                                   ],
                                 ),
                                 const SizedBox(height: 8),
-                                const Text(
+                                Text(
                                   'Enables Form 2A Drug Act 1976 legal warranty, Section 236H tax calculations, Expiry dates, Batch numbers, and Bonus quantities across POS Terminal and Invoices.',
                                   style: TextStyle(
-                                      fontSize: 11, color: Color(0xFF15803D)),
+                                      fontSize: 11,
+                                      color: isDark
+                                          ? const Color(0xFFA7F3D0)
+                                          : const Color(0xFF15803D)),
                                 ),
                               ],
                             ),
@@ -2954,6 +2974,7 @@ class _SettingsScreenState extends State<SettingsScreen>
           SizedBox(
             width: 130,
             child: TextFormField(
+              key: ValueKey('currency_${rate.code}_$_currencyClearVersion'),
               initialValue: rate.customRate != null
                   ? rate.customRate!.toStringAsFixed(2)
                   : '',
@@ -2975,6 +2996,7 @@ class _SettingsScreenState extends State<SettingsScreen>
                             if (idx != -1) {
                               _ratesList[idx] = _ratesList[idx]
                                   .copyWith(clearCustomRate: true);
+                              _currencyClearVersion++;
                             }
                           });
                         },

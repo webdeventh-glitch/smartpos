@@ -513,6 +513,13 @@ class InventoryRepository extends BaseRepository
               locationId: transfer.toLocationId,
               delta: -item.quantity,
             );
+            await _moveBatchesBetweenLocations(
+              txn,
+              productId: item.productId,
+              fromLocationId: transfer.toLocationId,
+              toLocationId: transfer.fromLocationId,
+              qty: item.quantity,
+            );
           } else {
             await adjustProductAndVariationStock(
               txn,
@@ -576,6 +583,13 @@ class InventoryRepository extends BaseRepository
                 productId: item.productId,
                 locationId: transfer.toLocationId,
                 delta: -item.quantity,
+              );
+              await _moveBatchesBetweenLocations(
+                txn,
+                productId: item.productId,
+                fromLocationId: transfer.toLocationId,
+                toLocationId: transfer.fromLocationId,
+                qty: item.quantity,
               );
             } else {
               await adjustProductAndVariationStock(

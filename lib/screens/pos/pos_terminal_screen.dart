@@ -3080,11 +3080,14 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
               const Icon(Icons.credit_card_rounded,
                   color: Color(0xFF4338CA), size: 24),
               const SizedBox(width: 8),
-              Text(
-                PosLocalization.tr('Card Payment (Debit / Credit Card)',
-                    settings: widget.settings),
-                style:
-                    const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+              Expanded(
+                child: Text(
+                  PosLocalization.tr('Card Payment (Debit / Credit Card)',
+                      settings: widget.settings),
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                      fontSize: 16, fontWeight: FontWeight.bold),
+                ),
               ),
             ],
           ),
@@ -3098,14 +3101,22 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
                     padding: const EdgeInsets.all(10),
                     margin: const EdgeInsets.only(bottom: 12),
                     decoration: BoxDecoration(
-                      color: const Color(0xFFFEF3C7),
+                      color: Theme.of(ctx).brightness == Brightness.dark
+                          ? const Color(0xFF78350F).withValues(alpha: 0.35)
+                          : const Color(0xFFFEF3C7),
                       borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: const Color(0xFFF59E0B)),
+                      border: Border.all(
+                          color: Theme.of(ctx).brightness == Brightness.dark
+                              ? const Color(0xFFD97706)
+                              : const Color(0xFFF59E0B)),
                     ),
                     child: Row(
                       children: [
-                        const Icon(Icons.cloud_off_rounded,
-                            color: Color(0xFFB45309), size: 20),
+                        Icon(Icons.cloud_off_rounded,
+                            color: Theme.of(ctx).brightness == Brightness.dark
+                                ? const Color(0xFFFBBF24)
+                                : const Color(0xFFB45309),
+                            size: 20),
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(
@@ -3113,9 +3124,12 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
                               'System is running offline. Swipe card on external bank EDC terminal and enter authorization code below.',
                               settings: widget.settings,
                             ),
-                            style: const TextStyle(
+                            style: TextStyle(
                                 fontSize: 12,
-                                color: Color(0xFF78350F),
+                                color:
+                                    Theme.of(ctx).brightness == Brightness.dark
+                                        ? const Color(0xFFFDE68A)
+                                        : const Color(0xFF78350F),
                                 fontWeight: FontWeight.w600),
                           ),
                         ),
@@ -3124,10 +3138,12 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
                   ),
                 Text(
                   '${PosLocalization.tr('TOTAL PAYABLE', settings: widget.settings)}: ${CurrencyFormatter.exact((_grandTotal).toDouble(), currency: widget.settings.currencySymbol)}',
-                  style: const TextStyle(
+                  style: TextStyle(
                       fontWeight: FontWeight.w900,
                       fontSize: 16,
-                      color: Color(0xFF0F172A)),
+                      color: Theme.of(ctx).brightness == Brightness.dark
+                          ? Colors.white
+                          : const Color(0xFF0F172A)),
                 ),
                 const SizedBox(height: 12),
                 Text(
@@ -3809,6 +3825,7 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
               loadedItems.every((i) => i.taxInclusive),
           activeCustomerGroup: matchedGroup,
           selectedTaxGroup: loadedTaxGroup,
+          availableTaxRates: _taxRates,
           taxBreakdown: sale.taxBreakdownMap,
         );
 

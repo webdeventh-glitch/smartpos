@@ -66,6 +66,18 @@ class _SmartAppBarState extends State<SmartAppBar> {
     _loadRegisterAndLocations();
   }
 
+  @override
+  void didUpdateWidget(covariant SmartAppBar oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final nextLoc = widget.activeLocationName ?? widget.settings.branchName;
+    if (widget.activeLocationName != oldWidget.activeLocationName ||
+        widget.settings.branchName != oldWidget.settings.branchName) {
+      if (_currentLocation != nextLoc) {
+        _currentLocation = nextLoc;
+      }
+    }
+  }
+
   List<Product> _alertProducts = [];
   List<Product> _expiringProducts = [];
 
@@ -275,222 +287,249 @@ class _SmartAppBarState extends State<SmartAppBar> {
             ),
           ],
         ),
-        content: ConstrainedBox(
-          constraints: BoxConstraints(
-            maxWidth: 500,
-            maxHeight: MediaQuery.sizeOf(context).height * 0.72,
-          ),
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (_alertProducts.isNotEmpty) ...[
-                  Row(
-                    children: [
-                      const Icon(Icons.warning_amber_rounded,
-                          size: 16, color: Color(0xFFD97706)),
-                      const SizedBox(width: 6),
-                      Expanded(
-                        child: Text(
-                          PosLocalization.trParams(
-                            'Low Stock / Shortage Items ({count})',
-                            {'count': '${_alertProducts.length}'},
-                            settings: widget.settings,
+        content: SizedBox(
+          width: 480,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.sizeOf(context).height * 0.72,
+            ),
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (_alertProducts.isNotEmpty) ...[
+                    Row(
+                      children: [
+                        const Icon(Icons.warning_amber_rounded,
+                            size: 16, color: Color(0xFFD97706)),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            PosLocalization.trParams(
+                              'Low Stock / Shortage Items ({count})',
+                              {'count': '${_alertProducts.length}'},
+                              settings: widget.settings,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                                fontWeight: FontWeight.bold,
+                                fontSize: 13,
+                                color: Color(0xFFD97706)),
                           ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                              fontWeight: FontWeight.bold,
-                              fontSize: 13,
-                              color: Color(0xFFD97706)),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Container(
+                      constraints: const BoxConstraints(maxHeight: 160),
+                      decoration: BoxDecoration(
+                        color: Theme.of(context).brightness == Brightness.dark
+                            ? const Color(0xFF78350F).withValues(alpha: 0.25)
+                            : const Color(0xFFFFFBEB),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(
+                          color: Theme.of(context).brightness == Brightness.dark
+                              ? const Color(0xFF92400E)
+                              : const Color(0xFFFDE68A),
                         ),
                       ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  Container(
-                    constraints: const BoxConstraints(maxHeight: 160),
-                    decoration: BoxDecoration(
-                      color: Theme.of(context).brightness == Brightness.dark
-                          ? const Color(0xFF78350F).withValues(alpha: 0.25)
-                          : const Color(0xFFFFFBEB),
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(
-                        color: Theme.of(context).brightness == Brightness.dark
-                            ? const Color(0xFF92400E)
-                            : const Color(0xFFFDE68A),
-                      ),
-                    ),
-                    child: ListView.separated(
-                      shrinkWrap: true,
-                      itemCount: _alertProducts.length,
-                      separatorBuilder: (_, __) => Divider(
-                        height: 1,
-                        color: Theme.of(context).brightness == Brightness.dark
-                            ? const Color(0xFF92400E)
-                            : const Color(0xFFFDE68A),
-                      ),
-                      itemBuilder: (context, idx) {
-                        final p = _alertProducts[idx];
-                        return Padding(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 12, vertical: 8),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  p.name,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                      fontWeight: FontWeight.w600,
-                                      fontSize: 12),
+                      child: SingleChildScrollView(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            for (var idx = 0;
+                                idx < _alertProducts.length;
+                                idx++) ...[
+                              if (idx > 0)
+                                Divider(
+                                  height: 1,
+                                  color: Theme.of(context).brightness ==
+                                          Brightness.dark
+                                      ? const Color(0xFF92400E)
+                                      : const Color(0xFFFDE68A),
                                 ),
-                              ),
-                              const SizedBox(width: 8),
-                              Text(
-                                PosLocalization.trParams(
-                                  '{stock} left (Alert: {alert})',
-                                  {
-                                    'stock': '${p.stockQuantity.toInt()}',
-                                    'alert': '${p.alertQuantity.toInt()}',
-                                  },
-                                  settings: widget.settings,
-                                ),
-                                style: const TextStyle(
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 12,
-                                    color: Color(0xFFDC2626)),
-                              ),
-                            ],
-                          ),
-                        );
-                      },
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                ],
-                if (_expiringProducts.isNotEmpty) ...[
-                  Row(
-                    children: [
-                      const Icon(Icons.event_busy_rounded,
-                          size: 16, color: Color(0xFFDC2626)),
-                      const SizedBox(width: 6),
-                      Expanded(
-                        child: Text(
-                          PosLocalization.trParams(
-                            'Impending Expiry Items (Within 6 Months) ({count})',
-                            {'count': '${_expiringProducts.length}'},
-                            settings: widget.settings,
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                              fontWeight: FontWeight.bold,
-                              fontSize: 13,
-                              color: Color(0xFFEF4444)),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  Container(
-                    constraints: const BoxConstraints(maxHeight: 160),
-                    decoration: BoxDecoration(
-                      color: Theme.of(context).brightness == Brightness.dark
-                          ? const Color(0xFF7F1D1D).withValues(alpha: 0.25)
-                          : const Color(0xFFFEF2F2),
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(
-                        color: Theme.of(context).brightness == Brightness.dark
-                            ? const Color(0xFF991B1B)
-                            : const Color(0xFFFECACA),
-                      ),
-                    ),
-                    child: ListView.separated(
-                      shrinkWrap: true,
-                      itemCount: _expiringProducts.length,
-                      separatorBuilder: (_, __) => Divider(
-                        height: 1,
-                        color: Theme.of(context).brightness == Brightness.dark
-                            ? const Color(0xFF991B1B)
-                            : const Color(0xFFFECACA),
-                      ),
-                      itemBuilder: (context, idx) {
-                        final p = _expiringProducts[idx];
-                        return Padding(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 12, vertical: 8),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
+                              Padding(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 12, vertical: 8),
+                                child: Row(
                                   children: [
-                                    Text(
-                                      p.name,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
-                                          fontWeight: FontWeight.w600,
-                                          fontSize: 12),
-                                    ),
-                                    if (p.batchNumber != null)
-                                      Text(
-                                        PosLocalization.trParams(
-                                          'Batch: {batch}',
-                                          {'batch': '${p.batchNumber}'},
-                                          settings: widget.settings,
-                                        ),
+                                    Expanded(
+                                      child: Text(
+                                        _alertProducts[idx].name,
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
                                         style: const TextStyle(
-                                            fontSize: 10,
-                                            color: Color(0xFF64748B)),
+                                            fontWeight: FontWeight.w600,
+                                            fontSize: 12),
                                       ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Text(
+                                      PosLocalization.trParams(
+                                        '{stock} left (Alert: {alert})',
+                                        {
+                                          'stock':
+                                              '${_alertProducts[idx].stockQuantity.toInt()}',
+                                          'alert':
+                                              '${_alertProducts[idx].alertQuantity.toInt()}',
+                                        },
+                                        settings: widget.settings,
+                                      ),
+                                      style: const TextStyle(
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 12,
+                                          color: Color(0xFFDC2626)),
+                                    ),
                                   ],
                                 ),
                               ),
-                              const SizedBox(width: 8),
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                    horizontal: 6, vertical: 2),
-                                decoration: BoxDecoration(
-                                  color: Theme.of(context).colorScheme.surface,
-                                  borderRadius: BorderRadius.circular(4),
-                                  border: Border.all(
-                                      color: const Color(0xFFFCA5A5)),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                  ],
+                  if (_expiringProducts.isNotEmpty) ...[
+                    Row(
+                      children: [
+                        const Icon(Icons.event_busy_rounded,
+                            size: 16, color: Color(0xFFDC2626)),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            PosLocalization.trParams(
+                              'Impending Expiry Items (Within 6 Months) ({count})',
+                              {'count': '${_expiringProducts.length}'},
+                              settings: widget.settings,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                                fontWeight: FontWeight.bold,
+                                fontSize: 13,
+                                color: Color(0xFFEF4444)),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Container(
+                      constraints: const BoxConstraints(maxHeight: 160),
+                      decoration: BoxDecoration(
+                        color: Theme.of(context).brightness == Brightness.dark
+                            ? const Color(0xFF7F1D1D).withValues(alpha: 0.25)
+                            : const Color(0xFFFEF2F2),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(
+                          color: Theme.of(context).brightness == Brightness.dark
+                              ? const Color(0xFF991B1B)
+                              : const Color(0xFFFECACA),
+                        ),
+                      ),
+                      child: SingleChildScrollView(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            for (var idx = 0;
+                                idx < _expiringProducts.length;
+                                idx++) ...[
+                              if (idx > 0)
+                                Divider(
+                                  height: 1,
+                                  color: Theme.of(context).brightness ==
+                                          Brightness.dark
+                                      ? const Color(0xFF991B1B)
+                                      : const Color(0xFFFECACA),
                                 ),
-                                child: Text(
-                                  PosLocalization.trParams(
-                                    'Exp: {date}',
-                                    {'date': '${p.expiryDate}'},
-                                    settings: widget.settings,
-                                  ),
-                                  style: const TextStyle(
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 11,
-                                      color: Color(0xFFDC2626)),
+                              Padding(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 12, vertical: 8),
+                                child: Row(
+                                  children: [
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            _expiringProducts[idx].name,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: const TextStyle(
+                                                fontWeight: FontWeight.w600,
+                                                fontSize: 12),
+                                          ),
+                                          if (_expiringProducts[idx]
+                                                  .batchNumber !=
+                                              null)
+                                            Text(
+                                              PosLocalization.trParams(
+                                                'Batch: {batch}',
+                                                {
+                                                  'batch':
+                                                      '${_expiringProducts[idx].batchNumber}'
+                                                },
+                                                settings: widget.settings,
+                                              ),
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: const TextStyle(
+                                                  fontSize: 10,
+                                                  color: Color(0xFF64748B)),
+                                            ),
+                                        ],
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 6, vertical: 2),
+                                      decoration: BoxDecoration(
+                                        color: Theme.of(context)
+                                            .colorScheme
+                                            .surface,
+                                        borderRadius: BorderRadius.circular(4),
+                                        border: Border.all(
+                                            color: const Color(0xFFFCA5A5)),
+                                      ),
+                                      child: Text(
+                                        PosLocalization.trParams(
+                                          'Exp: {date}',
+                                          {
+                                            'date':
+                                                '${_expiringProducts[idx].expiryDate}'
+                                          },
+                                          settings: widget.settings,
+                                        ),
+                                        style: const TextStyle(
+                                            fontWeight: FontWeight.bold,
+                                            fontSize: 11,
+                                            color: Color(0xFFDC2626)),
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ),
                             ],
-                          ),
-                        );
-                      },
+                          ],
+                        ),
+                      ),
                     ),
-                  ),
+                  ],
+                  if (_alertProducts.isEmpty && _expiringProducts.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.all(20),
+                      child: Center(
+                        child: Text(PosLocalization.tr(
+                            'All inventory is optimal! No items low on stock or expiring soon.',
+                            settings: widget.settings)),
+                      ),
+                    ),
                 ],
-                if (_alertProducts.isEmpty && _expiringProducts.isEmpty)
-                  Padding(
-                    padding: const EdgeInsets.all(20),
-                    child: Center(
-                      child: Text(PosLocalization.tr(
-                          'All inventory is optimal! No items low on stock or expiring soon.',
-                          settings: widget.settings)),
-                    ),
-                  ),
-              ],
+              ),
             ),
           ),
         ),
@@ -1301,14 +1340,23 @@ class _SmartAppBarState extends State<SmartAppBar> {
                                 decoration: BoxDecoration(
                                   color: (_alertProducts.isNotEmpty ||
                                           _expiringProducts.isNotEmpty)
-                                      ? const Color(0xFFFEF2F2)
-                                      : const Color(0xFFF8FAFC),
+                                      ? (isDark
+                                          ? const Color(0xFF7F1D1D)
+                                              .withValues(alpha: 0.4)
+                                          : const Color(0xFFFEF2F2))
+                                      : (isDark
+                                          ? const Color(0xFF1E293B)
+                                          : const Color(0xFFF8FAFC)),
                                   borderRadius: BorderRadius.circular(8),
                                   border: Border.all(
                                     color: (_alertProducts.isNotEmpty ||
                                             _expiringProducts.isNotEmpty)
-                                        ? const Color(0xFFFECACA)
-                                        : const Color(0xFFE2E8F0),
+                                        ? (isDark
+                                            ? const Color(0xFF991B1B)
+                                            : const Color(0xFFFECACA))
+                                        : (isDark
+                                            ? const Color(0xFF334155)
+                                            : const Color(0xFFE2E8F0)),
                                   ),
                                 ),
                                 child: Stack(
@@ -1319,8 +1367,12 @@ class _SmartAppBarState extends State<SmartAppBar> {
                                       size: 19,
                                       color: (_alertProducts.isNotEmpty ||
                                               _expiringProducts.isNotEmpty)
-                                          ? const Color(0xFFDC2626)
-                                          : const Color(0xFF475569),
+                                          ? (isDark
+                                              ? const Color(0xFFFCA5A5)
+                                              : const Color(0xFFDC2626))
+                                          : (isDark
+                                              ? const Color(0xFF94A3B8)
+                                              : const Color(0xFF475569)),
                                     ),
                                     if (_alertProducts.isNotEmpty ||
                                         _expiringProducts.isNotEmpty)

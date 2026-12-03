@@ -141,31 +141,34 @@ class AccountingRepository extends BaseRepository {
         }
       }
 
-      // 2. Direct Customer Payments (excluding bounced/cancelled cheques)
+      // 2. Direct Customer Payments & Refunds (excluding bounced/cancelled cheques)
       final payments = await db.query(
         'contact_payments',
         where:
-            "contact_id = ? AND payment_type = ? AND LOWER(COALESCE(cheque_status, '')) NOT IN ('bounced', 'cancelled')",
-        whereArgs: [contactId, 'receive'],
+            "contact_id = ? AND payment_type IN ('receive', 'pay') AND LOWER(COALESCE(cheque_status, '')) NOT IN ('bounced', 'cancelled')",
+        whereArgs: [contactId],
         orderBy: 'date ASC, id ASC',
       );
       for (final p in payments) {
         final amt = (p['amount'] as num?)?.toDouble() ?? 0.0;
         if (amt <= 0) continue;
+        final isReceive =
+            (p['payment_type'] as String? ?? 'receive').toLowerCase() ==
+                'receive';
         final dateStr = p['date'] as String? ?? '';
         final ref = p['ref_no'] as String? ?? '';
         final note = p['note'] as String? ?? '';
         rawItems.add({
           'date': dateStr,
-          'type': 'customer_payment',
+          'type': isReceive ? 'customer_payment' : 'customer_refund',
           'refNo': ref.isNotEmpty ? ref : 'PAY-$dateStr',
           'desc':
-              'Payment received (${p['payment_method']?.toString().toUpperCase()}) ${note.isNotEmpty ? "- $note" : ""}',
+              '${isReceive ? "Payment received" : "Refund paid"} (${p['payment_method']?.toString().toUpperCase()}) ${note.isNotEmpty ? "- $note" : ""}',
           'method': p['payment_method'] ?? 'cash',
           'account':
               p['payment_method'] == 'cash' ? 'Cash Register' : 'Bank Account',
-          'debit': 0.0,
-          'credit': amt,
+          'debit': isReceive ? 0.0 : amt,
+          'credit': isReceive ? amt : 0.0,
           'id': p['id'],
         });
       }
@@ -195,7 +198,10 @@ class AccountingRepository extends BaseRepository {
           'credit': refund,
           'id': r['id'],
         });
-        if (rMethod != 'credit_note' && rMethod != 'balance_adjustment') {
+        if (rMethod != 'credit_note' &&
+            rMethod != 'debit_note' &&
+            rMethod != 'credit' &&
+            rMethod != 'balance_adjustment') {
           rawItems.add({
             'date': dateStr,
             'type': 'sale_return_refund',
@@ -242,7 +248,8 @@ class AccountingRepository extends BaseRepository {
             ? await db.query(
                 'payment_transactions',
                 where:
-                    "transaction_type = 'purchase' AND parent_id = ? AND LOWER(COALESCE(cheque_status, '')) NOT IN ('bounced', 'cancelled')",
+                    "transaction_type = 'purchase' AND parent_id = ? AND LOWER(COALESCE(cheque_status, '')) NOT IN ('bounced', 'cancelled') "
+                    "AND LOWER(COALESCE(payment_method, '')) != 'advance'",
                 whereArgs: [purchaseId],
                 orderBy: 'transaction_date ASC, id ASC',
               )
@@ -273,7 +280,9 @@ class AccountingRepository extends BaseRepository {
               'id': pt['id'],
             });
           }
-        } else if (paid > 0) {
+        } else if (paid > 0 &&
+            (p['payment_method'] as String? ?? '').trim().toLowerCase() !=
+                'advance') {
           rawItems.add({
             'date': dateStr,
             'type': 'supplier_payment',
@@ -288,31 +297,33 @@ class AccountingRepository extends BaseRepository {
         }
       }
 
-      // 2. Direct Supplier Payments (excluding bounced/cancelled cheques)
+      // 2. Direct Supplier Payments & Refunds (excluding bounced/cancelled cheques)
       final payments = await db.query(
         'contact_payments',
         where:
-            "contact_id = ? AND payment_type = ? AND LOWER(COALESCE(cheque_status, '')) NOT IN ('bounced', 'cancelled')",
-        whereArgs: [contactId, 'pay'],
+            "contact_id = ? AND payment_type IN ('pay', 'receive') AND LOWER(COALESCE(cheque_status, '')) NOT IN ('bounced', 'cancelled')",
+        whereArgs: [contactId],
         orderBy: 'date ASC, id ASC',
       );
       for (final p in payments) {
         final amt = (p['amount'] as num?)?.toDouble() ?? 0.0;
         if (amt <= 0) continue;
+        final isPay =
+            (p['payment_type'] as String? ?? 'pay').toLowerCase() == 'pay';
         final dateStr = p['date'] as String? ?? '';
         final ref = p['ref_no'] as String? ?? '';
         final note = p['note'] as String? ?? '';
         rawItems.add({
           'date': dateStr,
-          'type': 'supplier_payment',
+          'type': isPay ? 'supplier_payment' : 'supplier_refund',
           'refNo': ref.isNotEmpty ? ref : 'PAY-$dateStr',
           'desc':
-              'Vendor Payment (${p['payment_method']?.toString().toUpperCase()}) ${note.isNotEmpty ? "- $note" : ""}',
+              '${isPay ? "Vendor Payment" : "Vendor Refund Received"} (${p['payment_method']?.toString().toUpperCase()}) ${note.isNotEmpty ? "- $note" : ""}',
           'method': p['payment_method'] ?? 'cash',
           'account':
               p['payment_method'] == 'cash' ? 'Cash Register' : 'Bank Account',
-          'debit': amt,
-          'credit': 0.0,
+          'debit': isPay ? amt : 0.0,
+          'credit': isPay ? 0.0 : amt,
           'id': p['id'],
         });
       }
@@ -343,7 +354,10 @@ class AccountingRepository extends BaseRepository {
           'credit': 0.0,
           'id': r['id'],
         });
-        if (rMethod != 'credit_note' && rMethod != 'balance_adjustment') {
+        if (rMethod != 'credit_note' &&
+            rMethod != 'debit_note' &&
+            rMethod != 'credit' &&
+            rMethod != 'balance_adjustment') {
           rawItems.add({
             'date': dateStr,
             'type': 'purchase_return_refund',
@@ -365,6 +379,15 @@ class AccountingRepository extends BaseRepository {
       final dbStr = (b['date'] as String).replaceFirst(' ', 'T');
       return da.compareTo(dbStr);
     });
+
+    final effectiveEndDate = (endDate != null &&
+            endDate.hour == 0 &&
+            endDate.minute == 0 &&
+            endDate.second == 0 &&
+            endDate.millisecond == 0 &&
+            endDate.microsecond == 0)
+        ? DateTime(endDate.year, endDate.month, endDate.day, 23, 59, 59, 999)
+        : endDate;
 
     double openingBalance = contact.openingBalance;
     final List<LedgerEntry> periodEntries = [];
@@ -389,9 +412,9 @@ class AccountingRepository extends BaseRepository {
           itemDate.isBefore(startDate)) {
         openingBalance =
             double.parse((openingBalance + delta).toStringAsFixed(2));
-      } else if (endDate != null &&
+      } else if (effectiveEndDate != null &&
           itemDate != null &&
-          itemDate.isAfter(endDate)) {
+          itemDate.isAfter(effectiveEndDate)) {
         // after period
       } else {
         if (periodEntries.isEmpty) {
@@ -694,13 +717,22 @@ class AccountingRepository extends BaseRepository {
       final cr = Money.round2(item['credit'] as double);
       final delta = Money.round2(dr - cr);
 
+      final effectiveEndDate = (endDate != null &&
+              endDate.hour == 0 &&
+              endDate.minute == 0 &&
+              endDate.second == 0 &&
+              endDate.millisecond == 0 &&
+              endDate.microsecond == 0)
+          ? DateTime(endDate.year, endDate.month, endDate.day, 23, 59, 59, 999)
+          : endDate;
+
       if (startDate != null &&
           itemDate != null &&
           itemDate.isBefore(startDate)) {
         openingBalance = Money.round2(openingBalance + delta);
-      } else if (endDate != null &&
+      } else if (effectiveEndDate != null &&
           itemDate != null &&
-          itemDate.isAfter(endDate)) {
+          itemDate.isAfter(effectiveEndDate)) {
         // after period
       } else {
         if (periodEntries.isEmpty) {
@@ -845,7 +877,7 @@ class AccountingRepository extends BaseRepository {
       final shrinkRows = await db.rawQuery(
         "SELECT COALESCE(SUM(MAX(0, total_amount - COALESCE(recovered_amount, 0))), 0.0) as net_loss "
         "FROM stock_adjustments "
-        "WHERE LOWER(COALESCE(adjustment_type, 'normal')) NOT IN ('increase', 'damaged_return_quarantine') "
+        "WHERE LOWER(COALESCE(adjustment_type, 'normal')) NOT IN ('increase', 'addition', 'damaged_return_quarantine') "
         "AND COALESCE(location_name, '') != 'Damaged Stock Quarantine' "
         "AND COALESCE(ref_no, '') NOT LIKE 'ADJ-EDIT-%'",
       );

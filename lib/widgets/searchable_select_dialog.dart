@@ -917,11 +917,21 @@ class _SearchableDropdownFieldState<T>
                                               alpha: 0.35)),
                                       itemBuilder: (_, idx) {
                                         final item = filtered[idx];
+                                        final exactSelectedInList =
+                                            widget.selectedItem != null &&
+                                                filtered.contains(
+                                                    widget.selectedItem);
                                         final isSel = widget.selectedItem !=
                                                 null &&
-                                            widget.labelBuilder(
-                                                    widget.selectedItem as T) ==
-                                                widget.labelBuilder(item);
+                                            (exactSelectedInList
+                                                ? widget.selectedItem == item
+                                                : (widget.selectedItem ==
+                                                        item ||
+                                                    widget.labelBuilder(
+                                                            widget.selectedItem
+                                                                as T) ==
+                                                        widget.labelBuilder(
+                                                            item)));
                                         final sub =
                                             widget.subtitleBuilder?.call(item);
                                         return InkWell(

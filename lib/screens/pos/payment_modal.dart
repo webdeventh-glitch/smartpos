@@ -335,11 +335,13 @@ class _PaymentModalState extends State<PaymentModal> {
                               );
                             }
                           } else {
-                            setDialogState(() {
-                              isAuthenticating = false;
-                              localError =
-                                  'Invalid credentials! Supervisor authorization denied.';
-                            });
+                            if (ctx.mounted) {
+                              setDialogState(() {
+                                isAuthenticating = false;
+                                localError =
+                                    'Invalid credentials! Supervisor authorization denied.';
+                              });
+                            }
                           }
                         },
                   child: isAuthenticating

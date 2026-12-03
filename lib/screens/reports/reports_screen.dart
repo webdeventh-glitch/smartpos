@@ -493,7 +493,12 @@ class _ReportsScreenState extends State<ReportsScreen>
             children: [
               const Icon(Icons.warning_amber_rounded, color: Colors.red),
               const SizedBox(width: 8),
-              Text('Low Stock Inventory (${_lowStock.length} Items)'),
+              Expanded(
+                child: Text(
+                  'Low Stock Inventory (${_lowStock.length} Items)',
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
             ],
           ),
           content: SizedBox(
@@ -1137,22 +1142,27 @@ class _ReportsScreenState extends State<ReportsScreen>
                       color: Color(0xFF7C3AED), size: 24),
                 ),
                 const SizedBox(width: 12),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'AI Business Intelligence & Advisory',
-                      style: TextStyle(
-                        fontWeight: FontWeight.bold,
-                        fontSize: 18,
-                        color: isDark ? Colors.white : const Color(0xFF0F172A),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'AI Business Intelligence & Advisory',
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 18,
+                          color:
+                              isDark ? Colors.white : const Color(0xFF0F172A),
+                        ),
                       ),
-                    ),
-                    const Text(
-                      'Powered by Google Gemini / OpenAI - Executive Analysis in Roman Urdu',
-                      style: TextStyle(fontSize: 12, color: Colors.grey),
-                    ),
-                  ],
+                      const Text(
+                        'Powered by Google Gemini / OpenAI - Executive Analysis in Roman Urdu',
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 12, color: Colors.grey),
+                      ),
+                    ],
+                  ),
                 ),
               ],
             ),
@@ -2736,8 +2746,14 @@ class _ReportsScreenState extends State<ReportsScreen>
                                         fontSize: 10,
                                         fontWeight: FontWeight.bold,
                                         color: status == 'open'
-                                            ? const Color(0xFF047857)
-                                            : const Color(0xFF475569),
+                                            ? (Theme.of(context).brightness ==
+                                                    Brightness.dark
+                                                ? const Color(0xFF34D399)
+                                                : const Color(0xFF047857))
+                                            : (Theme.of(context).brightness ==
+                                                    Brightness.dark
+                                                ? const Color(0xFFCBD5E1)
+                                                : const Color(0xFF475569)),
                                       ),
                                     ),
                                   ),
@@ -2752,15 +2768,21 @@ class _ReportsScreenState extends State<ReportsScreen>
                                 DataCell(Text(
                                     CurrencyFormatter.exact((cash).toDouble(),
                                         currency: cur),
-                                    style: const TextStyle(
-                                        color: Color(0xFF047857),
+                                    style: TextStyle(
+                                        color: Theme.of(context).brightness ==
+                                                Brightness.dark
+                                            ? const Color(0xFF34D399)
+                                            : const Color(0xFF047857),
                                         fontWeight: FontWeight.bold))),
                                 DataCell(Text(
                                     CurrencyFormatter.exact(
                                         ((card + other)).toDouble(),
                                         currency: cur),
-                                    style: const TextStyle(
-                                        color: Color(0xFF1E40AF)))),
+                                    style: TextStyle(
+                                        color: Theme.of(context).brightness ==
+                                                Brightness.dark
+                                            ? const Color(0xFF60A5FA)
+                                            : const Color(0xFF1E40AF)))),
                                 DataCell(Text(
                                     CurrencyFormatter.exact(
                                         (totalSales).toDouble(),
@@ -3162,8 +3184,12 @@ class _ReportsScreenState extends State<ReportsScreen>
                                 style: TextStyle(
                                     fontWeight: FontWeight.w900,
                                     color: (days != null && days <= 30)
-                                        ? const Color(0xFFDC2626)
-                                        : const Color(0xFF0F172A)),
+                                        ? (isDark
+                                            ? const Color(0xFFF87171)
+                                            : const Color(0xFFDC2626))
+                                        : (isDark
+                                            ? Colors.white
+                                            : const Color(0xFF0F172A))),
                               )),
                               DataCell(
                                 IconButton(
@@ -3655,9 +3681,13 @@ class _ReportsScreenState extends State<ReportsScreen>
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                const Text('Operating Expenses by Category',
-                    style:
-                        TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
+                const Expanded(
+                  child: Text('Operating Expenses by Category',
+                      overflow: TextOverflow.ellipsis,
+                      style:
+                          TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
+                ),
+                const SizedBox(width: 12),
                 Text(
                     'Total Expenses: ${CurrencyFormatter.exact((totalExpenses).toDouble(), currency: cur)}',
                     style: const TextStyle(

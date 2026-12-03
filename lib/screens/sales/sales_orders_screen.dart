@@ -756,7 +756,7 @@ class _SalesOrdersScreenState extends State<SalesOrdersScreen> {
                           }
                           await _load();
                         } catch (e) {
-                          setDlg(() => converting = false);
+                          if (ctx.mounted) setDlg(() => converting = false);
                           if (mounted) {
                             AppToast.of(context).showSnackBar(
                               SnackBar(
@@ -832,61 +832,77 @@ class _SalesOrdersScreenState extends State<SalesOrdersScreen> {
               ],
             ),
             const SizedBox(height: 16),
-            Row(
-              children: [
-                _kpiCard('Pending Orders', '${_summary['count'] ?? 0}',
-                    const Color(0xFF4F46E5), cardBg, borderColor),
-                const SizedBox(width: 12),
-                _kpiCard(
-                  'Pending Order Value',
-                  CurrencyFormatter.exact(
-                      (((_summary['totalAmount'] as num?)?.toDouble() ?? 0.0))
-                          .toDouble(),
-                      currency: cur),
-                  const Color(0xFFF59E0B),
-                  cardBg,
-                  borderColor,
-                ),
-                const Spacer(),
-                for (final st in const [
-                  ('all', 'All'),
-                  ('ordered', 'Ordered'),
-                  ('partial', 'Partial'),
-                  ('completed', 'Completed'),
-                ])
-                  Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: ChoiceChip(
-                      label: Text(st.$2),
-                      selected: _orderStatusFilter == st.$1,
-                      onSelected: (_) {
-                        setState(() {
-                          _orderStatusFilter = st.$1;
-                          _currentPage = 1;
-                        });
-                        _load();
-                      },
-                    ),
+            SizedBox(
+              width: double.infinity,
+              child: Wrap(
+                spacing: 12,
+                runSpacing: 12,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                alignment: WrapAlignment.spaceBetween,
+                children: [
+                  Wrap(
+                    spacing: 12,
+                    runSpacing: 10,
+                    children: [
+                      _kpiCard('Pending Orders', '${_summary['count'] ?? 0}',
+                          const Color(0xFF4F46E5), cardBg, borderColor),
+                      _kpiCard(
+                        'Pending Order Value',
+                        CurrencyFormatter.exact(
+                            (((_summary['totalAmount'] as num?)?.toDouble() ??
+                                    0.0))
+                                .toDouble(),
+                            currency: cur),
+                        const Color(0xFFF59E0B),
+                        cardBg,
+                        borderColor,
+                      ),
+                    ],
                   ),
-                SizedBox(
-                  width: 240,
-                  child: TextField(
-                    controller: _searchCtrl,
-                    decoration: InputDecoration(
-                      hintText:
-                          PosLocalization.tr('Search order # or customer...'),
-                      prefixIcon: const Icon(Icons.search, size: 18),
-                      isDense: true,
-                      border: const OutlineInputBorder(),
-                    ),
-                    onChanged: (v) {
-                      _search = v;
-                      _currentPage = 1;
-                      _load();
-                    },
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      for (final st in const [
+                        ('all', 'All'),
+                        ('ordered', 'Ordered'),
+                        ('partial', 'Partial'),
+                        ('completed', 'Completed'),
+                      ])
+                        ChoiceChip(
+                          label: Text(st.$2),
+                          selected: _orderStatusFilter == st.$1,
+                          onSelected: (_) {
+                            setState(() {
+                              _orderStatusFilter = st.$1;
+                              _currentPage = 1;
+                            });
+                            _load();
+                          },
+                        ),
+                      SizedBox(
+                        width: 240,
+                        child: TextField(
+                          controller: _searchCtrl,
+                          decoration: InputDecoration(
+                            hintText: PosLocalization.tr(
+                                'Search order # or customer...'),
+                            prefixIcon: const Icon(Icons.search, size: 18),
+                            isDense: true,
+                            border: const OutlineInputBorder(),
+                          ),
+                          onChanged: (v) {
+                            _search = v;
+                            _currentPage = 1;
+                            _load();
+                          },
+                        ),
+                      ),
+                    ],
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
             const SizedBox(height: 16),
             Expanded(

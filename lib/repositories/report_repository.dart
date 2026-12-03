@@ -250,7 +250,7 @@ class ReportRepository extends BaseRepository {
     try {
       final args = <dynamic>[];
       var whereClause =
-          " WHERE LOWER(COALESCE(adjustment_type, 'normal')) != 'increase' "
+          " WHERE LOWER(COALESCE(adjustment_type, 'normal')) NOT IN ('increase', 'addition') "
           "AND COALESCE(location_name, '') != 'Damaged Stock Quarantine' "
           "AND COALESCE(ref_no, '') NOT LIKE 'ADJ-EDIT-%'";
       if (startDay != null && endDay != null) {

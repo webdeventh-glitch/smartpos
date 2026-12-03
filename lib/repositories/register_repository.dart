@@ -284,7 +284,7 @@ class RegisterRepository extends BaseRepository {
           }
           final nextBal = normalizedType == 'cash_in'
               ? Money.round2(curBal + cleanAmt)
-              : Money.round2((curBal - cleanAmt).clamp(0.0, double.infinity));
+              : Money.round2(curBal - cleanAmt);
           await txn.update(
             'payment_accounts',
             {

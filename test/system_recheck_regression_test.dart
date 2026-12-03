@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:desktop_starter/models/models.dart';
+import 'package:desktop_starter/providers/cart_provider.dart';
 import 'package:desktop_starter/screens/finance/cheque_management_screen.dart';
 import 'package:desktop_starter/screens/pos/pos_terminal_screen.dart';
 import 'package:desktop_starter/screens/settings/settings_screen.dart';
@@ -17,6 +18,7 @@ import 'package:desktop_starter/services/theme_service.dart';
 import 'package:desktop_starter/services/windows_credential_store.dart';
 import 'package:desktop_starter/services/print_service.dart';
 import 'package:desktop_starter/widgets/app_toast.dart';
+import 'package:desktop_starter/widgets/smart_app_bar.dart';
 import 'package:desktop_starter/widgets/universal_print_preview_dialog.dart';
 
 void main() {
@@ -409,6 +411,347 @@ void main() {
 
     expect(find.textContaining('Logni Himo10x A Grade 750W'), findsOneWidget);
     expect(find.textContaining('PRD-5763'), findsOneWidget);
+  });
+
+  testWidgets(
+      'SmartAppBar inventory alerts dialog opens cleanly when low-stock and expiring items exist',
+      (tester) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final errors = <FlutterErrorDetails>[];
+    final prevOnError = FlutterError.onError;
+    FlutterError.onError = (d) => errors.add(d);
+    addTearDown(() => FlutterError.onError = prevOnError);
+
+    await tester.runAsync(() async {
+      final soon = DateTime.now().add(const Duration(days: 20));
+      final expStr =
+          '${soon.year}-${soon.month.toString().padLeft(2, '0')}-${soon.day.toString().padLeft(2, '0')}';
+      await db.addProduct(
+        Product(
+          name: 'Low Stock Widget',
+          sku: 'LS-100',
+          barcode: 'LS-100',
+          purchasePrice: 50,
+          sellingPrice: 80,
+          stockQuantity: 1,
+          alertQuantity: 5,
+        ),
+      );
+      await db.addProduct(
+        Product(
+          name: 'Expiring Tablet',
+          sku: 'EXP-200',
+          barcode: 'EXP-200',
+          purchasePrice: 100,
+          sellingPrice: 150,
+          stockQuantity: 10,
+          alertQuantity: 2,
+          expiryDate: expStr,
+        ),
+      );
+    });
+
+    final settings = BusinessSettings(
+      businessName: 'Alert Bell Test',
+      currencySymbol: 'Rs',
+      isConfigured: true,
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          appBar: SmartAppBar(
+            onOpenPos: () {},
+            onOpenRegisterDetails: () {},
+            onToggleSidebar: () {},
+            settings: settings,
+          ),
+          body: const SizedBox.shrink(),
+        ),
+      ),
+    );
+    await tester.runAsync(() async {
+      await Future<void>.delayed(const Duration(milliseconds: 250));
+    });
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byIcon(Icons.notifications_active_outlined));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Low Stock Widget'), findsOneWidget);
+    expect(find.text('Expiring Tablet'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    expect(errors, isEmpty);
+  });
+
+  test(
+      'settlePurchasePayment rejects zero-advance ordered PO and deletePurchase restores cleared cheque alongside cash',
+      () async {
+    final supId = await db.addContact(
+      Contact(
+        type: 'supplier',
+        name: 'Solar Supplier',
+        phone: '03001112233',
+        balance: 0.0,
+      ),
+    );
+    final bankId = await db.addPaymentAccount(
+      PaymentAccount(
+        name: 'HBL Business',
+        accountNumber: '1234',
+        accountType: 'bank',
+        openingBalance: 10000.0,
+        currentBalance: 10000.0,
+      ),
+    );
+    final cashId = await db.addPaymentAccount(
+      PaymentAccount(
+        name: 'Petty Cash Safe',
+        accountNumber: 'C-01',
+        accountType: 'cash',
+        openingBalance: 5000.0,
+        currentBalance: 5000.0,
+      ),
+    );
+    final prodId = await db.addProduct(
+      Product(
+        name: 'Solar Cable',
+        sku: 'CAB-10',
+        barcode: 'CAB-10',
+        purchasePrice: 100,
+        sellingPrice: 140,
+        stockQuantity: 10,
+      ),
+    );
+
+    final orderedId = await db.createPurchase(
+      purchase: Purchase(
+        refNo: 'PO-ADV-01',
+        supplierId: supId,
+        supplierName: 'Solar Supplier',
+        totalAmount: 500.0,
+        paidAmount: 0.0,
+        status: 'ordered',
+        paymentStatus: 'due',
+        createdAt: '2026-12-03 08:00:00',
+        purchaseDate: '2026-12-03 08:00:00',
+        paymentMethod: 'cash',
+      ),
+      items: [
+        {
+          'product_id': prodId,
+          'product_name': 'Solar Cable',
+          'quantity': 5.0,
+          'purchase_price': 100.0,
+        }
+      ],
+    );
+
+    // Must throw when supplier has zero advance balance
+    await expectLater(
+      () => db.settlePurchasePayment(
+        purchaseId: orderedId,
+        amountPaid: 500.0,
+        paymentMethod: 'advance',
+      ),
+      throwsA(isA<StateError>()),
+    );
+    expect((await db.getContactById(supId))!.balance, closeTo(0.0, 0.01));
+
+    // Create received purchase with 200 cash + 300 cleared cheque
+    final purId = await db.createPurchase(
+      purchase: Purchase(
+        refNo: 'PUR-MIX-02',
+        supplierId: supId,
+        supplierName: 'Solar Supplier',
+        totalAmount: 500.0,
+        paidAmount: 200.0,
+        status: 'received',
+        paymentStatus: 'partial',
+        createdAt: '2026-12-03 09:00:00',
+        purchaseDate: '2026-12-03 09:00:00',
+        paymentMethod: 'cash',
+        paymentAccountId: cashId,
+      ),
+      items: [
+        {
+          'product_id': prodId,
+          'product_name': 'Solar Cable',
+          'quantity': 5.0,
+          'purchase_price': 100.0,
+        }
+      ],
+    );
+    await db.settlePurchasePayment(
+      purchaseId: purId,
+      amountPaid: 300.0,
+      paymentMethod: 'cheque',
+      paymentAccountId: bankId,
+      chequeNumber: 'CHQ-900',
+      bankName: 'HBL Business',
+    );
+    final purTxns = await db.getPurchasePaymentTransactions(purId);
+    final chqTxn = purTxns.firstWhere((t) => t.paymentMethod == 'cheque');
+    await db.updateChequeStatus(
+      transactionId: chqTxn.id!,
+      newStatus: 'cleared',
+    );
+
+    expect(
+        (await db.getPaymentAccounts())
+            .firstWhere((a) => a.id == cashId)
+            .currentBalance,
+        closeTo(4800.0, 0.01));
+    expect(
+        (await db.getPaymentAccounts())
+            .firstWhere((a) => a.id == bankId)
+            .currentBalance,
+        closeTo(9700.0, 0.01));
+
+    await db.deletePurchase(purId);
+
+    // Both cash AND cleared cheque balances must be restored
+    expect(
+        (await db.getPaymentAccounts())
+            .firstWhere((a) => a.id == cashId)
+            .currentBalance,
+        closeTo(5000.0, 0.01));
+    expect(
+        (await db.getPaymentAccounts())
+            .firstWhere((a) => a.id == bankId)
+            .currentBalance,
+        closeTo(10000.0, 0.01));
+    expect((await db.getContactById(supId))!.balance, closeTo(0.0, 0.01));
+  });
+
+  test(
+      'getContactLedger reconciles supplier debit_note purchase returns, refunds, and same-day endDate',
+      () async {
+    final supId = await db.addContact(
+      Contact(
+        type: 'supplier',
+        name: 'Ledger Vendor',
+        phone: '03009998877',
+        balance: 0.0,
+      ),
+    );
+    final prodId = await db.addProduct(
+      Product(
+        name: 'Breaker 32A',
+        sku: 'BRK-32',
+        barcode: 'BRK-32',
+        purchasePrice: 200,
+        sellingPrice: 280,
+        stockQuantity: 10,
+      ),
+    );
+    await db.addPaymentAccount(
+      PaymentAccount(
+        name: 'Bank Ops',
+        accountNumber: '999',
+        accountType: 'bank',
+        openingBalance: 10000.0,
+        currentBalance: 10000.0,
+      ),
+    );
+
+    await db.createPurchase(
+      purchase: Purchase(
+        refNo: 'PUR-LED-1',
+        supplierId: supId,
+        supplierName: 'Ledger Vendor',
+        totalAmount: 1000.0,
+        paidAmount: 0.0,
+        status: 'received',
+        paymentStatus: 'due',
+        createdAt: '2026-12-03T14:00:00',
+        purchaseDate: '2026-12-03T14:00:00',
+        paymentMethod: 'cash',
+      ),
+      items: [
+        {
+          'product_id': prodId,
+          'product_name': 'Breaker 32A',
+          'quantity': 5.0,
+          'purchase_price': 200.0,
+        }
+      ],
+    );
+
+    await db.addPurchaseReturn(
+      PurchaseReturn(
+        returnNo: 'PRET-1',
+        purchaseRef: 'PUR-LED-1',
+        supplierId: supId,
+        supplierName: 'Ledger Vendor',
+        totalAmount: 400.0,
+        refundAmount: 400.0,
+        refundMethod: 'debit_note',
+        date: '2026-12-03T15:30:00',
+        items: [
+          PurchaseReturnItem(
+            returnId: 0,
+            productId: prodId,
+            productName: 'Breaker 32A',
+            quantity: 2.0,
+            unitPrice: 200.0,
+            subtotal: 400.0,
+          ),
+        ],
+      ),
+    );
+
+    // Date-only endDate at midnight must include afternoon entries on 2026-12-03
+    final ledger = await db.getContactLedger(
+      contactId: supId,
+      contactType: 'supplier',
+      endDate: DateTime(2026, 12, 3),
+    );
+    final entries = ledger['entries'] as List<LedgerEntry>;
+    expect(entries.length, 2);
+    expect((ledger['closingBalance'] as num).toDouble(), closeTo(600.0, 0.01));
+    final sup = await db.getContactById(supId);
+    expect(sup!.balance, closeTo(600.0, 0.01));
+  });
+
+  test(
+      'CartNotifier clears sticky taxInclusive on disable and recalculates TaxGroup after loadFromSaved',
+      () {
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+
+    final prod = Product(
+      id: 1,
+      name: 'Panel 550W',
+      sku: 'PNL-550',
+      barcode: 'PNL-550',
+      purchasePrice: 80,
+      sellingPrice: 100,
+      stockQuantity: 10,
+    );
+    final notifier = container.read(cartProvider.notifier);
+    notifier.addProduct(prod, quantity: 1);
+    notifier.setTaxInclusive(true);
+    expect(container.read(cartProvider).items.first.taxInclusive, isTrue);
+
+    notifier.setTaxInclusive(false);
+    expect(container.read(cartProvider).items.first.taxInclusive, isFalse);
+
+    final rate = TaxRate(id: 1, name: 'GST', amount: 17.0);
+    const group = TaxGroup(id: 10, name: 'Standard GST', subTaxIds: [1]);
+    notifier.loadFromSaved(
+      items: [CartItem(product: prod, quantity: 1, unitPrice: 100)],
+      selectedTaxGroup: group,
+      availableTaxRates: [rate],
+    );
+    expect(container.read(cartProvider).orderTax, closeTo(17.0, 0.01));
+
+    notifier.addProduct(prod, quantity: 1);
+    expect(container.read(cartProvider).orderTax, closeTo(34.0, 0.01));
   });
 }
 

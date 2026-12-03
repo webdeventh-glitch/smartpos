@@ -336,7 +336,9 @@ class _SalesListScreenState extends State<SalesListScreen> {
                           );
                         }
                       } catch (e) {
-                        setDlgState(() => isConverting = false);
+                        if (ctx.mounted) {
+                          setDlgState(() => isConverting = false);
+                        }
                         if (mounted) {
                           messenger.showSnackBar(
                             SnackBar(

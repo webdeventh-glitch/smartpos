@@ -278,8 +278,9 @@ class CartNotifier extends Notifier<CartState> {
     int allocatedTaxPaisa = 0;
     final positiveIndices = <int>[];
     for (int i = 0; i < clonedItems.length; i++) {
-      clonedItems[i].taxInclusive =
-          prepared.isTaxInclusive || clonedItems[i].taxInclusive;
+      if (prepared.isTaxInclusive) {
+        clonedItems[i].taxInclusive = true;
+      }
       if (clonedItems[i].quantity > 0 && posSubPaisa > 0 && orderTaxPaisa > 0) {
         positiveIndices.add(i);
       } else {
@@ -648,7 +649,15 @@ class CartNotifier extends Notifier<CartState> {
   /// Switches between Tax-Exclusive (`false`, tax added on top) and
   /// Tax-Inclusive (`true`, tax extracted from item prices) billing modes.
   void setTaxInclusive(bool enabled) {
-    _commit(state.copyWith(isTaxInclusive: enabled), recomputeTax: true);
+    final updated = state.items.map((e) {
+      final c = e.clone();
+      c.taxInclusive = enabled;
+      return c;
+    }).toList();
+    _commit(
+      state.copyWith(items: updated, isTaxInclusive: enabled),
+      recomputeTax: true,
+    );
   }
 
   void toggleWholesaleMode() {
@@ -746,8 +755,12 @@ class CartNotifier extends Notifier<CartState> {
     bool? isTaxInclusive,
     CustomerGroup? activeCustomerGroup,
     TaxGroup? selectedTaxGroup,
+    List<TaxRate>? availableTaxRates,
     Map<String, double> taxBreakdown = const {},
   }) {
+    if (availableTaxRates != null) {
+      _cachedTaxRates = List<TaxRate>.unmodifiable(availableTaxRates);
+    }
     _commit(
       CartState(
         items: items.map((e) => e.clone()).toList(),

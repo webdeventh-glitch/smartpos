@@ -238,8 +238,13 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
         whereArgs: [purchaseId],
       );
 
-      // Deduct paid installment from supplier's payable ledger
-      if (purchase.supplierId != null) {
+      // Deduct paid installment from supplier's payable ledger only if goods were
+      // already billed into supplier khata (`received` / `partial`). For pending/ordered
+      // POs, cash/bank prepayment is tracked cleanly without corrupting supplier balance
+      // or fabricating artificial `'advance'` credit.
+      final statusLower = purchase.status.trim().toLowerCase();
+      final isReceived = statusLower == 'received' || statusLower == 'partial';
+      if (isReceived && purchase.supplierId != null) {
         await txn.rawUpdate(
           'UPDATE contacts SET balance = balance - ? WHERE id = ?',
           [amountPaid, purchase.supplierId],
@@ -335,7 +340,8 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
       // Check new total paid won't exceed purchase total
       final otherPaidRows = await txn.rawQuery(
         "SELECT COALESCE(SUM(amount), 0.0) as s FROM payment_transactions "
-        "WHERE transaction_type = 'purchase' AND parent_id = ? AND id != ?",
+        "WHERE transaction_type = 'purchase' AND parent_id = ? AND id != ? "
+        "AND LOWER(COALESCE(cheque_status, '')) NOT IN ('bounced', 'cancelled')",
         [purchaseId, paymentTransactionId],
       );
       final otherPaid = (otherPaidRows.first['s'] as num?)?.toDouble() ?? 0.0;
@@ -380,11 +386,15 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
 
       final wasReceived = purchase.status.trim().toLowerCase() == 'received' ||
           purchase.status.trim().toLowerCase() == 'partial';
+      final oldWasBounced =
+          oldChqStatus == 'bounced' || oldChqStatus == 'cancelled';
       if (wasReceived && purchase.supplierId != null) {
-        // Restore old paid amount to supplier payable, then subtract new amount
+        // Restore old paid amount to supplier payable (unless a bounced/cancelled
+        // cheque already restored it), then subtract new amount.
+        final restoreOld = oldWasBounced ? 0.0 : oldAmt;
         await txn.rawUpdate(
           'UPDATE contacts SET balance = balance + ? - ? WHERE id = ?',
-          [oldAmt, Money.round2(amountPaid), purchase.supplierId],
+          [restoreOld, Money.round2(amountPaid), purchase.supplierId],
         );
       }
 
@@ -498,7 +508,12 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
 
       final wasReceived = purchase.status.trim().toLowerCase() == 'received' ||
           purchase.status.trim().toLowerCase() == 'partial';
-      if (wasReceived && purchase.supplierId != null && ptAmt > 0) {
+      final wasBouncedOrCancelled =
+          chqStatus == 'bounced' || chqStatus == 'cancelled';
+      if (wasReceived &&
+          purchase.supplierId != null &&
+          ptAmt > 0 &&
+          !wasBouncedOrCancelled) {
         await txn.rawUpdate(
           'UPDATE contacts SET balance = balance + ? WHERE id = ?',
           [ptAmt, purchase.supplierId],
@@ -507,7 +522,8 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
 
       final remRows = await txn.rawQuery(
         "SELECT COALESCE(SUM(amount), 0.0) as s FROM payment_transactions "
-        "WHERE transaction_type = 'purchase' AND parent_id = ?",
+        "WHERE transaction_type = 'purchase' AND parent_id = ? "
+        "AND LOWER(COALESCE(cheque_status, '')) NOT IN ('bounced', 'cancelled')",
         [purchaseId],
       );
       final newPaid =
@@ -540,7 +556,18 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
     final purchaseId = purchase.id;
     if (purchaseId == null) return;
 
-    // 1. Reverse all account_transactions linked to this purchase
+    // 1. Capture which installment payment_transactions have backing account_transactions,
+    // then reverse all active account_transactions linked to this purchase.
+    final atPtRows = await txn.rawQuery(
+      "SELECT DISTINCT transaction_payment_id FROM account_transactions "
+      "WHERE deleted_at IS NULL AND transaction_id = ? AND LOWER(sub_type) = 'purchase' "
+      "AND transaction_payment_id IS NOT NULL",
+      [purchaseId],
+    );
+    final ledgerPtIds = atPtRows
+        .map((r) => (r['transaction_payment_id'] as num?)?.toInt())
+        .whereType<int>()
+        .toSet();
     final reversedFromLedger = await reverseAccountTransactionsInTxn(
       txn,
       subType: 'purchase',
@@ -554,6 +581,7 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
     );
     if (txns.isNotEmpty) {
       for (final pt in txns) {
+        final ptId = (pt['id'] as num?)?.toInt();
         final ptAmt = (pt['amount'] as num?)?.toDouble() ?? 0.0;
         if (Money.lte(ptAmt, 0.0)) continue;
         final ptMethod =
@@ -567,7 +595,12 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
           }
           continue;
         }
-        if (reversedFromLedger) continue;
+        // Only skip fallback reversal if this exact installment was already
+        // reversed via `account_transactions` (or legacy rows without link IDs).
+        if ((ptId != null && ledgerPtIds.contains(ptId)) ||
+            (ledgerPtIds.isEmpty && reversedFromLedger)) {
+          continue;
+        }
         final chqStatus = (pt['cheque_status'] as String? ?? '').toLowerCase();
         if (chqStatus == 'pending' ||
             chqStatus == 'bounced' ||
@@ -675,6 +708,44 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
     return purchaseId;
   }
 
+  /// Reverts a received line item's Weighted Average Cost (AVCO) contribution
+  /// prior to deducting its stock on purchase edit, delete, or status un-receive.
+  Future<void> _revertAvcoContributionInTxn(
+    DatabaseExecutor txn, {
+    required int productId,
+    int? variationId,
+    required double paidBaseQty,
+    required double stockDelta,
+    required double? rawUnitCost,
+    required double safeMult,
+  }) async {
+    if (rawUnitCost == null || rawUnitCost <= 0) return;
+    final table = variationId != null ? 'variations' : 'products';
+    final keyId = variationId ?? productId;
+    final curRows = await txn.query(
+      table,
+      columns: ['stock_quantity', 'purchase_price'],
+      where: 'id = ?',
+      whereArgs: [keyId],
+      limit: 1,
+    );
+    if (curRows.isEmpty) return;
+    final curQty = (curRows.first['stock_quantity'] as num?)?.toDouble() ?? 0.0;
+    final curAvg = (curRows.first['purchase_price'] as num?)?.toDouble() ?? 0.0;
+    final remQty = curQty - stockDelta;
+    if (remQty > 0.0001) {
+      final oldLineCost = paidBaseQty * (rawUnitCost / safeMult);
+      final prevVal = (curQty * curAvg) - oldLineCost;
+      if (prevVal > 0) {
+        final revertedAvg = double.parse((prevVal / remQty).toStringAsFixed(2));
+        await txn.rawUpdate(
+          'UPDATE $table SET purchase_price = ? WHERE id = ?',
+          [revertedAvg, keyId],
+        );
+      }
+    }
+  }
+
   /// Atomically updates an existing purchase: reverses its prior stock/balance/payment
   /// effects inside the transaction, writes the updated purchase row, and applies
   /// the new item quantities, costs, supplier balance, and payment effects.
@@ -743,38 +814,16 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
               (item['unit_cost'] as num?)?.toDouble();
           if (productId != null && stockDelta > 0) {
             affectedProductIds.add(productId);
-            if (useAvco && rawUnitCost != null && rawUnitCost > 0) {
-              // Revert this purchase's AVCO contribution prior to stock removal
-              final table = variationId != null ? 'variations' : 'products';
-              final keyId = variationId ?? productId;
-              final curRows = await txn.query(
-                table,
-                columns: ['stock_quantity', 'purchase_price'],
-                where: 'id = ?',
-                whereArgs: [keyId],
-                limit: 1,
+            if (useAvco) {
+              await _revertAvcoContributionInTxn(
+                txn,
+                productId: productId,
+                variationId: variationId,
+                paidBaseQty: paidBaseQty,
+                stockDelta: stockDelta,
+                rawUnitCost: rawUnitCost,
+                safeMult: safeMult,
               );
-              if (curRows.isNotEmpty) {
-                final curQty =
-                    (curRows.first['stock_quantity'] as num?)?.toDouble() ??
-                        0.0;
-                final curAvg =
-                    (curRows.first['purchase_price'] as num?)?.toDouble() ??
-                        0.0;
-                final remQty = curQty - stockDelta;
-                if (remQty > 0.0001) {
-                  final oldLineCost = paidBaseQty * (rawUnitCost / safeMult);
-                  final prevVal = (curQty * curAvg) - oldLineCost;
-                  if (prevVal > 0) {
-                    final revertedAvg =
-                        double.parse((prevVal / remQty).toStringAsFixed(2));
-                    await txn.rawUpdate(
-                      'UPDATE $table SET purchase_price = ? WHERE id = ?',
-                      [revertedAvg, keyId],
-                    );
-                  }
-                }
-              }
             }
             await adjustLocationStock(
               txn,
@@ -1016,7 +1065,8 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
       final unitCost = (item['purchase_price'] as num?)?.toDouble() ??
           (item['unit_cost'] as num?)?.toDouble();
       final baseUnitCost = unitCost != null
-          ? double.parse((unitCost / safeMult).toStringAsFixed(2))
+          ? double.parse(
+              (unitCost / safeMult).toStringAsFixed(safeMult > 1 ? 4 : 2))
           : null;
       final sellingPrice = (item['selling_price'] as num?)?.toDouble();
       final batchNo =
@@ -1219,7 +1269,9 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
     final normalizedNewStatus = newStatus.trim().toLowerCase();
     return await db.transaction((txn) async {
       final rows = await txn.query('purchases',
-          where: 'id = ?', whereArgs: [purchaseId], limit: 1);
+          where: 'id = ? AND deleted_at IS NULL',
+          whereArgs: [purchaseId],
+          limit: 1);
       if (rows.isEmpty) return false;
       final purchase = Purchase.fromMap(rows.first);
       await enforceFiscalLock(txn, purchase.createdAt);
@@ -1252,7 +1304,8 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
           final rawUnitCost = (item['purchase_price'] as num?)?.toDouble() ??
               (item['unit_cost'] as num?)?.toDouble();
           final rawBaseCost = rawUnitCost != null
-              ? double.parse((rawUnitCost / safeMult).toStringAsFixed(2))
+              ? double.parse((rawUnitCost / safeMult)
+                  .toStringAsFixed(safeMult > 1 ? 4 : 2))
               : null;
           final sellingPrice = (item['selling_price'] as num?)?.toDouble();
           final batchNo =
@@ -1349,11 +1402,12 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
           }
         }
 
-        // Activate serial entries (quantity = 1.0 per serial) & any remaining rows
+        // Activate serial entries (quantity = 1.0 per serial) & remaining non-serial rows
+        // without resurrecting already-sold/returned batch rows (`quantity <= 0`).
         await txn.rawUpdate(
           'UPDATE product_serials_batches '
-          'SET status = \'in_stock\', '
-          'quantity = CASE WHEN COALESCE(serial_number_1, \'\') != \'\' OR COALESCE(serial_number_2, \'\') != \'\' THEN 1.0 ELSE CASE WHEN quantity <= 0 THEN 1.0 ELSE quantity END END, '
+          'SET status = CASE WHEN quantity > 0 OR COALESCE(serial_number_1, \'\') != \'\' OR COALESCE(serial_number_2, \'\') != \'\' THEN \'in_stock\' ELSE status END, '
+          'quantity = CASE WHEN COALESCE(serial_number_1, \'\') != \'\' OR COALESCE(serial_number_2, \'\') != \'\' THEN 1.0 ELSE quantity END, '
           'location_id = CASE WHEN COALESCE(location_id, 0) <= 0 THEN ? ELSE location_id END '
           'WHERE purchase_id = ?',
           [locId, purchaseId],
@@ -1377,15 +1431,31 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
           oldItems: items,
           actionLabel: 'revert status of',
         );
+        final useAvcoRevert = await _isAvcoEnabled(txn);
         for (final item in items) {
           final productId = await _resolvePurchaseProductId(txn, item);
           final variationId = item['variation_id'] as int?;
           final qty = (item['quantity'] as num?)?.toDouble() ?? 1.0;
           final bonusQty = (item['bonus_quantity'] as num?)?.toDouble() ?? 0.0;
           final unitMult = (item['unit_multiplier'] as num?)?.toDouble() ?? 1.0;
-          final stockDelta = (qty + bonusQty) * (unitMult > 0 ? unitMult : 1.0);
+          final safeMult = unitMult > 0 ? unitMult : 1.0;
+          final paidBaseQty = qty * safeMult;
+          final stockDelta = (qty + bonusQty) * safeMult;
+          final rawUnitCost = (item['purchase_price'] as num?)?.toDouble() ??
+              (item['unit_cost'] as num?)?.toDouble();
           if (productId != null) {
             affectedProductIds.add(productId);
+            if (useAvcoRevert && stockDelta > 0) {
+              await _revertAvcoContributionInTxn(
+                txn,
+                productId: productId,
+                variationId: variationId,
+                paidBaseQty: paidBaseQty,
+                stockDelta: stockDelta,
+                rawUnitCost: rawUnitCost,
+                safeMult: safeMult,
+              );
+            }
             await adjustLocationStock(
               txn,
               productId: productId,
@@ -1638,6 +1708,7 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
           actionLabel: 'delete',
         );
         final locId = purchase.locationId > 0 ? purchase.locationId : 1;
+        final useAvcoDelete = await _isAvcoEnabled(txn);
         for (final item in purchase.getItems()) {
           final productId = await _resolvePurchaseProductId(txn, item);
           final variationId = item['variation_id'] as int?;
@@ -1648,9 +1719,24 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
               : orderedQty;
           final bonusQty = (item['bonus_quantity'] as num?)?.toDouble() ?? 0.0;
           final unitMult = (item['unit_multiplier'] as num?)?.toDouble() ?? 1.0;
-          final stockDelta = (qty + bonusQty) * (unitMult > 0 ? unitMult : 1.0);
+          final safeMult = unitMult > 0 ? unitMult : 1.0;
+          final paidBaseQty = qty * safeMult;
+          final stockDelta = (qty + bonusQty) * safeMult;
+          final rawUnitCost = (item['purchase_price'] as num?)?.toDouble() ??
+              (item['unit_cost'] as num?)?.toDouble();
           if (productId != null && stockDelta > 0) {
             affectedProductIds.add(productId);
+            if (useAvcoDelete) {
+              await _revertAvcoContributionInTxn(
+                txn,
+                productId: productId,
+                variationId: variationId,
+                paidBaseQty: paidBaseQty,
+                stockDelta: stockDelta,
+                rawUnitCost: rawUnitCost,
+                safeMult: safeMult,
+              );
+            }
             await adjustLocationStock(
               txn,
               productId: productId,
@@ -1926,7 +2012,7 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
       if (pr.purchaseId != null && pr.purchaseId! > 0) {
         final pRows = await txn.query(
           'purchases',
-          where: 'id = ?',
+          where: 'id = ? AND deleted_at IS NULL',
           whereArgs: [pr.purchaseId],
           limit: 1,
         );
@@ -2003,6 +2089,42 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
               'Cannot return ${deductBaseQty.toStringAsFixed(2)} of "${item.productName}": '
               'only ${onHand.toStringAsFixed(2)} currently in stock.',
             );
+          }
+          final locRows = await txn.query(
+            'product_locations',
+            columns: ['qty_available'],
+            where: 'product_id = ? AND location_id = ?',
+            whereArgs: [item.productId, targetLocId],
+            limit: 1,
+          );
+          if (locRows.isNotEmpty) {
+            final locQty =
+                (locRows.first['qty_available'] as num?)?.toDouble() ?? 0.0;
+            if (deductBaseQty > locQty + 0.0001) {
+              throw StateError(
+                'Cannot return ${deductBaseQty.toStringAsFixed(2)} of "${item.productName}": '
+                'branch stock at this location is only ${locQty.toStringAsFixed(2)}.',
+              );
+            }
+          }
+          if (item.variationId != null) {
+            final vRows = await txn.query(
+              'variations',
+              columns: ['stock_quantity'],
+              where: 'id = ?',
+              whereArgs: [item.variationId],
+              limit: 1,
+            );
+            if (vRows.isNotEmpty) {
+              final varQty =
+                  (vRows.first['stock_quantity'] as num?)?.toDouble() ?? 0.0;
+              if (deductBaseQty > varQty + 0.0001) {
+                throw StateError(
+                  'Cannot return ${deductBaseQty.toStringAsFixed(2)} of "${item.productName}": '
+                  'variation stock is only ${varQty.toStringAsFixed(2)}.',
+                );
+              }
+            }
           }
         }
       }
@@ -2095,21 +2217,23 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
         }
       }
 
-      // Reduce supplier payable on credit_note / debit_note; otherwise credit Payment Account ledger (never Cash Register)
+      // Reduce supplier payable on credit_note / debit_note / credit / balance_adjustment;
+      // otherwise credit Payment Account ledger (never Cash Register)
       if (pr.supplierId != null &&
           pr.refundAmount > 0 &&
-          (resolvedMethod == 'credit_note' || resolvedMethod == 'debit_note')) {
+          (resolvedMethod == 'credit_note' ||
+              resolvedMethod == 'debit_note' ||
+              resolvedMethod == 'credit' ||
+              resolvedMethod == 'balance_adjustment')) {
         await txn.rawUpdate(
           'UPDATE contacts SET balance = balance - ? WHERE id = ?',
           [pr.refundAmount, pr.supplierId],
         );
-      } else if (pr.refundAmount > 0 &&
-          (resolvedMethod == 'cash' ||
-              resolvedMethod == 'bank' ||
-              resolvedMethod == 'bank_transfer')) {
+      } else if (pr.refundAmount > 0) {
+        final isCheque = resolvedMethod == 'cheque';
         final defaultAccId = await resolveLocationDefaultAccountId(
           txn,
-          locationId: locationId,
+          locationId: targetLocId,
           paymentMethod: resolvedMethod,
         );
         final acc = await adjustPaymentAccountBalance(
@@ -2137,10 +2261,11 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
           'transaction_date': opDate,
           'ref_no': pr.returnNo,
           'note': returnNote,
+          if (isCheque) 'cheque_status': 'pending',
           'created_by': 'System',
           'created_at': nowStr,
         });
-        if (acctId != null && acctId > 0) {
+        if (!isCheque && acctId != null && acctId > 0) {
           await recordAccountTransactionInTxn(
             txn,
             accountId: acctId,

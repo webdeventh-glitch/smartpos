@@ -260,7 +260,17 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
     final sups = await db.getContacts(type: 'supplier');
     final prods = await db.getProducts();
     final locs = await db.getBusinessLocations();
-    final accounts = await db.getPaymentAccounts(activeOnly: true);
+    final activeAccounts = await db.getPaymentAccounts(activeOnly: true);
+    var accounts = List<PaymentAccount>.from(activeAccounts);
+    final editAccId = widget.purchaseToEdit?.paymentAccountId;
+    if (editAccId != null && !accounts.any((a) => a.id == editAccId)) {
+      final allAccounts = await db.getPaymentAccounts();
+      final historicalAcc =
+          allAccounts.where((a) => a.id == editAccId).firstOrNull;
+      if (historicalAcc != null) {
+        accounts.add(historicalAcc);
+      }
+    }
     final units = await db.getUnits();
     final autoRef = await db.generateNextPurchaseRef();
 
@@ -2079,75 +2089,69 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
                           border:
                               Border(bottom: BorderSide(color: borderColor)),
                         ),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: TapRegion(
-                                groupId: _productDropdownTapGroup,
-                                child: CompositedTransformTarget(
-                                  link: _productDropdownLink,
-                                  child: TextField(
-                                    key: _productBoxKey,
-                                    controller: _barcodeSearchCtrl,
-                                    focusNode: _barcodeSearchFocusNode,
-                                    onSubmitted: _onQuickSearch,
-                                    onChanged: (val) {
-                                      setState(() {});
-                                      if (val.trim().isEmpty) {
-                                        _closeProductDropdown();
-                                      } else {
-                                        _showOrUpdateProductDropdown();
-                                      }
-                                    },
-                                    style: TextStyle(
-                                        fontSize: 13, color: textPrimary),
-                                    decoration: InputDecoration(
-                                      hintText:
-                                          'Enter Product name / SKU / Scan barcode (Press Enter to add)...',
-                                      hintStyle: TextStyle(
-                                          fontSize: 13, color: textSecondary),
-                                      prefixIcon: const Icon(
-                                          Icons.qr_code_scanner_rounded,
-                                          size: 19),
-                                      suffixIcon:
-                                          _barcodeSearchCtrl.text.isNotEmpty
-                                              ? IconButton(
-                                                  icon: const Icon(Icons.clear,
-                                                      size: 16),
-                                                  tooltip: PosLocalization.tr(
-                                                    'Clear',
-                                                    settings: widget.settings,
-                                                  ),
-                                                  onPressed: () {
-                                                    _barcodeSearchCtrl.clear();
-                                                    _closeProductDropdown();
-                                                    setState(() {});
-                                                  },
-                                                )
-                                              : null,
-                                      isDense: true,
-                                      contentPadding:
-                                          const EdgeInsets.symmetric(
-                                              horizontal: 14, vertical: 11),
-                                      filled: true,
-                                      fillColor: cardBg,
-                                      border: OutlineInputBorder(
-                                          borderRadius:
-                                              BorderRadius.circular(8),
-                                          borderSide:
-                                              BorderSide(color: borderColor)),
-                                      enabledBorder: OutlineInputBorder(
-                                          borderRadius:
-                                              BorderRadius.circular(8),
-                                          borderSide:
-                                              BorderSide(color: borderColor)),
-                                    ),
+                        child: LayoutBuilder(
+                          builder: (context, constraints) {
+                            final searchBox = TapRegion(
+                              groupId: _productDropdownTapGroup,
+                              child: CompositedTransformTarget(
+                                link: _productDropdownLink,
+                                child: TextField(
+                                  key: _productBoxKey,
+                                  controller: _barcodeSearchCtrl,
+                                  focusNode: _barcodeSearchFocusNode,
+                                  onSubmitted: _onQuickSearch,
+                                  onChanged: (val) {
+                                    setState(() {});
+                                    if (val.trim().isEmpty) {
+                                      _closeProductDropdown();
+                                    } else {
+                                      _showOrUpdateProductDropdown();
+                                    }
+                                  },
+                                  style: TextStyle(
+                                      fontSize: 13, color: textPrimary),
+                                  decoration: InputDecoration(
+                                    hintText:
+                                        'Enter Product name / SKU / Scan barcode (Press Enter to add)...',
+                                    hintStyle: TextStyle(
+                                        fontSize: 13, color: textSecondary),
+                                    prefixIcon: const Icon(
+                                        Icons.qr_code_scanner_rounded,
+                                        size: 19),
+                                    suffixIcon:
+                                        _barcodeSearchCtrl.text.isNotEmpty
+                                            ? IconButton(
+                                                icon: const Icon(Icons.clear,
+                                                    size: 16),
+                                                tooltip: PosLocalization.tr(
+                                                  'Clear',
+                                                  settings: widget.settings,
+                                                ),
+                                                onPressed: () {
+                                                  _barcodeSearchCtrl.clear();
+                                                  _closeProductDropdown();
+                                                  setState(() {});
+                                                },
+                                              )
+                                            : null,
+                                    isDense: true,
+                                    contentPadding: const EdgeInsets.symmetric(
+                                        horizontal: 14, vertical: 11),
+                                    filled: true,
+                                    fillColor: cardBg,
+                                    border: OutlineInputBorder(
+                                        borderRadius: BorderRadius.circular(8),
+                                        borderSide:
+                                            BorderSide(color: borderColor)),
+                                    enabledBorder: OutlineInputBorder(
+                                        borderRadius: BorderRadius.circular(8),
+                                        borderSide:
+                                            BorderSide(color: borderColor)),
                                   ),
                                 ),
                               ),
-                            ),
-                            const SizedBox(width: 10),
-                            ElevatedButton.icon(
+                            );
+                            final addProductBtn = ElevatedButton.icon(
                               style: ElevatedButton.styleFrom(
                                 backgroundColor: const Color(0xFF10B981),
                                 foregroundColor: Colors.white,
@@ -2162,9 +2166,8 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
                                       fontSize: 12,
                                       fontWeight: FontWeight.bold)),
                               onPressed: _openQuickAddProduct,
-                            ),
-                            const SizedBox(width: 10),
-                            OutlinedButton.icon(
+                            );
+                            final browseBtn = OutlinedButton.icon(
                               style: OutlinedButton.styleFrom(
                                 foregroundColor: const Color(0xFF4F46E5),
                                 side:
@@ -2181,9 +2184,8 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
                                       fontSize: 12,
                                       fontWeight: FontWeight.bold)),
                               onPressed: _openProductCatalog,
-                            ),
-                            const SizedBox(width: 10),
-                            FilterChip(
+                            );
+                            final bonusChip = FilterChip(
                               selected: _showBonusAndDiscount,
                               onSelected: (v) =>
                                   setState(() => _showBonusAndDiscount = v),
@@ -2210,8 +2212,38 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
                                   .withValues(alpha: 0.12),
                               checkmarkColor: const Color(0xFF0F766E),
                               showCheckmark: false,
-                            ),
-                          ],
+                            );
+                            if (constraints.maxWidth >= 820) {
+                              return Row(
+                                children: [
+                                  Expanded(child: searchBox),
+                                  const SizedBox(width: 10),
+                                  addProductBtn,
+                                  const SizedBox(width: 10),
+                                  browseBtn,
+                                  const SizedBox(width: 10),
+                                  bonusChip,
+                                ],
+                              );
+                            }
+                            return Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                searchBox,
+                                const SizedBox(height: 10),
+                                Wrap(
+                                  spacing: 10,
+                                  runSpacing: 8,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                  children: [
+                                    addProductBtn,
+                                    browseBtn,
+                                    bonusChip,
+                                  ],
+                                ),
+                              ],
+                            );
+                          },
                         ),
                       ),
 
@@ -3155,11 +3187,17 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
                                                 color: Color(0xFFEF4444),
                                                 size: 18),
                                             onPressed: () {
+                                              late final _PurchaseLineItem
+                                                  removed;
                                               setState(() {
-                                                it.dispose();
-                                                _lineItems.removeAt(idx);
+                                                removed =
+                                                    _lineItems.removeAt(idx);
                                                 _recalcPaidAmount(
                                                     forceFull: true);
+                                              });
+                                              WidgetsBinding.instance
+                                                  .addPostFrameCallback((_) {
+                                                removed.dispose();
                                               });
                                             },
                                           ),
@@ -3183,54 +3221,62 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
                               bottom: Radius.circular(12)),
                           border: Border(top: BorderSide(color: borderColor)),
                         ),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Row(
-                              children: [
-                                Text(
-                                  'Total Line Items: ',
-                                  style: TextStyle(
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w600,
-                                      color: textSecondary),
-                                ),
-                                Text(
-                                  (_totalBaseUnitsCount - _totalUnitsCount)
-                                              .abs() >
-                                          0.01
-                                      ? '${CurrencyFormatter.count(_lineItems.length)} products (${_totalUnitsCount % 1 == 0 ? CurrencyFormatter.count(_totalUnitsCount.toInt()) : _totalUnitsCount.toStringAsFixed(2)} units • ${_totalBaseUnitsCount % 1 == 0 ? CurrencyFormatter.count(_totalBaseUnitsCount.toInt()) : _totalBaseUnitsCount.toStringAsFixed(2)} base stock)'
-                                      : '${CurrencyFormatter.count(_lineItems.length)} products (${_totalUnitsCount % 1 == 0 ? CurrencyFormatter.count(_totalUnitsCount.toInt()) : _totalUnitsCount.toStringAsFixed(2)} units)',
-                                  style: TextStyle(
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.bold,
-                                      color: textPrimary),
-                                ),
-                              ],
-                            ),
-                            Row(
-                              children: [
-                                Text(
-                                  'Net Goods Total: ',
-                                  style: TextStyle(
-                                      fontSize: 14,
-                                      fontWeight: FontWeight.bold,
-                                      color: textSecondary),
-                                ),
-                                Text(
-                                  CurrencyFormatter.exact(
-                                    _totalGoodsSubtotal,
-                                    currency: '$currency ',
-                                    settings: widget.settings,
+                        child: SizedBox(
+                          width: double.infinity,
+                          child: Wrap(
+                            alignment: WrapAlignment.spaceBetween,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            spacing: 16,
+                            runSpacing: 8,
+                            children: [
+                              Wrap(
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                children: [
+                                  Text(
+                                    'Total Line Items: ',
+                                    style: TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w600,
+                                        color: textSecondary),
                                   ),
-                                  style: const TextStyle(
-                                      fontSize: 16,
-                                      fontWeight: FontWeight.w900,
-                                      color: Color(0xFF4F46E5)),
-                                ),
-                              ],
-                            ),
-                          ],
+                                  Text(
+                                    (_totalBaseUnitsCount - _totalUnitsCount)
+                                                .abs() >
+                                            0.01
+                                        ? '${CurrencyFormatter.count(_lineItems.length)} products (${_totalUnitsCount % 1 == 0 ? CurrencyFormatter.count(_totalUnitsCount.toInt()) : _totalUnitsCount.toStringAsFixed(2)} units • ${_totalBaseUnitsCount % 1 == 0 ? CurrencyFormatter.count(_totalBaseUnitsCount.toInt()) : _totalBaseUnitsCount.toStringAsFixed(2)} base stock)'
+                                        : '${CurrencyFormatter.count(_lineItems.length)} products (${_totalUnitsCount % 1 == 0 ? CurrencyFormatter.count(_totalUnitsCount.toInt()) : _totalUnitsCount.toStringAsFixed(2)} units)',
+                                    style: TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.bold,
+                                        color: textPrimary),
+                                  ),
+                                ],
+                              ),
+                              Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    'Net Goods Total: ',
+                                    style: TextStyle(
+                                        fontSize: 14,
+                                        fontWeight: FontWeight.bold,
+                                        color: textSecondary),
+                                  ),
+                                  Text(
+                                    CurrencyFormatter.exact(
+                                      _totalGoodsSubtotal,
+                                      currency: '$currency ',
+                                      settings: widget.settings,
+                                    ),
+                                    style: const TextStyle(
+                                        fontSize: 16,
+                                        fontWeight: FontWeight.w900,
+                                        color: Color(0xFF4F46E5)),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ],
@@ -3554,52 +3600,56 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
                         ),
                         child: Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          crossAxisAlignment: CrossAxisAlignment.center,
                           children: [
-                            Wrap(
-                              spacing: 16,
-                              runSpacing: 8,
-                              children: [
-                                _calcChip(
-                                    'Goods Subtotal',
-                                    CurrencyFormatter.exact(
-                                      _totalGoodsSubtotal,
-                                      currency: '$currency ',
-                                      settings: widget.settings,
-                                    ),
-                                    textSecondary,
-                                    textPrimary),
-                                if (_orderDiscountCalculated > 0)
+                            Expanded(
+                              child: Wrap(
+                                spacing: 16,
+                                runSpacing: 8,
+                                children: [
                                   _calcChip(
-                                      'Discount (-)',
+                                      'Goods Subtotal',
                                       CurrencyFormatter.exact(
-                                        _orderDiscountCalculated,
+                                        _totalGoodsSubtotal,
                                         currency: '$currency ',
                                         settings: widget.settings,
                                       ),
                                       textSecondary,
-                                      const Color(0xFFEF4444)),
-                                if (_orderTaxCalculated > 0)
-                                  _calcChip(
-                                      'Tax (+)',
-                                      CurrencyFormatter.exact(
-                                        _orderTaxCalculated,
-                                        currency: '$currency ',
-                                        settings: widget.settings,
-                                      ),
-                                      textSecondary,
-                                      const Color(0xFFF59E0B)),
-                                if (_shippingCharges > 0)
-                                  _calcChip(
-                                      'Shipping (+)',
-                                      CurrencyFormatter.exact(
-                                        _shippingCharges,
-                                        currency: '$currency ',
-                                        settings: widget.settings,
-                                      ),
-                                      textSecondary,
-                                      const Color(0xFF3B82F6)),
-                              ],
+                                      textPrimary),
+                                  if (_orderDiscountCalculated > 0)
+                                    _calcChip(
+                                        'Discount (-)',
+                                        CurrencyFormatter.exact(
+                                          _orderDiscountCalculated,
+                                          currency: '$currency ',
+                                          settings: widget.settings,
+                                        ),
+                                        textSecondary,
+                                        const Color(0xFFEF4444)),
+                                  if (_orderTaxCalculated > 0)
+                                    _calcChip(
+                                        'Tax (+)',
+                                        CurrencyFormatter.exact(
+                                          _orderTaxCalculated,
+                                          currency: '$currency ',
+                                          settings: widget.settings,
+                                        ),
+                                        textSecondary,
+                                        const Color(0xFFF59E0B)),
+                                  if (_shippingCharges > 0)
+                                    _calcChip(
+                                        'Shipping (+)',
+                                        CurrencyFormatter.exact(
+                                          _shippingCharges,
+                                          currency: '$currency ',
+                                          settings: widget.settings,
+                                        ),
+                                        textSecondary,
+                                        const Color(0xFF3B82F6)),
+                                ],
+                              ),
                             ),
+                            const SizedBox(width: 12),
                             Column(
                               crossAxisAlignment: CrossAxisAlignment.end,
                               children: [
@@ -4144,73 +4194,76 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
                 const SizedBox(height: 24),
 
                 // ================= Action Footer Bar =================
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.end,
-                  children: [
-                    OutlinedButton(
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: textSecondary,
-                        side: BorderSide(color: borderColor),
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 20, vertical: 14),
-                        shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(8)),
+                SizedBox(
+                  width: double.infinity,
+                  child: Wrap(
+                    alignment: WrapAlignment.end,
+                    spacing: 12,
+                    runSpacing: 10,
+                    children: [
+                      OutlinedButton(
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: textSecondary,
+                          side: BorderSide(color: borderColor),
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 20, vertical: 14),
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(8)),
+                        ),
+                        onPressed: () {
+                          if (widget.onBackToList != null) {
+                            widget.onBackToList!();
+                          } else if (Navigator.of(context).canPop()) {
+                            Navigator.of(context).pop();
+                          }
+                        },
+                        child: const Text('Cancel / Discard',
+                            style: TextStyle(fontWeight: FontWeight.w600)),
                       ),
-                      onPressed: () {
-                        if (widget.onBackToList != null) {
-                          widget.onBackToList!();
-                        } else if (Navigator.of(context).canPop()) {
-                          Navigator.of(context).pop();
-                        }
-                      },
-                      child: const Text('Cancel / Discard',
-                          style: TextStyle(fontWeight: FontWeight.w600)),
-                    ),
-                    const SizedBox(width: 12),
-                    ElevatedButton.icon(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFF4F46E5),
-                        foregroundColor: Colors.white,
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 22, vertical: 14),
-                        shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(8)),
+                      ElevatedButton.icon(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFF4F46E5),
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 22, vertical: 14),
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(8)),
+                        ),
+                        icon: const Icon(Icons.print_rounded, size: 18),
+                        label: const Text('Save & Print GRN (F2)',
+                            style: TextStyle(fontWeight: FontWeight.bold)),
+                        onPressed: _isSaving
+                            ? null
+                            : () => _savePurchase(andPrint: true),
                       ),
-                      icon: const Icon(Icons.print_rounded, size: 18),
-                      label: const Text('Save & Print GRN (F2)',
-                          style: TextStyle(fontWeight: FontWeight.bold)),
-                      onPressed: _isSaving
-                          ? null
-                          : () => _savePurchase(andPrint: true),
-                    ),
-                    const SizedBox(width: 12),
-                    ElevatedButton.icon(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFF10B981),
-                        foregroundColor: Colors.white,
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 24, vertical: 14),
-                        shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(8)),
+                      ElevatedButton.icon(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFF10B981),
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 24, vertical: 14),
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(8)),
+                        ),
+                        icon: _isSaving
+                            ? const SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(
+                                    strokeWidth: 2, color: Colors.white))
+                            : const Icon(Icons.check_circle_rounded, size: 18),
+                        label: Text(
+                            PosLocalization.tr(widget.purchaseToEdit != null
+                                ? 'Update Purchase Invoice'
+                                : 'Save Purchase Invoice'),
+                            style: const TextStyle(
+                                fontWeight: FontWeight.bold, fontSize: 14)),
+                        onPressed: _isSaving
+                            ? null
+                            : () => _savePurchase(andPrint: false),
                       ),
-                      icon: _isSaving
-                          ? const SizedBox(
-                              width: 18,
-                              height: 18,
-                              child: CircularProgressIndicator(
-                                  strokeWidth: 2, color: Colors.white))
-                          : const Icon(Icons.check_circle_rounded, size: 18),
-                      label: Text(
-                          PosLocalization.tr(widget.purchaseToEdit != null
-                              ? 'Update Purchase Invoice'
-                              : 'Save Purchase Invoice'),
-                          style: const TextStyle(
-                              fontWeight: FontWeight.bold, fontSize: 14)),
-                      onPressed: _isSaving
-                          ? null
-                          : () => _savePurchase(andPrint: false),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
                 const SizedBox(height: 30),
               ],

@@ -666,10 +666,13 @@ class PosSummaryBar extends StatelessWidget {
                             const SizedBox(width: 6),
                             _shortcutBadge('F2', onSolid: true, isDark: isDark),
                             const SizedBox(width: 6),
-                            Text(
-                              '• ${CurrencyFormatter.exact(grandTotal, currency: '$currency ', settings: settings)}',
-                              style: const TextStyle(
-                                  fontSize: 14, fontWeight: FontWeight.w900),
+                            Flexible(
+                              child: Text(
+                                '• ${CurrencyFormatter.exact(grandTotal, currency: '$currency ', settings: settings)}',
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                    fontSize: 14, fontWeight: FontWeight.w900),
+                              ),
                             ),
                           ],
                         ),

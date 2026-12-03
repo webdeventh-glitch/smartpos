@@ -276,9 +276,10 @@ class _PayDueDialogState extends State<PayDueDialog> {
       }
 
       if (mounted) {
+        final toast = AppToast.of(context);
         Navigator.of(context).pop(true);
         widget.onPaymentSuccess?.call();
-        AppToast.of(context).showSnackBar(
+        toast.showSnackBar(
           SnackBar(
             backgroundColor: const Color(0xFF059669),
             content: Row(
@@ -361,45 +362,52 @@ class _PayDueDialogState extends State<PayDueDialog> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Row(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.all(8),
-                        decoration: BoxDecoration(
-                          color:
-                              const Color(0xFF059669).withValues(alpha: 0.15),
-                          borderRadius: BorderRadius.circular(8),
+                  Expanded(
+                    child: Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(8),
+                          decoration: BoxDecoration(
+                            color:
+                                const Color(0xFF059669).withValues(alpha: 0.15),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: const Icon(Icons.payments_rounded,
+                              color: Color(0xFF059669), size: 22),
                         ),
-                        child: const Icon(Icons.payments_rounded,
-                            color: Color(0xFF059669), size: 22),
-                      ),
-                      const SizedBox(width: 12),
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            PosLocalization.tr('Settle Due / Pay Installment',
-                                settings: widget.settings),
-                            style: TextStyle(
-                              fontSize: 18,
-                              fontWeight: FontWeight.w800,
-                              color: isDark
-                                  ? Colors.white
-                                  : const Color(0xFF0F172A),
-                            ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                PosLocalization.tr(
+                                    'Settle Due / Pay Installment',
+                                    settings: widget.settings),
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.w800,
+                                  color: isDark
+                                      ? Colors.white
+                                      : const Color(0xFF0F172A),
+                                ),
+                              ),
+                              Text(
+                                '${widget.contactName} • ${widget.reference}',
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: isDark
+                                      ? const Color(0xFF94A3B8)
+                                      : const Color(0xFF64748B),
+                                ),
+                              ),
+                            ],
                           ),
-                          Text(
-                            '${widget.contactName} • ${widget.reference}',
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: isDark
-                                  ? const Color(0xFF94A3B8)
-                                  : const Color(0xFF64748B),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
+                        ),
+                      ],
+                    ),
                   ),
                   IconButton(
                     icon: Icon(Icons.close,
@@ -433,42 +441,52 @@ class _PayDueDialogState extends State<PayDueDialog> {
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          PosLocalization.tr('TOTAL OUTSTANDING DUE',
-                              settings: widget.settings),
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: 0.5,
-                            color: isDark
-                                ? const Color(0xFFFCA5A5)
-                                : const Color(0xFF991B1B),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            PosLocalization.tr('TOTAL OUTSTANDING DUE',
+                                settings: widget.settings),
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 0.5,
+                              color: isDark
+                                  ? const Color(0xFFFCA5A5)
+                                  : const Color(0xFF991B1B),
+                            ),
                           ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          '${PosLocalization.tr('Total', settings: widget.settings)}: ${CurrencyFormatter.exact((widget.totalAmount).toDouble(), currency: currency)} | ${PosLocalization.tr('Paid', settings: widget.settings)}: ${CurrencyFormatter.exact((widget.paidAmount).toDouble(), currency: currency)}',
-                          style: TextStyle(
-                            fontSize: 11,
-                            color: isDark
-                                ? const Color(0xFFE2E8F0)
-                                : const Color(0xFF64748B),
+                          const SizedBox(height: 2),
+                          Text(
+                            '${PosLocalization.tr('Total', settings: widget.settings)}: ${CurrencyFormatter.exact((widget.totalAmount).toDouble(), currency: currency)} | ${PosLocalization.tr('Paid', settings: widget.settings)}: ${CurrencyFormatter.exact((widget.paidAmount).toDouble(), currency: currency)}',
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: isDark
+                                  ? const Color(0xFFE2E8F0)
+                                  : const Color(0xFF64748B),
+                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
-                    Text(
-                      CurrencyFormatter.exact((widget.dueAmount).toDouble(),
-                          currency: currency),
-                      style: TextStyle(
-                        fontSize: 24,
-                        fontWeight: FontWeight.w900,
-                        color: isDark
-                            ? const Color(0xFFF87171)
-                            : const Color(0xFFB91C1C),
+                    const SizedBox(width: 12),
+                    Flexible(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerRight,
+                        child: Text(
+                          CurrencyFormatter.exact((widget.dueAmount).toDouble(),
+                              currency: currency),
+                          style: TextStyle(
+                            fontSize: 24,
+                            fontWeight: FontWeight.w900,
+                            color: isDark
+                                ? const Color(0xFFF87171)
+                                : const Color(0xFFB91C1C),
+                          ),
+                        ),
                       ),
                     ),
                   ],

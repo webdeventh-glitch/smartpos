@@ -279,12 +279,16 @@ class _AccountStatementDialogState extends State<AccountStatementDialog> {
               children: [
                 Row(
                   children: [
-                    Text(
-                      acc.name,
-                      style: TextStyle(
-                        fontSize: 19,
-                        fontWeight: FontWeight.w800,
-                        color: isDark ? Colors.white : const Color(0xFF0F172A),
+                    Flexible(
+                      child: Text(
+                        acc.name,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 19,
+                          fontWeight: FontWeight.w800,
+                          color:
+                              isDark ? Colors.white : const Color(0xFF0F172A),
+                        ),
                       ),
                     ),
                     const SizedBox(width: 10),
@@ -353,40 +357,51 @@ class _AccountStatementDialogState extends State<AccountStatementDialog> {
                     ? const Color(0xFF243247)
                     : const Color(0xFFF1F5F9))),
       ),
-      child: Row(
-        children: [
-          _filterChip('all', 'All Time', Icons.all_inclusive_rounded),
-          const SizedBox(width: 6),
-          _filterChip('today', 'Today', Icons.today_rounded),
-          const SizedBox(width: 6),
-          _filterChip('month', 'This Month', Icons.calendar_view_month_rounded),
-          const SizedBox(width: 6),
-          _filterChip('30days', 'Last 30 Days', Icons.history_rounded),
-          const SizedBox(width: 6),
-          _filterChip(
-              'custom',
-              _dateFilter == 'custom' ? _formatPeriod() : 'Custom Range',
-              Icons.date_range_rounded,
-              isCustomPicker: true),
-          const Spacer(),
-          OutlinedButton.icon(
-            style: OutlinedButton.styleFrom(
-              foregroundColor: isDark ? Colors.white : const Color(0xFF334155),
-              side: BorderSide(
-                  color: isDark
-                      ? const Color(0xFF334155)
-                      : const Color(0xFFCBD5E1)),
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-              shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(8)),
+      child: SizedBox(
+        width: double.infinity,
+        child: Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                _filterChip('all', 'All Time', Icons.all_inclusive_rounded),
+                _filterChip('today', 'Today', Icons.today_rounded),
+                _filterChip(
+                    'month', 'This Month', Icons.calendar_view_month_rounded),
+                _filterChip('30days', 'Last 30 Days', Icons.history_rounded),
+                _filterChip(
+                    'custom',
+                    _dateFilter == 'custom' ? _formatPeriod() : 'Custom Range',
+                    Icons.date_range_rounded,
+                    isCustomPicker: true),
+              ],
             ),
-            icon: const Icon(Icons.copy_all_rounded, size: 16),
-            label: Text(PosLocalization.tr('Copy Statement'),
-                style:
-                    const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
-            onPressed: _copyStatementToClipboard,
-          ),
-        ],
+            OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(
+                foregroundColor:
+                    isDark ? Colors.white : const Color(0xFF334155),
+                side: BorderSide(
+                    color: isDark
+                        ? const Color(0xFF334155)
+                        : const Color(0xFFCBD5E1)),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(8)),
+              ),
+              icon: const Icon(Icons.copy_all_rounded, size: 16),
+              label: Text(PosLocalization.tr('Copy Statement'),
+                  style: const TextStyle(
+                      fontSize: 12, fontWeight: FontWeight.w600)),
+              onPressed: _copyStatementToClipboard,
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -484,16 +499,21 @@ class _AccountStatementDialogState extends State<AccountStatementDialog> {
 
   Widget _kpiItem(String title, String value, Color color, IconData icon,
       {bool highlight = false}) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Expanded(
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
         decoration: BoxDecoration(
-          color: highlight ? color.withValues(alpha: 0.1) : Colors.white,
+          color: highlight
+              ? color.withValues(alpha: 0.1)
+              : (isDark ? const Color(0xFF1E293B) : Colors.white),
           borderRadius: BorderRadius.circular(10),
           border: Border.all(
               color: highlight
                   ? color.withValues(alpha: 0.4)
-                  : const Color(0xFFE2E8F0)),
+                  : (isDark
+                      ? const Color(0xFF334155)
+                      : const Color(0xFFE2E8F0))),
         ),
         child: Row(
           children: [
@@ -696,10 +716,14 @@ class _AccountStatementDialogState extends State<AccountStatementDialog> {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(
-            'Showing ${_entries.length} transaction entries  •  Standard Double-Entry Ledger Passbook',
-            style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+          Expanded(
+            child: Text(
+              'Showing ${_entries.length} transaction entries  •  Standard Double-Entry Ledger Passbook',
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+            ),
           ),
+          const SizedBox(width: 12),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
               backgroundColor: const Color(0xFF0284C7),

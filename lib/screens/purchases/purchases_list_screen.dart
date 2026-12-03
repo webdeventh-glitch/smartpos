@@ -257,7 +257,12 @@ class _PurchasesListScreenState extends State<PurchasesListScreen> {
                   const SizedBox(height: 8),
                   SmartMenuDropdown<String>(
                     value: selectedStatus,
-                    items: const ['received', 'pending', 'ordered'],
+                    items: [
+                      if (selectedStatus == 'partial') 'partial',
+                      'received',
+                      'pending',
+                      'ordered',
+                    ],
                     decoration: InputDecoration(
                       isDense: true,
                       contentPadding: const EdgeInsets.symmetric(
@@ -271,6 +276,7 @@ class _PurchasesListScreenState extends State<PurchasesListScreen> {
                     ),
                     labelBuilder: (val) => PosLocalization.tr(switch (val) {
                       'received' => 'Received (Goods In Store)',
+                      'partial' => 'Partially Received',
                       'pending' => 'Pending (Awaiting Delivery)',
                       _ => 'Ordered (Purchase Order)',
                     }),
@@ -283,13 +289,21 @@ class _PurchasesListScreenState extends State<PurchasesListScreen> {
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
                       color: selectedStatus == 'received'
-                          ? const Color(0xFFECFDF5)
-                          : const Color(0xFFFFFBEB),
+                          ? (isDark
+                              ? const Color(0xFF064E3B).withValues(alpha: 0.35)
+                              : const Color(0xFFECFDF5))
+                          : (isDark
+                              ? const Color(0xFF78350F).withValues(alpha: 0.3)
+                              : const Color(0xFFFFFBEB)),
                       borderRadius: BorderRadius.circular(8),
                       border: Border.all(
                         color: selectedStatus == 'received'
-                            ? const Color(0xFFA7F3D0)
-                            : const Color(0xFFFDE68A),
+                            ? (isDark
+                                ? const Color(0xFF065F46)
+                                : const Color(0xFFA7F3D0))
+                            : (isDark
+                                ? const Color(0xFF92400E)
+                                : const Color(0xFFFDE68A)),
                       ),
                     ),
                     child: Row(
@@ -299,8 +313,12 @@ class _PurchasesListScreenState extends State<PurchasesListScreen> {
                           Icons.info_outline_rounded,
                           size: 16,
                           color: selectedStatus == 'received'
-                              ? const Color(0xFF047857)
-                              : const Color(0xFFB45309),
+                              ? (isDark
+                                  ? const Color(0xFF34D399)
+                                  : const Color(0xFF047857))
+                              : (isDark
+                                  ? const Color(0xFFFBBF24)
+                                  : const Color(0xFFB45309)),
                         ),
                         const SizedBox(width: 8),
                         Expanded(
@@ -311,8 +329,12 @@ class _PurchasesListScreenState extends State<PurchasesListScreen> {
                             style: TextStyle(
                               fontSize: 11.5,
                               color: selectedStatus == 'received'
-                                  ? const Color(0xFF065F46)
-                                  : const Color(0xFF92400E),
+                                  ? (isDark
+                                      ? const Color(0xFFA7F3D0)
+                                      : const Color(0xFF065F46))
+                                  : (isDark
+                                      ? const Color(0xFFFDE68A)
+                                      : const Color(0xFF92400E)),
                             ),
                           ),
                         ),
@@ -1371,6 +1393,11 @@ class _PurchasesListScreenState extends State<PurchasesListScreen> {
           Icons.check_circle_rounded,
           const Color(0xFF10B981),
           'Received (Goods In Store)'
+        ),
+      'partial' => (
+          Icons.incomplete_circle_rounded,
+          const Color(0xFF3B82F6),
+          'Partially Received'
         ),
       'pending' => (
           Icons.hourglass_bottom_rounded,

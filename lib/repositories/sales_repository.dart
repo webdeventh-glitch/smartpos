@@ -772,15 +772,18 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
         final amt = (st['amount'] as num?)?.toDouble() ?? 0.0;
         final m = (st['method'] as String?)?.toLowerCase() ?? 'cash';
         if (Money.lte(amt, 0.0)) continue;
-        final col = m == 'cash'
-            ? 'total_sales_cash'
-            : (m == 'card' ? 'total_sales_card' : 'total_sales_other');
-        await _adjustRegisterBucket(
-          txn,
-          cashRegisterId: cashRegisterId,
-          column: col,
-          delta: amt,
-        );
+        final isCheque = m == 'cheque';
+        if (!isCheque) {
+          final col = m == 'cash'
+              ? 'total_sales_cash'
+              : (m == 'card' ? 'total_sales_card' : 'total_sales_other');
+          await _adjustRegisterBucket(
+            txn,
+            cashRegisterId: cashRegisterId,
+            column: col,
+            delta: amt,
+          );
+        }
         final acc = await adjustPaymentAccountBalance(
           txn,
           paymentMethod: m,
@@ -788,7 +791,6 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
           preferredAccountId: st['accountId'] as int?,
           accountNameHint: st['accountName'] as String?,
         );
-        final isCheque = m == 'cheque';
         final chNo = (st['chequeNumber'] as String?) ?? chequeNumber;
         final chBank = (st['bankName'] as String?) ?? bankName;
         final chDue = (st['chequeDueDate'] as String?) ?? chequeDueDate;
@@ -818,21 +820,23 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
 
     if (Money.gt(effectivePaid, 0.0)) {
       final m = sale.paymentMethod.toLowerCase();
-      final col = m == 'cash'
-          ? 'total_sales_cash'
-          : (m == 'card' ? 'total_sales_card' : 'total_sales_other');
-      await _adjustRegisterBucket(
-        txn,
-        cashRegisterId: cashRegisterId,
-        column: col,
-        delta: effectivePaid,
-      );
+      final isCheque = m == 'cheque';
+      if (!isCheque) {
+        final col = m == 'cash'
+            ? 'total_sales_cash'
+            : (m == 'card' ? 'total_sales_card' : 'total_sales_other');
+        await _adjustRegisterBucket(
+          txn,
+          cashRegisterId: cashRegisterId,
+          column: col,
+          delta: effectivePaid,
+        );
+      }
       final acc = await adjustPaymentAccountBalance(
         txn,
         paymentMethod: m,
         delta: effectivePaid,
       );
-      final isCheque = m == 'cheque';
       await txn.insert('payment_transactions', {
         'transaction_type': 'sale',
         'parent_id': saleId,
@@ -924,6 +928,60 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
     }
   }
 
+  Future<void> _restoreSaleBatchesInTxn(
+    DatabaseExecutor txn, {
+    required int saleId,
+    required List<Map<String, Object?>> oldItems,
+    required int locationId,
+  }) async {
+    final safeLoc = locationId > 0 ? locationId : 1;
+    for (final row in oldItems) {
+      final oldItem = SaleItem.fromMap(row);
+      if (oldItem.productId == null || oldItem.quantity <= 0) continue;
+      final restoreBatchQty = (oldItem.quantity + oldItem.bonusQuantity) *
+          (oldItem.unitMultiplier > 0 ? oldItem.unitMultiplier : 1.0);
+      if (oldItem.batchNumber != null && oldItem.batchNumber!.isNotEmpty) {
+        await txn.rawUpdate(
+          'UPDATE product_serials_batches '
+          'SET status = \'in_stock\', sale_id = NULL, quantity = quantity + ? '
+          'WHERE id = (SELECT id FROM product_serials_batches '
+          'WHERE product_id = ? AND batch_number = ? AND location_id = ? '
+          'AND COALESCE(serial_number_1, \'\') = \'\' AND COALESCE(serial_number_2, \'\') = \'\' '
+          'ORDER BY id DESC LIMIT 1)',
+          [
+            restoreBatchQty,
+            oldItem.productId,
+            oldItem.batchNumber,
+            safeLoc,
+          ],
+        );
+      } else {
+        // Restore auto-FIFO/FEFO/LIFO depleted non-serial batch even if partially consumed (`sale_id IS NULL`)
+        final targetBatchRows = await txn.rawQuery(
+          'SELECT id FROM product_serials_batches '
+          'WHERE product_id = ? AND location_id = ? '
+          'AND COALESCE(serial_number_1, \'\') = \'\' AND COALESCE(serial_number_2, \'\') = \'\' '
+          'ORDER BY CASE WHEN sale_id = ? THEN 0 ELSE 1 END, id DESC LIMIT 1',
+          [oldItem.productId, safeLoc, saleId],
+        );
+        if (targetBatchRows.isNotEmpty) {
+          await txn.rawUpdate(
+            'UPDATE product_serials_batches '
+            'SET status = \'in_stock\', sale_id = NULL, quantity = COALESCE(quantity, 0) + ? '
+            'WHERE id = ?',
+            [restoreBatchQty, targetBatchRows.first['id']],
+          );
+        }
+      }
+    }
+    await txn.rawUpdate(
+      'UPDATE product_serials_batches '
+      'SET status = \'in_stock\', sale_id = NULL '
+      'WHERE sale_id = ?',
+      [saleId],
+    );
+  }
+
   Future<Sale> updateSale({
     required int saleId,
     required Sale sale,
@@ -944,7 +1002,9 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
     }
     final updated = await db.transaction((txn) async {
       final oldSaleRows = await txn.query('sales',
-          where: 'id = ?', whereArgs: [saleId], limit: 1);
+          where: 'id = ? AND deleted_at IS NULL',
+          whereArgs: [saleId],
+          limit: 1);
       final oldSale =
           oldSaleRows.isNotEmpty ? Sale.fromMap(oldSaleRows.first) : null;
       if (oldSale != null) {
@@ -1032,40 +1092,27 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
           [saleId],
         );
         // Restore batch quantities per old sale item (including bonusQuantity)
-        final oldSafeLoc = oldSale.locationId > 0 ? oldSale.locationId : 1;
-        for (final row in oldItems) {
-          final oldItem = SaleItem.fromMap(row);
-          if (oldItem.productId == null || oldItem.quantity <= 0) continue;
-          final restoreBatchQty = (oldItem.quantity + oldItem.bonusQuantity) *
-              (oldItem.unitMultiplier > 0 ? oldItem.unitMultiplier : 1.0);
-          if (oldItem.batchNumber != null && oldItem.batchNumber!.isNotEmpty) {
-            await txn.rawUpdate(
-              'UPDATE product_serials_batches '
-              'SET status = \'in_stock\', sale_id = NULL, quantity = quantity + ? '
-              'WHERE id = (SELECT id FROM product_serials_batches '
-              'WHERE product_id = ? AND batch_number = ? AND location_id = ? '
-              'AND COALESCE(serial_number_1, \'\') = \'\' AND COALESCE(serial_number_2, \'\') = \'\' '
-              'ORDER BY id DESC LIMIT 1)',
-              [
-                restoreBatchQty,
-                oldItem.productId,
-                oldItem.batchNumber,
-                oldSafeLoc
-              ],
-            );
-          }
-        }
-        await txn.rawUpdate(
-          'UPDATE product_serials_batches '
-          'SET status = \'in_stock\', sale_id = NULL '
-          'WHERE sale_id = ?',
-          [saleId],
+        await _restoreSaleBatchesInTxn(
+          txn,
+          saleId: saleId,
+          oldItems: oldItems,
+          locationId: oldSale.locationId,
         );
         if (oldSale.customerId != null) {
           if (oldSale.dueAmount > 0) {
             await txn.rawUpdate(
               'UPDATE contacts SET balance = balance - ? WHERE id = ?',
               [oldSale.dueAmount, oldSale.customerId],
+            );
+          }
+          final oldRefMethod = oldSale.paymentMethod.trim().toLowerCase();
+          if (oldSale.totalAmount < -0.005 &&
+              (oldRefMethod == 'credit_note' ||
+                  oldRefMethod == 'credit' ||
+                  oldRefMethod == 'balance_adjustment')) {
+            await txn.rawUpdate(
+              'UPDATE contacts SET balance = balance + ? WHERE id = ?',
+              [Money.round2(oldSale.totalAmount.abs()), oldSale.customerId],
             );
           }
           final prevLoyaltyDelta =
@@ -1080,7 +1127,8 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
         await _revertRegisterTendersForSale(txn, oldSale);
         await txn.delete(
           'payment_transactions',
-          where: "transaction_type = 'sale' AND parent_id = ?",
+          where:
+              "transaction_type IN ('sale', 'sale_return') AND parent_id = ?",
           whereArgs: [saleId],
         );
       }
@@ -1504,34 +1552,11 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
           [saleId],
         );
         // Restore batch quantities per deleted sale item (including bonusQuantity)
-        final delSafeLoc = sale.locationId > 0 ? sale.locationId : 1;
-        for (final row in itemRows) {
-          final delItem = SaleItem.fromMap(row);
-          if (delItem.productId == null || delItem.quantity <= 0) continue;
-          final restoreBatchQty = (delItem.quantity + delItem.bonusQuantity) *
-              (delItem.unitMultiplier > 0 ? delItem.unitMultiplier : 1.0);
-          if (delItem.batchNumber != null && delItem.batchNumber!.isNotEmpty) {
-            await txn.rawUpdate(
-              'UPDATE product_serials_batches '
-              'SET status = \'in_stock\', sale_id = NULL, quantity = quantity + ? '
-              'WHERE id = (SELECT id FROM product_serials_batches '
-              'WHERE product_id = ? AND batch_number = ? AND location_id = ? '
-              'AND COALESCE(serial_number_1, \'\') = \'\' AND COALESCE(serial_number_2, \'\') = \'\' '
-              'ORDER BY id DESC LIMIT 1)',
-              [
-                restoreBatchQty,
-                delItem.productId,
-                delItem.batchNumber,
-                delSafeLoc
-              ],
-            );
-          }
-        }
-        await txn.rawUpdate(
-          'UPDATE product_serials_batches '
-          'SET status = \'in_stock\', sale_id = NULL '
-          'WHERE sale_id = ?',
-          [saleId],
+        await _restoreSaleBatchesInTxn(
+          txn,
+          saleId: saleId,
+          oldItems: itemRows,
+          locationId: sale.locationId,
         );
 
         // Revert customer balance & loyalty points if applicable
@@ -1540,6 +1565,16 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
             await txn.rawUpdate(
               'UPDATE contacts SET balance = balance - ? WHERE id = ?',
               [sale.dueAmount, sale.customerId],
+            );
+          }
+          final delRefMethod = sale.paymentMethod.trim().toLowerCase();
+          if (sale.totalAmount < -0.005 &&
+              (delRefMethod == 'credit_note' ||
+                  delRefMethod == 'credit' ||
+                  delRefMethod == 'balance_adjustment')) {
+            await txn.rawUpdate(
+              'UPDATE contacts SET balance = balance + ? WHERE id = ?',
+              [Money.round2(sale.totalAmount.abs()), sale.customerId],
             );
           }
           final prevLoyaltyDelta =
@@ -1813,6 +1848,8 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
               productId: item.productId!,
               baseUnits: deductQty,
               saleId: saleId,
+              batchNumber: item.batchNumber,
+              locationId: quotation.locationId,
             );
           }
         }
@@ -2404,6 +2441,8 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
               productId: item.productId!,
               baseUnits: deductQty,
               saleId: saleId,
+              batchNumber: item.batchNumber,
+              locationId: order.locationId,
             );
           }
         }
@@ -2562,11 +2601,22 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
     if (Money.lte(amountPaid, 0.0)) {
       throw ArgumentError('Settlement amount must be greater than zero.');
     }
+    final methodCheck = paymentMethod.trim().toLowerCase();
+    if (methodCheck == 'credit' ||
+        methodCheck == 'credit_note' ||
+        methodCheck == 'advance' ||
+        methodCheck == 'balance_adjustment') {
+      throw ArgumentError(
+        'Cannot settle due invoice with non-funded method "$paymentMethod".',
+      );
+    }
     await db.transaction((txn) async {
       final nowStr = DateTime.now().toIso8601String();
       await enforceFiscalLock(txn, nowStr);
       final saleRows = await txn.query('sales',
-          where: 'id = ?', whereArgs: [saleId], limit: 1);
+          where: 'id = ? AND deleted_at IS NULL',
+          whereArgs: [saleId],
+          limit: 1);
       if (saleRows.isEmpty) throw Exception('Sale #$saleId not found');
       final sale = Sale.fromMap(saleRows.first);
       if (sale.saleStatus != 'final') {
@@ -2871,7 +2921,8 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
         if (r['id'] != null) (r['id'] as int): 0.0,
     };
     final returnRows = await executor.rawQuery('''
-      SELECT sri.sale_item_id, sri.product_id, sri.variation_id, sri.quantity
+      SELECT sri.sale_item_id, sri.product_id, sri.variation_id,
+             (sri.quantity * CASE WHEN COALESCE(sri.unit_multiplier, 1.0) > 0 THEN COALESCE(sri.unit_multiplier, 1.0) ELSE 1.0 END) AS base_qty
       FROM sale_return_items sri
       JOIN sale_returns sr ON sr.id = sri.return_id
       WHERE sr.sale_id = ?
@@ -2879,7 +2930,7 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
     ''', [saleId]);
 
     for (final ret in returnRows) {
-      final qty = (ret['quantity'] as num?)?.toDouble() ?? 0.0;
+      final qty = (ret['base_qty'] as num?)?.toDouble() ?? 0.0;
       if (qty <= 0) continue;
       final explicitSaleItemId = ret['sale_item_id'] as int?;
       if (explicitSaleItemId != null &&
@@ -2897,7 +2948,9 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
         if (siId == null) continue;
         if (si['product_id'] != pid) continue;
         if (vid != null && si['variation_id'] != vid) continue;
-        final soldQty = (si['quantity'] as num?)?.toDouble() ?? 0.0;
+        final siMult = (si['unit_multiplier'] as num?)?.toDouble() ?? 1.0;
+        final soldQty = ((si['quantity'] as num?)?.toDouble() ?? 0.0) *
+            (siMult > 0 ? siMult : 1.0);
         final curRet = result[siId] ?? 0.0;
         final avail = (soldQty - curRet).clamp(0.0, double.infinity);
         if (avail <= 0) continue;
@@ -2922,6 +2975,7 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
     requirePermission('sale.return');
     final returnMethod = sr.paymentMethod.trim().toLowerCase();
     if ((returnMethod == 'credit_note' ||
+            returnMethod == 'credit' ||
             returnMethod == 'balance_adjustment') &&
         sr.customerId == null) {
       throw StateError(
@@ -2935,7 +2989,7 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
       if (sr.saleId != null && sr.saleId! > 0) {
         final origRows = await txn.query(
           'sales',
-          where: 'id = ?',
+          where: 'id = ? AND deleted_at IS NULL',
           whereArgs: [sr.saleId],
           limit: 1,
         );
@@ -2968,8 +3022,10 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
         final soldByProd = <int, double>{};
         for (final si in origItemsById.values) {
           if (si.productId != null && si.quantity > 0) {
+            final siBase =
+                si.quantity * (si.unitMultiplier > 0 ? si.unitMultiplier : 1.0);
             soldByProd[si.productId!] =
-                (soldByProd[si.productId!] ?? 0.0) + si.quantity;
+                (soldByProd[si.productId!] ?? 0.0) + siBase;
             returnedByProd[si.productId!] =
                 (returnedByProd[si.productId!] ?? 0.0) +
                     (si.id != null ? (returnedByLine[si.id!] ?? 0.0) : 0.0);
@@ -2981,27 +3037,31 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
             throw ArgumentError(
                 'Return quantity must be positive for ${item.productName}.');
           }
+          final itemMult = item.unitMultiplier > 0 ? item.unitMultiplier : 1.0;
+          final retBaseQty = item.quantity * itemMult;
           if (item.saleItemId != null &&
               origItemsById.containsKey(item.saleItemId)) {
             final soldLine = origItemsById[item.saleItemId]!;
+            final soldBaseQty = soldLine.quantity *
+                (soldLine.unitMultiplier > 0 ? soldLine.unitMultiplier : 1.0);
             final prevRet = returnedByLine[item.saleItemId!] ?? 0.0;
-            final remaining = soldLine.quantity - prevRet;
-            if (item.quantity > remaining + 0.0001) {
+            final remaining = soldBaseQty - prevRet;
+            if (retBaseQty > remaining + 0.0001) {
               throw StateError(
-                'Cannot return ${item.quantity} of "${item.productName}": only ${remaining.clamp(0.0, double.infinity).toStringAsFixed(2)} remaining on invoice.',
+                'Cannot return ${retBaseQty.toStringAsFixed(2)} base unit(s) of "${item.productName}": only ${remaining.clamp(0.0, double.infinity).toStringAsFixed(2)} remaining on invoice.',
               );
             }
-            returnedByLine[item.saleItemId!] = prevRet + item.quantity;
+            returnedByLine[item.saleItemId!] = prevRet + retBaseQty;
           } else if (item.productId > 0) {
             final totalSold = soldByProd[item.productId] ?? 0.0;
             final prevRet = returnedByProd[item.productId] ?? 0.0;
             final remaining = totalSold - prevRet;
-            if (item.quantity > remaining + 0.0001) {
+            if (retBaseQty > remaining + 0.0001) {
               throw StateError(
-                'Cannot return ${item.quantity} of "${item.productName}": only ${remaining.clamp(0.0, double.infinity).toStringAsFixed(2)} remaining on invoice.',
+                'Cannot return ${retBaseQty.toStringAsFixed(2)} base unit(s) of "${item.productName}": only ${remaining.clamp(0.0, double.infinity).toStringAsFixed(2)} remaining on invoice.',
               );
             }
-            returnedByProd[item.productId] = prevRet + item.quantity;
+            returnedByProd[item.productId] = prevRet + retBaseQty;
           }
         }
       }
@@ -3159,7 +3219,9 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
       final method = sr.paymentMethod.toLowerCase();
       if (sr.customerId != null &&
           sr.refundAmount > 0 &&
-          (method == 'credit_note' || method == 'balance_adjustment')) {
+          (method == 'credit_note' ||
+              method == 'credit' ||
+              method == 'balance_adjustment')) {
         await txn.rawUpdate(
           'UPDATE contacts SET balance = balance - ? WHERE id = ?',
           [sr.refundAmount, sr.customerId],

@@ -710,7 +710,7 @@ class _PurchaseOrdersScreenState extends State<PurchaseOrdersScreen> {
                           }
                           await _load();
                         } catch (e) {
-                          setDlg(() => receiving = false);
+                          if (ctx.mounted) setDlg(() => receiving = false);
                           if (mounted) {
                             AppToast.of(context).showSnackBar(
                               SnackBar(
@@ -850,61 +850,77 @@ class _PurchaseOrdersScreenState extends State<PurchaseOrdersScreen> {
               ],
             ),
             const SizedBox(height: 16),
-            Row(
-              children: [
-                _statChip('Pending POs', '${_summary['count'] ?? 0}',
-                    const Color(0xFF0038B8), cardBg, borderColor),
-                const SizedBox(width: 12),
-                _statChip(
-                  'Pending PO Value',
-                  CurrencyFormatter.exact(
-                      (((_summary['totalAmount'] as num?)?.toDouble() ?? 0.0))
-                          .toDouble(),
-                      currency: cur),
-                  const Color(0xFFF59E0B),
-                  cardBg,
-                  borderColor,
-                ),
-                const Spacer(),
-                for (final st in const [
-                  ('all', 'All'),
-                  ('ordered', 'Ordered'),
-                  ('partial', 'Partial'),
-                  ('received', 'Received'),
-                ])
-                  Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: ChoiceChip(
-                      label: Text(st.$2),
-                      selected: _statusFilter == st.$1,
-                      onSelected: (_) {
-                        setState(() {
-                          _statusFilter = st.$1;
-                          _currentPage = 1;
-                        });
-                        _load();
-                      },
-                    ),
+            SizedBox(
+              width: double.infinity,
+              child: Wrap(
+                spacing: 12,
+                runSpacing: 12,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                alignment: WrapAlignment.spaceBetween,
+                children: [
+                  Wrap(
+                    spacing: 12,
+                    runSpacing: 10,
+                    children: [
+                      _statChip('Pending POs', '${_summary['count'] ?? 0}',
+                          const Color(0xFF0038B8), cardBg, borderColor),
+                      _statChip(
+                        'Pending PO Value',
+                        CurrencyFormatter.exact(
+                            (((_summary['totalAmount'] as num?)?.toDouble() ??
+                                    0.0))
+                                .toDouble(),
+                            currency: cur),
+                        const Color(0xFFF59E0B),
+                        cardBg,
+                        borderColor,
+                      ),
+                    ],
                   ),
-                SizedBox(
-                  width: 240,
-                  child: TextField(
-                    controller: _searchCtrl,
-                    decoration: InputDecoration(
-                      hintText:
-                          PosLocalization.tr('Search PO ref or supplier...'),
-                      prefixIcon: const Icon(Icons.search, size: 18),
-                      isDense: true,
-                      border: const OutlineInputBorder(),
-                    ),
-                    onChanged: (v) {
-                      _search = v;
-                      _currentPage = 1;
-                      _load();
-                    },
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      for (final st in const [
+                        ('all', 'All'),
+                        ('ordered', 'Ordered'),
+                        ('partial', 'Partial'),
+                        ('received', 'Received'),
+                      ])
+                        ChoiceChip(
+                          label: Text(st.$2),
+                          selected: _statusFilter == st.$1,
+                          onSelected: (_) {
+                            setState(() {
+                              _statusFilter = st.$1;
+                              _currentPage = 1;
+                            });
+                            _load();
+                          },
+                        ),
+                      SizedBox(
+                        width: 240,
+                        child: TextField(
+                          controller: _searchCtrl,
+                          decoration: InputDecoration(
+                            hintText: PosLocalization.tr(
+                                'Search PO ref or supplier...'),
+                            prefixIcon: const Icon(Icons.search, size: 18),
+                            isDense: true,
+                            border: const OutlineInputBorder(),
+                          ),
+                          onChanged: (v) {
+                            _search = v;
+                            _currentPage = 1;
+                            _load();
+                          },
+                        ),
+                      ),
+                    ],
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
             const SizedBox(height: 16),
             Expanded(

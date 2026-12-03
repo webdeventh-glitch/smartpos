@@ -161,9 +161,11 @@ class AdvancedFeaturesRepository extends BaseRepository {
 
     final isReceivable = txnType == 'sale' ||
         txnType == 'customer_payment' ||
+        txnType == 'supplier_refund' ||
         txnType == 'contact_payment';
     final isPayable = txnType == 'purchase' ||
         txnType == 'supplier_payment' ||
+        txnType == 'customer_refund' ||
         txnType == 'expense' ||
         txnType == 'sale_return';
 
@@ -224,6 +226,8 @@ class AdvancedFeaturesRepository extends BaseRepository {
 
       if ((txnType == 'customer_payment' ||
               txnType == 'supplier_payment' ||
+              txnType == 'customer_refund' ||
+              txnType == 'supplier_refund' ||
               txnType == 'contact_payment') &&
           parentId != null &&
           parentId > 0) {
@@ -279,9 +283,11 @@ class AdvancedFeaturesRepository extends BaseRepository {
               txnType != 'expense' &&
               txnType != 'sale_return' &&
               (isReceivable || isPayable)) {
+            final isContactRefund =
+                txnType == 'customer_refund' || txnType == 'supplier_refund';
             await txn.rawUpdate(
               'UPDATE contacts SET balance = balance + ? WHERE id = ?',
-              [amount, contactId],
+              [isContactRefund ? -amount : amount, contactId],
             );
           }
           if (txnType == 'sale' && parentId != null && parentId > 0) {

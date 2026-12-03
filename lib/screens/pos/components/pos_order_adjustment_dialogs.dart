@@ -272,7 +272,7 @@ class PosOrderAdjustmentDialogs {
       builder: (ctx) => StatefulBuilder(
         builder: (context, setDlgState) {
           final cart = ref.read(cartProvider);
-          final maxDiscBase = cart.subtotal > 0 ? cart.subtotal : 0.0;
+          final maxDiscBase = cart.salesSubtotal > 0 ? cart.salesSubtotal : 0.0;
           final inputVal = InputValidators.parseAmount(controller.text);
           double calcDiscAmt = 0.0;
           if (tempType == 'percentage') {

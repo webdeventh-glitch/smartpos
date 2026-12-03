@@ -343,7 +343,10 @@ class PosPriceCheckDialogs {
                                       fontSize: 13,
                                       fontWeight: FontWeight.bold,
                                       color: effectiveStock > 0
-                                          ? const Color(0xFF0F172A)
+                                          ? (Theme.of(context).brightness ==
+                                                  Brightness.dark
+                                              ? Colors.white
+                                              : const Color(0xFF0F172A))
                                           : const Color(0xFFDC2626),
                                     ),
                                   ),

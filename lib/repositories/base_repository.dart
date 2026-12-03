@@ -330,7 +330,10 @@ abstract class BaseRepository {
     final m = paymentMethod.trim().toLowerCase();
     final fallbackName =
         m == 'cash' ? 'Main Store Cash Drawer' : 'Primary Bank Account';
-    if (m == 'credit' || m == 'credit_note' || m == 'balance_adjustment') {
+    if (m == 'credit' ||
+        m == 'credit_note' ||
+        m == 'balance_adjustment' ||
+        m == 'advance') {
       return (
         null,
         accountNameHint?.trim().isNotEmpty == true
@@ -615,8 +618,10 @@ abstract class BaseRepository {
     );
     final m = paymentMethod.trim().toLowerCase();
     final isCheque = m == 'cheque';
-    final isCredit =
-        m == 'credit' || m == 'credit_note' || m == 'balance_adjustment';
+    final isCredit = m == 'credit' ||
+        m == 'credit_note' ||
+        m == 'balance_adjustment' ||
+        m == 'advance';
     if (resolved.$1 != null &&
         Money.toPaisa(delta) != 0 &&
         !isCredit &&

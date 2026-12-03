@@ -104,60 +104,73 @@ class ExpenseRepository extends BaseRepository {
       await enforceFiscalLock(txn, expense.date);
       final existingRows = await txn.query(
         'expenses',
-        where: 'id = ?',
+        where: 'id = ? AND deleted_at IS NULL',
         whereArgs: [expense.id],
       );
+      if (existingRows.isEmpty) return;
       int? origRegisterId;
+      int? prevAccountId;
+      String? prevAccountName;
       bool preserveInstallments = false;
-      if (existingRows.isNotEmpty) {
-        origRegisterId = existingRows.first['cash_register_id'] as int?;
-        final prev = Expense.fromMap(existingRows.first);
-        await enforceFiscalLock(txn, prev.date);
-        await enforceRegisterNotClosed(
-          txn,
-          origRegisterId,
-          entityLabel: 'expense "${prev.refNo}"',
-        );
-        final prevTxns = await txn.query(
-          'payment_transactions',
-          where:
-              "transaction_type IN ('expense', 'expense_refund') AND (expense_id = ? OR parent_id = ?)",
-          whereArgs: [expense.id, expense.id],
-        );
-        // Preserve multi-installment payment history when paidAmount & refund flag did not change
-        preserveInstallments = prevTxns.length > 1 &&
-            (expense.paidAmount - prev.paidAmount).abs() < 0.005 &&
-            expense.isRefund == prev.isRefund;
-        if (!preserveInstallments) {
-          if (prevTxns.isNotEmpty) {
-            for (final pt in prevTxns) {
-              final ptAmt = (pt['amount'] as num?)?.toDouble() ?? 0.0;
-              final ptMethod = (pt['payment_method'] as String? ?? 'cash');
-              final ptRegId =
-                  (pt['cash_register_id'] as int?) ?? origRegisterId;
-              final ptAccId = pt['account_id'] as int?;
-              final ptAccName = pt['account_name'] as String?;
-              if (Money.gt(ptAmt, 0.0)) {
-                await _applyCashAndAccountDelta(
-                  txn,
-                  paymentMethod: ptMethod,
-                  amount: ptAmt,
-                  isRefund: !prev.isRefund,
-                  cashRegisterId: ptRegId,
-                  preferredAccountId: ptAccId,
-                  accountNameHint: ptAccName,
-                );
-              }
+      origRegisterId = existingRows.first['cash_register_id'] as int?;
+      final prev = Expense.fromMap(existingRows.first);
+      await enforceFiscalLock(txn, prev.date);
+      await enforceRegisterNotClosed(
+        txn,
+        origRegisterId,
+        entityLabel: 'expense "${prev.refNo}"',
+      );
+      final prevTxns = await txn.query(
+        'payment_transactions',
+        where:
+            "transaction_type IN ('expense', 'expense_refund') AND (expense_id = ? OR parent_id = ?)",
+        whereArgs: [expense.id, expense.id],
+      );
+      if (prevTxns.isNotEmpty) {
+        prevAccountId = (prevTxns.first['account_id'] as num?)?.toInt();
+        prevAccountName = prevTxns.first['account_name'] as String?;
+      }
+      // Preserve multi-installment payment history when paidAmount & refund flag did not change
+      preserveInstallments = prevTxns.length > 1 &&
+          (expense.paidAmount - prev.paidAmount).abs() < 0.005 &&
+          expense.isRefund == prev.isRefund;
+      if (!preserveInstallments) {
+        if (prevTxns.isNotEmpty) {
+          for (final pt in prevTxns) {
+            final ptAmt = (pt['amount'] as num?)?.toDouble() ?? 0.0;
+            final ptMethod = (pt['payment_method'] as String? ?? 'cash');
+            final ptChqStatus =
+                (pt['cheque_status'] as String? ?? '').trim().toLowerCase();
+            if (ptChqStatus == 'pending' ||
+                ptChqStatus == 'bounced' ||
+                ptChqStatus == 'cancelled') {
+              continue;
             }
-          } else if (Money.gt(prev.paidAmount, 0.0)) {
-            await _applyCashAndAccountDelta(
-              txn,
-              paymentMethod: prev.paymentMethod,
-              amount: prev.paidAmount,
-              isRefund: !prev.isRefund,
-              cashRegisterId: origRegisterId,
-            );
+            final ptRegId = (pt['cash_register_id'] as int?) ?? origRegisterId;
+            final ptAccId = pt['account_id'] as int?;
+            final ptAccName = pt['account_name'] as String?;
+            if (Money.gt(ptAmt, 0.0)) {
+              await _applyCashAndAccountDelta(
+                txn,
+                paymentMethod: ptMethod,
+                amount: ptAmt,
+                isRefund: !prev.isRefund,
+                cashRegisterId: ptRegId,
+                preferredAccountId: ptAccId,
+                accountNameHint: ptAccName,
+                skipBalanceMutationForCheque: false,
+              );
+            }
           }
+        } else if (Money.gt(prev.paidAmount, 0.0) &&
+            prev.paymentMethod.trim().toLowerCase() != 'cheque') {
+          await _applyCashAndAccountDelta(
+            txn,
+            paymentMethod: prev.paymentMethod,
+            amount: prev.paidAmount,
+            isRefund: !prev.isRefund,
+            cashRegisterId: origRegisterId,
+          );
         }
       }
       final updateMap = expense.toMap();
@@ -181,12 +194,16 @@ class ExpenseRepository extends BaseRepository {
             ? paidOn.trim()
             : expense.date;
         if (Money.gt(expense.paidAmount, 0.0)) {
+          final sameMethod = expense.paymentMethod.trim().toLowerCase() ==
+              prev.paymentMethod.trim().toLowerCase();
           final acc = await _applyCashAndAccountDelta(
             txn,
             paymentMethod: expense.paymentMethod,
             amount: expense.paidAmount,
             isRefund: expense.isRefund,
             cashRegisterId: origRegisterId,
+            preferredAccountId: sameMethod ? prevAccountId : null,
+            accountNameHint: sameMethod ? prevAccountName : null,
           );
           await _insertExpensePaymentRow(
             txn,
@@ -247,6 +264,13 @@ class ExpenseRepository extends BaseRepository {
         for (final pt in txns) {
           final ptAmt = (pt['amount'] as num?)?.toDouble() ?? 0.0;
           final ptMethod = (pt['payment_method'] as String? ?? 'cash');
+          final ptChqStatus =
+              (pt['cheque_status'] as String? ?? '').trim().toLowerCase();
+          if (ptChqStatus == 'pending' ||
+              ptChqStatus == 'bounced' ||
+              ptChqStatus == 'cancelled') {
+            continue;
+          }
           final ptRegId = (pt['cash_register_id'] as int?) ?? origRegisterId;
           final ptAccId = pt['account_id'] as int?;
           final ptAccName = pt['account_name'] as String?;
@@ -259,10 +283,12 @@ class ExpenseRepository extends BaseRepository {
               cashRegisterId: ptRegId,
               preferredAccountId: ptAccId,
               accountNameHint: ptAccName,
+              skipBalanceMutationForCheque: false,
             );
           }
         }
-      } else if (Money.gt(deleted!.paidAmount, 0.0)) {
+      } else if (Money.gt(deleted!.paidAmount, 0.0) &&
+          deleted!.paymentMethod.trim().toLowerCase() != 'cheque') {
         await _applyCashAndAccountDelta(
           txn,
           paymentMethod: deleted!.paymentMethod,
@@ -307,7 +333,7 @@ class ExpenseRepository extends BaseRepository {
       await enforceFiscalLock(txn, paidOn);
       final rows = await txn.query(
         'expenses',
-        where: 'id = ?',
+        where: 'id = ? AND deleted_at IS NULL',
         whereArgs: [expenseId],
       );
       if (rows.isEmpty) return;
@@ -538,6 +564,7 @@ class ExpenseRepository extends BaseRepository {
     int? cashRegisterId,
     int? preferredAccountId,
     String? accountNameHint,
+    bool skipBalanceMutationForCheque = true,
   }) async {
     if (Money.lte(amount, 0.0)) {
       return (null, accountNameHint ?? 'Cash Register');
@@ -569,6 +596,7 @@ class ExpenseRepository extends BaseRepository {
       delta: delta,
       preferredAccountId: preferredAccountId,
       accountNameHint: accountNameHint,
+      skipBalanceMutationForCheque: skipBalanceMutationForCheque,
     );
   }
 
