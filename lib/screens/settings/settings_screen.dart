@@ -1889,194 +1889,114 @@ class _SettingsScreenState extends State<SettingsScreen>
                                   spacing: 8,
                                   runSpacing: 8,
                                   children: [
-                                    ActionChip(
-                                      avatar: const FaIcon(
-                                          FontAwesomeIcons.coins,
+                                    for (final preset in const [
+                                      (
+                                        code: 'PKR',
+                                        symbol: 'Rs',
+                                        label: 'Pakistani Rupee (Rs / PKR)',
+                                        icon: FontAwesomeIcons.coins,
+                                        accent: Color(0xFF4F46E5),
+                                        lightBg: Color(0xFFEEF2FF),
+                                      ),
+                                      (
+                                        code: 'SAR',
+                                        symbol: 'SAR',
+                                        label: 'Saudi Riyal (SAR)',
+                                        icon: FontAwesomeIcons.coins,
+                                        accent: Color(0xFFD97706),
+                                        lightBg: Color(0xFFFEF3C7),
+                                      ),
+                                      (
+                                        code: 'AED',
+                                        symbol: 'AED',
+                                        label: 'UAE Dirham (AED)',
+                                        icon: FontAwesomeIcons.coins,
+                                        accent: Color(0xFF0284C7),
+                                        lightBg: Color(0xFFE0F2FE),
+                                      ),
+                                      (
+                                        code: 'USD',
+                                        symbol: '\$',
+                                        label: 'US Dollar (\$ / USD)',
+                                        icon: FontAwesomeIcons.dollarSign,
+                                        accent: Color(0xFF10B981),
+                                        lightBg: Color(0xFFD1FAE5),
+                                      ),
+                                      (
+                                        code: 'GBP',
+                                        symbol: '£',
+                                        label: 'British Pound (£ / GBP)',
+                                        icon: FontAwesomeIcons.sterlingSign,
+                                        accent: Color(0xFF7C3AED),
+                                        lightBg: Color(0xFFEDE9FE),
+                                      ),
+                                      (
+                                        code: 'EUR',
+                                        symbol: '€',
+                                        label: 'Euro (€ / EUR)',
+                                        icon: FontAwesomeIcons.euroSign,
+                                        accent: Color(0xFF0D9488),
+                                        lightBg: Color(0xFFCCFBF1),
+                                      ),
+                                    ])
+                                      ActionChip(
+                                        avatar: FaIcon(
+                                          preset.icon,
                                           size: 11,
-                                          color: Color(0xFF4F46E5)),
-                                      label: const Text(
-                                          'Pakistani Rupee (Rs / PKR)',
+                                          color: (_currencyCodeCtrl.text ==
+                                                      preset.code &&
+                                                  isDark)
+                                              ? Colors.white
+                                              : preset.accent,
+                                        ),
+                                        label: Text(
+                                          preset.label,
                                           style: TextStyle(
-                                              fontSize: 11,
-                                              fontWeight: FontWeight.bold)),
-                                      backgroundColor:
-                                          _currencyCodeCtrl.text == 'PKR'
-                                              ? const Color(0xFFEEF2FF)
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.bold,
+                                            color: _currencyCodeCtrl.text ==
+                                                    preset.code
+                                                ? (isDark
+                                                    ? Colors.white
+                                                    : const Color(0xFF0F172A))
+                                                : (isDark
+                                                    ? const Color(0xFFE2E8F0)
+                                                    : const Color(0xFF334155)),
+                                          ),
+                                        ),
+                                        backgroundColor:
+                                            _currencyCodeCtrl.text ==
+                                                    preset.code
+                                                ? (isDark
+                                                    ? preset.accent
+                                                        .withValues(alpha: 0.26)
+                                                    : preset.lightBg)
+                                                : (isDark
+                                                    ? const Color(0xFF0F172A)
+                                                    : const Color(0xFFF1F5F9)),
+                                        side: BorderSide(
+                                          color: _currencyCodeCtrl.text ==
+                                                  preset.code
+                                              ? preset.accent
                                               : (isDark
-                                                  ? const Color(0xFF1E293B)
-                                                  : const Color(0xFFF1F5F9)),
-                                      side: BorderSide(
-                                          color: _currencyCodeCtrl.text == 'PKR'
-                                              ? const Color(0xFF4F46E5)
-                                              : Colors.transparent),
-                                      onPressed: () {
-                                        setState(() {
-                                          _currencySymCtrl.text = 'Rs';
-                                          _currencyCodeCtrl.text = 'PKR';
-                                          _selectedCurrencyInfo =
-                                              RegionalDataService.findCurrency(
-                                                  'PKR');
-                                          _ratesList = CurrencyRateService
-                                              .defaultRatesForBase('PKR');
-                                        });
-                                      },
-                                    ),
-                                    ActionChip(
-                                      avatar: const FaIcon(
-                                          FontAwesomeIcons.coins,
-                                          size: 11,
-                                          color: Color(0xFFD97706)),
-                                      label: const Text('Saudi Riyal (SAR)',
-                                          style: TextStyle(
-                                              fontSize: 11,
-                                              fontWeight: FontWeight.bold)),
-                                      backgroundColor:
-                                          _currencyCodeCtrl.text == 'SAR'
-                                              ? const Color(0xFFFEF3C7)
-                                              : (isDark
-                                                  ? const Color(0xFF1E293B)
-                                                  : const Color(0xFFF1F5F9)),
-                                      side: BorderSide(
-                                          color: _currencyCodeCtrl.text == 'SAR'
-                                              ? const Color(0xFFD97706)
-                                              : Colors.transparent),
-                                      onPressed: () {
-                                        setState(() {
-                                          _currencySymCtrl.text = 'SAR';
-                                          _currencyCodeCtrl.text = 'SAR';
-                                          _selectedCurrencyInfo =
-                                              RegionalDataService.findCurrency(
-                                                  'SAR');
-                                          _ratesList = CurrencyRateService
-                                              .defaultRatesForBase('SAR');
-                                        });
-                                      },
-                                    ),
-                                    ActionChip(
-                                      avatar: const FaIcon(
-                                          FontAwesomeIcons.coins,
-                                          size: 11,
-                                          color: Color(0xFF0284C7)),
-                                      label: const Text('UAE Dirham (AED)',
-                                          style: TextStyle(
-                                              fontSize: 11,
-                                              fontWeight: FontWeight.bold)),
-                                      backgroundColor:
-                                          _currencyCodeCtrl.text == 'AED'
-                                              ? const Color(0xFFE0F2FE)
-                                              : (isDark
-                                                  ? const Color(0xFF1E293B)
-                                                  : const Color(0xFFF1F5F9)),
-                                      side: BorderSide(
-                                          color: _currencyCodeCtrl.text == 'AED'
-                                              ? const Color(0xFF0284C7)
-                                              : Colors.transparent),
-                                      onPressed: () {
-                                        setState(() {
-                                          _currencySymCtrl.text = 'AED';
-                                          _currencyCodeCtrl.text = 'AED';
-                                          _selectedCurrencyInfo =
-                                              RegionalDataService.findCurrency(
-                                                  'AED');
-                                          _ratesList = CurrencyRateService
-                                              .defaultRatesForBase('AED');
-                                        });
-                                      },
-                                    ),
-                                    ActionChip(
-                                      avatar: const FaIcon(
-                                          FontAwesomeIcons.dollarSign,
-                                          size: 11,
-                                          color: Color(0xFF10B981)),
-                                      label: const Text('US Dollar (\$ / USD)',
-                                          style: TextStyle(
-                                              fontSize: 11,
-                                              fontWeight: FontWeight.bold)),
-                                      backgroundColor:
-                                          _currencyCodeCtrl.text == 'USD'
-                                              ? const Color(0xFFD1FAE5)
-                                              : (isDark
-                                                  ? const Color(0xFF1E293B)
-                                                  : const Color(0xFFF1F5F9)),
-                                      side: BorderSide(
-                                          color: _currencyCodeCtrl.text == 'USD'
-                                              ? const Color(0xFF10B981)
-                                              : Colors.transparent),
-                                      onPressed: () {
-                                        setState(() {
-                                          _currencySymCtrl.text = '\$';
-                                          _currencyCodeCtrl.text = 'USD';
-                                          _selectedCurrencyInfo =
-                                              RegionalDataService.findCurrency(
-                                                  'USD');
-                                          _ratesList = CurrencyRateService
-                                              .defaultRatesForBase('USD');
-                                        });
-                                      },
-                                    ),
-                                    ActionChip(
-                                      avatar: const FaIcon(
-                                          FontAwesomeIcons.sterlingSign,
-                                          size: 11,
-                                          color: Color(0xFF7C3AED)),
-                                      label: const Text(
-                                          'British Pound (£ / GBP)',
-                                          style: TextStyle(
-                                              fontSize: 11,
-                                              fontWeight: FontWeight.bold)),
-                                      backgroundColor:
-                                          _currencyCodeCtrl.text == 'GBP'
-                                              ? const Color(0xFFEDE9FE)
-                                              : (isDark
-                                                  ? const Color(0xFF1E293B)
-                                                  : const Color(0xFFF1F5F9)),
-                                      side: BorderSide(
-                                          color: _currencyCodeCtrl.text == 'GBP'
-                                              ? const Color(0xFF7C3AED)
-                                              : Colors.transparent),
-                                      onPressed: () {
-                                        setState(() {
-                                          _currencySymCtrl.text = '£';
-                                          _currencyCodeCtrl.text = 'GBP';
-                                          _selectedCurrencyInfo =
-                                              RegionalDataService.findCurrency(
-                                                  'GBP');
-                                          _ratesList = CurrencyRateService
-                                              .defaultRatesForBase('GBP');
-                                        });
-                                      },
-                                    ),
-                                    ActionChip(
-                                      avatar: const FaIcon(
-                                          FontAwesomeIcons.euroSign,
-                                          size: 11,
-                                          color: Color(0xFF0D9488)),
-                                      label: const Text('Euro (€ / EUR)',
-                                          style: TextStyle(
-                                              fontSize: 11,
-                                              fontWeight: FontWeight.bold)),
-                                      backgroundColor:
-                                          _currencyCodeCtrl.text == 'EUR'
-                                              ? const Color(0xFFCCFBF1)
-                                              : (isDark
-                                                  ? const Color(0xFF1E293B)
-                                                  : const Color(0xFFF1F5F9)),
-                                      side: BorderSide(
-                                          color: _currencyCodeCtrl.text == 'EUR'
-                                              ? const Color(0xFF0D9488)
-                                              : Colors.transparent),
-                                      onPressed: () {
-                                        setState(() {
-                                          _currencySymCtrl.text = '€';
-                                          _currencyCodeCtrl.text = 'EUR';
-                                          _selectedCurrencyInfo =
-                                              RegionalDataService.findCurrency(
-                                                  'EUR');
-                                          _ratesList = CurrencyRateService
-                                              .defaultRatesForBase('EUR');
-                                        });
-                                      },
-                                    ),
+                                                  ? const Color(0xFF334155)
+                                                  : Colors.transparent),
+                                        ),
+                                        onPressed: () {
+                                          setState(() {
+                                            _currencySymCtrl.text =
+                                                preset.symbol;
+                                            _currencyCodeCtrl.text =
+                                                preset.code;
+                                            _selectedCurrencyInfo =
+                                                RegionalDataService
+                                                    .findCurrency(preset.code);
+                                            _ratesList = CurrencyRateService
+                                                .defaultRatesForBase(
+                                                    preset.code);
+                                          });
+                                        },
+                                      ),
                                   ],
                                 ),
                                 const SizedBox(height: 14),
