@@ -14,6 +14,7 @@ import '../../widgets/skeleton_loader.dart';
 import '../../widgets/smart_menu_dropdown.dart';
 import '../../widgets/responsive_layout_primitives.dart';
 import '../pos/pos_power_dialogs.dart';
+import '../pos/my_daily_sales_dialog.dart';
 import '../products/product_detail_dialog.dart';
 import '../contacts/contact_ledger_dialog.dart';
 import '../../services/localization_service.dart';
@@ -70,7 +71,12 @@ class _ReportsScreenState extends State<ReportsScreen>
   void initState() {
     super.initState();
     _tabController = TabController(length: 12, vsync: this);
-    _applyFilter('month');
+    final user = AuthService.currentUser;
+    if (user == null || user.hasPermission('report.view')) {
+      _applyFilter('month');
+    } else {
+      _loading = false;
+    }
   }
 
   @override
@@ -111,6 +117,24 @@ class _ReportsScreenState extends State<ReportsScreen>
     }
 
     _load();
+  }
+
+  Future<void> _selectSingleDate() async {
+    final picked = await showDatePicker(
+      context: context,
+      firstDate: DateTime(2020),
+      lastDate: DateTime.now().add(const Duration(days: 365)),
+      initialDate: _startDate ?? DateTime.now(),
+    );
+
+    if (picked != null) {
+      setState(() {
+        _dateFilter = 'single';
+        _startDate = DateTime(picked.year, picked.month, picked.day, 0, 0, 0);
+        _endDate = DateTime(picked.year, picked.month, picked.day, 23, 59, 59);
+      });
+      _load();
+    }
   }
 
   Future<void> _selectCustomDateRange() async {
@@ -275,7 +299,12 @@ class _ReportsScreenState extends State<ReportsScreen>
     if (_dateFilter == 'year') {
       return 'This Financial Year (${DateTime.now().year})';
     }
-    if (_dateFilter == 'custom' && _startDate != null && _endDate != null) {
+    if ((_dateFilter == 'single' || _dateFilter == 'custom') &&
+        _startDate != null &&
+        _endDate != null) {
+      if (DateUtils.isSameDay(_startDate, _endDate)) {
+        return 'Date: ${df.format(_startDate!)}';
+      }
       return '${df.format(_startDate!)} to ${df.format(_endDate!)}';
     }
     return 'All Records';
@@ -993,13 +1022,330 @@ class _ReportsScreenState extends State<ReportsScreen>
     }
   }
 
+  void _printCashierDailySales() {
+    final cur = widget.settings.currencySymbol;
+    final periodStr = _formatPeriod();
+    final cashierLabel = _selectedCashierFilter == 'All'
+        ? 'All Cashiers / Users'
+        : _selectedCashierFilter;
+    final summary = (_cashierCollectionReport['summary'] as Map?)
+            ?.cast<String, dynamic>() ??
+        const <String, dynamic>{};
+    final cashiers =
+        ((_cashierCollectionReport['cashiers'] as List?) ?? const [])
+            .cast<Map<String, dynamic>>();
+
+    showDialog(
+      context: context,
+      builder: (_) => UniversalPrintPreviewDialog(
+        title: 'Cashier Daily Sales & Handover - $cashierLabel',
+        defaultPaperSize: 'a4',
+        settings: widget.settings,
+        htmlGenerator: (paperSize) =>
+            PrintService.generateCashierDailySalesHtml(
+          reportData: _cashierCollectionReport,
+          settings: widget.settings,
+          period: periodStr,
+          cashierLabel: cashierLabel,
+          paperSize: paperSize,
+        ),
+        pdfGenerator: (_) => PdfExportService.generateReportPdf(
+          title: 'Cashier Daily Sales & Handover Sheet',
+          subtitle: 'Cashier: $cashierLabel • Period: $periodStr',
+          settings: widget.settings,
+          summaryMetrics: {
+            'Total Bills': '${summary['invoiceCount'] ?? 0}',
+            'Gross Sales': CurrencyFormatter.exact(
+              ((summary['grossSales'] as num?)?.toDouble() ?? 0.0),
+              currency: cur,
+            ),
+            'Net Cash Handover': CurrencyFormatter.exact(
+              ((summary['netCashHandover'] as num?)?.toDouble() ?? 0.0),
+              currency: cur,
+            ),
+          },
+          headers: const [
+            'Cashier',
+            'Bills',
+            'Gross Sales',
+            'Cash Sales',
+            'Card / Bank',
+            'Khata Rec.',
+            'Credit Due',
+            'Ref / Exp',
+            'Net Cash',
+          ],
+          rows: cashiers.map((r) {
+            final cb = ((r['cardSales'] as num?)?.toDouble() ?? 0.0) +
+                ((r['bankOtherSales'] as num?)?.toDouble() ?? 0.0);
+            final kh = ((r['khataCashCollected'] as num?)?.toDouble() ?? 0.0) +
+                ((r['khataBankCollected'] as num?)?.toDouble() ?? 0.0);
+            final ded = ((r['cashRefunds'] as num?)?.toDouble() ?? 0.0) +
+                ((r['cashExpenses'] as num?)?.toDouble() ?? 0.0);
+            return [
+              '${r['cashierName'] ?? 'Cashier'}',
+              '${r['invoiceCount'] ?? 0}',
+              CurrencyFormatter.exact(
+                  (r['grossSales'] as num?)?.toDouble() ?? 0.0,
+                  currency: cur),
+              CurrencyFormatter.exact(
+                  (r['cashSales'] as num?)?.toDouble() ?? 0.0,
+                  currency: cur),
+              CurrencyFormatter.exact(cb, currency: cur),
+              CurrencyFormatter.exact(kh, currency: cur),
+              CurrencyFormatter.exact(
+                  (r['creditDue'] as num?)?.toDouble() ?? 0.0,
+                  currency: cur),
+              CurrencyFormatter.exact(ded, currency: cur),
+              CurrencyFormatter.exact(
+                  (r['netCashHandover'] as num?)?.toDouble() ?? 0.0,
+                  currency: cur),
+            ];
+          }).toList(),
+        ),
+      ),
+    );
+  }
+
+  String _buildHtmlForTab(int tabIndex) {
+    final cur = widget.settings.currencySymbol;
+    final periodStr = _formatPeriod();
+
+    switch (tabIndex) {
+      case 1:
+        final invoices =
+            ((_cashierCollectionReport['invoices'] as List?) ?? const [])
+                .cast<Map<String, dynamic>>();
+        return PrintService.generateSalesSummaryReportHtml(
+          settings: widget.settings,
+          reportData: _report,
+          quotationStats: _quotationStats,
+          invoices: invoices,
+          period: periodStr,
+        );
+      case 4:
+        final rawList = List<Map<String, dynamic>>.from(
+            _report['topSellingProducts'] as List<dynamic>? ?? []);
+        return PrintService.generateTabularReportHtml(
+          settings: widget.settings,
+          title: 'Top Selling & Trending Products Report',
+          subtitle: 'Period: $periodStr',
+          summaryMetrics: {'Ranked SKUs': '${rawList.length}'},
+          headers: const ['Rank', 'Product Name', 'SKU', 'Qty Sold', 'Revenue'],
+          rows: rawList
+              .asMap()
+              .entries
+              .map((e) => [
+                    '#${e.key + 1}',
+                    '${e.value['name'] ?? 'Product'}',
+                    '${e.value['sku'] ?? '-'}',
+                    ((e.value['qty'] ?? e.value['quantity']) as num? ?? 0)
+                        .toDouble()
+                        .toStringAsFixed(1),
+                    CurrencyFormatter.exact(
+                      ((e.value['revenue'] as num?)?.toDouble() ?? 0.0),
+                      currency: cur,
+                    ),
+                  ])
+              .toList(),
+        );
+      case 5:
+        final sv = _report['stockValuation'] as Map<String, dynamic>? ?? {};
+        final units = (sv['totalQuantity'] as num?)?.toDouble() ?? 0.0;
+        final cost = (sv['stockValueCost'] as num?)?.toDouble() ?? 0.0;
+        final retail = (sv['stockValueRetail'] as num?)?.toDouble() ?? 0.0;
+        final profit = (sv['potentialProfit'] as num?)?.toDouble() ?? 0.0;
+        return PrintService.generateTabularReportHtml(
+          settings: widget.settings,
+          title: 'Inventory Valuation & Stock Audit Report',
+          subtitle: 'Live Warehouse Snapshot',
+          summaryMetrics: {
+            'Total Units': '${units.toInt()}',
+            'Cost Value': CurrencyFormatter.exact(cost, currency: cur),
+            'Retail Value': CurrencyFormatter.exact(retail, currency: cur),
+          },
+          headers: const ['Valuation Metric', 'Value'],
+          rows: [
+            ['Total Physical Inventory Units', '${units.toInt()} Units'],
+            [
+              'Stock Asset Value (Purchase Cost)',
+              CurrencyFormatter.exact(cost, currency: cur)
+            ],
+            [
+              'Projected Realizable Value (Retail)',
+              CurrencyFormatter.exact(retail, currency: cur)
+            ],
+            [
+              'Estimated Unrealized Gross Profit',
+              CurrencyFormatter.exact(profit, currency: cur)
+            ],
+            ['Low Stock Alert Items', '${_lowStock.length} items'],
+          ],
+        );
+      case 6:
+        final expList = _report['expenseCategories'] as List<dynamic>? ?? [];
+        final totalExp = (_report['totalExpenses'] as double?) ?? 0.0;
+        return PrintService.generateTabularReportHtml(
+          settings: widget.settings,
+          title: 'Operating Expenses Breakdown Report',
+          subtitle: 'Period: $periodStr',
+          summaryMetrics: {
+            'Total Expenses': CurrencyFormatter.exact(totalExp, currency: cur),
+            'Categories': '${expList.length}',
+          },
+          headers: const ['Expense Category', 'Vouchers', 'Share', 'Amount'],
+          rows: expList.map((item) {
+            final amt = (item['amount'] as num?)?.toDouble() ?? 0.0;
+            final cnt = item['count'] as int? ?? 0;
+            final pct = totalExp > 0 ? (amt / totalExp) * 100 : 0.0;
+            return [
+              '${item['category'] ?? 'General'}',
+              '$cnt vouchers',
+              '${pct.toStringAsFixed(1)}%',
+              CurrencyFormatter.exact(amt, currency: cur),
+            ];
+          }).toList(),
+        );
+      case 7:
+        final outTax = (_report['outputTax'] as double?) ?? 0.0;
+        final inTax = (_report['inputTax'] as double?) ?? 0.0;
+        final netTax = (_report['netTaxPayable'] as double?) ?? 0.0;
+        return PrintService.generateTabularReportHtml(
+          settings: widget.settings,
+          title: 'Tax & GST Fiscal Statement',
+          subtitle: 'Period: $periodStr',
+          summaryMetrics: {
+            'Output Tax': CurrencyFormatter.exact(outTax, currency: cur),
+            'Input Tax': CurrencyFormatter.exact(inTax, currency: cur),
+            'Net Payable': CurrencyFormatter.exact(netTax, currency: cur),
+          },
+          headers: const ['Tax Category', 'Amount'],
+          rows: [
+            [
+              'Output Tax (Collected on Sales)',
+              CurrencyFormatter.exact(outTax, currency: cur)
+            ],
+            [
+              'Input Tax (Credit on Purchases)',
+              '(${CurrencyFormatter.exact(inTax, currency: cur)})'
+            ],
+            ['Net Tax Payable', CurrencyFormatter.exact(netTax, currency: cur)],
+          ],
+        );
+      case 9:
+        return PrintService.generateTabularReportHtml(
+          settings: widget.settings,
+          title: 'System Activity Logs & Audit Trail',
+          subtitle: 'Latest ${_activityLogs.length} entries',
+          headers: const ['Time', 'User', 'Action', 'Entity', 'Details'],
+          rows: _activityLogs
+              .map((l) => [
+                    l.createdAt,
+                    l.userName,
+                    l.action.toUpperCase(),
+                    l.entityType,
+                    l.newValues.isNotEmpty
+                        ? l.newValues
+                        : (l.oldValues.isNotEmpty ? l.oldValues : '-'),
+                  ])
+              .toList(),
+        );
+      case 10:
+        return PrintService.generateTabularReportHtml(
+          settings: widget.settings,
+          title: 'Cheque Clearance & Status Statement',
+          subtitle: 'Period: $periodStr',
+          summaryMetrics: {
+            'Pending': CurrencyFormatter.exact(
+                (_chequeReportSummary['pendingAmount'] ?? 0).toDouble(),
+                currency: cur),
+            'Cleared': CurrencyFormatter.exact(
+                (_chequeReportSummary['clearedAmount'] ?? 0).toDouble(),
+                currency: cur),
+            'Overdue': CurrencyFormatter.exact(
+                (_chequeReportSummary['overdueAmount'] ?? 0).toDouble(),
+                currency: cur),
+          },
+          headers: const [
+            'Cheque #',
+            'Party Name',
+            'Bank',
+            'Due Date',
+            'Status',
+            'Amount'
+          ],
+          rows: _chequeReportRows
+              .map((c) => [
+                    c.chequeNumber.isNotEmpty ? c.chequeNumber : c.refNo,
+                    c.contactName,
+                    c.bankName.isNotEmpty ? c.bankName : '-',
+                    c.chequeDueDate.isNotEmpty ? c.chequeDueDate : '-',
+                    c.isOverdueCheque
+                        ? 'OVERDUE'
+                        : c.chequeStatus.toUpperCase(),
+                    CurrencyFormatter.exact(c.amount, currency: cur),
+                  ])
+              .toList(),
+        );
+      case 11:
+        return PrintService.generateTabularReportHtml(
+          settings: widget.settings,
+          title: 'Sales Commission Agents Performance Report',
+          subtitle: 'Period: $periodStr',
+          summaryMetrics: {'Active Agents': '${_commissionReportRows.length}'},
+          headers: const [
+            'Agent Name',
+            'Invoices',
+            'Sales Volume',
+            'Rate',
+            'Earned Commission'
+          ],
+          rows: _commissionReportRows
+              .map((row) => [
+                    (row['agentName'] as String?) ?? '-',
+                    '${row['saleCount'] ?? row['totalSalesCount'] ?? 0}',
+                    CurrencyFormatter.exact(
+                      ((row['totalSales'] ?? row['totalSalesVolume']) as num?)
+                              ?.toDouble() ??
+                          0.0,
+                      currency: cur,
+                    ),
+                    '${((row['commissionPercent'] as num?)?.toDouble() ?? 0.0).toStringAsFixed(1)}%',
+                    CurrencyFormatter.exact(
+                      ((row['totalCommission'] ?? row['totalCommissionEarned'])
+                                  as num?)
+                              ?.toDouble() ??
+                          0.0,
+                      currency: cur,
+                    ),
+                  ])
+              .toList(),
+        );
+      default:
+        return PrintService.generateReportHtml(
+          settings: widget.settings,
+          reportData: _report,
+          period: periodStr,
+          paperSize: widget.settings.receiptPaperSize,
+        );
+    }
+  }
+
   void _printActiveReport() {
     switch (_tabController.index) {
       case 0:
         _printExecutiveReport();
         break;
       case 2:
-        _printRegisterReport();
+        final cashiers =
+            ((_cashierCollectionReport['cashiers'] as List?) ?? const []);
+        final invoices =
+            ((_cashierCollectionReport['invoices'] as List?) ?? const []);
+        if (cashiers.isNotEmpty || invoices.isNotEmpty) {
+          _printCashierDailySales();
+        } else {
+          _printRegisterReport();
+        }
         break;
       case 3:
         _printStockExpiryReport();
@@ -1045,17 +1391,16 @@ class _ReportsScreenState extends State<ReportsScreen>
           'Cheques Status & Clearance',
           'Commission Agents Performance',
         ];
-        final title =
-            tabTitles[_tabController.index.clamp(0, tabTitles.length - 1)];
+        final idx = _tabController.index.clamp(0, tabTitles.length - 1);
+        final title = tabTitles[idx];
         showDialog(
           context: context,
           builder: (_) => UniversalPrintPreviewDialog(
             title: title,
-            htmlContent:
-                '<div style="font-family:sans-serif;padding:30px;text-align:center;"><h2>$title</h2><p>Click PDF tab above to preview and print official document.</p></div>',
+            htmlContent: _buildHtmlForTab(idx),
             defaultPaperSize: 'a4',
             settings: widget.settings,
-            pdfGenerator: (_) => _buildPdfBytesForTab(_tabController.index),
+            pdfGenerator: (_) => _buildPdfBytesForTab(idx),
           ),
         );
     }
@@ -1304,6 +1649,27 @@ class _ReportsScreenState extends State<ReportsScreen>
                           : const Color(0xFF64748B),
                       height: 1.4),
                 ),
+                const SizedBox(height: 18),
+                ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF4F46E5),
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 18, vertical: 12),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(8)),
+                  ),
+                  icon: const Icon(Icons.print_rounded, size: 18),
+                  label: const Text('Print My Daily Sales (Own Counter)',
+                      style: TextStyle(fontWeight: FontWeight.bold)),
+                  onPressed: () {
+                    showDialog(
+                      context: context,
+                      builder: (_) =>
+                          MyDailySalesDialog(settings: widget.settings),
+                    );
+                  },
+                ),
               ],
             ),
           ),
@@ -1487,10 +1853,18 @@ class _ReportsScreenState extends State<ReportsScreen>
                             settings: widget.settings)),
                     const SizedBox(width: 6),
                     _filterBtn(
+                        'single',
+                        _dateFilter == 'single'
+                            ? _formatPeriod()
+                            : PosLocalization.tr('Pick Date',
+                                settings: widget.settings),
+                        isSingleDate: true),
+                    const SizedBox(width: 6),
+                    _filterBtn(
                         'custom',
                         _dateFilter == 'custom'
                             ? _formatPeriod()
-                            : PosLocalization.tr('Custom',
+                            : PosLocalization.tr('Date Range',
                                 settings: widget.settings),
                         isCustom: true),
                     const SizedBox(width: 16),
@@ -1676,13 +2050,16 @@ class _ReportsScreenState extends State<ReportsScreen>
     );
   }
 
-  Widget _filterBtn(String id, String label, {bool isCustom = false}) {
+  Widget _filterBtn(String id, String label,
+      {bool isCustom = false, bool isSingleDate = false}) {
     final isSelected = _dateFilter == id;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     return InkWell(
       borderRadius: BorderRadius.circular(8),
       onTap: () {
-        if (isCustom) {
+        if (isSingleDate) {
+          _selectSingleDate();
+        } else if (isCustom) {
           _selectCustomDateRange();
         } else {
           _applyFilter(id);
@@ -1973,8 +2350,49 @@ class _ReportsScreenState extends State<ReportsScreen>
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text('Purchase & Sale Comparative Report',
-                style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text('Purchase & Sale Comparative Report (${_formatPeriod()})',
+                    style: const TextStyle(
+                        fontSize: 17, fontWeight: FontWeight.bold)),
+                ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF4F46E5),
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 14, vertical: 10),
+                  ),
+                  icon: const Icon(Icons.print_rounded, size: 16),
+                  label: const Text('Print Sales & Purchase',
+                      style:
+                          TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+                  onPressed: () {
+                    final invoices =
+                        ((_cashierCollectionReport['invoices'] as List?) ??
+                                const [])
+                            .cast<Map<String, dynamic>>();
+                    showDialog(
+                      context: context,
+                      builder: (_) => UniversalPrintPreviewDialog(
+                        title: 'Purchase & Sale Report (${_formatPeriod()})',
+                        htmlContent:
+                            PrintService.generateSalesSummaryReportHtml(
+                          settings: widget.settings,
+                          reportData: _report,
+                          quotationStats: _quotationStats,
+                          invoices: invoices,
+                          period: _formatPeriod(),
+                        ),
+                        defaultPaperSize: 'a4',
+                        settings: widget.settings,
+                        pdfGenerator: (_) => _buildPdfBytesForTab(1),
+                      ),
+                    );
+                  },
+                ),
+              ],
+            ),
             const SizedBox(height: 16),
             Row(
               children: [
@@ -2143,6 +2561,9 @@ class _ReportsScreenState extends State<ReportsScreen>
         const <String, dynamic>{};
     final rows = ((_cashierCollectionReport['cashiers'] as List?) ?? const [])
         .cast<Map<String, dynamic>>();
+    final invoices =
+        ((_cashierCollectionReport['invoices'] as List?) ?? const [])
+            .cast<Map<String, dynamic>>();
     final allNames =
         ((_cashierCollectionReport['cashierNames'] as List?) ?? const [])
             .map((e) => e.toString())
@@ -2203,26 +2624,52 @@ class _ReportsScreenState extends State<ReportsScreen>
                 ),
               ),
               const SizedBox(width: 12),
-              SizedBox(
-                width: 210,
-                child: SmartMenuDropdown<String>(
-                  value: safeValue,
-                  items: dropdownOptions,
-                  decoration: InputDecoration(
-                    labelText: 'Filter by Cashier / User',
-                    isDense: true,
-                    contentPadding:
-                        const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                    border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(8)),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  SizedBox(
+                    width: 205,
+                    child: SmartMenuDropdown<String>(
+                      value: safeValue,
+                      items: dropdownOptions,
+                      decoration: InputDecoration(
+                        labelText: 'Filter by Cashier / User',
+                        isDense: true,
+                        contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 10, vertical: 8),
+                        border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(8)),
+                      ),
+                      labelBuilder: (name) =>
+                          name == 'All' ? 'All Cashiers / Users' : name,
+                      onChanged: (v) {
+                        setState(() => _selectedCashierFilter = v);
+                        _reloadCashierCollection();
+                      },
+                    ),
                   ),
-                  labelBuilder: (name) =>
-                      name == 'All' ? 'All Cashiers / Users' : name,
-                  onChanged: (v) {
-                    setState(() => _selectedCashierFilter = v);
-                    _reloadCashierCollection();
-                  },
-                ),
+                  ElevatedButton.icon(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFF4F46E5),
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 14, vertical: 10),
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(8)),
+                    ),
+                    icon: const Icon(Icons.print_rounded, size: 16),
+                    label: Text(
+                      _selectedCashierFilter == 'All'
+                          ? 'Print Daily Cashier Sales'
+                          : 'Print $_selectedCashierFilter Sales',
+                      style: const TextStyle(
+                          fontWeight: FontWeight.bold, fontSize: 12),
+                    ),
+                    onPressed: _printCashierDailySales,
+                  ),
+                ],
               ),
             ],
           ),
@@ -2382,6 +2829,145 @@ class _ReportsScreenState extends State<ReportsScreen>
                 }).toList(),
               ),
             ),
+          if (invoices.isNotEmpty) ...[
+            const SizedBox(height: 18),
+            Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color:
+                    isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: borderCol),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        'Itemized Bills in Period (${invoices.length}${invoices.length >= 500 ? '+' : ''})',
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.bold,
+                          color: textPrimary,
+                        ),
+                      ),
+                      Text(
+                        _selectedCashierFilter == 'All'
+                            ? 'Showing latest ${invoices.take(40).length} bills'
+                            : 'Cashier: $_selectedCashierFilter',
+                        style: TextStyle(fontSize: 11.5, color: textSecondary),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: DataTable(
+                      headingRowHeight: 34,
+                      dataRowMinHeight: 34,
+                      dataRowMaxHeight: 42,
+                      columns: const [
+                        DataColumn(
+                            label: Text('Invoice #',
+                                style: TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 11.5))),
+                        DataColumn(
+                            label: Text('Date & Time',
+                                style: TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 11.5))),
+                        DataColumn(
+                            label: Text('Customer',
+                                style: TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 11.5))),
+                        DataColumn(
+                            label: Text('Cashier',
+                                style: TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 11.5))),
+                        DataColumn(
+                            label: Text('Method',
+                                style: TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 11.5))),
+                        DataColumn(
+                            numeric: true,
+                            label: Text('Total',
+                                style: TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 11.5))),
+                        DataColumn(
+                            numeric: true,
+                            label: Text('Paid',
+                                style: TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 11.5))),
+                        DataColumn(
+                            numeric: true,
+                            label: Text('Due',
+                                style: TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 11.5))),
+                      ],
+                      rows: invoices.take(40).map((inv) {
+                        final dt =
+                            DateTime.tryParse('${inv['created_at'] ?? ''}');
+                        final dtLabel = dt != null
+                            ? DateFormat('dd MMM, hh:mm a').format(dt)
+                            : '${inv['created_at'] ?? '-'}';
+                        final tot =
+                            (inv['total_amount'] as num?)?.toDouble() ?? 0.0;
+                        final paid =
+                            (inv['paid_amount'] as num?)?.toDouble() ?? 0.0;
+                        final due =
+                            (inv['due_amount'] as num?)?.toDouble() ?? 0.0;
+                        return DataRow(cells: [
+                          DataCell(Text('${inv['invoice_no'] ?? '-'}',
+                              style: TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 12,
+                                  color: textPrimary))),
+                          DataCell(Text(dtLabel,
+                              style: const TextStyle(fontSize: 11.5))),
+                          DataCell(Text('${inv['customer_name'] ?? 'Walk-in'}',
+                              style: const TextStyle(fontSize: 12))),
+                          DataCell(Text('${inv['cashier_name'] ?? 'Cashier'}',
+                              style: const TextStyle(fontSize: 12))),
+                          DataCell(Text(
+                              '${inv['payment_method'] ?? 'cash'}'
+                                  .toUpperCase(),
+                              style: const TextStyle(
+                                  fontSize: 11, fontWeight: FontWeight.w600))),
+                          DataCell(Text(
+                              CurrencyFormatter.exact(tot, currency: cur),
+                              style: const TextStyle(
+                                  fontWeight: FontWeight.bold, fontSize: 12))),
+                          DataCell(Text(
+                              CurrencyFormatter.exact(paid, currency: cur),
+                              style: const TextStyle(fontSize: 12))),
+                          DataCell(Text(
+                            due > 0.01
+                                ? CurrencyFormatter.exact(due, currency: cur)
+                                : '-',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: due > 0.01
+                                  ? const Color(0xFFD97706)
+                                  : textSecondary,
+                            ),
+                          )),
+                        ]);
+                      }).toList(),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
         ],
       ),
     );

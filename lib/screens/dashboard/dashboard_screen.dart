@@ -6,13 +6,12 @@ import '../../services/app_logger.dart';
 import '../../services/auth_service.dart';
 import '../../services/database_service.dart';
 import '../../services/localization_service.dart';
-import '../../services/print_service.dart';
 import '../../widgets/skeleton_loader.dart';
 import '../../widgets/smart_menu_dropdown.dart';
 import '../../widgets/status_pill.dart';
-import '../../widgets/universal_print_preview_dialog.dart';
 import '../pos/receipt_dialog.dart';
 import '../pos/register_details_dialog.dart';
+import '../products/demand_list_editor_dialog.dart';
 import '../../utils/currency_formatter.dart';
 
 class DashboardScreen extends StatefulWidget {
@@ -2047,18 +2046,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   if (_lowStock.isNotEmpty)
                     OutlinedButton.icon(
                       onPressed: () {
-                        final html =
-                            PrintService.generateDemandReorderSheetHtml(
-                          settings: widget.settings,
-                          products: _lowStock,
-                        );
                         showDialog(
                           context: context,
-                          builder: (_) => UniversalPrintPreviewDialog(
-                            title: 'Stock Reorder & Demand Sheet',
-                            htmlContent: html,
-                            defaultPaperSize: 'a4',
+                          builder: (_) => DemandListEditorDialog(
                             settings: widget.settings,
+                            initialProducts: _lowStock,
                           ),
                         );
                       },

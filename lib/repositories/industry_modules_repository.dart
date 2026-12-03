@@ -163,14 +163,16 @@ class IndustryModulesRepository extends BaseRepository {
   Future<List<Map<String, dynamic>>> getModuleRecords(
     String moduleKey, {
     String? recordType,
+    DatabaseExecutor? txn,
   }) async {
+    final executor = txn ?? db;
     final where = (recordType != null && recordType.isNotEmpty)
         ? 'module_key = ? AND record_type = ?'
         : 'module_key = ?';
     final whereArgs = (recordType != null && recordType.isNotEmpty)
         ? [moduleKey, recordType]
         : [moduleKey];
-    final rows = await db.query(
+    final rows = await executor.query(
       'module_records',
       where: where,
       whereArgs: whereArgs,
@@ -201,12 +203,16 @@ class IndustryModulesRepository extends BaseRepository {
     required Map<String, dynamic> data,
     DatabaseExecutor? txn,
   }) async {
-    requirePermission('pos.access', anyOf: const [
-      'inventory.adjust',
-      'user.manage',
-      'expense.add',
-      'settings.manage',
-    ]);
+    if (moduleKey.toLowerCase() == 'hrm') {
+      requireSuperAdmin('HR, employee & salary management');
+    } else {
+      requirePermission('pos.access', anyOf: const [
+        'inventory.adjust',
+        'user.manage',
+        'expense.add',
+        'settings.manage',
+      ]);
+    }
     final executor = txn ?? db;
     final nowStr = DateTime.now().toIso8601String();
     final cleanData = Map<String, dynamic>.from(data)
@@ -240,12 +246,25 @@ class IndustryModulesRepository extends BaseRepository {
   }
 
   Future<int> deleteModuleRecord(int id) async {
-    requirePermission('pos.access', anyOf: const [
-      'inventory.adjust',
-      'user.manage',
-      'expense.add',
-      'settings.manage',
-    ]);
+    final rows = await db.query(
+      'module_records',
+      columns: ['module_key'],
+      where: 'id = ?',
+      whereArgs: [id],
+      limit: 1,
+    );
+    final modKey =
+        (rows.isNotEmpty ? rows.first['module_key'] as String? : null) ?? '';
+    if (modKey.toLowerCase() == 'hrm') {
+      requireSuperAdmin('HR, employee & salary management');
+    } else {
+      requirePermission('pos.access', anyOf: const [
+        'inventory.adjust',
+        'user.manage',
+        'expense.add',
+        'settings.manage',
+      ]);
+    }
     return await db.delete('module_records', where: 'id = ?', whereArgs: [id]);
   }
 }

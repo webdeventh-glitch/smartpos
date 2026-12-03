@@ -29,6 +29,7 @@ class _PaymentAccountsScreenState extends State<PaymentAccountsScreen>
   double _totalPurchaseOut = 0.0;
   double _totalExpenseOut = 0.0;
   bool _loading = true;
+  bool _reconciling = false;
 
   @override
   void initState() {
@@ -1138,6 +1139,261 @@ class _PaymentAccountsScreenState extends State<PaymentAccountsScreen>
     );
   }
 
+  Future<void> _reconcileFromLedger() async {
+    if (_reconciling) return;
+    setState(() => _reconciling = true);
+    try {
+      final db = await DatabaseService.initialize();
+      final updated = await db.reconcilePaymentAccountsFromLedger();
+      await _load();
+      if (!mounted) return;
+      AppToast.of(context).showSnackBar(
+        SnackBar(
+          content: Text(updated > 0
+              ? 'Reconciled $updated payment account(s) from ledger entries.'
+              : 'All payment account balances already match their ledger.'),
+          backgroundColor: const Color(0xFF10B981),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      AppToast.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Reconciliation failed: $e'),
+          backgroundColor: Colors.red,
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _reconciling = false);
+      }
+    }
+  }
+
+  Future<void> _showAdjustBalanceDialog(PaymentAccount acc) async {
+    final flow = _accountFlows[acc.id] ?? const {};
+    final rec = flow['received'] ?? 0.0;
+    final paid = flow['paidOut'] ?? 0.0;
+    final netFlow = rec - paid;
+    final openingCtrl =
+        TextEditingController(text: acc.openingBalance.toStringAsFixed(2));
+    final currentCtrl =
+        TextEditingController(text: acc.currentBalance.toStringAsFixed(2));
+    final noteCtrl = TextEditingController();
+    final currency = widget.settings.currencySymbol;
+    bool isSubmitting = false;
+
+    await showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDlgState) {
+          final isDark = Theme.of(ctx).brightness == Brightness.dark;
+          final parsedOpen =
+              double.tryParse(openingCtrl.text.trim()) ?? acc.openingBalance;
+          final ledgerCurrent = parsedOpen + netFlow;
+
+          return AlertDialog(
+            backgroundColor: isDark ? const Color(0xFF1E293B) : Colors.white,
+            title: Text(
+              'Adjust Account Balance - ${acc.name}',
+              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+            ),
+            content: SizedBox(
+              width: 440,
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: isDark
+                            ? const Color(0xFF0F172A)
+                            : const Color(0xFFF8FAFC),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(
+                          color: isDark
+                              ? const Color(0xFF334155)
+                              : const Color(0xFFE2E8F0),
+                        ),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Recorded Ledger Flow: +${CurrencyFormatter.exact(rec, currency: currency)} In / -${CurrencyFormatter.exact(paid, currency: currency)} Out',
+                            style: const TextStyle(
+                                fontSize: 12, fontWeight: FontWeight.w600),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            'Expected Balance (Opening + Net Flow): ${CurrencyFormatter.exact(ledgerCurrent, currency: currency)}',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: isDark
+                                  ? const Color(0xFF94A3B8)
+                                  : const Color(0xFF475569),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    _fieldLabel('Opening Balance ($currency)',
+                        isRequired: true),
+                    const SizedBox(height: 6),
+                    TextField(
+                      controller: openingCtrl,
+                      keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true, signed: true),
+                      decoration: const InputDecoration(
+                        border: OutlineInputBorder(),
+                        isDense: true,
+                      ),
+                      onChanged: (_) => setDlgState(() {}),
+                    ),
+                    const SizedBox(height: 12),
+                    _fieldLabel('Current Balance ($currency)',
+                        isRequired: true),
+                    const SizedBox(height: 6),
+                    TextField(
+                      controller: currentCtrl,
+                      keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true, signed: true),
+                      decoration: const InputDecoration(
+                        border: OutlineInputBorder(),
+                        isDense: true,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 6,
+                      children: [
+                        OutlinedButton.icon(
+                          icon: const Icon(Icons.sync_rounded, size: 15),
+                          label: const Text('Match Opening + Net Flow',
+                              style: TextStyle(fontSize: 11)),
+                          onPressed: () {
+                            final o = double.tryParse(openingCtrl.text.trim());
+                            if (o != null && o.isFinite) {
+                              currentCtrl.text =
+                                  (o + netFlow).toStringAsFixed(2);
+                              setDlgState(() {});
+                            }
+                          },
+                        ),
+                        OutlinedButton.icon(
+                          icon: const Icon(Icons.restart_alt_rounded, size: 15),
+                          label: const Text('Reset Both to 0.00',
+                              style: TextStyle(fontSize: 11)),
+                          onPressed: () {
+                            openingCtrl.text = '0.00';
+                            currentCtrl.text = '0.00';
+                            setDlgState(() {});
+                          },
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    _fieldLabel('Adjustment Note (Optional)'),
+                    const SizedBox(height: 6),
+                    TextField(
+                      controller: noteCtrl,
+                      decoration: const InputDecoration(
+                        hintText:
+                            'e.g. Correct opening balance / bank overdraft reset',
+                        border: OutlineInputBorder(),
+                        isDense: true,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: isSubmitting ? null : () => Navigator.pop(ctx),
+                child: Text(PosLocalization.tr('Cancel')),
+              ),
+              ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFF4F46E5),
+                  foregroundColor: Colors.white,
+                ),
+                onPressed: isSubmitting
+                    ? null
+                    : () async {
+                        final newOpen =
+                            double.tryParse(openingCtrl.text.trim());
+                        final newCurr =
+                            double.tryParse(currentCtrl.text.trim());
+                        if (newOpen == null ||
+                            !newOpen.isFinite ||
+                            newCurr == null ||
+                            !newCurr.isFinite) {
+                          AppToast.of(context).showSnackBar(
+                            const SnackBar(
+                              content:
+                                  Text('Please enter valid numeric balances.'),
+                              backgroundColor: Colors.red,
+                            ),
+                          );
+                          return;
+                        }
+                        setDlgState(() => isSubmitting = true);
+                        try {
+                          final db = await DatabaseService.initialize();
+                          await db.updatePaymentAccountBalances(
+                            accountId: acc.id!,
+                            openingBalance: newOpen,
+                            currentBalance: newCurr,
+                            note: noteCtrl.text.trim(),
+                          );
+                          if (ctx.mounted) Navigator.pop(ctx);
+                          await _load();
+                          if (mounted) {
+                            AppToast.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                    'Updated ${acc.name} balance to ${CurrencyFormatter.exact(newCurr, currency: currency)}.'),
+                                backgroundColor: const Color(0xFF10B981),
+                              ),
+                            );
+                          }
+                        } catch (e) {
+                          if (mounted) {
+                            AppToast.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text('Failed to update balance: $e'),
+                                backgroundColor: Colors.red,
+                              ),
+                            );
+                          }
+                        } finally {
+                          if (ctx.mounted) {
+                            setDlgState(() => isSubmitting = false);
+                          }
+                        }
+                      },
+                child: isSubmitting
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(
+                            strokeWidth: 2, color: Colors.white),
+                      )
+                    : Text(PosLocalization.tr('Save Balance')),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
@@ -1148,6 +1404,15 @@ class _PaymentAccountsScreenState extends State<PaymentAccountsScreen>
         isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B);
     final currency = widget.settings.currencySymbol;
     final totalFunds = _accounts.fold(0.0, (sum, a) => sum + a.currentBalance);
+    final mismatchedAccounts = _accounts.where((a) {
+      final flow = _accountFlows[a.id] ?? const {};
+      final rec = flow['received'] ?? 0.0;
+      final paid = flow['paidOut'] ?? 0.0;
+      final expected = a.openingBalance + rec - paid;
+      return (expected - a.currentBalance).abs() > 0.01;
+    }).toList();
+    final negativeAccounts =
+        _accounts.where((a) => a.currentBalance < -0.01).toList();
 
     return Scaffold(
       backgroundColor: scaffoldBg,
@@ -1240,6 +1505,90 @@ class _PaymentAccountsScreenState extends State<PaymentAccountsScreen>
                     const Color(0xFFEF4444)),
               ],
             ),
+            if (mismatchedAccounts.isNotEmpty ||
+                negativeAccounts.isNotEmpty) ...[
+              const SizedBox(height: 16),
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: isDark
+                      ? const Color(0xFF451A03).withValues(alpha: 0.45)
+                      : const Color(0xFFFFFBEB),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(
+                    color: isDark
+                        ? const Color(0xFFD97706)
+                        : const Color(0xFFF59E0B),
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(Icons.warning_amber_rounded,
+                        color: Color(0xFFD97706), size: 22),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          if (mismatchedAccounts.isNotEmpty)
+                            Text(
+                              'Ledger Mismatch (${mismatchedAccounts.length} account(s)): Stored Current Balance does not match Opening + Received - Paid Out (can happen from older purges or manual adjustments).',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: isDark
+                                    ? const Color(0xFFFDE68A)
+                                    : const Color(0xFF92400E),
+                              ),
+                            ),
+                          if (negativeAccounts.isNotEmpty)
+                            Padding(
+                              padding: EdgeInsets.only(
+                                  top: mismatchedAccounts.isNotEmpty ? 4 : 0),
+                              child: Text(
+                                'Negative Balance: ${negativeAccounts.map((a) => '${a.name} (${CurrencyFormatter.exact(a.currentBalance, currency: currency)})').join(', ')} — occurs when purchases/expenses are paid from an account starting at 0.00. Use Adjust or Deposit to set the real balance.',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: isDark
+                                      ? const Color(0xFFFCA5A5)
+                                      : const Color(0xFFB91C1C),
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                    if (mismatchedAccounts.isNotEmpty) ...[
+                      const SizedBox(width: 12),
+                      ElevatedButton.icon(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFFD97706),
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 14, vertical: 10),
+                        ),
+                        icon: _reconciling
+                            ? const SizedBox(
+                                width: 14,
+                                height: 14,
+                                child: CircularProgressIndicator(
+                                    strokeWidth: 2, color: Colors.white),
+                              )
+                            : const Icon(Icons.sync_rounded, size: 16),
+                        label: Text(
+                          _reconciling
+                              ? 'Reconciling...'
+                              : 'Reconcile from Ledger',
+                          style: const TextStyle(
+                              fontSize: 12, fontWeight: FontWeight.bold),
+                        ),
+                        onPressed: _reconciling ? null : _reconcileFromLedger,
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ],
             const SizedBox(height: 20),
             TabBar(
               controller: _tabController,
@@ -1285,6 +1634,9 @@ class _PaymentAccountsScreenState extends State<PaymentAccountsScreen>
                                   child: SingleChildScrollView(
                                     scrollDirection: Axis.horizontal,
                                     child: DataTable(
+                                      columnSpacing: 20,
+                                      horizontalMargin: 16,
+                                      dataRowMaxHeight: 56,
                                       headingRowColor: WidgetStateProperty.all(
                                           isDark
                                               ? const Color(0xFF0F172A)
@@ -1305,7 +1657,7 @@ class _PaymentAccountsScreenState extends State<PaymentAccountsScreen>
                                         DataColumn(
                                             label: Text(
                                                 PosLocalization.tr(
-                                                    'ACCOUNT / IBAN'),
+                                                    'CURRENT BALANCE'),
                                                 style: const TextStyle(
                                                     fontWeight:
                                                         FontWeight.bold))),
@@ -1333,7 +1685,7 @@ class _PaymentAccountsScreenState extends State<PaymentAccountsScreen>
                                         DataColumn(
                                             label: Text(
                                                 PosLocalization.tr(
-                                                    'CURRENT BALANCE'),
+                                                    'ACCOUNT / IBAN'),
                                                 style: const TextStyle(
                                                     fontWeight:
                                                         FontWeight.bold))),
@@ -1350,6 +1702,12 @@ class _PaymentAccountsScreenState extends State<PaymentAccountsScreen>
                                             _accountFlows[a.id] ?? const {};
                                         final rec = flow['received'] ?? 0.0;
                                         final paid = flow['paidOut'] ?? 0.0;
+                                        final expected =
+                                            a.openingBalance + rec - paid;
+                                        final hasMismatch =
+                                            (expected - a.currentBalance)
+                                                    .abs() >
+                                                0.01;
                                         return DataRow(cells: [
                                           DataCell(
                                             Row(
@@ -1381,12 +1739,41 @@ class _PaymentAccountsScreenState extends State<PaymentAccountsScreen>
                                                   fontSize: 11,
                                                   fontWeight:
                                                       FontWeight.w600))),
-                                          DataCell(Text(
-                                              a.accountNumber.isNotEmpty
-                                                  ? a.accountNumber
-                                                  : '-',
-                                              style: const TextStyle(
-                                                  fontSize: 12))),
+                                          DataCell(
+                                            Column(
+                                              mainAxisAlignment:
+                                                  MainAxisAlignment.center,
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.start,
+                                              children: [
+                                                Text(
+                                                  CurrencyFormatter.exact(
+                                                      (a.currentBalance)
+                                                          .toDouble(),
+                                                      currency: currency),
+                                                  style: TextStyle(
+                                                      fontWeight:
+                                                          FontWeight.w900,
+                                                      color:
+                                                          a.currentBalance < 0
+                                                              ? const Color(
+                                                                  0xFFEF4444)
+                                                              : textPrimary,
+                                                      fontSize: 13),
+                                                ),
+                                                if (hasMismatch)
+                                                  Text(
+                                                    'Ledger: ${CurrencyFormatter.exact(expected, currency: currency)}',
+                                                    style: const TextStyle(
+                                                      fontSize: 10,
+                                                      fontWeight:
+                                                          FontWeight.w600,
+                                                      color: Color(0xFFD97706),
+                                                    ),
+                                                  ),
+                                              ],
+                                            ),
+                                          ),
                                           DataCell(Text(
                                               CurrencyFormatter.exact(
                                                   (a.openingBalance).toDouble(),
@@ -1410,16 +1797,11 @@ class _PaymentAccountsScreenState extends State<PaymentAccountsScreen>
                                                 color: Color(0xFFEF4444)),
                                           )),
                                           DataCell(Text(
-                                            CurrencyFormatter.exact(
-                                                (a.currentBalance).toDouble(),
-                                                currency: currency),
-                                            style: TextStyle(
-                                                fontWeight: FontWeight.w900,
-                                                color: a.currentBalance < 0
-                                                    ? const Color(0xFFEF4444)
-                                                    : textPrimary,
-                                                fontSize: 13),
-                                          )),
+                                              a.accountNumber.isNotEmpty
+                                                  ? a.accountNumber
+                                                  : '-',
+                                              style: const TextStyle(
+                                                  fontSize: 12))),
                                           DataCell(
                                             Row(
                                               mainAxisSize: MainAxisSize.min,
@@ -1525,6 +1907,40 @@ class _PaymentAccountsScreenState extends State<PaymentAccountsScreen>
                                                               FontWeight.bold)),
                                                   onPressed: () =>
                                                       _showStatementDialog(a),
+                                                ),
+                                                const SizedBox(width: 6),
+                                                ElevatedButton.icon(
+                                                  style:
+                                                      ElevatedButton.styleFrom(
+                                                    backgroundColor:
+                                                        const Color(0xFFFFFBEB),
+                                                    foregroundColor:
+                                                        const Color(0xFFB45309),
+                                                    elevation: 0,
+                                                    padding: const EdgeInsets
+                                                        .symmetric(
+                                                        horizontal: 10,
+                                                        vertical: 6),
+                                                    shape:
+                                                        RoundedRectangleBorder(
+                                                            borderRadius:
+                                                                BorderRadius
+                                                                    .circular(
+                                                                        6)),
+                                                  ),
+                                                  icon: const Icon(
+                                                      Icons.tune_rounded,
+                                                      size: 14),
+                                                  label: Text(
+                                                      PosLocalization.tr(
+                                                          'Adjust'),
+                                                      style: const TextStyle(
+                                                          fontSize: 11,
+                                                          fontWeight:
+                                                              FontWeight.bold)),
+                                                  onPressed: () =>
+                                                      _showAdjustBalanceDialog(
+                                                          a),
                                                 ),
                                               ],
                                             ),

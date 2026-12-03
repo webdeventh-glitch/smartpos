@@ -29,7 +29,7 @@ class AuthRepository extends BaseRepository {
   }
 
   Future<int> addUser(User user, {bool replaceExisting = false}) async {
-    requirePermission('user.manage');
+    requireSuperAdmin('user creation');
     final cleanUsername = user.username.trim();
     if (cleanUsername.isEmpty) {
       throw ArgumentError('Username cannot be empty.');
@@ -85,7 +85,7 @@ class AuthRepository extends BaseRepository {
   }
 
   Future<void> updateUser(User user) async {
-    requirePermission('user.manage');
+    requireSuperAdmin('user modification');
     final cleanUsername = user.username.trim();
     if (cleanUsername.isEmpty) {
       throw ArgumentError('Username cannot be empty.');
@@ -155,6 +155,7 @@ class AuthRepository extends BaseRepository {
 
       await db
           .update('users', user.toMap(), where: 'id = ?', whereArgs: [user.id]);
+      await _syncLinkedHrmRecordInExecutor(db, user);
       await recordActivity(
         action: 'updated',
         entityType: 'user',
@@ -170,7 +171,7 @@ class AuthRepository extends BaseRepository {
   }
 
   Future<void> deleteUser(int id, {String? reason}) async {
-    requirePermission('user.manage');
+    requireSuperAdmin('user termination/deletion');
     final actor = AuthService.currentUser;
     if (actor != null && actor.id == id) {
       throw StateError('Cannot delete the currently logged-in user.');
@@ -210,6 +211,7 @@ class AuthRepository extends BaseRepository {
       reason: reason,
       extraUpdates: const {'status': 'inactive'},
     );
+    await _syncLinkedHrmRecordInExecutor(db, target, markTerminated: true);
     await recordActivity(
       action: 'deleted',
       entityType: 'user',
@@ -270,7 +272,7 @@ class AuthRepository extends BaseRepository {
   }
 
   Future<int> saveRole(AppRole role) async {
-    requirePermission('role.manage');
+    requireSuperAdmin('role management');
     final id = await db.transaction((txn) async {
       int roleId;
       final normalizedName =
@@ -358,7 +360,7 @@ class AuthRepository extends BaseRepository {
 
   Future<void> setRolePermissions(
       int roleId, List<String> permissionKeys) async {
-    requirePermission('role.manage');
+    requireSuperAdmin('role permissions');
     await db.transaction((txn) async {
       await txn.delete('role_permissions',
           where: 'role_id = ?', whereArgs: [roleId]);
@@ -379,7 +381,7 @@ class AuthRepository extends BaseRepository {
   }
 
   Future<bool> deleteRole(int roleId) async {
-    requirePermission('role.manage');
+    requireSuperAdmin('role deletion');
     final rows =
         await db.query('roles', where: 'id = ?', whereArgs: [roleId], limit: 1);
     if (rows.isEmpty) return false;
@@ -556,5 +558,548 @@ class AuthRepository extends BaseRepository {
       limit: limit,
     );
     return res.map((m) => AuditLog.fromMap(m)).toList();
+  }
+
+  // ===================== UNIFIED HRM STAFF & OPTIONAL LOGIN SYNC =====================
+
+  static String _formatShortJoiningDate(DateTime dt) {
+    const months = [
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
+    ];
+    final day = dt.day.toString().padLeft(2, '0');
+    return '$day ${months[dt.month - 1]} ${dt.year}';
+  }
+
+  static String normalizeStaffStatus(String? raw) {
+    switch ((raw ?? '').trim().toLowerCase()) {
+      case 'suspended':
+      case 'inactive':
+      case 'disabled':
+        return 'suspended';
+      case 'terminated':
+      case 'deleted':
+      case 'removed':
+        return 'terminated';
+      default:
+        return 'active';
+    }
+  }
+
+  Future<String> generateNextEmpId({DatabaseExecutor? executor}) async {
+    final rows = await dbService.industryModulesRepo.getModuleRecords(
+      'hrm',
+      recordType: 'employee',
+      txn: executor,
+    );
+    int maxNum = 0;
+    final regex = RegExp(r'^EMP-(\d+)$', caseSensitive: false);
+    for (final r in rows) {
+      final rawId = (r['empId'] as String? ?? '').trim();
+      final m = regex.firstMatch(rawId);
+      if (m != null) {
+        final n = int.tryParse(m.group(1) ?? '') ?? 0;
+        if (n > maxNum) maxNum = n;
+      }
+    }
+    final next = maxNum + 1;
+    return 'EMP-${next.toString().padLeft(2, '0')}';
+  }
+
+  Future<Map<String, dynamic>?> getHrmEmployeeForUser(
+    int userId, {
+    String? fallbackName,
+    DatabaseExecutor? executor,
+  }) async {
+    final rows = await dbService.industryModulesRepo.getModuleRecords(
+      'hrm',
+      recordType: 'employee',
+      txn: executor,
+    );
+    for (final r in rows) {
+      final linkedId = (r['userId'] as num?)?.toInt();
+      if (linkedId != null && linkedId == userId) {
+        return r;
+      }
+    }
+    final cleanName = (fallbackName ?? '').trim().toLowerCase();
+    if (cleanName.isNotEmpty) {
+      for (final r in rows) {
+        final linkedId = (r['userId'] as num?)?.toInt();
+        final rName = (r['name'] as String? ?? '').trim().toLowerCase();
+        if (linkedId == null && rName == cleanName) {
+          return r;
+        }
+      }
+    }
+    return null;
+  }
+
+  Future<void> _syncLinkedHrmRecordInExecutor(
+    DatabaseExecutor executor,
+    User user, {
+    bool markTerminated = false,
+  }) async {
+    final uid = user.id;
+    if (uid == null) return;
+    final existing = await getHrmEmployeeForUser(uid, executor: executor);
+    if (existing == null) return;
+
+    final hrmDbId = (existing['_dbId'] as num?)?.toInt();
+    if (hrmDbId == null) return;
+
+    final nextStatus = markTerminated
+        ? 'terminated'
+        : (user.isActive ? 'active' : 'suspended');
+    final nextHasLogin = !markTerminated && user.isActive;
+    final updated = Map<String, dynamic>.from(existing)
+      ..['name'] = user.name
+      ..['phone'] = user.phone
+      ..['username'] = markTerminated ? '' : user.username
+      ..['loginRole'] = user.role
+      ..['userId'] = markTerminated ? null : uid
+      ..['hasLogin'] = nextHasLogin
+      ..['staffStatus'] = nextStatus;
+
+    final empId = (updated['empId'] as String? ?? 'EMP-00').trim();
+    await dbService.industryModulesRepo.saveModuleRecord(
+      id: hrmDbId,
+      moduleKey: 'hrm',
+      recordType: 'employee',
+      title: '$empId • ${user.name}',
+      status: markTerminated
+          ? 'terminated'
+          : (existing['_status'] as String? ?? 'Present'),
+      data: updated,
+      txn: executor,
+    );
+  }
+
+  /// Creates or updates an HR employee record and optionally creates, activates,
+  /// or disables their linked POS login account in a single SQLite transaction.
+  Future<Map<String, dynamic>> saveHrmStaffWithOptionalLogin({
+    int? hrmDbId,
+    String? empId,
+    required String name,
+    required String designation,
+    String phone = '',
+    double salary = 0.0,
+    String staffStatus = 'active',
+    bool allowLogin = false,
+    int? existingUserId,
+    String username = '',
+    String rawPassword = '',
+    String loginRole = 'cashier',
+    int branchId = 1,
+    String branchName = 'Main Branch HQ',
+    String email = '',
+    bool mustChangePassword = false,
+    String? attendance,
+    String? joining,
+  }) async {
+    requireSuperAdmin('staff, salary & login management');
+
+    final cleanName = name.trim();
+    final cleanDesig = designation.trim();
+    final cleanPhone = phone.trim();
+    final cleanUsername = username.trim();
+    final cleanPassword = rawPassword.trim();
+    final cleanEmail = email.trim();
+    if (cleanName.isEmpty) {
+      throw ArgumentError('Staff full name is required.');
+    }
+    if (cleanDesig.isEmpty) {
+      throw ArgumentError('Designation / Role is required.');
+    }
+    if (salary < 0 || !salary.isFinite) {
+      throw ArgumentError('Salary must be zero or greater.');
+    }
+
+    final normalizedStatus = normalizeStaffStatus(staffStatus);
+    final effectiveLoginActive = allowLogin && normalizedStatus == 'active';
+
+    return await db.transaction((txn) async {
+      final resolvedEmpId = (empId != null && empId.trim().isNotEmpty)
+          ? empId.trim()
+          : await generateNextEmpId(executor: txn);
+
+      User? existingUser;
+      if (existingUserId != null && existingUserId > 0) {
+        final uRows = await txn.query(
+          'users',
+          where: 'id = ? AND deleted_at IS NULL',
+          whereArgs: [existingUserId],
+          limit: 1,
+        );
+        if (uRows.isNotEmpty) {
+          existingUser = User.fromMap(uRows.first);
+        }
+      }
+
+      int? linkedUserId = existingUser?.id;
+      String linkedUsername = existingUser?.username ?? cleanUsername;
+      String linkedLoginRole = existingUser?.role ?? loginRole.trim();
+      if (linkedLoginRole.isEmpty) linkedLoginRole = 'cashier';
+
+      if (existingUser != null) {
+        final targetRole =
+            loginRole.trim().isNotEmpty ? loginRole.trim() : existingUser.role;
+        final targetUsername =
+            cleanUsername.isNotEmpty ? cleanUsername : existingUser.username;
+
+        // Check duplicate username if changed
+        if (targetUsername.toLowerCase() !=
+            existingUser.username.toLowerCase()) {
+          final dup = await txn.query(
+            'users',
+            columns: ['id'],
+            where: 'LOWER(username) = ? AND id != ? AND deleted_at IS NULL',
+            whereArgs: [targetUsername.toLowerCase(), existingUser.id],
+            limit: 1,
+          );
+          if (dup.isNotEmpty) {
+            throw StateError('Username "$targetUsername" already exists.');
+          }
+        }
+
+        final targetUserStatus = effectiveLoginActive ? 'active' : 'inactive';
+        // Protect last active SuperAdmin from accidental deactivation
+        final wasActiveSuper =
+            _isSuperAdminRole(existingUser.role) && existingUser.isActive;
+        final remainsActiveSuper =
+            _isSuperAdminRole(targetRole) && targetUserStatus == 'active';
+        if (wasActiveSuper && !remainsActiveSuper) {
+          final countRes = await txn.rawQuery(
+            "SELECT COUNT(*) AS cnt FROM users WHERE deleted_at IS NULL AND LOWER(role) IN ('superadmin', 'owner') AND LOWER(status) = 'active' AND id != ?",
+            [existingUser.id],
+          );
+          final otherActive = (countRes.first['cnt'] as num?)?.toInt() ?? 0;
+          if (otherActive == 0) {
+            throw StateError(
+                'Cannot disable login for the last active SuperAdmin account.');
+          }
+        }
+
+        final roleRows = await txn.query(
+          'roles',
+          columns: ['id'],
+          where: 'LOWER(name) = ?',
+          whereArgs: [targetRole.toLowerCase()],
+          limit: 1,
+        );
+        final resolvedRoleId = roleRows.isNotEmpty
+            ? roleRows.first['id'] as int?
+            : existingUser.roleId;
+
+        final updatedUser = existingUser.copyWith(
+          name: cleanName,
+          username: targetUsername,
+          phone: cleanPhone,
+          email: cleanEmail.isNotEmpty ? cleanEmail : existingUser.email,
+          role: targetRole,
+          roleId: resolvedRoleId,
+          status: targetUserStatus,
+          branchId: branchId,
+          branchName: branchName,
+          mustChangePassword: mustChangePassword,
+          password: cleanPassword.isNotEmpty
+              ? AuthService.hashPassword(cleanPassword)
+              : existingUser.password,
+          passwordChangedAt: cleanPassword.isNotEmpty
+              ? DateTime.now().toIso8601String()
+              : existingUser.passwordChangedAt,
+        );
+
+        await txn.update(
+          'users',
+          updatedUser.toMap(),
+          where: 'id = ?',
+          whereArgs: [existingUser.id],
+        );
+        linkedUserId = existingUser.id;
+        linkedUsername = targetUsername;
+        linkedLoginRole = targetRole;
+      } else if (allowLogin) {
+        if (cleanUsername.isEmpty) {
+          throw ArgumentError(
+              'Username (Login ID) is required to enable POS login.');
+        }
+        if (cleanPassword.isEmpty) {
+          throw ArgumentError(
+              'Password is required when creating a new POS login account.');
+        }
+        final dup = await txn.query(
+          'users',
+          columns: ['id'],
+          where: 'LOWER(username) = ? AND deleted_at IS NULL',
+          whereArgs: [cleanUsername.toLowerCase()],
+          limit: 1,
+        );
+        if (dup.isNotEmpty) {
+          throw StateError('Username "$cleanUsername" already exists.');
+        }
+        final targetRole =
+            loginRole.trim().isNotEmpty ? loginRole.trim() : 'cashier';
+        final roleRows = await txn.query(
+          'roles',
+          columns: ['id'],
+          where: 'LOWER(name) = ?',
+          whereArgs: [targetRole.toLowerCase()],
+          limit: 1,
+        );
+        final resolvedRoleId =
+            roleRows.isNotEmpty ? roleRows.first['id'] as int? : null;
+        final isAdm = _isPrivilegedRole(targetRole);
+        final isMgr = targetRole.toLowerCase() == 'manager';
+
+        final newUser = User(
+          name: cleanName,
+          username: cleanUsername,
+          password: AuthService.hashPassword(cleanPassword),
+          email: cleanEmail,
+          phone: cleanPhone,
+          role: targetRole,
+          roleId: resolvedRoleId,
+          status: effectiveLoginActive ? 'active' : 'inactive',
+          branchId: branchId,
+          branchName: branchName,
+          canEditPrice: isAdm || isMgr,
+          canGiveDiscount: true,
+          maxDiscountPercent: isAdm ? 100.0 : (isMgr ? 20.0 : 5.0),
+          canViewCostPrice: isAdm || isMgr,
+          canDeleteSale: isAdm || isMgr,
+          canProcessReturn: isAdm || isMgr,
+          canAccessKhata: true,
+          canAccessInventory: isAdm || isMgr,
+          canAccessReports: isAdm || isMgr,
+          canAccessSettings: isAdm,
+          canManageUsers: isAdm,
+          mustChangePassword: mustChangePassword,
+          passwordChangedAt: DateTime.now().toIso8601String(),
+        );
+        linkedUserId = await txn.insert(
+          'users',
+          newUser.toMap(),
+          conflictAlgorithm: ConflictAlgorithm.abort,
+        );
+        linkedUsername = cleanUsername;
+        linkedLoginRole = targetRole;
+      }
+
+      final empPayload = <String, dynamic>{
+        'empId': resolvedEmpId,
+        'name': cleanName,
+        'role': cleanDesig,
+        'phone': cleanPhone,
+        'salary': salary,
+        'attendance': attendance ?? 'Present',
+        'joining': (joining != null && joining.trim().isNotEmpty)
+            ? joining.trim()
+            : _formatShortJoiningDate(DateTime.now()),
+        'staffStatus': normalizedStatus,
+        'userId': linkedUserId,
+        'username': linkedUsername,
+        'loginRole': linkedLoginRole,
+        'hasLogin': effectiveLoginActive,
+      };
+
+      final savedHrmId = await dbService.industryModulesRepo.saveModuleRecord(
+        id: hrmDbId,
+        moduleKey: 'hrm',
+        recordType: 'employee',
+        title: '$resolvedEmpId • $cleanName',
+        status: normalizedStatus == 'active'
+            ? (attendance ?? 'Present')
+            : normalizedStatus,
+        data: empPayload,
+        txn: txn,
+      );
+
+      await recordActivity(
+        action: hrmDbId == null ? 'created' : 'updated',
+        entityType: 'hrm_employee',
+        entityId: savedHrmId,
+        newValues: {
+          'empId': resolvedEmpId,
+          'name': cleanName,
+          'salary': salary,
+          'staffStatus': normalizedStatus,
+          'hasLogin': effectiveLoginActive,
+          'userId': linkedUserId,
+        },
+        txn: txn,
+      );
+
+      return <String, dynamic>{
+        ...empPayload,
+        '_dbId': savedHrmId,
+      };
+    });
+  }
+
+  /// Toggles an existing linked employee's POS login ON or OFF immediately.
+  Future<Map<String, dynamic>> toggleHrmEmployeeLogin({
+    required Map<String, dynamic> employee,
+    required bool enable,
+  }) async {
+    requireSuperAdmin('POS login toggle');
+    final hrmDbId = (employee['_dbId'] as num?)?.toInt();
+    final userId = (employee['userId'] as num?)?.toInt();
+    final staffStatus =
+        normalizeStaffStatus(employee['staffStatus'] as String?);
+    if (enable && staffStatus != 'active') {
+      throw StateError(
+          'Restore employee status to Active before enabling POS login.');
+    }
+    if (enable && (userId == null || userId <= 0)) {
+      throw StateError('NO_CREDENTIALS');
+    }
+
+    return await db.transaction((txn) async {
+      if (userId != null && userId > 0) {
+        final rows = await txn.query(
+          'users',
+          where: 'id = ? AND deleted_at IS NULL',
+          whereArgs: [userId],
+          limit: 1,
+        );
+        if (rows.isEmpty) {
+          if (enable) {
+            throw StateError('NO_CREDENTIALS');
+          }
+        } else {
+          final target = User.fromMap(rows.first);
+          if (!enable && _isSuperAdminRole(target.role) && target.isActive) {
+            final countRes = await txn.rawQuery(
+              "SELECT COUNT(*) AS cnt FROM users WHERE deleted_at IS NULL AND LOWER(role) IN ('superadmin', 'owner') AND LOWER(status) = 'active' AND id != ?",
+              [userId],
+            );
+            final otherActive = (countRes.first['cnt'] as num?)?.toInt() ?? 0;
+            if (otherActive == 0) {
+              throw StateError(
+                  'Cannot disable login for the last active SuperAdmin account.');
+            }
+          }
+          await txn.update(
+            'users',
+            {'status': enable ? 'active' : 'inactive'},
+            where: 'id = ?',
+            whereArgs: [userId],
+          );
+        }
+      }
+
+      final updated = Map<String, dynamic>.from(employee)
+        ..['hasLogin'] = enable && staffStatus == 'active';
+      final empId = (updated['empId'] as String? ?? 'EMP-00').trim();
+      final empName = (updated['name'] as String? ?? '').trim();
+      final savedId = await dbService.industryModulesRepo.saveModuleRecord(
+        id: hrmDbId,
+        moduleKey: 'hrm',
+        recordType: 'employee',
+        title: '$empId • $empName',
+        status: staffStatus == 'active'
+            ? (updated['attendance'] as String? ?? 'Present')
+            : staffStatus,
+        data: updated,
+        txn: txn,
+      );
+      return <String, dynamic>{...updated, '_dbId': savedId};
+    });
+  }
+
+  /// Syncs a User Management account with an HR & Payroll employee entry.
+  Future<void> syncUserToHrmEmployee(
+    User user, {
+    required bool includeInPayroll,
+    required double salary,
+    int? existingHrmDbId,
+  }) async {
+    requireSuperAdmin('staff & payroll synchronization');
+    final uid = user.id;
+    if (uid == null) return;
+
+    final rows = await dbService.industryModulesRepo.getModuleRecords(
+      'hrm',
+      recordType: 'employee',
+    );
+    Map<String, dynamic>? existing;
+    if (existingHrmDbId != null) {
+      for (final r in rows) {
+        if ((r['_dbId'] as num?)?.toInt() == existingHrmDbId) {
+          existing = r;
+          break;
+        }
+      }
+    }
+    existing ??= await getHrmEmployeeForUser(uid, fallbackName: user.name);
+    final resolvedHrmId =
+        existingHrmDbId ?? (existing?['_dbId'] as num?)?.toInt();
+
+    if (!includeInPayroll) {
+      if (resolvedHrmId != null && existing != null) {
+        final updated = Map<String, dynamic>.from(existing)
+          ..['userId'] = uid
+          ..['username'] = user.username
+          ..['loginRole'] = user.role
+          ..['hasLogin'] = user.isActive;
+        await dbService.industryModulesRepo.saveModuleRecord(
+          id: resolvedHrmId,
+          moduleKey: 'hrm',
+          recordType: 'employee',
+          title: '${updated['empId']} • ${updated['name']}',
+          status: (updated['staffStatus'] as String? ?? 'active') == 'active'
+              ? (updated['attendance'] as String? ?? 'Present')
+              : (updated['staffStatus'] as String),
+          data: updated,
+        );
+      }
+      return;
+    }
+
+    final empId = existing?['empId'] as String? ?? await generateNextEmpId();
+    final staffStatus = user.isActive ? 'active' : 'suspended';
+    final designation = (existing?['role'] as String? ?? '').trim().isNotEmpty
+        ? (existing!['role'] as String)
+        : (user.role.isNotEmpty
+            ? user.role[0].toUpperCase() + user.role.substring(1)
+            : 'Staff');
+
+    final payload = <String, dynamic>{
+      'empId': empId,
+      'name': user.name,
+      'role': designation,
+      'phone': user.phone,
+      'salary': salary,
+      'attendance': existing?['attendance'] ?? 'Present',
+      'joining':
+          existing?['joining'] ?? _formatShortJoiningDate(DateTime.now()),
+      'staffStatus': staffStatus,
+      'userId': uid,
+      'username': user.username,
+      'loginRole': user.role,
+      'hasLogin': user.isActive,
+    };
+
+    await dbService.industryModulesRepo.saveModuleRecord(
+      id: resolvedHrmId,
+      moduleKey: 'hrm',
+      recordType: 'employee',
+      title: '$empId • ${user.name}',
+      status: staffStatus == 'active'
+          ? (payload['attendance'] as String)
+          : staffStatus,
+      data: payload,
+    );
   }
 }

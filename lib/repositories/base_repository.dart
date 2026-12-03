@@ -62,6 +62,31 @@ abstract class BaseRepository {
     );
   }
 
+  /// Enforces strict SuperAdmin / Owner privileges for sensitive HR, Salary & Staff controls.
+  void requireSuperAdmin(String operation) {
+    if (DatabaseService.suppressSync) return;
+    if (Zone.current[_lanServiceAuthZoneKey] == true) return;
+    final actor = AuthService.currentUser;
+    if (actor == null) {
+      if (enforceStrictUnauthenticatedRbac) {
+        throw StateError(
+          'Permission denied: SuperAdmin authentication required for $operation.',
+        );
+      }
+      return;
+    }
+    if (!actor.isActive) {
+      throw StateError(
+        'Permission denied: User account "${actor.username}" is inactive.',
+      );
+    }
+    if (!actor.isSuperAdmin) {
+      throw StateError(
+        'Permission denied: Only SuperAdmin / Owner can perform $operation.',
+      );
+    }
+  }
+
   /// Records a non-fatal CRUD entry in `activity_log` when sync suppression is off.
   Future<void> recordActivity({
     required String action,

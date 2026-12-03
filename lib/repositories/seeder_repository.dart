@@ -3470,11 +3470,18 @@ class SeederRepository extends BaseRepository {
         'discounts',
         'warranty_claims',
         'printer_configs',
+        'account_transactions',
       ];
       for (final table in tables) {
         if (await DatabaseSchema.tableExists(txn, table)) {
           await txn.delete(table);
         }
+      }
+      if (await DatabaseSchema.tableExists(txn, 'payment_accounts')) {
+        await txn.update('payment_accounts', {
+          'opening_balance': 0.0,
+          'current_balance': 0.0,
+        });
       }
       if (await DatabaseSchema.tableExists(txn, 'sqlite_sequence')) {
         await txn.delete('sqlite_sequence');

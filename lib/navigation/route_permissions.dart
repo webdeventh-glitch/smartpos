@@ -111,6 +111,9 @@ class RoutePermissions {
     )) {
       return false;
     }
+    if (route == AppRoute.userManagement || route == AppRoute.hrmEmployee) {
+      return user.isSuperAdmin;
+    }
     if (user.isAdmin) return true;
 
     switch (route) {
@@ -125,8 +128,7 @@ class RoutePermissions {
       case AppRoute.poultryBusiness:
         return user.hasPermission('pos.access');
       case AppRoute.hrmEmployee:
-        return user.hasPermission('user.manage') ||
-            user.hasPermission('expense.add');
+        return user.isSuperAdmin;
       case AppRoute.accountingCrm:
       case AppRoute.paymentAccounts:
       case AppRoute.chequeManagement:
@@ -195,8 +197,7 @@ class RoutePermissions {
       case AppRoute.annualClosing:
         return user.hasPermission('fiscal.close');
       case AppRoute.userManagement:
-        return user.hasPermission('user.manage') ||
-            user.hasPermission('role.manage');
+        return user.isSuperAdmin;
     }
   }
 }

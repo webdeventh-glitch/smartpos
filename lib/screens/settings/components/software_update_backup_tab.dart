@@ -52,6 +52,8 @@ class _SoftwareUpdateBackupTabState extends State<SoftwareUpdateBackupTab>
   bool _autoBackupEnabled = false;
   String _backupFrequency = 'daily';
   bool _isSavingBackupSchedule = false;
+  String _customBackupDir = '';
+  String _resolvedBackupDirPath = '';
 
   @override
   void initState() {
@@ -60,6 +62,7 @@ class _SoftwareUpdateBackupTabState extends State<SoftwareUpdateBackupTab>
     _autoBackupEnabled = s.autoBackupEnabled;
     _backupFrequency =
         s.backupFrequency.isNotEmpty ? s.backupFrequency : 'daily';
+    _customBackupDir = s.customBackupDir.trim();
     _backupIntervalHoursCtrl = TextEditingController(
       text: '${s.backupIntervalHours > 0 ? s.backupIntervalHours : 24}',
     );
@@ -90,9 +93,15 @@ class _SoftwareUpdateBackupTabState extends State<SoftwareUpdateBackupTab>
   Future<void> _loadBackups() async {
     setState(() => _isLoadingBackups = true);
     try {
-      final list = await BackupUpdateService.instance.listBackups();
+      final dir = await BackupUpdateService.instance.getBackupDirectory(
+        customDirOverride: _customBackupDir,
+      );
+      final list = await BackupUpdateService.instance.listBackups(
+        customDirOverride: _customBackupDir,
+      );
       if (mounted) {
         setState(() {
+          _resolvedBackupDirPath = dir.path;
           _backupFiles = list;
           _isLoadingBackups = false;
         });
@@ -103,61 +112,205 @@ class _SoftwareUpdateBackupTabState extends State<SoftwareUpdateBackupTab>
     }
   }
 
+  Future<void> _updateCustomBackupFolder(String newPath) async {
+    final messenger = AppToast.of(context);
+    try {
+      final db = await DatabaseService.initialize();
+      final latest = await db.getBusinessSettings();
+      final updated = latest.copyWith(customBackupDir: newPath.trim());
+      await db.updateBusinessSettings(updated);
+      widget.onSettingsUpdated(updated);
+      if (mounted) {
+        setState(() => _customBackupDir = updated.customBackupDir);
+        await _loadBackups();
+        messenger.showSnackBar(
+          SnackBar(
+            backgroundColor: const Color(0xFF10B981),
+            content: Text(
+              newPath.trim().isEmpty
+                  ? 'Backup folder reset to default location.'
+                  : 'Backup folder updated: ${newPath.trim()}',
+            ),
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        messenger.showSnackBar(
+          SnackBar(
+            backgroundColor: Colors.red,
+            content: Text('Failed updating backup folder: $e'),
+          ),
+        );
+      }
+    }
+  }
+
+  Future<void> _chooseDefaultBackupFolder() async {
+    final picked = await NativeFileHelper.pickDirectory(
+      title: 'Select Backup Storage Folder (e.g. D:\\Backups or USB Drive)',
+      initialDirectory: _resolvedBackupDirPath,
+    );
+    if (picked == null || !mounted) return;
+    await _updateCustomBackupFolder(picked);
+  }
+
+  Future<void> _browseAndRestoreExternalBackup() async {
+    final picked = await NativeFileHelper.pickCustomFile(
+      title: 'Select Smart POS Backup (.zip / .db.enc / .db)',
+      filter:
+          'Smart POS Backups (*.zip;*.db.enc;*.db)|*.zip;*.db.enc;*.db|All Files (*.*)|*.*',
+    );
+    if (picked == null || !mounted) return;
+    await _confirmAndRestoreBackup(File(picked));
+  }
+
   Future<void> _createInstantBackup() async {
     final passCtrl = TextEditingController();
+    bool includeImages = true;
+    String oneOffDirPath = _resolvedBackupDirPath;
+
     final proceed = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Create Encrypted Backup'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Optional: Enter a portable passphrase if you want to restore this backup on another PC. Leave blank to use this PC\'s local vault key.',
-              style: TextStyle(fontSize: 12.5),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDlgState) => AlertDialog(
+          title: const Text('Create Encrypted Backup'),
+          content: SizedBox(
+            width: 460,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SwitchListTile.adaptive(
+                  contentPadding: EdgeInsets.zero,
+                  dense: true,
+                  value: includeImages,
+                  activeThumbColor: const Color(0xFF10B981),
+                  onChanged: (v) => setDlgState(() => includeImages = v),
+                  title: const Text(
+                    'Include Product Images & Store Logo (.zip)',
+                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                  ),
+                  subtitle: const Text(
+                    'Bundles encrypted SQLite database + all product photos for complete disaster recovery.',
+                    style: TextStyle(fontSize: 11),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: Colors.grey.withValues(alpha: 0.08),
+                    borderRadius: BorderRadius.circular(8),
+                    border:
+                        Border.all(color: Colors.grey.withValues(alpha: 0.25)),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.folder_rounded,
+                          size: 18, color: Color(0xFF4F46E5)),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'Save Location:',
+                              style: TextStyle(
+                                  fontSize: 10.5, fontWeight: FontWeight.bold),
+                            ),
+                            Text(
+                              oneOffDirPath.isNotEmpty
+                                  ? oneOffDirPath
+                                  : 'Default Backup Folder',
+                              style: const TextStyle(fontSize: 11),
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      OutlinedButton(
+                        onPressed: () async {
+                          final picked = await NativeFileHelper.pickDirectory(
+                            title: 'Choose Destination Folder for This Backup',
+                            initialDirectory: oneOffDirPath,
+                          );
+                          if (picked != null) {
+                            setDlgState(() => oneOffDirPath = picked);
+                          }
+                        },
+                        child: const Text('Browse...',
+                            style: TextStyle(fontSize: 11)),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 12),
+                const Text(
+                  'Optional: Enter a portable passphrase if you want to restore this backup on another PC. Leave blank to use this PC\'s local vault key.',
+                  style: TextStyle(fontSize: 12),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: passCtrl,
+                  obscureText: true,
+                  decoration: const InputDecoration(
+                    labelText: 'Portable Backup Passphrase (Optional)',
+                    border: OutlineInputBorder(),
+                    isDense: true,
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: passCtrl,
-              obscureText: true,
-              decoration: const InputDecoration(
-                labelText: 'Portable Backup Passphrase (Optional)',
-                border: OutlineInputBorder(),
-                isDense: true,
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF10B981),
+                foregroundColor: Colors.white,
               ),
+              onPressed: () => Navigator.pop(ctx, true),
+              child: Text(includeImages
+                  ? 'Create Full Backup (.zip)'
+                  : 'Create DB Backup'),
             ),
           ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancel'),
-          ),
-          ElevatedButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Create Backup'),
-          ),
-        ],
       ),
     );
     final enteredPass = passCtrl.text.trim();
+    passCtrl.dispose();
     if (proceed != true || !mounted) return;
 
     setState(() => _isCreatingBackup = true);
     try {
-      final file = await BackupUpdateService.instance.createBackup(
-        passphrase: enteredPass.isNotEmpty ? enteredPass : null,
-      );
+      final targetDir = oneOffDirPath.trim().isNotEmpty
+          ? Directory(oneOffDirPath.trim())
+          : null;
+      final file = includeImages
+          ? await BackupUpdateService.instance.createFullBackupWithImages(
+              targetDir: targetDir,
+              passphrase: enteredPass.isNotEmpty ? enteredPass : null,
+            )
+          : await BackupUpdateService.instance.createBackup(
+              targetDir: targetDir,
+              passphrase: enteredPass.isNotEmpty ? enteredPass : null,
+            );
       await _loadBackups();
       if (mounted) {
         AppToast.of(context).showSnackBar(
           SnackBar(
             backgroundColor: const Color(0xFF10B981),
             content: Text(
-              enteredPass.isNotEmpty
-                  ? 'Portable passphrase-encrypted backup saved:\n${file.path}'
-                  : 'Instant database backup saved:\n${file.path}',
+              includeImages
+                  ? 'Full backup (DB + Images) saved:\n${file.path}'
+                  : 'Database backup saved:\n${file.path}',
             ),
           ),
         );
@@ -177,9 +330,9 @@ class _SoftwareUpdateBackupTabState extends State<SoftwareUpdateBackupTab>
 
   Future<void> _confirmAndRestoreBackup(FileSystemEntity entity) async {
     final fileName = entity.path.split(Platform.pathSeparator).last;
-    final needsPassphrase =
-        await DatabaseEncryptionService.isPortablePassphraseBackup(
-            File(entity.path));
+    final isZipBundle = fileName.toLowerCase().endsWith('.zip');
+    final needsPassphrase = await BackupUpdateService.instance
+        .isBackupPassphraseRequired(File(entity.path));
     final passCtrl = TextEditingController();
     String? enteredPassphrase;
     if (!mounted) {
@@ -194,7 +347,7 @@ class _SoftwareUpdateBackupTabState extends State<SoftwareUpdateBackupTab>
           children: [
             Icon(Icons.warning_amber_rounded, color: Colors.orange, size: 28),
             SizedBox(width: 10),
-            Text('Confirm Database Restore'),
+            Text('Confirm Backup Restore'),
           ],
         ),
         content: Column(
@@ -202,9 +355,12 @@ class _SoftwareUpdateBackupTabState extends State<SoftwareUpdateBackupTab>
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'Are you sure you want to restore from "$fileName"?\n\n'
-              'WARNING: This will overwrite current SQLite data with this backup copy '
-              'and sign out the active session.',
+              isZipBundle
+                  ? 'Are you sure you want to restore full bundle "$fileName"?\n\n'
+                      'This will restore SQLite data, product images, and store logo, then sign out the active session.'
+                  : 'Are you sure you want to restore from "$fileName"?\n\n'
+                      'WARNING: This will overwrite current SQLite data with this backup copy '
+                      'and sign out the active session.',
             ),
             if (needsPassphrase) ...[
               const SizedBox(height: 14),
@@ -235,6 +391,7 @@ class _SoftwareUpdateBackupTabState extends State<SoftwareUpdateBackupTab>
         ],
       ),
     );
+    passCtrl.dispose();
 
     if (confirmed == true) {
       if (!mounted) return;
@@ -1147,6 +1304,120 @@ class _SoftwareUpdateBackupTabState extends State<SoftwareUpdateBackupTab>
                           children: [
                             Row(
                               children: [
+                                const Icon(Icons.folder_special_rounded,
+                                    size: 18, color: Color(0xFF10B981)),
+                                const SizedBox(width: 8),
+                                const Expanded(
+                                  child: Text(
+                                    'Backup Storage Location',
+                                    style: TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.bold),
+                                  ),
+                                ),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 8, vertical: 2),
+                                  decoration: BoxDecoration(
+                                    color: (_customBackupDir.isNotEmpty
+                                            ? const Color(0xFF4F46E5)
+                                            : const Color(0xFF10B981))
+                                        .withValues(alpha: 0.14),
+                                    borderRadius: BorderRadius.circular(6),
+                                  ),
+                                  child: Text(
+                                    _customBackupDir.isNotEmpty
+                                        ? 'Custom Folder'
+                                        : 'Default Folder',
+                                    style: TextStyle(
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.bold,
+                                      color: _customBackupDir.isNotEmpty
+                                          ? const Color(0xFF4F46E5)
+                                          : const Color(0xFF059669),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              _resolvedBackupDirPath.isNotEmpty
+                                  ? _resolvedBackupDirPath
+                                  : 'Resolving...',
+                              style: const TextStyle(
+                                  fontSize: 11, color: Colors.grey),
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            const SizedBox(height: 10),
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 8,
+                              children: [
+                                OutlinedButton.icon(
+                                  onPressed: _chooseDefaultBackupFolder,
+                                  icon: const Icon(
+                                      Icons.drive_folder_upload_rounded,
+                                      size: 15),
+                                  label: const Text('Change Folder',
+                                      style: TextStyle(fontSize: 11.5)),
+                                ),
+                                OutlinedButton.icon(
+                                  onPressed: _resolvedBackupDirPath.isEmpty
+                                      ? null
+                                      : () => NativeFileHelper
+                                          .openDirectoryInExplorer(
+                                              _resolvedBackupDirPath),
+                                  icon: const Icon(Icons.folder_open_rounded,
+                                      size: 15),
+                                  label: const Text('Open Folder',
+                                      style: TextStyle(fontSize: 11.5)),
+                                ),
+                                OutlinedButton.icon(
+                                  style: OutlinedButton.styleFrom(
+                                    foregroundColor: const Color(0xFF4F46E5),
+                                    side: const BorderSide(
+                                        color: Color(0xFF4F46E5)),
+                                  ),
+                                  onPressed: _browseAndRestoreExternalBackup,
+                                  icon: const Icon(Icons.restore_page_rounded,
+                                      size: 15),
+                                  label: const Text('Restore From File...',
+                                      style: TextStyle(fontSize: 11.5)),
+                                ),
+                                if (_customBackupDir.isNotEmpty)
+                                  TextButton.icon(
+                                    onPressed: () =>
+                                        _updateCustomBackupFolder(''),
+                                    icon: const Icon(Icons.restart_alt_rounded,
+                                        size: 15),
+                                    label: const Text('Reset Default',
+                                        style: TextStyle(fontSize: 11.5)),
+                                  ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      Container(
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: isDark
+                              ? const Color(0xFF0F172A)
+                              : const Color(0xFFF8FAFC),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(
+                              color: isDark
+                                  ? const Color(0xFF334155)
+                                  : const Color(0xFFE2E8F0)),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
                                 const Icon(Icons.schedule_rounded,
                                     size: 18, color: Color(0xFF4F46E5)),
                                 const SizedBox(width: 8),
@@ -1400,6 +1671,8 @@ class _SoftwareUpdateBackupTabState extends State<SoftwareUpdateBackupTab>
                                         final name = item.path
                                             .split(Platform.pathSeparator)
                                             .last;
+                                        final isZip =
+                                            name.toLowerCase().endsWith('.zip');
                                         FileStat? stat;
                                         try {
                                           stat = item.statSync();
@@ -1408,9 +1681,13 @@ class _SoftwareUpdateBackupTabState extends State<SoftwareUpdateBackupTab>
                                         }
                                         return ListTile(
                                           dense: true,
-                                          leading: const Icon(
-                                              Icons.storage_rounded,
-                                              color: Color(0xFF0038B8),
+                                          leading: Icon(
+                                              isZip
+                                                  ? Icons.folder_zip_rounded
+                                                  : Icons.storage_rounded,
+                                              color: isZip
+                                                  ? const Color(0xFF10B981)
+                                                  : const Color(0xFF0038B8),
                                               size: 20),
                                           title: Text(
                                             name,
@@ -1422,7 +1699,7 @@ class _SoftwareUpdateBackupTabState extends State<SoftwareUpdateBackupTab>
                                           ),
                                           subtitle: Text(
                                             stat != null
-                                                ? 'Size: ${_formatFileSize(stat.size)} • Date: ${_formatFileDate(stat.modified)}'
+                                                ? '${isZip ? 'Full Bundle (DB + Images)' : 'DB Backup'} • ${_formatFileSize(stat.size)} • ${_formatFileDate(stat.modified)}'
                                                 : 'Backup file unavailable',
                                             style: const TextStyle(
                                                 fontSize: 10,

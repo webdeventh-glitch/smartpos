@@ -97,6 +97,7 @@ class BusinessSettings {
   final int backupIntervalHours;
   final int backupRetentionCount;
   final String lastAutoBackupAt;
+  final String customBackupDir;
   final bool touchFriendlyMode;
   final String keyboardShortcutsJson;
   final bool allowOverselling;
@@ -219,6 +220,7 @@ class BusinessSettings {
     this.backupIntervalHours = 24,
     this.backupRetentionCount = 10,
     this.lastAutoBackupAt = '',
+    this.customBackupDir = '',
     this.touchFriendlyMode = false,
     this.keyboardShortcutsJson = '',
     this.allowOverselling = false,
@@ -924,6 +926,7 @@ class BusinessSettings {
     int? backupIntervalHours,
     int? backupRetentionCount,
     String? lastAutoBackupAt,
+    String? customBackupDir,
     bool? touchFriendlyMode,
     String? keyboardShortcutsJson,
     bool? allowOverselling,
@@ -1055,6 +1058,7 @@ class BusinessSettings {
       backupIntervalHours: backupIntervalHours ?? this.backupIntervalHours,
       backupRetentionCount: backupRetentionCount ?? this.backupRetentionCount,
       lastAutoBackupAt: lastAutoBackupAt ?? this.lastAutoBackupAt,
+      customBackupDir: customBackupDir ?? this.customBackupDir,
       touchFriendlyMode: touchFriendlyMode ?? this.touchFriendlyMode,
       keyboardShortcutsJson:
           keyboardShortcutsJson ?? this.keyboardShortcutsJson,
@@ -1187,6 +1191,7 @@ class BusinessSettings {
         'backup_interval_hours': backupIntervalHours,
         'backup_retention_count': backupRetentionCount,
         'last_auto_backup_at': lastAutoBackupAt,
+        'custom_backup_dir': customBackupDir,
         'touch_friendly_mode': touchFriendlyMode ? 1 : 0,
         'keyboard_shortcuts_json': keyboardShortcutsJson,
         'allow_overselling': allowOverselling ? 1 : 0,
@@ -1328,6 +1333,7 @@ class BusinessSettings {
         backupIntervalHours: modelAsInt(map['backup_interval_hours'], 24),
         backupRetentionCount: modelAsInt(map['backup_retention_count'], 10),
         lastAutoBackupAt: modelAsString(map['last_auto_backup_at']),
+        customBackupDir: modelAsString(map['custom_backup_dir']),
         touchFriendlyMode: modelAsBool(map['touch_friendly_mode'], false),
         keyboardShortcutsJson: modelAsString(map['keyboard_shortcuts_json']),
         allowOverselling: modelAsBool(map['allow_overselling'], false),

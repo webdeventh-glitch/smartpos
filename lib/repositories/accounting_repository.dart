@@ -1454,4 +1454,130 @@ class AccountingRepository extends BaseRepository {
       return id;
     });
   }
+
+  /// Reconciles every payment account's stored `current_balance` with its
+  /// live statement ledger (`openingBalance + totalInflow - totalOutflow`).
+  /// Returns the number of accounts updated.
+  Future<int> reconcilePaymentAccountsFromLedger() async {
+    requirePermission('account.manage');
+    final accounts = await getPaymentAccounts();
+    final updates = <({
+      int id,
+      String name,
+      double oldBalance,
+      double newBalance,
+    })>[];
+
+    for (final acc in accounts) {
+      final accId = acc.id;
+      if (accId == null) continue;
+      final stmt = await getPaymentAccountStatement(
+        accountId: accId,
+        accountName: acc.name,
+      );
+      final expected = Money.round2(
+        (stmt['closingBalance'] as num?)?.toDouble() ?? acc.openingBalance,
+      );
+      if (Money.toPaisa(acc.currentBalance) != Money.toPaisa(expected)) {
+        updates.add((
+          id: accId,
+          name: acc.name,
+          oldBalance: acc.currentBalance,
+          newBalance: expected,
+        ));
+      }
+    }
+
+    if (updates.isEmpty) return 0;
+
+    await db.transaction((txn) async {
+      for (final u in updates) {
+        await txn.update(
+          'payment_accounts',
+          {'current_balance': u.newBalance},
+          where: 'id = ?',
+          whereArgs: [u.id],
+        );
+      }
+    });
+
+    for (final u in updates) {
+      await recordActivity(
+        action: 'reconciled_balance',
+        entityType: 'payment_account',
+        entityId: u.id,
+        oldValues: {'name': u.name, 'current_balance': u.oldBalance},
+        newValues: {'name': u.name, 'current_balance': u.newBalance},
+      );
+    }
+
+    dbService.invalidateReportCache();
+    return updates.length;
+  }
+
+  /// Allows an authorized manager/admin to manually correct or reset a payment
+  /// account's opening and current balances (for example, to clear negative
+  /// overdraft drift or set actual bank cash on hand).
+  Future<void> updatePaymentAccountBalances({
+    required int accountId,
+    required double openingBalance,
+    required double currentBalance,
+    String note = '',
+  }) async {
+    requirePermission('account.manage');
+    if (!openingBalance.isFinite || !currentBalance.isFinite) {
+      throw ArgumentError(
+          'Opening and current balances must be valid numbers.');
+    }
+    final cleanOpening = Money.round2(openingBalance);
+    final cleanCurrent = Money.round2(currentBalance);
+
+    late final double oldOpening;
+    late final double oldCurrent;
+    late final String accName;
+
+    await db.transaction((txn) async {
+      final rows = await txn.query(
+        'payment_accounts',
+        where: 'id = ?',
+        whereArgs: [accountId],
+        limit: 1,
+      );
+      if (rows.isEmpty) {
+        throw StateError('Payment account #$accountId not found.');
+      }
+      final row = rows.first;
+      oldOpening = (row['opening_balance'] as num?)?.toDouble() ?? 0.0;
+      oldCurrent = (row['current_balance'] as num?)?.toDouble() ?? 0.0;
+      accName = row['name'] as String? ?? 'Account';
+
+      await txn.update(
+        'payment_accounts',
+        {
+          'opening_balance': cleanOpening,
+          'current_balance': cleanCurrent,
+        },
+        where: 'id = ?',
+        whereArgs: [accountId],
+      );
+    });
+
+    await recordActivity(
+      action: 'adjusted_balance',
+      entityType: 'payment_account',
+      entityId: accountId,
+      oldValues: {
+        'name': accName,
+        'opening_balance': oldOpening,
+        'current_balance': oldCurrent,
+      },
+      newValues: {
+        'name': accName,
+        'opening_balance': cleanOpening,
+        'current_balance': cleanCurrent,
+        if (note.trim().isNotEmpty) 'note': note.trim(),
+      },
+    );
+    dbService.invalidateReportCache();
+  }
 }

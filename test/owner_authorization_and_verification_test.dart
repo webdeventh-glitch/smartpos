@@ -228,6 +228,7 @@ void main() {
     test(
         '5. Owner Dynamically Modifies Salesman Permissions & Persists to Database',
         () async {
+      await AuthService.login('webdeventh', 'Owner@Pass2026!');
       final users = await dbService.getUsers();
       final salesman = users.firstWhere((u) => u.username == 'salesman1');
 

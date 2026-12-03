@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import '../widgets/app_toast.dart';
@@ -15,6 +16,7 @@ class UniversalPrintPreviewDialog extends StatefulWidget {
   final BusinessSettings settings;
   final String defaultPaperSize;
   final Future<Uint8List> Function(String paperSize)? pdfGenerator;
+  final bool preferPdfPreview;
 
   const UniversalPrintPreviewDialog({
     super.key,
@@ -25,7 +27,13 @@ class UniversalPrintPreviewDialog extends StatefulWidget {
     required this.settings,
     this.defaultPaperSize = '80mm',
     this.pdfGenerator,
+    this.preferPdfPreview = false,
   });
+
+  /// Exposes HTML-to-readable-text normalization for unit/widget tests and
+  /// clipboard text export so table rows remain horizontal on one line.
+  static String formatHtmlAsReadableText(String html) =>
+      _UniversalPrintPreviewDialogState._htmlToReadableText(html);
 
   @override
   State<UniversalPrintPreviewDialog> createState() =>
@@ -36,6 +44,16 @@ class _UniversalPrintPreviewDialogState
     extends State<UniversalPrintPreviewDialog> {
   late String _selectedPaperSize;
   bool _isPrinting = false;
+  bool _loadingPreview = false;
+  bool _grayscale = true;
+  PrintPreviewBundle? _bundle;
+  String? _selectedPrinter;
+  int _currentPage = 0;
+  double _zoom = 1.0;
+  int _previewGeneration = 0;
+
+  bool get _canRenderVisualPreview =>
+      Platform.isWindows && !Platform.environment.containsKey('FLUTTER_TEST');
 
   @override
   void initState() {
@@ -47,6 +65,61 @@ class _UniversalPrintPreviewDialogState
       _selectedPaperSize = 'a4';
     } else {
       _selectedPaperSize = '80mm';
+    }
+    if (_canRenderVisualPreview) {
+      _prepareVisualPreview();
+    }
+  }
+
+  Future<void> _prepareVisualPreview() async {
+    final html = _getHtml(_selectedPaperSize).trim();
+    if (html.isEmpty && widget.pdfGenerator == null) return;
+
+    final gen = ++_previewGeneration;
+    if (mounted) {
+      setState(() {
+        _loadingPreview = true;
+        _bundle = null;
+        _currentPage = 0;
+      });
+    }
+
+    try {
+      Uint8List? pdfBytes;
+      if (widget.preferPdfPreview && widget.pdfGenerator != null) {
+        pdfBytes = await widget.pdfGenerator!(_selectedPaperSize);
+      }
+      if ((pdfBytes == null || pdfBytes.isEmpty) && html.isNotEmpty) {
+        pdfBytes = await PrintService.htmlToPdfBytes(
+          html,
+          title: widget.title,
+          settings: widget.settings,
+        );
+      }
+      if ((pdfBytes == null || pdfBytes.isEmpty) &&
+          widget.pdfGenerator != null) {
+        pdfBytes = await widget.pdfGenerator!(_selectedPaperSize);
+      }
+      if (pdfBytes != null && pdfBytes.isNotEmpty) {
+        final bundle = await PrintService.buildWindowsPrintPreview(pdfBytes);
+        if (!mounted || gen != _previewGeneration) return;
+        setState(() {
+          _bundle = bundle;
+          _selectedPrinter = (_selectedPrinter != null &&
+                  bundle.printers.contains(_selectedPrinter))
+              ? _selectedPrinter
+              : (bundle.defaultPrinter ??
+                  (bundle.printers.isNotEmpty ? bundle.printers.first : null));
+          _loadingPreview = false;
+        });
+        return;
+      }
+    } catch (_) {
+      // Fall back cleanly to formatted text view if headless Edge preview fails.
+    }
+
+    if (mounted && gen == _previewGeneration) {
+      setState(() => _loadingPreview = false);
     }
   }
 
@@ -67,25 +140,59 @@ class _UniversalPrintPreviewDialogState
   }
 
   static String _htmlToReadableText(String html) {
+    // Strip style/script/title blocks and collapse HTML source indentation
+    // BEFORE injecting line breaks for structural tags so table rows stay horizontal.
     var text = html
         .replaceAll(
             RegExp(r'<style[^>]*>[\s\S]*?</style>', caseSensitive: false), '')
         .replaceAll(
             RegExp(r'<script[^>]*>[\s\S]*?</script>', caseSensitive: false), '')
+        .replaceAll(
+            RegExp(r'<title[^>]*>[\s\S]*?</title>', caseSensitive: false), '')
+        .replaceAll(RegExp(r'\s+'), ' ');
+
+    // Keep multi-element table cells (<br>, <div>, <span>) on a single row.
+    text = text.replaceAllMapped(
+      RegExp(r'<(td|th)(\b[^>]*)>([\s\S]*?)</\1>', caseSensitive: false),
+      (m) {
+        final inner = (m.group(3) ?? '')
+            .replaceAll(RegExp(r'<br\s*/?>', caseSensitive: false), ' ')
+            .replaceAll(
+                RegExp(r'</?(div|p|span|small|strong|b|em)[^>]*>',
+                    caseSensitive: false),
+                ' ')
+            .replaceAll(RegExp(r'<[^>]+>'), '')
+            .replaceAll(RegExp(r'\s+'), ' ')
+            .trim();
+        return inner.isEmpty ? '  |  ' : ' $inner  |  ';
+      },
+    );
+
+    text = text
         .replaceAll(RegExp(r'<br\s*/?>', caseSensitive: false), '\n')
         .replaceAll(
             RegExp(r'</(tr|p|div|h[1-6]|li)>', caseSensitive: false), '\n')
-        .replaceAll(RegExp(r'</(td|th)>', caseSensitive: false), '  |  ')
         .replaceAll(RegExp(r'<[^>]+>'), '')
         .replaceAll('&nbsp;', ' ')
+        .replaceAll('&bull;', '•')
+        .replaceAll('&ndash;', '–')
+        .replaceAll('&mdash;', '—')
+        .replaceAll('&le;', '<=')
+        .replaceAll('&ge;', '>=')
+        .replaceAll('&times;', '×')
         .replaceAll('&amp;', '&')
         .replaceAll('&lt;', '<')
         .replaceAll('&gt;', '>')
         .replaceAll('&quot;', '"')
         .replaceAll('&#39;', "'");
+
     final lines = text
         .split('\n')
-        .map((l) => l.replaceAll(RegExp(r'\s*\|\s*$'), '').trim())
+        .map((l) => l
+            .replaceAll(RegExp(r'[ \t]+'), ' ')
+            .replaceAll(RegExp(r'^\s*\|\s*'), '')
+            .replaceAll(RegExp(r'\s*\|\s*$'), '')
+            .trim())
         .where((l) => l.isNotEmpty)
         .toList();
     return lines.join('\n');
@@ -93,17 +200,28 @@ class _UniversalPrintPreviewDialogState
 
   Future<void> _handlePrint() async {
     setState(() => _isPrinting = true);
-    final html = _getHtml(_selectedPaperSize);
-    final res = await PrintService.printHtmlDocument(
-      context: context,
-      settings: widget.settings,
-      htmlContent: html,
-      title: widget.title,
-      paperSize: _selectedPaperSize,
-      pdfFallback: widget.pdfGenerator != null
-          ? () => widget.pdfGenerator!(_selectedPaperSize)
-          : null,
-    );
+    final PrintDispatchResult res;
+    if (_bundle != null && _bundle!.pdfBytes.isNotEmpty) {
+      res = await PrintService.directPrintPdfBytes(
+        pdfBytes: _bundle!.pdfBytes,
+        documentName: widget.title,
+        printerName: _selectedPrinter,
+        landscape: _bundle!.defaultLandscape,
+        grayscale: _grayscale,
+      );
+    } else {
+      final html = _getHtml(_selectedPaperSize);
+      res = await PrintService.printHtmlDocument(
+        context: context,
+        settings: widget.settings,
+        htmlContent: html,
+        title: widget.title,
+        paperSize: _selectedPaperSize,
+        pdfFallback: widget.pdfGenerator != null
+            ? () => widget.pdfGenerator!(_selectedPaperSize)
+            : null,
+      );
+    }
     if (mounted) {
       setState(() => _isPrinting = false);
       if (res.printed) {
@@ -231,8 +349,12 @@ class _UniversalPrintPreviewDialogState
                               },
                               settings: widget.settings,
                             ),
-                            onChanged: (val) =>
-                                setState(() => _selectedPaperSize = val),
+                            onChanged: (val) {
+                              setState(() => _selectedPaperSize = val);
+                              if (_canRenderVisualPreview) {
+                                _prepareVisualPreview();
+                              }
+                            },
                           ),
                         ),
                         const SizedBox(width: 10),
@@ -247,31 +369,240 @@ class _UniversalPrintPreviewDialogState
                 ),
               ),
 
+              // Compact WYSIWYG Preview Toolbar (Printer, B&W mode, Pages, Zoom)
+              if (_bundle != null && _bundle!.pagePngs.isNotEmpty)
+                Container(
+                  width: double.infinity,
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: isDark
+                        ? const Color(0xFF0F172A)
+                        : const Color(0xFFF8FAFC),
+                    border: Border(
+                      bottom: BorderSide(
+                        color: isDark
+                            ? const Color(0xFF334155)
+                            : const Color(0xFFE2E8F0),
+                      ),
+                    ),
+                  ),
+                  child: Wrap(
+                    spacing: 10,
+                    runSpacing: 6,
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      if (_bundle!.printers.isNotEmpty)
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(Icons.local_printshop_outlined,
+                                size: 15,
+                                color: isDark
+                                    ? Colors.white70
+                                    : const Color(0xFF475569)),
+                            const SizedBox(width: 6),
+                            Container(
+                              constraints: const BoxConstraints(maxWidth: 230),
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 8, vertical: 4),
+                              decoration: BoxDecoration(
+                                color: isDark
+                                    ? const Color(0xFF1E293B)
+                                    : Colors.white,
+                                borderRadius: BorderRadius.circular(6),
+                                border: Border.all(
+                                  color: isDark
+                                      ? const Color(0xFF334155)
+                                      : const Color(0xFFCBD5E1),
+                                ),
+                              ),
+                              child: SmartMenuDropdown<String>(
+                                value:
+                                    _selectedPrinter ?? _bundle!.printers.first,
+                                items: _bundle!.printers,
+                                compact: true,
+                                isExpanded: false,
+                                menuMinWidth: 230,
+                                labelBuilder: (p) => p,
+                                onChanged: (val) =>
+                                    setState(() => _selectedPrinter = val),
+                              ),
+                            ),
+                          ],
+                        ),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 6,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          FilterChip(
+                            label: const Text('B&W (Mono)',
+                                style: TextStyle(
+                                    fontSize: 11, fontWeight: FontWeight.w700)),
+                            selected: _grayscale,
+                            visualDensity: VisualDensity.compact,
+                            onSelected: (v) => setState(() => _grayscale = v),
+                          ),
+                          if (_bundle!.pagePngs.length > 1)
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                IconButton(
+                                  icon:
+                                      const Icon(Icons.chevron_left, size: 18),
+                                  padding: EdgeInsets.zero,
+                                  constraints: const BoxConstraints(
+                                      minWidth: 28, minHeight: 28),
+                                  onPressed: _currentPage > 0
+                                      ? () => setState(() => _currentPage--)
+                                      : null,
+                                ),
+                                Text(
+                                  'Page ${_currentPage + 1}/${_bundle!.pagePngs.length}',
+                                  style: const TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w600),
+                                ),
+                                IconButton(
+                                  icon:
+                                      const Icon(Icons.chevron_right, size: 18),
+                                  padding: EdgeInsets.zero,
+                                  constraints: const BoxConstraints(
+                                      minWidth: 28, minHeight: 28),
+                                  onPressed: _currentPage <
+                                          _bundle!.pagePngs.length - 1
+                                      ? () => setState(() => _currentPage++)
+                                      : null,
+                                ),
+                              ],
+                            ),
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              IconButton(
+                                icon: const Icon(Icons.zoom_out, size: 17),
+                                padding: EdgeInsets.zero,
+                                constraints: const BoxConstraints(
+                                    minWidth: 28, minHeight: 28),
+                                onPressed: _zoom > 0.6
+                                    ? () => setState(() =>
+                                        _zoom = (_zoom - 0.15).clamp(0.55, 2.0))
+                                    : null,
+                              ),
+                              Text('${(_zoom * 100).round()}%',
+                                  style: const TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w600)),
+                              IconButton(
+                                icon: const Icon(Icons.zoom_in, size: 17),
+                                padding: EdgeInsets.zero,
+                                constraints: const BoxConstraints(
+                                    minWidth: 28, minHeight: 28),
+                                onPressed: _zoom < 1.9
+                                    ? () => setState(() =>
+                                        _zoom = (_zoom + 0.15).clamp(0.55, 2.0))
+                                    : null,
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+
               // Preview Content Body
               Flexible(
                 child: SingleChildScrollView(
                   padding: const EdgeInsets.all(16),
-                  child: Container(
-                    width: previewWidth,
-                    padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: Colors.grey.shade300),
-                      boxShadow: const [
-                        BoxShadow(color: Colors.black12, blurRadius: 8)
-                      ],
-                    ),
-                    child: SelectableText(
-                      _getDisplayText(),
-                      style: const TextStyle(
-                        fontFamily: 'monospace',
-                        fontSize: 12,
-                        color: Colors.black87,
-                        height: 1.35,
-                      ),
-                    ),
-                  ),
+                  child: _loadingPreview
+                      ? Container(
+                          width: previewWidth,
+                          padding: const EdgeInsets.symmetric(vertical: 48),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(color: Colors.grey.shade300),
+                          ),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const CircularProgressIndicator(strokeWidth: 2.5),
+                              const SizedBox(height: 12),
+                              Text(
+                                PosLocalization.tr(
+                                    'Rendering exact print preview...',
+                                    settings: widget.settings),
+                                style: const TextStyle(
+                                    color: Color(0xFF334155),
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600),
+                              ),
+                            ],
+                          ),
+                        )
+                      : (_bundle != null && _bundle!.pagePngs.isNotEmpty)
+                          ? SingleChildScrollView(
+                              scrollDirection: Axis.horizontal,
+                              child: Container(
+                                width: previewWidth * _zoom,
+                                decoration: BoxDecoration(
+                                  color: Colors.white,
+                                  borderRadius: BorderRadius.circular(6),
+                                  border:
+                                      Border.all(color: Colors.grey.shade400),
+                                  boxShadow: const [
+                                    BoxShadow(
+                                        color: Colors.black26, blurRadius: 12)
+                                  ],
+                                ),
+                                clipBehavior: Clip.antiAlias,
+                                child: Builder(
+                                  builder: (_) {
+                                    final safePage = _currentPage.clamp(
+                                        0, _bundle!.pagePngs.length - 1);
+                                    final img = Image.memory(
+                                      _bundle!.pagePngs[safePage],
+                                      fit: BoxFit.contain,
+                                      filterQuality: FilterQuality.medium,
+                                    );
+                                    return _grayscale
+                                        ? ColorFiltered(
+                                            colorFilter:
+                                                const ColorFilter.matrix(
+                                              PrintService.grayscaleColorMatrix,
+                                            ),
+                                            child: img,
+                                          )
+                                        : img;
+                                  },
+                                ),
+                              ),
+                            )
+                          : Container(
+                              width: previewWidth,
+                              padding: const EdgeInsets.all(16),
+                              decoration: BoxDecoration(
+                                color: Colors.white,
+                                borderRadius: BorderRadius.circular(8),
+                                border: Border.all(color: Colors.grey.shade300),
+                                boxShadow: const [
+                                  BoxShadow(
+                                      color: Colors.black12, blurRadius: 8)
+                                ],
+                              ),
+                              child: SelectableText(
+                                _getDisplayText(),
+                                style: const TextStyle(
+                                  fontFamily: 'monospace',
+                                  fontSize: 12,
+                                  color: Colors.black87,
+                                  height: 1.35,
+                                ),
+                              ),
+                            ),
                 ),
               ),
 
@@ -335,7 +666,8 @@ class _UniversalPrintPreviewDialogState
                                     html, 'smartpos_doc', context);
                               },
                             ),
-                          if (widget.pdfGenerator != null)
+                          if (widget.pdfGenerator != null ||
+                              (_bundle != null && _bundle!.pdfBytes.isNotEmpty))
                             OutlinedButton.icon(
                               style: OutlinedButton.styleFrom(
                                 foregroundColor: const Color(0xFFDC2626),
@@ -353,8 +685,10 @@ class _UniversalPrintPreviewDialogState
                               onPressed: () async {
                                 final messenger = AppToast.of(context);
                                 try {
-                                  final bytes = await widget
-                                      .pdfGenerator!(_selectedPaperSize);
+                                  final bytes = widget.pdfGenerator != null
+                                      ? await widget
+                                          .pdfGenerator!(_selectedPaperSize)
+                                      : _bundle!.pdfBytes;
                                   final file =
                                       await PdfExportService.savePdfFile(
                                           bytes, widget.title);

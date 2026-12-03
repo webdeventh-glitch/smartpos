@@ -15,6 +15,7 @@ import 'add_product_dialog.dart';
 import 'add_product_screen.dart';
 import 'product_detail_dialog.dart';
 import 'print_labels_screen.dart';
+import 'demand_list_editor_dialog.dart';
 import '../../services/print_service.dart';
 import '../../services/localization_service.dart';
 import '../../utils/currency_formatter.dart';
@@ -856,28 +857,11 @@ class _ProductsListScreenState extends State<ProductsListScreen> {
     final db = await DatabaseService.initialize();
     final lowStockList = await db.getLowStockProducts();
     if (!mounted) return;
-    if (lowStockList.isEmpty) {
-      AppToast.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-              'All inventory is optimal! Zero products are currently low or out of stock.'),
-          backgroundColor: Color(0xFF059669),
-        ),
-      );
-      return;
-    }
-    final html = PrintService.generateDemandReorderSheetHtml(
-      settings: widget.settings,
-      products: lowStockList,
-    );
-    showDialog(
+    await showDialog(
       context: context,
-      builder: (_) => UniversalPrintPreviewDialog(
-        title: PosLocalization.tr('Stock Reorder & Demand Sheet',
-            settings: widget.settings),
-        htmlContent: html,
-        defaultPaperSize: 'a4',
+      builder: (_) => DemandListEditorDialog(
         settings: widget.settings,
+        initialProducts: lowStockList,
       ),
     );
   }

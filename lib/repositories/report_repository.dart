@@ -1072,11 +1072,13 @@ class ReportRepository extends BaseRepository {
 
   /// Modern POS Cashier & Daily Collection Handover Report.
   /// Aggregates per-cashier sales, payment-method collections, Khata recoveries,
-  /// cash refunds, cash expenses, and exact Net Cash Handover to Owner.
+  /// cash refunds, cash expenses, and exact Net Cash Handover to Owner, plus
+  /// itemized finalized invoices for audit & printing.
   Future<Map<String, dynamic>> getCashierDailyCollectionReport({
     DateTime? startDate,
     DateTime? endDate,
     String? cashierName,
+    List<String>? cashierAliases,
   }) async {
     final dfDay = DateFormat('yyyy-MM-dd');
     final startDay = startDate != null ? dfDay.format(startDate) : null;
@@ -1087,8 +1089,9 @@ class ReportRepository extends BaseRepository {
     final byCashier = <String, Map<String, dynamic>>{};
     Map<String, dynamic> bucketFor(String rawName) {
       final clean = rawName.trim().isEmpty ? 'Cashier' : rawName.trim();
+      final key = clean.toLowerCase();
       return byCashier.putIfAbsent(
-          clean,
+          key,
           () => {
                 'cashierName': clean,
                 'invoiceCount': 0,
@@ -1114,7 +1117,7 @@ class ReportRepository extends BaseRepository {
       "FROM sales "
       "WHERE deleted_at IS NULL AND sale_status = 'final' "
       "${hasRange ? 'AND substr(created_at, 1, 10) >= ? AND substr(created_at, 1, 10) <= ? ' : ''}"
-      "GROUP BY cashier",
+      "GROUP BY LOWER(COALESCE(NULLIF(TRIM(user_name), ''), 'Cashier'))",
       rangeArgs,
     );
     for (final r in salesRows) {
@@ -1139,7 +1142,7 @@ class ReportRepository extends BaseRepository {
       "AND s.deleted_at IS NULL AND s.sale_status = 'final' "
       "AND LOWER(COALESCE(pt.cheque_status, '')) NOT IN ('pending', 'bounced', 'cancelled') "
       "${hasRange ? 'AND substr(pt.transaction_date, 1, 10) >= ? AND substr(pt.transaction_date, 1, 10) <= ? ' : ''}"
-      "GROUP BY cashier",
+      "GROUP BY LOWER(COALESCE(NULLIF(TRIM(pt.created_by), ''), NULLIF(TRIM(s.user_name), ''), 'Cashier'))",
       rangeArgs,
     );
     for (final r in saleTxnRows) {
@@ -1162,7 +1165,7 @@ class ReportRepository extends BaseRepository {
       "WHERE s.deleted_at IS NULL AND s.sale_status = 'final' AND s.paid_amount > 0 "
       "AND NOT EXISTS (SELECT 1 FROM payment_transactions pt WHERE pt.transaction_type = 'sale' AND pt.parent_id = s.id) "
       "${hasRange ? 'AND substr(s.created_at, 1, 10) >= ? AND substr(s.created_at, 1, 10) <= ? ' : ''}"
-      "GROUP BY cashier",
+      "GROUP BY LOWER(COALESCE(NULLIF(TRIM(s.user_name), ''), 'Cashier'))",
       rangeArgs,
     );
     for (final r in legacySaleRows) {
@@ -1185,7 +1188,7 @@ class ReportRepository extends BaseRepository {
         "WHERE transaction_type IN ('customer_payment', 'contact_payment') "
         "AND LOWER(COALESCE(cheque_status, '')) NOT IN ('pending', 'bounced', 'cancelled') "
         "${hasRange ? 'AND substr(transaction_date, 1, 10) >= ? AND substr(transaction_date, 1, 10) <= ? ' : ''}"
-        "GROUP BY cashier",
+        "GROUP BY LOWER(COALESCE(NULLIF(TRIM(created_by), ''), 'Cashier'))",
         rangeArgs,
       );
       for (final r in khataRows) {
@@ -1205,7 +1208,7 @@ class ReportRepository extends BaseRepository {
         "COALESCE(SUM(CASE WHEN LOWER(refund_method) NOT IN ('cash', 'cheque') THEN refund_amount ELSE 0 END), 0.0) AS other_ref "
         "FROM sale_returns "
         "${hasRange ? 'WHERE substr(date, 1, 10) >= ? AND substr(date, 1, 10) <= ? ' : ''}"
-        "GROUP BY cashier",
+        "GROUP BY LOWER(COALESCE(NULLIF(TRIM(created_by), ''), 'Cashier'))",
         rangeArgs,
       );
       for (final r in retRows) {
@@ -1217,19 +1220,20 @@ class ReportRepository extends BaseRepository {
       }
     } catch (_) {}
 
-    // 4. Cash Expenses per cashier (from payment_transactions + fallback for legacy rows without payment_transactions)
+    // 4. Cash Expenses per cashier (attribute to active register cashier -> operator created_by -> expense_for_user)
     try {
       final expTxnRows = await db.rawQuery(
-        "SELECT COALESCE(NULLIF(TRIM(e.expense_for_user), ''), NULLIF(TRIM(pt.created_by), ''), 'Cashier') AS cashier, "
+        "SELECT COALESCE(NULLIF(TRIM(cr.cashier_name), ''), NULLIF(TRIM(pt.created_by), ''), NULLIF(TRIM(e.expense_for_user), ''), 'Cashier') AS cashier, "
         "COALESCE(SUM(CASE WHEN pt.transaction_type = 'expense_refund' THEN -pt.amount ELSE pt.amount END), 0.0) AS cash_exp "
         "FROM payment_transactions pt "
         "LEFT JOIN expenses e ON pt.parent_id = e.id "
+        "LEFT JOIN cash_registers cr ON cr.id = COALESCE(pt.cash_register_id, e.cash_register_id) "
         "WHERE pt.transaction_type IN ('expense', 'expense_refund') "
         "AND LOWER(pt.payment_method) = 'cash' "
         "AND (e.id IS NULL OR e.deleted_at IS NULL) "
         "AND LOWER(COALESCE(pt.cheque_status, '')) NOT IN ('pending', 'bounced', 'cancelled') "
         "${hasRange ? 'AND substr(pt.transaction_date, 1, 10) >= ? AND substr(pt.transaction_date, 1, 10) <= ? ' : ''}"
-        "GROUP BY cashier",
+        "GROUP BY LOWER(COALESCE(NULLIF(TRIM(cr.cashier_name), ''), NULLIF(TRIM(pt.created_by), ''), NULLIF(TRIM(e.expense_for_user), ''), 'Cashier'))",
         rangeArgs,
       );
       for (final r in expTxnRows) {
@@ -1238,13 +1242,14 @@ class ReportRepository extends BaseRepository {
             ((r['cash_exp'] as num?)?.toDouble() ?? 0.0);
       }
       final legacyExpRows = await db.rawQuery(
-        "SELECT COALESCE(NULLIF(TRIM(e.expense_for_user), ''), 'Cashier') AS cashier, "
+        "SELECT COALESCE(NULLIF(TRIM(cr.cashier_name), ''), NULLIF(TRIM(e.expense_for_user), ''), 'Cashier') AS cashier, "
         "COALESCE(SUM(CASE WHEN COALESCE(e.is_refund, 0) = 1 THEN -COALESCE(e.paid_amount, e.amount) ELSE COALESCE(e.paid_amount, e.amount) END), 0.0) AS cash_exp "
         "FROM expenses e "
+        "LEFT JOIN cash_registers cr ON cr.id = e.cash_register_id "
         "WHERE e.deleted_at IS NULL AND LOWER(e.payment_method) = 'cash' "
         "AND NOT EXISTS (SELECT 1 FROM payment_transactions pt WHERE pt.transaction_type IN ('expense', 'expense_refund') AND pt.parent_id = e.id) "
         "${hasRange ? 'AND substr(e.date, 1, 10) >= ? AND substr(e.date, 1, 10) <= ? ' : ''}"
-        "GROUP BY cashier",
+        "GROUP BY LOWER(COALESCE(NULLIF(TRIM(cr.cashier_name), ''), NULLIF(TRIM(e.expense_for_user), ''), 'Cashier'))",
         rangeArgs,
       );
       for (final r in legacyExpRows) {
@@ -1254,8 +1259,27 @@ class ReportRepository extends BaseRepository {
       }
     } catch (_) {}
 
-    final allNames = byCashier.keys.toList()..sort();
+    final sortedEntries = byCashier.entries.toList()
+      ..sort((a, b) => (a.value['cashierName'] as String)
+          .toLowerCase()
+          .compareTo((b.value['cashierName'] as String).toLowerCase()));
+    final allNames =
+        sortedEntries.map((e) => e.value['cashierName'] as String).toList();
+
     final filterClean = cashierName?.trim().toLowerCase() ?? '';
+    final aliasSet = (cashierAliases ?? const <String>[])
+        .map((a) => a.trim().toLowerCase())
+        .where((a) => a.isNotEmpty)
+        .toSet();
+
+    bool matchesCashierName(String candidate) {
+      final norm = candidate.trim().toLowerCase();
+      if (aliasSet.isNotEmpty) return aliasSet.contains(norm);
+      if (filterClean.isNotEmpty && filterClean != 'all') {
+        return norm == filterClean;
+      }
+      return true;
+    }
 
     final rows = <Map<String, dynamic>>[];
     int sumInvoices = 0;
@@ -1266,13 +1290,12 @@ class ReportRepository extends BaseRepository {
         sumCashExp = 0.0;
     double sumTotalCollection = 0.0, sumNetCashHandover = 0.0;
 
-    for (final name in allNames) {
-      if (filterClean.isNotEmpty &&
-          filterClean != 'all' &&
-          name.toLowerCase() != filterClean) {
+    for (final entry in sortedEntries) {
+      final b = entry.value;
+      final displayName = b['cashierName'] as String;
+      if (!matchesCashierName(displayName)) {
         continue;
       }
-      final b = byCashier[name]!;
       final cashSales = b['cashSales'] as double;
       final cardSales = b['cardSales'] as double;
       final bankOther = b['bankOtherSales'] as double;
@@ -1305,9 +1328,42 @@ class ReportRepository extends BaseRepository {
       sumNetCashHandover += netCash;
     }
 
+    // 5. Itemized Finalized Invoices for the selected period & cashier(s)
+    final invoices = <Map<String, dynamic>>[];
+    try {
+      final rawInvoices = await db.rawQuery(
+        "SELECT id, invoice_no, customer_name, total_amount, paid_amount, payment_method, created_at, "
+        "COALESCE(NULLIF(TRIM(user_name), ''), 'Cashier') AS cashier_name "
+        "FROM sales "
+        "WHERE deleted_at IS NULL AND sale_status = 'final' "
+        "${hasRange ? 'AND substr(created_at, 1, 10) >= ? AND substr(created_at, 1, 10) <= ? ' : ''}"
+        "ORDER BY id DESC LIMIT 500",
+        rangeArgs,
+      );
+      for (final inv in rawInvoices) {
+        final cName = (inv['cashier_name'] as String?) ?? 'Cashier';
+        if (!matchesCashierName(cName)) continue;
+        final totalAmt = (inv['total_amount'] as num?)?.toDouble() ?? 0.0;
+        final paidAmt = (inv['paid_amount'] as num?)?.toDouble() ?? 0.0;
+        final dueAmt = (totalAmt - paidAmt) > 0 ? (totalAmt - paidAmt) : 0.0;
+        invoices.add({
+          'id': inv['id'],
+          'invoice_no': inv['invoice_no'] ?? '',
+          'customer_name': inv['customer_name'] ?? 'Walk-in Customer',
+          'cashier_name': cName,
+          'payment_method': inv['payment_method'] ?? 'cash',
+          'total_amount': totalAmt,
+          'paid_amount': paidAmt,
+          'due_amount': dueAmt,
+          'created_at': inv['created_at'] ?? '',
+        });
+      }
+    } catch (_) {}
+
     return {
       'cashiers': rows,
       'cashierNames': allNames,
+      'invoices': invoices,
       'summary': {
         'invoiceCount': sumInvoices,
         'grossSales': double.parse(sumGross.toStringAsFixed(2)),
@@ -1322,5 +1378,41 @@ class ReportRepository extends BaseRepository {
         'netCashHandover': double.parse(sumNetCashHandover.toStringAsFixed(2)),
       },
     };
+  }
+
+  /// Self-service daily sales & cash handover report strictly scoped to a single
+  /// cashier (safe for users without company-wide `report.view` permission).
+  Future<Map<String, dynamic>> getMyDailySalesReport({
+    required List<String> cashierAliases,
+    DateTime? startDate,
+    DateTime? endDate,
+  }) async {
+    final cleanAliases =
+        cashierAliases.map((a) => a.trim()).where((a) => a.isNotEmpty).toList();
+    if (cleanAliases.isEmpty) {
+      return {
+        'cashiers': const <Map<String, dynamic>>[],
+        'cashierNames': const <String>[],
+        'invoices': const <Map<String, dynamic>>[],
+        'summary': const {
+          'invoiceCount': 0,
+          'grossSales': 0.0,
+          'creditDue': 0.0,
+          'cashSales': 0.0,
+          'cardBankSales': 0.0,
+          'khataCashCollected': 0.0,
+          'khataBankCollected': 0.0,
+          'cashRefunds': 0.0,
+          'cashExpenses': 0.0,
+          'totalCollection': 0.0,
+          'netCashHandover': 0.0,
+        },
+      };
+    }
+    return getCashierDailyCollectionReport(
+      startDate: startDate,
+      endDate: endDate,
+      cashierAliases: cleanAliases,
+    );
   }
 }

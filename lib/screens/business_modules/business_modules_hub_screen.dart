@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../models/models.dart';
 import '../../navigation/app_routes.dart';
 import '../../services/app_logger.dart';
+import '../../services/auth_service.dart';
 import '../../services/database_service.dart';
 import '../../services/localization_service.dart';
 import '../../services/qulop_service.dart';
@@ -215,6 +216,24 @@ class _BusinessModulesHubScreenState extends State<BusinessModulesHubScreen> {
 
   Future<void> _openModule(Map<String, dynamic> mod) async {
     final modId = (mod['id'] as String).toLowerCase();
+    final actor = AuthService.currentUser;
+    if (modId == 'hrm' && actor != null && !actor.isSuperAdmin) {
+      await showDialog(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Access Restricted'),
+          content: const Text(
+              'Only SuperAdmin / Owner can manage HR, staff salaries & payroll.'),
+          actions: [
+            ElevatedButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('OK'),
+            ),
+          ],
+        ),
+      );
+      return;
+    }
 
     if (widget.settings.isConfigured &&
         !widget.settings.isHubBusinessAllowed(modId)) {
@@ -408,8 +427,12 @@ class _BusinessModulesHubScreenState extends State<BusinessModulesHubScreen> {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final actor = AuthService.currentUser;
     final filtered = _modules.where((m) {
       final modId = (m['id'] as String).toLowerCase();
+      if (modId == 'hrm' && actor != null && !actor.isSuperAdmin) {
+        return false;
+      }
       if (widget.settings.isConfigured &&
           !widget.settings.isHubBusinessAllowed(modId)) {
         return false;

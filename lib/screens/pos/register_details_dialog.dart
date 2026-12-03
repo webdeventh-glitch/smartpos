@@ -7,6 +7,7 @@ import '../../services/database_service.dart';
 import '../../services/localization_service.dart';
 import 'pos_power_dialogs.dart';
 import 'open_register_dialog.dart';
+import 'my_daily_sales_dialog.dart';
 import '../../utils/currency_formatter.dart';
 import '../../utils/input_validators.dart';
 
@@ -454,6 +455,27 @@ class _RegisterDetailsDialogState extends State<RegisterDetailsDialog> {
                           if (opened == true) {
                             _load();
                           }
+                        },
+                      ),
+                      const SizedBox(height: 10),
+                      OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: const Color(0xFF4F46E5),
+                          side: const BorderSide(color: Color(0xFF4F46E5)),
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 18, vertical: 10),
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(8)),
+                        ),
+                        icon: const Icon(Icons.summarize_outlined, size: 17),
+                        label: const Text('My Daily Sales (Print)',
+                            style: TextStyle(fontWeight: FontWeight.bold)),
+                        onPressed: () {
+                          showDialog(
+                            context: context,
+                            builder: (_) =>
+                                MyDailySalesDialog(settings: widget.settings),
+                          );
                         },
                       ),
                     ],
@@ -1102,39 +1124,71 @@ class _RegisterDetailsDialogState extends State<RegisterDetailsDialog> {
                                 spacing: 10,
                                 runSpacing: 10,
                                 children: [
-                                  if (!isBlindMode)
-                                    OutlinedButton.icon(
-                                      style: OutlinedButton.styleFrom(
-                                        foregroundColor:
-                                            const Color(0xFF004EEB),
-                                        side: const BorderSide(
-                                            color: Color(0xFF004EEB)),
-                                        padding: const EdgeInsets.symmetric(
-                                            horizontal: 14, vertical: 12),
-                                        shape: RoundedRectangleBorder(
-                                            borderRadius:
-                                                BorderRadius.circular(8)),
-                                      ),
-                                      icon: const Icon(
-                                          Icons.receipt_long_rounded,
-                                          size: 16),
-                                      label: const Text('View X-Report',
-                                          style: TextStyle(
-                                              fontWeight: FontWeight.bold,
-                                              fontSize: 13)),
-                                      onPressed: () {
-                                        showDialog(
-                                          context: context,
-                                          builder: (_) => RegisterReportDialog(
-                                            isZReport: false,
-                                            register: _register!,
-                                            settings: widget.settings,
+                                  Wrap(
+                                    spacing: 8,
+                                    runSpacing: 8,
+                                    children: [
+                                      if (!isBlindMode)
+                                        OutlinedButton.icon(
+                                          style: OutlinedButton.styleFrom(
+                                            foregroundColor:
+                                                const Color(0xFF004EEB),
+                                            side: const BorderSide(
+                                                color: Color(0xFF004EEB)),
+                                            padding: const EdgeInsets.symmetric(
+                                                horizontal: 14, vertical: 12),
+                                            shape: RoundedRectangleBorder(
+                                                borderRadius:
+                                                    BorderRadius.circular(8)),
                                           ),
-                                        );
-                                      },
-                                    )
-                                  else
-                                    const SizedBox.shrink(),
+                                          icon: const Icon(
+                                              Icons.receipt_long_rounded,
+                                              size: 16),
+                                          label: const Text('View X-Report',
+                                              style: TextStyle(
+                                                  fontWeight: FontWeight.bold,
+                                                  fontSize: 13)),
+                                          onPressed: () {
+                                            showDialog(
+                                              context: context,
+                                              builder: (_) =>
+                                                  RegisterReportDialog(
+                                                isZReport: false,
+                                                register: _register!,
+                                                settings: widget.settings,
+                                              ),
+                                            );
+                                          },
+                                        ),
+                                      OutlinedButton.icon(
+                                        style: OutlinedButton.styleFrom(
+                                          foregroundColor:
+                                              const Color(0xFF4F46E5),
+                                          side: const BorderSide(
+                                              color: Color(0xFF4F46E5)),
+                                          padding: const EdgeInsets.symmetric(
+                                              horizontal: 14, vertical: 12),
+                                          shape: RoundedRectangleBorder(
+                                              borderRadius:
+                                                  BorderRadius.circular(8)),
+                                        ),
+                                        icon: const Icon(
+                                            Icons.summarize_outlined,
+                                            size: 16),
+                                        label: const Text('My Daily Sales',
+                                            style: TextStyle(
+                                                fontWeight: FontWeight.bold,
+                                                fontSize: 13)),
+                                        onPressed: () {
+                                          showDialog(
+                                            context: context,
+                                            builder: (_) => MyDailySalesDialog(
+                                                settings: widget.settings),
+                                          );
+                                        },
+                                      ),
+                                    ],
+                                  ),
                                   Row(
                                     mainAxisSize: MainAxisSize.min,
                                     children: [

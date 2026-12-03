@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
+import 'package:archive/archive.dart';
 import 'package:crypto/crypto.dart';
 import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as path;
@@ -17,6 +18,7 @@ import 'embedded_database_service.dart';
 import 'local_api_service.dart';
 import 'localization_service.dart';
 import 'mysql_service.dart';
+import 'product_image_service.dart';
 import 'qulop_service.dart';
 
 /// Enterprise Software Update & Encrypted Database Backup Center Service
@@ -175,6 +177,14 @@ class BackupUpdateService {
     }
   }
 
+  static bool _isSupportedBackupFile(String filePath) {
+    final lower = filePath.toLowerCase();
+    return lower.endsWith('.db.enc') ||
+        lower.endsWith('.zip') ||
+        lower.endsWith('.db') ||
+        lower.endsWith('.sql');
+  }
+
   /// Prunes oldest backup files so at most [keepCount] backups remain.
   Future<int> enforceBackupRetention({
     required int keepCount,
@@ -186,10 +196,7 @@ class BackupUpdateService {
     final files = dir
         .listSync()
         .whereType<File>()
-        .where((f) =>
-            f.path.endsWith('.db.enc') ||
-            f.path.endsWith('.db') ||
-            f.path.endsWith('.sql'))
+        .where((f) => _isSupportedBackupFile(f.path))
         .toList();
     if (files.length <= keepCount) return 0;
     files
@@ -283,14 +290,47 @@ class BackupUpdateService {
     return path.join(base, 'SmartPOS', 'smart_pos.db');
   }
 
-  /// Directory where automated & manual backups are stored
-  Future<Directory> getBackupDirectory() async {
+  /// Default built-in directory where backups are stored (`%LOCALAPPDATA%/SmartPOS/backups`).
+  Future<Directory> getDefaultBackupDirectory() async {
     final base = _getBaseDir();
     final backupDir = Directory(path.join(base, 'SmartPOS', 'backups'));
     if (!backupDir.existsSync()) {
       backupDir.createSync(recursive: true);
     }
     return backupDir;
+  }
+
+  /// Directory where automated & manual backups are stored.
+  /// Honors [BusinessSettings.customBackupDir] when configured and writable,
+  /// falling back safely to [getDefaultBackupDirectory] if unavailable.
+  Future<Directory> getBackupDirectory({String? customDirOverride}) async {
+    String customPath = (customDirOverride ?? '').trim();
+    if (customPath.isEmpty) {
+      try {
+        final inst = DatabaseService.instanceOrNull;
+        if (inst != null && inst.db.isOpen) {
+          final settings = await inst.getBusinessSettings();
+          customPath = settings.customBackupDir.trim();
+        }
+      } catch (_) {}
+    }
+    if (customPath.isNotEmpty) {
+      try {
+        final customDir = Directory(customPath);
+        if (!customDir.existsSync()) {
+          customDir.createSync(recursive: true);
+        }
+        return customDir;
+      } catch (e, st) {
+        AppLogger.warning(
+          'BackupUpdateService',
+          'Custom backup folder "$customPath" unavailable; falling back to default directory',
+          e,
+          st,
+        );
+      }
+    }
+    return getDefaultBackupDirectory();
   }
 
   static final List<int> _sqliteMagicBytes = utf8.encode('SQLite format 3\x00');
@@ -452,27 +492,193 @@ class BackupUpdateService {
     }
   }
 
-  /// Lists all stored database backups (`.db.enc` encrypted, legacy `.db`, and `.sql`)
-  Future<List<FileSystemEntity>> listBackups() async {
-    final dir = await getBackupDirectory();
+  /// Lists all stored database & full bundle backups (`.zip`, `.db.enc`, `.db`, and `.sql`).
+  Future<List<FileSystemEntity>> listBackups(
+      {String? customDirOverride}) async {
+    final dir = await getBackupDirectory(customDirOverride: customDirOverride);
+    if (!dir.existsSync()) return [];
     final list = dir
         .listSync()
-        .where((f) =>
-            f.path.endsWith('.db.enc') ||
-            f.path.endsWith('.db') ||
-            f.path.endsWith('.sql'))
+        .where((f) => f is File && _isSupportedBackupFile(f.path))
         .toList();
     list.sort((a, b) => b.statSync().modified.compareTo(a.statSync().modified));
     return list;
   }
 
-  /// Restores database from a selected backup file after verifying decryption,
-  /// SQLite header magic, and `PRAGMA integrity_check == 'ok'` on a staging copy
-  /// BEFORE closing or modifying the live database.
+  /// Checks whether [file] (either `.db.enc` or `.zip` bundle) requires a portable passphrase.
+  Future<bool> isBackupPassphraseRequired(File file) async {
+    if (!file.existsSync()) return false;
+    if (!file.path.toLowerCase().endsWith('.zip')) {
+      return DatabaseEncryptionService.isPortablePassphraseBackup(file);
+    }
+    try {
+      final archive = ZipDecoder().decodeBytes(await file.readAsBytes());
+      for (final entry in archive) {
+        if (!entry.isFile) continue;
+        final norm = entry.name.replaceAll('\\', '/').toLowerCase();
+        if (norm == 'manifest.json') {
+          final decoded = jsonDecode(utf8.decode(entry.content));
+          if (decoded is Map && decoded['hasPassphrase'] is bool) {
+            return decoded['hasPassphrase'] as bool;
+          }
+        }
+      }
+      for (final entry in archive) {
+        if (!entry.isFile) continue;
+        final norm = entry.name.replaceAll('\\', '/').toLowerCase();
+        if (norm.endsWith('.db.enc')) {
+          final header = entry.content;
+          if (header.length >= 6) {
+            final magic =
+                utf8.decode(header.sublist(0, 6), allowMalformed: true);
+            return magic == 'SMPTPB';
+          }
+        }
+      }
+    } catch (_) {}
+    return false;
+  }
+
+  /// Creates a portable ZIP backup bundle containing the AES-encrypted SQLite DB,
+  /// all product images (`SmartPOS/product_images` + DB-referenced image paths),
+  /// and the business logo when present.
+  Future<File> createFullBackupWithImages({
+    String? customNote,
+    Directory? targetDir,
+    String? dbPathOverride,
+    String? passphrase,
+    Directory? productImagesDirOverride,
+  }) async {
+    final backupDir = targetDir ?? await getBackupDirectory();
+    if (!backupDir.existsSync()) {
+      backupDir.createSync(recursive: true);
+    }
+
+    final now = DateTime.now();
+    final stamp =
+        '${now.year}${now.month.toString().padLeft(2, '0')}${now.day.toString().padLeft(2, '0')}_'
+        '${now.hour.toString().padLeft(2, '0')}${now.minute.toString().padLeft(2, '0')}${now.second.toString().padLeft(2, '0')}';
+    final zipPath =
+        path.join(backupDir.path, 'smartpos_full_backup_$stamp.zip');
+    final tempStageDir = Directory(
+      path.join(backupDir.path, '.stage_full_${now.microsecondsSinceEpoch}'),
+    );
+    await tempStageDir.create(recursive: true);
+
+    try {
+      // 1. Create encrypted SQLite snapshot in temporary staging directory
+      final encryptedDbFile = await createBackup(
+        customNote: customNote,
+        targetDir: tempStageDir,
+        dbPathOverride: dbPathOverride,
+        passphrase: passphrase,
+      );
+
+      final archive = Archive();
+      final dbBytes = await encryptedDbFile.readAsBytes();
+      archive.addFile(ArchiveFile.bytes('database.db.enc', dbBytes));
+
+      // 2. Collect managed product images + any DB-referenced product/logo files
+      final addedImageNames = <String>{};
+      int imageCount = 0;
+
+      Future<void> addImageFile(File f,
+          {String archivePrefix = 'product_images'}) async {
+        if (!f.existsSync()) return;
+        final baseName = path.basename(f.path);
+        if (baseName.isEmpty) return;
+        final key = '$archivePrefix/$baseName'.toLowerCase();
+        if (!addedImageNames.add(key)) return;
+        final bytes = await f.readAsBytes();
+        archive.addFile(ArchiveFile.bytes('$archivePrefix/$baseName', bytes));
+        if (archivePrefix == 'product_images') {
+          imageCount++;
+        }
+      }
+
+      final imgDir = ProductImageService.resolveStorageDirectory(
+        directoryOverride: productImagesDirOverride,
+      );
+      if (imgDir.existsSync()) {
+        for (final entity in imgDir.listSync(followLinks: false)) {
+          if (entity is File) {
+            await addImageFile(entity);
+          }
+        }
+      }
+
+      String? logoArchiveEntry;
+      final openInst = DatabaseService.instanceOrNull;
+      if (openInst != null && openInst.db.isOpen) {
+        try {
+          final prodRows = await openInst.db.rawQuery(
+            "SELECT image_path, image_color FROM products WHERE deleted_at IS NULL",
+          );
+          for (final r in prodRows) {
+            final resolved = ProductImageService.resolveImagePath(
+              imagePath: r['image_path'] as String?,
+              imageColor: r['image_color'] as String?,
+            );
+            if (resolved != null && resolved.isNotEmpty) {
+              await addImageFile(File(resolved));
+            }
+          }
+        } catch (_) {}
+
+        try {
+          final settings = await openInst.getBusinessSettings();
+          final logoPath = settings.logoPath.trim();
+          if (logoPath.isNotEmpty) {
+            final logoFile = File(logoPath);
+            if (logoFile.existsSync()) {
+              final logoName = path.basename(logoFile.path);
+              logoArchiveEntry = 'assets/$logoName';
+              await addImageFile(logoFile, archivePrefix: 'assets');
+            }
+          }
+        } catch (_) {}
+      }
+
+      // 3. Add manifest metadata
+      final manifest = <String, dynamic>{
+        'version': 1,
+        'appVersion': currentAppVersion,
+        'createdAt': now.toIso8601String(),
+        'hasPassphrase': passphrase != null && passphrase.trim().isNotEmpty,
+        'productImageCount': imageCount,
+        if (logoArchiveEntry != null) 'logoFile': logoArchiveEntry,
+        if (customNote != null && customNote.isNotEmpty) 'note': customNote,
+      };
+      archive.addFile(
+        ArchiveFile.string('manifest.json', jsonEncode(manifest)),
+      );
+
+      final zipBytes = ZipEncoder().encodeBytes(archive);
+      final destZip = File(zipPath);
+      await destZip.writeAsBytes(zipBytes, flush: true);
+
+      AppLogger.info(
+        'BackupUpdateService',
+        'Created full backup bundle at $zipPath ($imageCount product image(s))',
+      );
+      return destZip;
+    } finally {
+      if (tempStageDir.existsSync()) {
+        try {
+          await tempStageDir.delete(recursive: true);
+        } catch (_) {}
+      }
+    }
+  }
+
+  /// Restores database (and optional product images + store logo from `.zip` bundles)
+  /// after verifying decryption, SQLite header magic, and `PRAGMA integrity_check == 'ok'`
+  /// on a staging copy BEFORE closing or modifying the live database.
   Future<bool> restoreFromBackup(
     String backupFilePath, {
     String? dbPathOverride,
     String? passphrase,
+    Directory? productImagesDirOverride,
     void Function(BusinessSettings restoredSettings)? onSettingsReloaded,
   }) async {
     final backupFile = File(backupFilePath);
@@ -487,22 +693,70 @@ class BackupUpdateService {
     if (!activeDbFile.parent.existsSync()) {
       await activeDbFile.parent.create(recursive: true);
     }
-    final stageFile = File(
-      '$targetPath.restore_stage_${DateTime.now().microsecondsSinceEpoch}.tmp',
-    );
+    final stamp = DateTime.now().microsecondsSinceEpoch;
+    final stageFile = File('$targetPath.restore_stage_$stamp.tmp');
     final preRestoreBak = File('$targetPath.pre_restore.bak');
+    Directory? extractedBundleDir;
     bool liveDbSwapped = false;
 
     try {
+      File dbSourceFile = backupFile;
+      final restoredImageMap = <String, String>{};
+      String? restoredLogoPath;
+
+      // 0. If restoring a full `.zip` bundle, safely unpack & locate DB + media assets
+      if (backupFilePath.toLowerCase().endsWith('.zip')) {
+        extractedBundleDir = Directory(
+          path.join(activeDbFile.parent.path, '.restore_bundle_$stamp'),
+        );
+        await extractedBundleDir.create(recursive: true);
+
+        final zipBytes = await backupFile.readAsBytes();
+        final archive = ZipDecoder().decodeBytes(zipBytes);
+        File? extractedDb;
+        for (final entry in archive) {
+          if (!entry.isFile) continue;
+          final normalizedRel = entry.name.replaceAll('\\', '/');
+          final parts = normalizedRel
+              .split('/')
+              .where((seg) => seg.isNotEmpty && seg != '.' && seg != '..')
+              .toList();
+          if (parts.isEmpty) continue;
+          final outPath = path.joinAll([extractedBundleDir.path, ...parts]);
+          if (!path.isWithin(extractedBundleDir.path, outPath)) {
+            continue;
+          }
+          final outFile = File(outPath);
+          await outFile.parent.create(recursive: true);
+          await outFile.writeAsBytes(entry.content, flush: true);
+
+          final lowerRel = parts.join('/').toLowerCase();
+          if (lowerRel == 'database.db.enc' ||
+              lowerRel == 'database.db' ||
+              (extractedDb == null &&
+                  (lowerRel.endsWith('.db.enc') || lowerRel.endsWith('.db')))) {
+            extractedDb = outFile;
+          }
+        }
+        if (extractedDb == null || !extractedDb.existsSync()) {
+          AppLogger.error(
+            'BackupUpdateService',
+            'Rejected zip restore of $backupFilePath: no SQLite backup found inside archive.',
+          );
+          return false;
+        }
+        dbSourceFile = extractedDb;
+      }
+
       // 1. Decrypt/copy into isolated staging file FIRST (live DB remains untouched!)
-      if (await DatabaseEncryptionService.isEncryptedFile(backupFile)) {
+      if (await DatabaseEncryptionService.isEncryptedFile(dbSourceFile)) {
         await DatabaseEncryptionService.decryptFile(
-          backupFile,
+          dbSourceFile,
           stageFile,
           passphrase: passphrase,
         );
       } else {
-        await backupFile.copy(stageFile.path);
+        await dbSourceFile.copy(stageFile.path);
       }
 
       // 2. Verify SQLite magic header + PRAGMA integrity_check == 'ok' BEFORE touching live DB
@@ -542,8 +796,81 @@ class BackupUpdateService {
         await stageFile.delete();
       }
 
+      // 4. Restore bundled product images & logo before opening DB so paths remap cleanly
+      if (extractedBundleDir != null && extractedBundleDir.existsSync()) {
+        final bundledImgDir =
+            Directory(path.join(extractedBundleDir.path, 'product_images'));
+        if (bundledImgDir.existsSync()) {
+          final targetImgDir = ProductImageService.resolveStorageDirectory(
+            directoryOverride: productImagesDirOverride,
+          );
+          if (!targetImgDir.existsSync()) {
+            await targetImgDir.create(recursive: true);
+          }
+          for (final entity in bundledImgDir.listSync(followLinks: false)) {
+            if (entity is File) {
+              final baseName = path.basename(entity.path);
+              final dest = path.join(targetImgDir.path, baseName);
+              await entity.copy(dest);
+              restoredImageMap[baseName.toLowerCase()] = dest;
+            }
+          }
+        }
+
+        final bundledAssetsDir =
+            Directory(path.join(extractedBundleDir.path, 'assets'));
+        if (bundledAssetsDir.existsSync()) {
+          final targetLogoDir =
+              Directory(path.join(activeDbFile.parent.path, 'logos'));
+          if (!targetLogoDir.existsSync()) {
+            await targetLogoDir.create(recursive: true);
+          }
+          for (final entity in bundledAssetsDir.listSync(followLinks: false)) {
+            if (entity is File) {
+              final dest =
+                  path.join(targetLogoDir.path, path.basename(entity.path));
+              await entity.copy(dest);
+              restoredLogoPath = dest;
+            }
+          }
+        }
+      }
+
       final restoredDb =
           await DatabaseService.initialize(customPath: activeDbFile.path);
+
+      // 5. Remap product image paths & business logo path to local machine folders
+      if (restoredImageMap.isNotEmpty) {
+        final rows = await restoredDb.db.rawQuery(
+            'SELECT id, image_path, image_color FROM products WHERE deleted_at IS NULL');
+        for (final row in rows) {
+          final id = row['id'] as int?;
+          if (id == null) continue;
+          final rawPath = ProductImageService.resolveImagePath(
+            imagePath: row['image_path'] as String?,
+            imageColor: row['image_color'] as String?,
+          );
+          if (rawPath == null || rawPath.isEmpty) continue;
+          final fileName =
+              rawPath.split(RegExp(r'[/\\]')).last.trim().toLowerCase();
+          final localDest = restoredImageMap[fileName];
+          if (localDest != null && localDest != row['image_path']) {
+            await restoredDb.db.update(
+              'products',
+              {'image_path': localDest},
+              where: 'id = ?',
+              whereArgs: [id],
+            );
+          }
+        }
+      }
+      if (restoredLogoPath != null && restoredLogoPath.isNotEmpty) {
+        await restoredDb.db.update(
+          'business_settings',
+          {'logo_path': restoredLogoPath},
+        );
+      }
+
       final restoredSettings = await restoredDb.getBusinessSettings();
       PosLocalization.setActiveSettings(restoredSettings);
       onSettingsReloaded?.call(restoredSettings);
@@ -592,6 +919,12 @@ class BackupUpdateService {
       AppLogger.error('BackupUpdateService',
           'Failed restoring backup $backupFilePath', e, st);
       return false;
+    } finally {
+      if (extractedBundleDir != null && extractedBundleDir.existsSync()) {
+        try {
+          await extractedBundleDir.delete(recursive: true);
+        } catch (_) {}
+      }
     }
   }
 

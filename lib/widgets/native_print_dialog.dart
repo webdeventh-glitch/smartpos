@@ -56,7 +56,7 @@ class _NativePrintDialogState extends State<NativePrintDialog> {
   String? _selectedPrinter;
   int _copies = 1;
   bool _landscape = false;
-  bool _grayscale = false;
+  bool _grayscale = true;
   int _currentPage = 0;
   double _zoom = 1.0;
 
@@ -603,28 +603,10 @@ class _NativePrintDialogState extends State<NativePrintDialog> {
                                           ),
                                           child: ColorFiltered(
                                             colorFilter: _grayscale
-                                                ? const ColorFilter.matrix([
-                                                    0.2126,
-                                                    0.7152,
-                                                    0.0722,
-                                                    0,
-                                                    0,
-                                                    0.2126,
-                                                    0.7152,
-                                                    0.0722,
-                                                    0,
-                                                    0,
-                                                    0.2126,
-                                                    0.7152,
-                                                    0.0722,
-                                                    0,
-                                                    0,
-                                                    0,
-                                                    0,
-                                                    0,
-                                                    1,
-                                                    0,
-                                                  ])
+                                                ? const ColorFilter.matrix(
+                                                    PrintService
+                                                        .grayscaleColorMatrix,
+                                                  )
                                                 : const ColorFilter.mode(
                                                     Colors.transparent,
                                                     BlendMode.dst,

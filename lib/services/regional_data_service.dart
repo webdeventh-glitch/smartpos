@@ -1660,6 +1660,95 @@ if ($ownerHwnd -ne 0) {
     return _runNativeDialog(title: title, filter: filter);
   }
 
+  /// Opens a native Windows folder browser dialog to select a directory.
+  static Future<String?> pickDirectory({
+    String title = 'Select Backup Folder',
+    String? initialDirectory,
+  }) async {
+    if (!Platform.isWindows || _isDialogOpen) return null;
+    _isDialogOpen = true;
+    FocusManager.instance.primaryFocus?.unfocus();
+    final ownerHwnd = await _getOwnWindowHandle();
+    try {
+      await Future<void>.delayed(const Duration(milliseconds: 32));
+      final escapedTitle = title.replaceAll('"', '`"');
+      final escapedInit = (initialDirectory ?? '').replaceAll('"', '`"');
+      final script = '''
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+Add-Type -AssemblyName System.Windows.Forms
+Add-Type @"
+using System;
+using System.Runtime.InteropServices;
+public static class WinFgDir {
+  [DllImport("user32.dll")] public static extern bool AllowSetForegroundWindow(int pid);
+  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
+  [DllImport("user32.dll")] public static extern bool IsWindow(IntPtr hWnd);
+}
+"@
+\$form = New-Object System.Windows.Forms.Form
+\$form.ShowInTaskbar = \$false
+\$form.FormBorderStyle = [System.Windows.Forms.FormBorderStyle]::None
+\$form.StartPosition = [System.Windows.Forms.FormStartPosition]::Manual
+\$form.Left = -32000
+\$form.Top = -32000
+\$form.Width = 1
+\$form.Height = 1
+\$form.Opacity = 0.0
+\$form.TopMost = \$true
+\$form.Show()
+\$form.Activate()
+\$dialog = New-Object System.Windows.Forms.FolderBrowserDialog
+\$dialog.Description = "$escapedTitle"
+\$dialog.UseDescriptionForTitle = \$true
+\$dialog.ShowNewFolderButton = \$true
+if ("$escapedInit" -ne "" -and (Test-Path "$escapedInit")) {
+    \$dialog.SelectedPath = "$escapedInit"
+}
+if (\$dialog.ShowDialog(\$form) -eq [System.Windows.Forms.DialogResult]::OK) {
+    [Console]::Write(\$dialog.SelectedPath)
+}
+if ($pid -gt 0) { [void][WinFgDir]::AllowSetForegroundWindow($pid) }
+if ($ownerHwnd -ne 0) {
+    \$h = [IntPtr]::new([Int64]$ownerHwnd)
+    if ([WinFgDir]::IsWindow(\$h)) { [void][WinFgDir]::SetForegroundWindow(\$h) }
+}
+\$form.Dispose()
+''';
+      final res = await Process.run(
+        'powershell',
+        ['-STA', '-NoProfile', '-Command', script],
+        stdoutEncoding: utf8,
+      ).timeout(const Duration(minutes: 3), onTimeout: () {
+        return ProcessResult(0, -1, '', 'Timed out');
+      });
+      await Isolate.run(_waitMouseButtonReleaseInIsolate);
+      final picked = (res.stdout as String).trim();
+      if (picked.isNotEmpty && Directory(picked).existsSync()) {
+        return picked;
+      }
+      return null;
+    } catch (e) {
+      debugPrint('Folder picker error: $e');
+      return null;
+    } finally {
+      if (ownerHwnd != 0) {
+        await _restoreForegroundWindow(ownerHwnd);
+      }
+      _isDialogOpen = false;
+    }
+  }
+
+  /// Opens a local folder in Windows Explorer (no-op on unsupported platforms).
+  static Future<void> openDirectoryInExplorer(String dirPath) async {
+    final dir = Directory(dirPath);
+    if (!dir.existsSync()) {
+      await dir.create(recursive: true);
+    }
+    if (Platform.isWindows) {
+      await Process.start('explorer.exe', [dir.path]);
+    }
+  }
+
   /// Opens native Windows file dialog to pick an image file
   static Future<String?> pickBusinessLogo() async {
     try {

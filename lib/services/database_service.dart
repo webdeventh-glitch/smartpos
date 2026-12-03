@@ -19,7 +19,7 @@ class DatabaseService {
   final String? dbFilePath;
   DatabaseService(this.db, {this.dbFilePath});
 
-  static const int currentSchemaVersion = 28;
+  static const int currentSchemaVersion = 29;
   static DatabaseService? _instance;
   static DatabaseService? get instanceOrNull => _instance;
   static DatabaseService get instance =>
@@ -779,6 +779,20 @@ class DatabaseService {
       );
   Future<int> addPaymentAccount(PaymentAccount account) =>
       accountingRepo.addPaymentAccount(account);
+  Future<int> reconcilePaymentAccountsFromLedger() =>
+      accountingRepo.reconcilePaymentAccountsFromLedger();
+  Future<void> updatePaymentAccountBalances({
+    required int accountId,
+    required double openingBalance,
+    required double currentBalance,
+    String note = '',
+  }) =>
+      accountingRepo.updatePaymentAccountBalances(
+        accountId: accountId,
+        openingBalance: openingBalance,
+        currentBalance: currentBalance,
+        note: note,
+      );
   Future<List<AccountTransfer>> getAccountTransfers() =>
       accountingRepo.getAccountTransfers();
   Future<int> transferAccountFunds(AccountTransfer transfer) =>
@@ -919,9 +933,22 @@ class DatabaseService {
     DateTime? startDate,
     DateTime? endDate,
     String? cashierName,
+    List<String>? cashierAliases,
   }) =>
       reportRepo.getCashierDailyCollectionReport(
-          startDate: startDate, endDate: endDate, cashierName: cashierName);
+          startDate: startDate,
+          endDate: endDate,
+          cashierName: cashierName,
+          cashierAliases: cashierAliases);
+  Future<Map<String, dynamic>> getMyDailySalesReport({
+    required List<String> cashierAliases,
+    DateTime? startDate,
+    DateTime? endDate,
+  }) =>
+      reportRepo.getMyDailySalesReport(
+          cashierAliases: cashierAliases,
+          startDate: startDate,
+          endDate: endDate);
   Future<List<Map<String, dynamic>>> getStockExpiryReport({
     String? filter,
     String? searchQuery,
@@ -1018,6 +1045,66 @@ class DatabaseService {
       authRepo.addUser(user, replaceExisting: replaceExisting);
   Future<void> updateUser(User user) => authRepo.updateUser(user);
   Future<void> deleteUser(int id) => authRepo.deleteUser(id);
+  Future<Map<String, dynamic>?> getHrmEmployeeForUser(int userId,
+          {String? fallbackName}) =>
+      authRepo.getHrmEmployeeForUser(userId, fallbackName: fallbackName);
+  Future<Map<String, dynamic>> saveHrmStaffWithOptionalLogin({
+    int? hrmDbId,
+    String? empId,
+    required String name,
+    required String designation,
+    String phone = '',
+    double salary = 0.0,
+    String staffStatus = 'active',
+    bool allowLogin = false,
+    int? existingUserId,
+    String username = '',
+    String rawPassword = '',
+    String loginRole = 'cashier',
+    int branchId = 1,
+    String branchName = 'Main Branch HQ',
+    String email = '',
+    bool mustChangePassword = false,
+    String? attendance,
+    String? joining,
+  }) =>
+      authRepo.saveHrmStaffWithOptionalLogin(
+        hrmDbId: hrmDbId,
+        empId: empId,
+        name: name,
+        designation: designation,
+        phone: phone,
+        salary: salary,
+        staffStatus: staffStatus,
+        allowLogin: allowLogin,
+        existingUserId: existingUserId,
+        username: username,
+        rawPassword: rawPassword,
+        loginRole: loginRole,
+        branchId: branchId,
+        branchName: branchName,
+        email: email,
+        mustChangePassword: mustChangePassword,
+        attendance: attendance,
+        joining: joining,
+      );
+  Future<Map<String, dynamic>> toggleHrmEmployeeLogin({
+    required Map<String, dynamic> employee,
+    required bool enable,
+  }) =>
+      authRepo.toggleHrmEmployeeLogin(employee: employee, enable: enable);
+  Future<void> syncUserToHrmEmployee(
+    User user, {
+    required bool includeInPayroll,
+    required double salary,
+    int? existingHrmDbId,
+  }) =>
+      authRepo.syncUserToHrmEmployee(
+        user,
+        includeInPayroll: includeInPayroll,
+        salary: salary,
+        existingHrmDbId: existingHrmDbId,
+      );
   Future<List<SaleReturn>> getSaleReturns() => salesRepo.getSaleReturns();
   Future<String> generateNextSaleReturnRef() =>
       salesRepo.generateNextSaleReturnRef();

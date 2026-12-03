@@ -361,6 +361,19 @@ class DatabaseSchema {
         'ultimatepos_account_transactions_and_location_default_accounts',
       );
     }
+    if (fromVersion < 29 && toVersion >= 29) {
+      await _addColumnIfMissing(
+        db,
+        'business_settings',
+        'custom_backup_dir',
+        "TEXT DEFAULT ''",
+      );
+      await _recordMigration(
+        db,
+        29,
+        'custom_backup_directory_preference',
+      );
+    }
   }
 
   static Future<void> _applyV28UltimatePosPurchaseAccounting(
@@ -3849,6 +3862,7 @@ class DatabaseSchema {
         backup_interval_hours INTEGER DEFAULT 24,
         backup_retention_count INTEGER DEFAULT 10,
         last_auto_backup_at TEXT DEFAULT '',
+        custom_backup_dir TEXT DEFAULT '',
         touch_friendly_mode INTEGER DEFAULT 0,
         keyboard_shortcuts_json TEXT DEFAULT '',
         allow_overselling INTEGER DEFAULT 0,

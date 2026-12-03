@@ -106,6 +106,8 @@ class _UserManagementScreenState extends State<UserManagementScreen>
     final passwordCtrl = TextEditingController();
     final emailCtrl = TextEditingController();
     final phoneCtrl = TextEditingController();
+    final salaryCtrl = TextEditingController(text: '35000');
+    bool includeInPayroll = true;
     bool mustChangePassword = true;
     String role = 'salesman';
     String branch = widget.settings.branchName.isNotEmpty
@@ -262,6 +264,52 @@ class _UserManagementScreenState extends State<UserManagementScreen>
                           TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
                     ),
                   ),
+                  const SizedBox(height: 6),
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF059669).withValues(alpha: 0.06),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(
+                          color:
+                              const Color(0xFF059669).withValues(alpha: 0.28)),
+                    ),
+                    child: Column(
+                      children: [
+                        SwitchListTile.adaptive(
+                          contentPadding: EdgeInsets.zero,
+                          dense: true,
+                          value: includeInPayroll,
+                          activeThumbColor: const Color(0xFF059669),
+                          onChanged: (v) =>
+                              setDlgState(() => includeInPayroll = v),
+                          title: const Text(
+                            'Include in HR Attendance & Monthly Payroll',
+                            style: TextStyle(
+                                fontSize: 12, fontWeight: FontWeight.bold),
+                          ),
+                          subtitle: const Text(
+                            'Automatically creates HR record & monthly salary entry.',
+                            style: TextStyle(fontSize: 11),
+                          ),
+                        ),
+                        if (includeInPayroll) ...[
+                          const SizedBox(height: 8),
+                          TextField(
+                            controller: salaryCtrl,
+                            keyboardType: TextInputType.number,
+                            decoration: const InputDecoration(
+                              labelText: 'Monthly Basic Salary',
+                              isDense: true,
+                              border: OutlineInputBorder(),
+                              prefixIcon:
+                                  Icon(Icons.payments_outlined, size: 18),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
                   const SizedBox(height: 8),
                   Container(
                     padding: const EdgeInsets.all(12),
@@ -408,7 +456,16 @@ class _UserManagementScreenState extends State<UserManagementScreen>
 
                 try {
                   final db = await DatabaseService.initialize();
-                  await db.addUser(newUser);
+                  final newUserId = await db.addUser(newUser);
+                  if (includeInPayroll) {
+                    final parsedSal =
+                        double.tryParse(salaryCtrl.text.trim()) ?? 0.0;
+                    await db.syncUserToHrmEmployee(
+                      newUser.copyWith(id: newUserId),
+                      includeInPayroll: true,
+                      salary: parsedSal < 0 ? 0.0 : parsedSal,
+                    );
+                  }
                   if (ctx.mounted) Navigator.pop(ctx);
                   _loadUsers();
 
@@ -447,7 +504,7 @@ class _UserManagementScreenState extends State<UserManagementScreen>
   // =========================================================================
   // 2. EDIT USER DETAILS & RESET PASSWORD
   // =========================================================================
-  void _showEditUserDialog(User user) {
+  Future<void> _showEditUserDialog(User user) async {
     final actor = AuthService.currentUser;
     final actorIsSuperAdmin = _actorIsSuperAdmin;
     if (!actorIsSuperAdmin && _isPrivilegedRole(user.role)) {
@@ -470,10 +527,21 @@ class _UserManagementScreenState extends State<UserManagementScreen>
             r.name.toLowerCase() == user.role.toLowerCase())
         .toList();
 
+    final db = await DatabaseService.initialize();
+    final linkedHrm = user.id != null
+        ? await db.getHrmEmployeeForUser(user.id!, fallbackName: user.name)
+        : null;
+    if (!mounted) return;
+
     final nameCtrl = TextEditingController(text: user.name);
     final emailCtrl = TextEditingController(text: user.email);
     final phoneCtrl = TextEditingController(text: user.phone);
     final newPassCtrl = TextEditingController();
+    final existingSal = (linkedHrm?['salary'] as num?)?.toDouble();
+    final salaryCtrl = TextEditingController(
+      text: existingSal != null ? existingSal.toStringAsFixed(0) : '35000',
+    );
+    bool includeInPayroll = linkedHrm != null;
     bool requireChangeOnReset = true;
     bool clearLockout = false;
     String role = user.role;
@@ -652,6 +720,54 @@ class _UserManagementScreenState extends State<UserManagementScreen>
                             color: Color(0xFFD97706)),
                       ),
                     ),
+                  const SizedBox(height: 10),
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF059669).withValues(alpha: 0.06),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(
+                          color:
+                              const Color(0xFF059669).withValues(alpha: 0.28)),
+                    ),
+                    child: Column(
+                      children: [
+                        SwitchListTile.adaptive(
+                          contentPadding: EdgeInsets.zero,
+                          dense: true,
+                          value: includeInPayroll,
+                          activeThumbColor: const Color(0xFF059669),
+                          onChanged: (v) =>
+                              setDlgState(() => includeInPayroll = v),
+                          title: const Text(
+                            'Include in HR Attendance & Monthly Payroll',
+                            style: TextStyle(
+                                fontSize: 12, fontWeight: FontWeight.bold),
+                          ),
+                          subtitle: Text(
+                            linkedHrm != null
+                                ? 'Linked HR ID: ${linkedHrm['empId']}'
+                                : 'Syncs account with HR & Monthly Payroll.',
+                            style: const TextStyle(fontSize: 11),
+                          ),
+                        ),
+                        if (includeInPayroll) ...[
+                          const SizedBox(height: 8),
+                          TextField(
+                            controller: salaryCtrl,
+                            keyboardType: TextInputType.number,
+                            decoration: const InputDecoration(
+                              labelText: 'Monthly Basic Salary',
+                              isDense: true,
+                              border: OutlineInputBorder(),
+                              prefixIcon:
+                                  Icon(Icons.payments_outlined, size: 18),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -746,6 +862,14 @@ class _UserManagementScreenState extends State<UserManagementScreen>
                 try {
                   final db = await DatabaseService.initialize();
                   await db.updateUser(updated);
+                  final parsedSal =
+                      double.tryParse(salaryCtrl.text.trim()) ?? 0.0;
+                  await db.syncUserToHrmEmployee(
+                    updated,
+                    includeInPayroll: includeInPayroll,
+                    salary: parsedSal < 0 ? 0.0 : parsedSal,
+                    existingHrmDbId: (linkedHrm?['_dbId'] as num?)?.toInt(),
+                  );
                   if (ctx.mounted) Navigator.pop(ctx);
                   _loadUsers();
 
@@ -1516,6 +1640,38 @@ class _UserManagementScreenState extends State<UserManagementScreen>
   // =========================================================================
   @override
   Widget build(BuildContext context) {
+    final actor = AuthService.currentUser;
+    if (actor != null && !actor.isSuperAdmin) {
+      return Scaffold(
+        appBar: AppBar(
+          title: const Text('User Management & Authorization'),
+        ),
+        body: const Center(
+          child: Padding(
+            padding: EdgeInsets.all(32),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.lock_person_rounded,
+                    size: 56, color: Color(0xFFDC2626)),
+                SizedBox(height: 14),
+                Text(
+                  'Access Restricted (SuperAdmin Only)',
+                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+                ),
+                SizedBox(height: 6),
+                Text(
+                  'Only SuperAdmin / Owner can manage users, roles, permissions and salaries.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 13, color: Color(0xFF64748B)),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final totalCount = _users.length;
     final salesmanCount = _users

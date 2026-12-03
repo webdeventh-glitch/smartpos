@@ -6,8 +6,13 @@ import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:desktop_starter/models/models.dart';
 import 'package:desktop_starter/providers/cart_provider.dart';
+import 'package:desktop_starter/screens/accounts/payment_accounts_screen.dart';
 import 'package:desktop_starter/screens/finance/cheque_management_screen.dart';
+import 'package:desktop_starter/screens/pos/my_daily_sales_dialog.dart';
 import 'package:desktop_starter/screens/pos/pos_terminal_screen.dart';
+import 'package:desktop_starter/screens/products/demand_list_editor_dialog.dart';
+import 'package:desktop_starter/screens/products/print_labels_screen.dart';
+import 'package:desktop_starter/screens/reports/reports_screen.dart';
 import 'package:desktop_starter/screens/settings/settings_screen.dart';
 import 'package:desktop_starter/screens/users/user_management_screen.dart';
 import 'package:desktop_starter/services/auth_service.dart';
@@ -868,6 +873,667 @@ void main() {
     final cashAccAfterLinked = (await db.getPaymentAccounts())
         .firstWhere((a) => a.id == cashAccBefore.id);
     expect(cashAccAfterLinked.currentBalance, closeTo(-1174000.0, 0.01));
+  });
+
+  testWidgets(
+      'Demand Sheet & Price List generate crisp monochrome B&W HTML and UniversalPrintPreviewDialog keeps rows horizontal without entity leaks',
+      (tester) async {
+    final settings = BusinessSettings(
+      businessName: 'Balochistan Solar Agency',
+      branchName: 'Main Branch HQ',
+      currencySymbol: 'Rs',
+      isConfigured: true,
+    );
+    final items = [
+      Product(
+        id: 1,
+        name: 'Longi Himo10x 750Watt A Grade',
+        sku: 'SOL-2175',
+        barcode: 'SOL-2175',
+        categoryName: 'Solar Panel',
+        brandName: 'Longi',
+        unit: 'Piece (Pc)',
+        purchasePrice: 19000.0,
+        sellingPrice: 21850.0,
+        stockQuantity: 0.0,
+        alertQuantity: 5.0,
+      ),
+    ];
+
+    final demandHtml = PrintService.generateDemandReorderSheetHtml(
+      products: items,
+      settings: settings,
+    );
+    final priceHtml = PrintService.generatePriceListHtml(
+      products: items,
+      settings: settings,
+    );
+
+    // Monochrome B&W print styling checks (crisp light-gray headers, pure black text, no toner-heavy dark headers)
+    expect(demandHtml, contains('th { background: #f3f4f6; color: #000;'));
+    expect(demandHtml, isNot(contains('th { background: #0f172a')));
+    expect(priceHtml, contains('th { background: #f3f4f6; color: #000;'));
+    expect(priceHtml, isNot(contains('th { background: #1e293b')));
+    expect(PrintService.grayscaleColorMatrix.length, equals(20));
+
+    // Readable text fallback decodes &bull; and keeps each product row horizontal on one line
+    final formatted =
+        UniversalPrintPreviewDialog.formatHtmlAsReadableText(demandHtml);
+    expect(formatted, isNot(contains('&bull;')));
+    expect(formatted, contains('• Official Inventory Reorder Demand Sheet'));
+
+    final lines = formatted.split('\n');
+    final productRowLine = lines.firstWhere(
+      (l) => l.contains('Longi Himo10x 750Watt A Grade'),
+      orElse: () => '',
+    );
+    expect(productRowLine, contains('SOL-2175'));
+    expect(productRowLine, contains('Solar Panel'));
+    expect(productRowLine, contains('10 Piece (Pc)'));
+    expect(productRowLine, contains('Rs 190,000.00'));
+
+    final errors = <FlutterErrorDetails>[];
+    final prevOnError = FlutterError.onError;
+    FlutterError.onError = (d) => errors.add(d);
+    addTearDown(() => FlutterError.onError = prevOnError);
+
+    tester.view.physicalSize = const Size(1000, 760);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: UniversalPrintPreviewDialog(
+            title: 'Stock Reorder & Demand Sheet',
+            htmlContent: demandHtml,
+            settings: settings,
+            defaultPaperSize: 'a4',
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Stock Reorder & Demand Sheet'), findsOneWidget);
+    expect(
+        find.textContaining('Longi Himo10x 750Watt A Grade'), findsOneWidget);
+    expect(find.textContaining('&bull;'), findsNothing);
+    expect(errors, isEmpty);
+  });
+
+  testWidgets(
+      'Single-cashier daily & date-range sales filter accurately, attribute cash expenses properly, and restricted cashiers can print own daily sales',
+      (tester) async {
+    final today = DateTime.now();
+    final todayStr =
+        '${today.year.toString().padLeft(4, '0')}-${today.month.toString().padLeft(2, '0')}-${today.day.toString().padLeft(2, '0')}';
+    final yesterday = today.subtract(const Duration(days: 1));
+    final yestStr =
+        '${yesterday.year.toString().padLeft(4, '0')}-${yesterday.month.toString().padLeft(2, '0')}-${yesterday.day.toString().padLeft(2, '0')}';
+
+    late Map<String, dynamic> amjadToday;
+    late Map<String, dynamic> amjadRange;
+
+    await tester.runAsync(() async {
+      // Seed finalized sales for Amjad (today & yesterday) and Bilal (today)
+      await db.db.insert('sales', {
+        'invoice_no': 'INV-AMJ-TODAY-1',
+        'customer_name': 'Walk-in Customer',
+        'user_name': 'Amjad',
+        'total_amount': 5000.0,
+        'paid_amount': 5000.0,
+        'due_amount': 0.0,
+        'payment_method': 'cash',
+        'sale_status': 'final',
+        'created_at': '$todayStr 10:15:00',
+      });
+      await db.db.insert('sales', {
+        'invoice_no': 'INV-AMJ-TODAY-2',
+        'customer_name': 'Tariq Traders',
+        'user_name': 'amjad',
+        'total_amount': 3000.0,
+        'paid_amount': 1000.0,
+        'due_amount': 2000.0,
+        'payment_method': 'cash',
+        'sale_status': 'final',
+        'created_at': '$todayStr 14:20:00',
+      });
+      await db.db.insert('sales', {
+        'invoice_no': 'INV-AMJ-YEST-1',
+        'customer_name': 'Yesterday Buyer',
+        'user_name': 'Amjad',
+        'total_amount': 2500.0,
+        'paid_amount': 2500.0,
+        'due_amount': 0.0,
+        'payment_method': 'card',
+        'sale_status': 'final',
+        'created_at': '$yestStr 16:00:00',
+      });
+      await db.db.insert('sales', {
+        'invoice_no': 'INV-BIL-TODAY-1',
+        'customer_name': 'Bilal Buyer',
+        'user_name': 'Bilal',
+        'total_amount': 9000.0,
+        'paid_amount': 9000.0,
+        'due_amount': 0.0,
+        'payment_method': 'cash',
+        'sale_status': 'final',
+        'created_at': '$todayStr 11:00:00',
+      });
+
+      // Cash expense paid by Admin for Guard -> should NOT reduce Amjad's cash handover
+      final guardExpId = await db.db.insert('expenses', {
+        'ref_no': 'EXP-GUARD-1',
+        'category': 'Salary',
+        'amount': 800.0,
+        'paid_amount': 800.0,
+        'payment_method': 'cash',
+        'expense_for_user': 'Guard',
+        'date': '$todayStr 12:00:00',
+      });
+      await db.db.insert('payment_transactions', {
+        'transaction_type': 'expense',
+        'parent_id': guardExpId,
+        'expense_id': guardExpId,
+        'contact_name': 'Guard',
+        'payment_method': 'cash',
+        'amount': 800.0,
+        'transaction_date': '$todayStr 12:00:00',
+        'created_by': 'Admin',
+        'created_at': '$todayStr 12:00:00',
+      });
+
+      // Cash expense paid by Amjad for Tea -> SHOULD reduce Amjad's net cash handover
+      final amjExpId = await db.db.insert('expenses', {
+        'ref_no': 'EXP-AMJ-1',
+        'category': 'Refreshments',
+        'amount': 200.0,
+        'paid_amount': 200.0,
+        'payment_method': 'cash',
+        'expense_for_user': '',
+        'date': '$todayStr 13:00:00',
+      });
+      await db.db.insert('payment_transactions', {
+        'transaction_type': 'expense',
+        'parent_id': amjExpId,
+        'expense_id': amjExpId,
+        'contact_name': 'Refreshments',
+        'payment_method': 'cash',
+        'amount': 200.0,
+        'transaction_date': '$todayStr 13:00:00',
+        'created_by': 'Amjad',
+        'created_at': '$todayStr 13:00:00',
+      });
+
+      // 1. Single date + single cashier filter (merges 'Amjad' + 'amjad', excludes Bilal & yesterday)
+      final todayDayStart = DateTime(today.year, today.month, today.day);
+      final todayDayEnd =
+          DateTime(today.year, today.month, today.day, 23, 59, 59);
+      amjadToday = await db.getCashierDailyCollectionReport(
+        startDate: todayDayStart,
+        endDate: todayDayEnd,
+        cashierName: 'Amjad',
+      );
+
+      // 2. Date range filter includes yesterday + today
+      final yestStart =
+          DateTime(yesterday.year, yesterday.month, yesterday.day);
+      amjadRange = await db.getCashierDailyCollectionReport(
+        startDate: yestStart,
+        endDate: todayDayEnd,
+        cashierName: 'Amjad',
+      );
+    });
+
+    final summary = (amjadToday['summary'] as Map).cast<String, dynamic>();
+    final invoices =
+        (amjadToday['invoices'] as List).cast<Map<String, dynamic>>();
+    expect(summary['invoiceCount'], equals(2));
+    expect((summary['grossSales'] as num).toDouble(), closeTo(8000.0, 0.01));
+    expect((summary['cashSales'] as num).toDouble(), closeTo(6000.0, 0.01));
+    expect((summary['creditDue'] as num).toDouble(), closeTo(2000.0, 0.01));
+    expect((summary['cashExpenses'] as num).toDouble(), closeTo(200.0, 0.01));
+    expect(
+        (summary['netCashHandover'] as num).toDouble(), closeTo(5800.0, 0.01));
+    expect(invoices.map((e) => e['invoice_no']).toList(),
+        containsAll(['INV-AMJ-TODAY-1', 'INV-AMJ-TODAY-2']));
+    expect(invoices.any((e) => e['invoice_no'] == 'INV-BIL-TODAY-1'), isFalse);
+    expect(invoices.any((e) => e['invoice_no'] == 'INV-AMJ-YEST-1'), isFalse);
+    expect(((amjadRange['summary'] as Map)['invoiceCount']), equals(3));
+
+    // 3. Printable B&W HTML includes itemized bills & excludes profit/cost terms
+    final settings = BusinessSettings(
+      businessName: 'Balochistan Solar Agency',
+      branchName: 'Main Branch HQ',
+      currencySymbol: 'Rs',
+      isConfigured: true,
+    );
+    final a4Html = PrintService.generateCashierDailySalesHtml(
+      reportData: amjadToday,
+      settings: settings,
+      period: todayStr,
+      cashierLabel: 'Amjad',
+      paperSize: 'a4',
+    );
+    final thermalHtml = PrintService.generateCashierDailySalesHtml(
+      reportData: amjadToday,
+      settings: settings,
+      period: todayStr,
+      cashierLabel: 'Amjad',
+      paperSize: '80mm',
+    );
+    expect(a4Html, contains('INV-AMJ-TODAY-1'));
+    expect(a4Html, contains('5,800.00'));
+    expect(a4Html, isNot(contains('COGS')));
+    expect(thermalHtml, contains('NET CASH IN HAND:'));
+
+    // 4. Restricted Cashier (no report.view permission) opens ReportsScreen -> sees lock + My Daily Sales self-service
+    final prevUser = AuthService.currentUser;
+    addTearDown(() => AuthService.currentUserNotifier.value = prevUser);
+    AuthService.currentUserNotifier.value = User(
+      id: 99,
+      name: 'Amjad',
+      username: 'amjad',
+      password: '',
+      role: 'cashier',
+      canAccessReports: false,
+      canViewCostPrice: false,
+    );
+
+    final errors = <FlutterErrorDetails>[];
+    final prevOnError = FlutterError.onError;
+    FlutterError.onError = (d) => errors.add(d);
+    addTearDown(() => FlutterError.onError = prevOnError);
+
+    tester.view.physicalSize = const Size(1100, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeService.lightTheme,
+        home: ReportsScreen(settings: settings),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Access Restricted'), findsOneWidget);
+    expect(find.text('Print My Daily Sales (Own Counter)'), findsOneWidget);
+
+    await tester.tap(find.text('Print My Daily Sales (Own Counter)'));
+    await tester.pump();
+    await tester.runAsync(() async {
+      await Future<void>.delayed(const Duration(milliseconds: 350));
+    });
+    await tester.pumpAndSettle();
+
+    expect(find.byType(MyDailySalesDialog), findsOneWidget);
+    expect(find.text('INV-AMJ-TODAY-1'), findsOneWidget);
+    expect(find.text('INV-BIL-TODAY-1'), findsNothing);
+    expect(find.text('Print My Daily Sales'), findsOneWidget);
+    expect(errors, isEmpty);
+  });
+
+  testWidgets(
+      'PrintLabelsScreen opens preview with matching thermal roll size, SVG HTML, preferPdfPreview, and non-overflowing roll & A4 PDF bytes',
+      (tester) async {
+    final settings = BusinessSettings(
+      businessName: 'Balochistan Solar Agency',
+      currencySymbol: 'Rs',
+      isConfigured: true,
+    );
+    late Product prod;
+    await tester.runAsync(() async {
+      final prodId = await db.addProduct(
+        Product(
+          name: 'Longi Himo10x 750Watt A Grade',
+          sku: 'PRD-8353',
+          barcode: 'PRD-8353',
+          purchasePrice: 19000.0,
+          sellingPrice: 21850.0,
+          stockQuantity: 10.0,
+          expiryDate: '2028-12-31',
+          batchNumber: 'B-99',
+        ),
+      );
+      prod = Product(
+        id: prodId,
+        name: 'Longi Himo10x 750Watt A Grade',
+        sku: 'PRD-8353',
+        barcode: 'PRD-8353',
+        purchasePrice: 19000.0,
+        sellingPrice: 21850.0,
+        stockQuantity: 10.0,
+        expiryDate: '2028-12-31',
+        batchNumber: 'B-99',
+      );
+    });
+
+    tester.view.physicalSize = const Size(1280, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeService.lightTheme,
+        home: PrintLabelsScreen(
+          settings: settings,
+          initialProduct: prod,
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.runAsync(() async {
+      await Future<void>.delayed(const Duration(milliseconds: 250));
+    });
+    await tester.pumpAndSettle();
+
+    final printBtn = find.widgetWithIcon(ElevatedButton, Icons.print_rounded);
+    expect(printBtn, findsOneWidget);
+    await tester.tap(printBtn);
+    await tester.pumpAndSettle();
+
+    final preview = tester.widget<UniversalPrintPreviewDialog>(
+        find.byType(UniversalPrintPreviewDialog));
+    expect(preview.defaultPaperSize, equals('58mm'));
+    expect(preview.preferPdfPreview, isTrue);
+    expect(preview.htmlGenerator, isNotNull);
+    expect(preview.pdfGenerator, isNotNull);
+    expect(find.text('Save HTML'), findsOneWidget);
+
+    final rollHtml = preview.htmlGenerator!('58mm');
+    expect(rollHtml, contains('<svg'));
+    expect(rollHtml, contains('PRD-8353'));
+
+    final a4Html = preview.htmlGenerator!('a4');
+    expect(a4Html, contains('<div class="grid">'));
+
+    final rollPdf = await tester.runAsync(() => preview.pdfGenerator!('58mm'));
+    final a4Pdf = await tester.runAsync(() => preview.pdfGenerator!('a4'));
+    expect(rollPdf, isNotNull);
+    expect(rollPdf!.length, greaterThan(500));
+    expect(a4Pdf, isNotNull);
+    expect(a4Pdf!.length, greaterThan(500));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+      'Demand Sheet shows only OUT OF STOCK when 0, shows exact count when low, and DemandListEditorDialog supports custom qty & optional supplier upcoming cost',
+      (tester) async {
+    final settings = BusinessSettings(
+      businessName: 'Balochistan Solar Agency',
+      branchName: 'Main Branch HQ',
+      currencySymbol: 'Rs',
+      isConfigured: true,
+    );
+    final outItem = Product(
+      id: 101,
+      name: 'Zero Stock Panel',
+      sku: 'ZERO-1',
+      barcode: 'ZERO-1',
+      unit: 'Piece (Pc)',
+      purchasePrice: 19000.0,
+      sellingPrice: 21850.0,
+      stockQuantity: 0.0,
+      alertQuantity: 5.0,
+    );
+    final lowItem = Product(
+      id: 102,
+      name: 'Low Stock Inverter',
+      sku: 'LOW-2',
+      barcode: 'LOW-2',
+      unit: 'Unit',
+      purchasePrice: 45000.0,
+      sellingPrice: 52000.0,
+      stockQuantity: 3.0,
+      alertQuantity: 5.0,
+    );
+
+    // 1. Direct HTML verification: out-of-stock shows only badge, low stock shows '3 Unit', TBD cost works
+    final pendingCostHtml = PrintService.generateDemandReorderSheetHtml(
+      products: [outItem, lowItem],
+      settings: settings,
+      demandQtyOverrides: {101: 25, 102: 12},
+      upcomingCostOverrides: {101: null, 102: 44000.0},
+      supplierName: 'Longi Distributor',
+    );
+    expect(pendingCostHtml, contains('OUT OF STOCK'));
+    expect(pendingCostHtml, isNot(contains('>0 Piece (Pc)')));
+    expect(pendingCostHtml, contains('3 Unit'));
+    expect(pendingCostHtml, contains('25 Piece (Pc)'));
+    expect(pendingCostHtml, contains('12 Unit'));
+    expect(pendingCostHtml, contains('Supplier Quote'));
+    expect(pendingCostHtml, contains('44,000.00'));
+    expect(pendingCostHtml, contains('528,000.00'));
+    expect(pendingCostHtml, contains('Longi Distributor'));
+
+    // 2. Interactive DemandListEditorDialog: edits qty & upcoming unit cost cleanly
+    tester.view.physicalSize = const Size(1280, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeService.lightTheme,
+        home: Scaffold(
+          body: DemandListEditorDialog(
+            settings: settings,
+            initialProducts: [outItem, lowItem],
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.runAsync(() async {
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+    });
+    await tester.pumpAndSettle();
+
+    expect(find.text('OUT OF STOCK'), findsOneWidget);
+    expect(find.text('3 Unit'), findsOneWidget);
+    expect(find.textContaining('Pending Supplier Quote'), findsWidgets);
+
+    // Preview with custom inputs opens UniversalPrintPreviewDialog cleanly
+    await tester.tap(find.text('Preview & Print Demand Sheet'));
+    await tester.pumpAndSettle();
+
+    final preview = tester.widget<UniversalPrintPreviewDialog>(
+        find.byType(UniversalPrintPreviewDialog));
+    expect(preview.htmlContent, contains('Supplier Quote'));
+    expect(preview.htmlContent, isNot(contains('>0 Piece (Pc)')));
+    expect(tester.takeException(), isNull);
+  });
+
+  test(
+      'purgeAllBusinessData clears account_transactions & resets payment_accounts balances, and reconcile/adjust repair ghost negative bank balances',
+      () async {
+    final prevUser = AuthService.currentUser;
+    addTearDown(() => AuthService.currentUserNotifier.value = prevUser);
+    AuthService.currentUserNotifier.value = User(
+      id: 1,
+      name: 'Super Admin',
+      username: 'admin',
+      password: '',
+      role: 'admin',
+      canAccessReports: true,
+      canViewCostPrice: true,
+    );
+
+    // Simulate pre-existing account transactions & ghost negative balance + inflated cash drawer opening
+    final accounts = await db.getPaymentAccounts();
+    final cashAcc = accounts.firstWhere((a) => a.accountType == 'cash');
+    final bankAcc = accounts.firstWhere((a) => a.accountType == 'bank');
+
+    await db.db.update(
+      'payment_accounts',
+      {'opening_balance': 59387150.0, 'current_balance': 1774950.0},
+      where: 'id = ?',
+      whereArgs: [cashAcc.id],
+    );
+    await db.db.update(
+      'payment_accounts',
+      {'opening_balance': 0.0, 'current_balance': -3888000.0},
+      where: 'id = ?',
+      whereArgs: [bankAcc.id],
+    );
+    await db.db.insert('account_transactions', {
+      'account_id': bankAcc.id,
+      'type': 'debit',
+      'sub_type': 'purchase_payment',
+      'amount': 3888000.0,
+      'operation_date': '2026-12-03',
+      'note': 'Legacy purchase payment',
+      'created_by': 'admin',
+      'created_at': DateTime.now().toIso8601String(),
+    });
+
+    // 1. Reconcile from ledger heals mismatched balances back to opening + inflow - outflow
+    final reconciledCount = await db.reconcilePaymentAccountsFromLedger();
+    expect(reconciledCount, 2);
+
+    final afterReconcile = await db.getPaymentAccounts();
+    final bankAfterReconcile =
+        afterReconcile.firstWhere((a) => a.id == bankAcc.id);
+    final cashAfterReconcile =
+        afterReconcile.firstWhere((a) => a.id == cashAcc.id);
+    expect(bankAfterReconcile.currentBalance, 0.0);
+    expect(cashAfterReconcile.currentBalance, 59387150.0);
+
+    // 2. Manual balance adjustment resets opening & current cleanly
+    await db.updatePaymentAccountBalances(
+      accountId: cashAcc.id!,
+      openingBalance: 0.0,
+      currentBalance: 25000.0,
+      note: 'Opening drawer cash correction',
+    );
+    final cashAfterAdjust =
+        (await db.getPaymentAccounts()).firstWhere((a) => a.id == cashAcc.id);
+    expect(cashAfterAdjust.openingBalance, 0.0);
+    expect(cashAfterAdjust.currentBalance, 25000.0);
+
+    // 3. purgeAllBusinessData clears account_transactions and resets all payment_accounts balances to 0
+    await db.seederRepo.purgeAllBusinessData();
+    final remainingAcctTxns = await db.db.query('account_transactions');
+    expect(remainingAcctTxns, isEmpty);
+    final accountsAfterPurge = await db.getPaymentAccounts();
+    for (final a in accountsAfterPurge) {
+      expect(a.openingBalance, 0.0);
+      expect(a.currentBalance, 0.0);
+    }
+  });
+
+  testWidgets(
+      'PaymentAccountsScreen surfaces mismatch/negative warning banner, Reconcile from Ledger, and Adjust Balance dialog without overflow',
+      (tester) async {
+    final prevUser = AuthService.currentUser;
+    addTearDown(() => AuthService.currentUserNotifier.value = prevUser);
+    AuthService.currentUserNotifier.value = User(
+      id: 1,
+      name: 'Super Admin',
+      username: 'admin',
+      password: '',
+      role: 'admin',
+      canAccessReports: true,
+      canViewCostPrice: true,
+    );
+
+    await tester.runAsync(() async {
+      final accounts = await db.getPaymentAccounts();
+      final bankAcc = accounts.firstWhere((a) => a.accountType == 'bank');
+      await db.db.update(
+        'payment_accounts',
+        {'opening_balance': 0.0, 'current_balance': -3888000.0},
+        where: 'id = ?',
+        whereArgs: [bankAcc.id],
+      );
+    });
+
+    final settings = BusinessSettings(
+      businessName: 'Balochistan Solar Agency',
+      branchName: 'Main Branch HQ',
+      currencySymbol: 'Rs',
+      isConfigured: true,
+    );
+
+    tester.view.physicalSize = const Size(1280, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final errors = <FlutterErrorDetails>[];
+    final prevOnError = FlutterError.onError;
+    FlutterError.onError = (d) => errors.add(d);
+
+    try {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeService.lightTheme,
+          home: PaymentAccountsScreen(settings: settings),
+        ),
+      );
+      await tester.pump();
+      await tester.runAsync(() async {
+        await Future<void>.delayed(const Duration(milliseconds: 250));
+      });
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('Ledger Mismatch'), findsOneWidget);
+      expect(find.textContaining('Negative Balance:'), findsOneWidget);
+      expect(find.text('Reconcile from Ledger'), findsOneWidget);
+      expect(find.text('Adjust'), findsAtLeastNWidgets(1));
+
+      // Tap Reconcile from Ledger and verify ghost -3,888,000 heals back to 0.00
+      await tester.tap(find.text('Reconcile from Ledger'));
+      await tester.pump();
+      for (var i = 0; i < 20; i++) {
+        await tester.runAsync(() async {
+          await Future<void>.delayed(const Duration(milliseconds: 100));
+        });
+        await tester.pump();
+        if (find.byType(CircularProgressIndicator).evaluate().isEmpty &&
+            find.textContaining('Ledger Mismatch').evaluate().isEmpty) {
+          break;
+        }
+      }
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('Ledger Mismatch'), findsNothing);
+      expect(find.textContaining('Negative Balance:'), findsNothing);
+
+      // Open Adjust dialog on first account and click Save Balance
+      final adjustBtn = find.text('Adjust').first;
+      await tester.ensureVisible(adjustBtn);
+      await tester.pumpAndSettle();
+      await tester.tap(adjustBtn);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Adjust Account Balance'), findsOneWidget);
+      await tester.tap(find.text('Reset Both to 0.00'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Save Balance'));
+      await tester.pump();
+      for (var i = 0; i < 20; i++) {
+        await tester.runAsync(() async {
+          await Future<void>.delayed(const Duration(milliseconds: 100));
+        });
+        await tester.pump();
+        if (find.textContaining('Adjust Account Balance').evaluate().isEmpty) {
+          break;
+        }
+      }
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Adjust Account Balance'), findsNothing);
+    } finally {
+      FlutterError.onError = prevOnError;
+    }
+
+    expect(errors, isEmpty,
+        reason:
+            'PaymentAccountsScreen should have no layout/RenderFlex errors');
   });
 }
 

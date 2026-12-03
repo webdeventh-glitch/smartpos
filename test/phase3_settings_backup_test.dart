@@ -140,5 +140,112 @@ void main() {
       expect(iss, contains('Check: IsAdminInstallMode'));
       expect(iss, contains('SmartPOS_Enterprise_Setup_v{#MyAppVersion}'));
     });
+
+    test(
+        'Custom backup folder & full ZIP backup/restore with product images and store logo',
+        () async {
+      // 1. Set custom backup folder in BusinessSettings
+      final customBackupDir =
+          Directory(p.join(tempDir.path, 'USB_Drive_Backups'));
+      final curSettings = await db.getBusinessSettings();
+      final srcLogoDir = Directory(p.join(tempDir.path, 'src_logos'))
+        ..createSync(recursive: true);
+      final srcLogoFile = File(p.join(srcLogoDir.path, 'store_logo.png'));
+      final logoBytes = List<int>.generate(64, (i) => (i * 3) & 0xff);
+      await srcLogoFile.writeAsBytes(logoBytes, flush: true);
+
+      await db.updateBusinessSettings(
+        curSettings.copyWith(
+          businessName: 'Backup QA Store',
+          customBackupDir: customBackupDir.path,
+          logoPath: srcLogoFile.path,
+        ),
+      );
+
+      final resolvedDir =
+          await BackupUpdateService.instance.getBackupDirectory();
+      expect(p.equals(resolvedDir.path, customBackupDir.path), isTrue);
+
+      // 2. Create a product with an image in source product_images folder
+      final srcImgDir = Directory(p.join(tempDir.path, 'src_product_images'))
+        ..createSync(recursive: true);
+      final srcProdImg = File(p.join(srcImgDir.path, 'solar_panel_450w.jpg'));
+      final prodImgBytes = List<int>.generate(128, (i) => (255 - i) & 0xff);
+      await srcProdImg.writeAsBytes(prodImgBytes, flush: true);
+
+      await db.addProduct(Product(
+        name: 'Solar Panel 450W',
+        sku: 'SOL-450',
+        barcode: 'SOL450001',
+        purchasePrice: 12000,
+        sellingPrice: 15000,
+        stockQuantity: 10,
+        imagePath: srcProdImg.path,
+      ));
+
+      // 3. Create portable passphrase-protected Full ZIP Backup into custom folder
+      final zipFile =
+          await BackupUpdateService.instance.createFullBackupWithImages(
+        passphrase: 'Portable#Zip2026!',
+        productImagesDirOverride: srcImgDir,
+      );
+      expect(zipFile.existsSync(), isTrue);
+      expect(zipFile.path.toLowerCase().endsWith('.zip'), isTrue);
+      expect(p.isWithin(customBackupDir.path, zipFile.path), isTrue);
+
+      final listed = await BackupUpdateService.instance.listBackups();
+      expect(listed.any((f) => p.equals(f.path, zipFile.path)), isTrue);
+      expect(
+        await BackupUpdateService.instance.isBackupPassphraseRequired(zipFile),
+        isTrue,
+      );
+
+      // 4. Delete product and wipe images to simulate disaster / fresh PC
+      await db.db.delete('products', where: 'sku = ?', whereArgs: ['SOL-450']);
+      await srcProdImg.delete();
+      await srcLogoFile.delete();
+
+      // Wrong passphrase must fail safely without breaking DB
+      final wrongPassOk = await BackupUpdateService.instance.restoreFromBackup(
+        zipFile.path,
+        dbPathOverride: db.dbFilePath!,
+        passphrase: 'WrongPassword!',
+      );
+      expect(wrongPassOk, isFalse);
+
+      // 5. Restore to a new local product_images directory on "new PC"
+      final restoredImgDir =
+          Directory(p.join(tempDir.path, 'restored_product_images'));
+      BusinessSettings? callbackSettings;
+      final restoreOk = await BackupUpdateService.instance.restoreFromBackup(
+        zipFile.path,
+        dbPathOverride: db.dbFilePath!,
+        passphrase: 'Portable#Zip2026!',
+        productImagesDirOverride: restoredImgDir,
+        onSettingsReloaded: (s) => callbackSettings = s,
+      );
+      expect(restoreOk, isTrue);
+      db = DatabaseService.instance;
+
+      // Verify restored DB record & remapped image path
+      final restoredProducts = await db.getProducts();
+      final restoredSolar =
+          restoredProducts.firstWhere((prod) => prod.sku == 'SOL-450');
+      expect(restoredSolar.name, 'Solar Panel 450W');
+      expect(restoredSolar.imagePath, isNotNull);
+      expect(
+        p.dirname(restoredSolar.imagePath!),
+        equals(restoredImgDir.path),
+      );
+      final restoredImgFile = File(restoredSolar.imagePath!);
+      expect(restoredImgFile.existsSync(), isTrue);
+      expect(await restoredImgFile.readAsBytes(), equals(prodImgBytes));
+
+      // Verify restored store logo path & bytes
+      expect(callbackSettings, isNotNull);
+      final restoredLogoFile = File(callbackSettings!.logoPath);
+      expect(restoredLogoFile.existsSync(), isTrue);
+      expect(await restoredLogoFile.readAsBytes(), equals(logoBytes));
+    });
   });
 }

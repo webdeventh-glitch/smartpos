@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../widgets/app_toast.dart';
 import 'package:intl/intl.dart';
 import '../../models/models.dart';
+import '../../services/auth_service.dart';
 import '../../services/database_service.dart';
 import '../../services/pdf_export_service.dart';
 import '../../widgets/searchable_select_dialog.dart';
@@ -27,10 +28,35 @@ class _HrmEmployeeScreenState extends State<HrmEmployeeScreen>
   late TabController _tabCtrl;
 
   List<Map<String, dynamic>> _staff = [];
+  List<AppRole> _roles = [];
+  List<BusinessLocation> _locations = [];
   DateTime _selectedAttendanceDate = DateTime.now();
   Map<String, Map<String, dynamic>> _dailyAttendance = {};
   List<PaymentAccount> _paymentAccounts = [];
   final TextEditingController _quickScanCtrl = TextEditingController();
+  bool _showTerminatedStaff = false;
+
+  String _staffStatusOf(Map<String, dynamic> emp) {
+    switch ((emp['staffStatus'] as String? ?? 'active').trim().toLowerCase()) {
+      case 'suspended':
+      case 'inactive':
+        return 'suspended';
+      case 'terminated':
+        return 'terminated';
+      default:
+        return 'active';
+    }
+  }
+
+  bool _isTerminated(Map<String, dynamic> emp) =>
+      _staffStatusOf(emp) == 'terminated';
+
+  List<Map<String, dynamic>> get _activePayrollStaff =>
+      _staff.where((s) => _staffStatusOf(s) == 'active').toList();
+
+  List<Map<String, dynamic>> get _visibleAttendanceStaff => _showTerminatedStaff
+      ? _staff
+      : _staff.where((s) => !_isTerminated(s)).toList();
 
   Map<String, dynamic>? _selectedCommissionStaff;
   String _commissionRange = 'This Month';
@@ -148,8 +174,35 @@ class _HrmEmployeeScreenState extends State<HrmEmployeeScreen>
       }
       rows = await db.getModuleRecords('hrm', recordType: 'employee');
     }
+    final roles = await db.getRoles();
+    final locs = await db.getBusinessLocations();
+    final users = await db.getUsers();
+    final usersById = <int, User>{
+      for (final u in users)
+        if (u.id != null) u.id!: u,
+    };
+    final enriched = rows.map((r) {
+      final copy = Map<String, dynamic>.from(r);
+      final uid = (copy['userId'] as num?)?.toInt();
+      if (uid != null && usersById.containsKey(uid)) {
+        final u = usersById[uid]!;
+        copy['username'] = u.username;
+        copy['loginRole'] = u.role;
+        copy['hasLogin'] = u.isActive && _staffStatusOf(copy) == 'active';
+      } else {
+        copy['hasLogin'] = false;
+        if (uid != null) {
+          copy['userId'] = null;
+        }
+      }
+      return copy;
+    }).toList();
     if (mounted) {
-      setState(() => _staff = rows);
+      setState(() {
+        _staff = enriched;
+        _roles = roles;
+        _locations = locs;
+      });
       await _loadDailyAttendance();
     }
   }
@@ -420,121 +473,603 @@ class _HrmEmployeeScreenState extends State<HrmEmployeeScreen>
     );
   }
 
-  void _showAddEmployeeModal() {
-    final nameCtrl = TextEditingController();
-    final roleCtrl = TextEditingController();
-    final phoneCtrl = TextEditingController();
-    final salCtrl = TextEditingController(text: '40000');
-    String? nameError;
+  void _showAddEmployeeModal() => _showEmployeeEditorModal();
+
+  Future<void> _handleQuickLoginToggle(
+      Map<String, dynamic> emp, bool nextValue) async {
+    final status = _staffStatusOf(emp);
+    if (nextValue && status != 'active') {
+      AppToast.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+              'Restore employee status to Active before enabling POS login.'),
+          backgroundColor: Color(0xFFD97706),
+        ),
+      );
+      return;
+    }
+    final userId = (emp['userId'] as num?)?.toInt();
+    if (nextValue && (userId == null || userId <= 0)) {
+      _showEmployeeEditorModal(existing: emp, forceEnableLogin: true);
+      return;
+    }
+    try {
+      final db = await DatabaseService.initialize();
+      await db.toggleHrmEmployeeLogin(employee: emp, enable: nextValue);
+      await _loadStaff();
+      if (!mounted) return;
+      final uname =
+          (emp['username'] as String? ?? emp['name'] ?? '').toString();
+      AppToast.of(context).showSnackBar(
+        SnackBar(
+          content: Text(nextValue
+              ? 'POS login enabled for "$uname".'
+              : 'POS login disabled for "$uname". They can no longer sign in.'),
+          backgroundColor:
+              nextValue ? const Color(0xFF10B981) : const Color(0xFFD97706),
+        ),
+      );
+    } catch (e) {
+      final msg = '$e';
+      if (nextValue && msg.contains('NO_CREDENTIALS')) {
+        if (mounted) {
+          _showEmployeeEditorModal(existing: emp, forceEnableLogin: true);
+        }
+        return;
+      }
+      if (mounted) {
+        AppToast.of(context).showSnackBar(
+          SnackBar(content: Text('$e'), backgroundColor: Colors.red),
+        );
+      }
+    }
+  }
+
+  void _showEmployeeEditorModal({
+    Map<String, dynamic>? existing,
+    bool forceEnableLogin = false,
+  }) {
+    final isEdit = existing != null;
+    final nameCtrl =
+        TextEditingController(text: existing?['name'] as String? ?? '');
+    final roleCtrl =
+        TextEditingController(text: existing?['role'] as String? ?? '');
+    final phoneCtrl =
+        TextEditingController(text: existing?['phone'] as String? ?? '');
+    final existingSal = (existing?['salary'] as num?)?.toDouble();
+    final salCtrl = TextEditingController(
+      text: existingSal != null ? existingSal.toStringAsFixed(0) : '40000',
+    );
+    final existingUserId = (existing?['userId'] as num?)?.toInt();
+    final usernameCtrl =
+        TextEditingController(text: existing?['username'] as String? ?? '');
+    final passwordCtrl = TextEditingController();
+    final emailCtrl = TextEditingController();
+
+    String staffStatus = isEdit ? _staffStatusOf(existing) : 'active';
+    bool allowLogin = forceEnableLogin || (existing?['hasLogin'] == true);
+    bool mustChangePassword = existingUserId == null;
+    bool isSaving = false;
+    String? formError;
+
+    final roleItems = _roles
+        .where((r) =>
+            r.name.toLowerCase() != 'superadmin' &&
+            r.name.toLowerCase() != 'owner')
+        .toList();
+    String loginRole = (existing?['loginRole'] as String? ?? '').trim();
+    if (loginRole.isEmpty) {
+      loginRole = roleItems.any((r) => r.name.toLowerCase() == 'cashier')
+          ? 'cashier'
+          : (roleItems.isNotEmpty ? roleItems.first.name : 'cashier');
+    }
+    String branch = widget.settings.branchName.isNotEmpty
+        ? widget.settings.branchName
+        : 'Main Branch HQ';
+    if (_locations.isNotEmpty && !_locations.any((l) => l.name == branch)) {
+      branch = _locations.first.name;
+    }
 
     showDialog(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDlgState) {
           final isDark = Theme.of(context).brightness == Brightness.dark;
+          final roleMap = roleItems.isNotEmpty
+              ? {for (final r in roleItems) r.name: r.displayName}
+              : const <String, String>{
+                  'cashier': 'Cashier',
+                  'salesman': 'Salesman',
+                  'manager': 'Store Manager',
+                };
+          final safeRole =
+              roleMap.containsKey(loginRole) ? loginRole : roleMap.keys.first;
+          final branchItems = _locations.isNotEmpty
+              ? _locations.map((l) => l.name).toList()
+              : [branch];
+          final safeBranch =
+              branchItems.contains(branch) ? branch : branchItems.first;
+
           return AlertDialog(
             backgroundColor: isDark ? const Color(0xFF1E293B) : Colors.white,
             shape:
                 RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-            title: Text(PosLocalization.tr('Add New Staff Member'),
-                style: TextStyle(
-                    color: isDark ? Colors.white : const Color(0xFF0F172A),
-                    fontWeight: FontWeight.bold)),
+            title: Text(
+              PosLocalization.tr(isEdit
+                  ? (forceEnableLogin
+                      ? 'Enable POS Login Access'
+                      : 'Edit Staff, Salary & Login')
+                  : 'Add New Staff Member'),
+              style: TextStyle(
+                  color: isDark ? Colors.white : const Color(0xFF0F172A),
+                  fontWeight: FontWeight.bold),
+            ),
             content: SizedBox(
-              width: 400,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  TextField(
-                    controller: nameCtrl,
-                    autofocus: true,
-                    onChanged: (_) {
-                      if (nameError != null) {
-                        setDlgState(() => nameError = null);
-                      }
-                    },
-                    decoration: InputDecoration(
-                      labelText: PosLocalization.tr('Staff Full Name*'),
-                      border: const OutlineInputBorder(),
-                      isDense: true,
-                      errorText: nameError,
+              width: 470,
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (formError != null)
+                      Container(
+                        margin: const EdgeInsets.only(bottom: 12),
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color:
+                              const Color(0xFFEF4444).withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(
+                              color: const Color(0xFFEF4444)
+                                  .withValues(alpha: 0.4)),
+                        ),
+                        child: Text(
+                          formError!,
+                          style: const TextStyle(
+                              color: Color(0xFFEF4444), fontSize: 12),
+                        ),
+                      ),
+                    TextField(
+                      controller: nameCtrl,
+                      autofocus: !isEdit,
+                      decoration: InputDecoration(
+                        labelText: PosLocalization.tr('Staff Full Name*'),
+                        border: const OutlineInputBorder(),
+                        isDense: true,
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: roleCtrl,
-                    decoration: InputDecoration(
-                      labelText: PosLocalization.tr('Designation / Role*'),
-                      border: const OutlineInputBorder(),
-                      isDense: true,
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: roleCtrl,
+                            decoration: InputDecoration(
+                              labelText:
+                                  PosLocalization.tr('Designation / Role*'),
+                              hintText: 'e.g. Cashier, Security Guard, Peon',
+                              border: const OutlineInputBorder(),
+                              isDense: true,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: TextField(
+                            controller: salCtrl,
+                            keyboardType: TextInputType.number,
+                            decoration: InputDecoration(
+                              labelText:
+                                  PosLocalization.tr('Monthly Basic Salary'),
+                              border: const OutlineInputBorder(),
+                              isDense: true,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: phoneCtrl,
-                    decoration: InputDecoration(
-                      labelText: PosLocalization.tr('Mobile Phone Number'),
-                      border: const OutlineInputBorder(),
-                      isDense: true,
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: phoneCtrl,
+                            decoration: InputDecoration(
+                              labelText:
+                                  PosLocalization.tr('Mobile Phone Number'),
+                              border: const OutlineInputBorder(),
+                              isDense: true,
+                            ),
+                          ),
+                        ),
+                        if (isEdit) ...[
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: SmartMenuDropdown<String>(
+                              value: staffStatus,
+                              items: const [
+                                'active',
+                                'suspended',
+                                'terminated'
+                              ],
+                              decoration: const InputDecoration(
+                                labelText: 'Employment Status',
+                                border: OutlineInputBorder(),
+                                isDense: true,
+                              ),
+                              labelBuilder: (s) {
+                                switch (s) {
+                                  case 'suspended':
+                                    return 'Suspended (Hold)';
+                                  case 'terminated':
+                                    return 'Terminated';
+                                  default:
+                                    return 'Active';
+                                }
+                              },
+                              onChanged: (val) {
+                                setDlgState(() {
+                                  staffStatus = val;
+                                  if (val != 'active') {
+                                    allowLogin = false;
+                                  }
+                                });
+                              },
+                            ),
+                          ),
+                        ],
+                      ],
                     ),
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: salCtrl,
-                    keyboardType: TextInputType.number,
-                    decoration: InputDecoration(
-                      labelText: PosLocalization.tr('Monthly Basic Salary'),
-                      border: const OutlineInputBorder(),
-                      isDense: true,
+                    const SizedBox(height: 14),
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: isDark
+                            ? const Color(0xFF0F172A)
+                            : const Color(0xFFF8FAFC),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(
+                          color: allowLogin
+                              ? const Color(0xFF2563EB).withValues(alpha: 0.5)
+                              : (isDark
+                                  ? const Color(0xFF334155)
+                                  : const Color(0xFFE2E8F0)),
+                        ),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          SwitchListTile.adaptive(
+                            contentPadding: EdgeInsets.zero,
+                            dense: true,
+                            title: const Text(
+                              'Allow Software / POS Login Access',
+                              style: TextStyle(
+                                  fontWeight: FontWeight.bold, fontSize: 13),
+                            ),
+                            subtitle: Text(
+                              allowLogin
+                                  ? (staffStatus == 'active'
+                                      ? 'Staff can sign in with Username & Password.'
+                                      : 'Employment is $staffStatus — login will remain disabled.')
+                                  : 'OFF: Track attendance & salary only (e.g. Security Guard, Peon) without POS login.',
+                              style: const TextStyle(fontSize: 11),
+                            ),
+                            value: allowLogin,
+                            activeThumbColor: const Color(0xFF2563EB),
+                            onChanged: staffStatus != 'active'
+                                ? null
+                                : (v) {
+                                    setDlgState(() {
+                                      allowLogin = v;
+                                      if (v &&
+                                          usernameCtrl.text.trim().isEmpty &&
+                                          nameCtrl.text.trim().isNotEmpty) {
+                                        usernameCtrl.text = nameCtrl.text
+                                            .trim()
+                                            .toLowerCase()
+                                            .replaceAll(
+                                                RegExp(r'[^a-z0-9]+'), '');
+                                      }
+                                    });
+                                  },
+                          ),
+                          if (allowLogin) ...[
+                            const Divider(height: 16),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: TextField(
+                                    controller: usernameCtrl,
+                                    decoration: const InputDecoration(
+                                      labelText: 'Username (Login ID) *',
+                                      border: OutlineInputBorder(),
+                                      isDense: true,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: TextField(
+                                    controller: passwordCtrl,
+                                    obscureText: true,
+                                    decoration: InputDecoration(
+                                      labelText: existingUserId != null
+                                          ? 'New Password (optional)'
+                                          : 'Password *',
+                                      hintText: existingUserId != null
+                                          ? 'Leave blank to keep'
+                                          : 'Set login password',
+                                      border: const OutlineInputBorder(),
+                                      isDense: true,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 10),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: SmartMenuDropdown<String>(
+                                    value: safeRole,
+                                    items: roleMap.keys.toList(),
+                                    decoration: const InputDecoration(
+                                      labelText: 'POS Access Role',
+                                      border: OutlineInputBorder(),
+                                      isDense: true,
+                                    ),
+                                    labelBuilder: (k) => roleMap[k] ?? k,
+                                    onChanged: (v) =>
+                                        setDlgState(() => loginRole = v),
+                                  ),
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: SmartMenuDropdown<String>(
+                                    value: safeBranch,
+                                    items: branchItems,
+                                    decoration: const InputDecoration(
+                                      labelText: 'Assigned Branch',
+                                      border: OutlineInputBorder(),
+                                      isDense: true,
+                                    ),
+                                    labelBuilder: (b) => b,
+                                    onChanged: (v) =>
+                                        setDlgState(() => branch = v),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 6),
+                            CheckboxListTile(
+                              contentPadding: EdgeInsets.zero,
+                              dense: true,
+                              controlAffinity: ListTileControlAffinity.leading,
+                              value: mustChangePassword,
+                              onChanged: (v) => setDlgState(
+                                  () => mustChangePassword = v ?? false),
+                              title: const Text(
+                                'Require password change on first login',
+                                style: TextStyle(fontSize: 12),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
             actions: [
               TextButton(
-                onPressed: () => Navigator.pop(ctx),
+                onPressed: isSaving ? null : () => Navigator.pop(ctx),
                 child: Text(PosLocalization.tr('Cancel')),
               ),
               ElevatedButton(
                 style: ElevatedButton.styleFrom(
                     backgroundColor: const Color(0xFF2563EB),
                     foregroundColor: Colors.white),
-                onPressed: () async {
-                  if (nameCtrl.text.trim().isEmpty) {
-                    setDlgState(
-                        () => nameError = 'Staff full name is required');
-                    return;
-                  }
-                  final emp = <String, dynamic>{
-                    'empId': 'EMP-0${_staff.length + 1}',
-                    'name': nameCtrl.text.trim(),
-                    'role': roleCtrl.text.trim(),
-                    'phone': phoneCtrl.text.trim(),
-                    'salary': double.tryParse(salCtrl.text) ?? 35000.0,
-                    'attendance': 'Present',
-                    'joining': DateFormat('dd MMM yyyy').format(DateTime.now()),
-                  };
-                  final db = await DatabaseService.initialize();
-                  final dbId = await db.saveModuleRecord(
-                    moduleKey: 'hrm',
-                    recordType: 'employee',
-                    title: '${emp['empId']} • ${emp['name']}',
-                    status: 'Present',
-                    data: emp,
-                  );
-                  emp['_dbId'] = dbId;
-                  if (mounted) {
-                    setState(() => _staff.add(emp));
-                    _loadDailyAttendance();
-                  }
-                  if (ctx.mounted) Navigator.pop(ctx);
-                },
-                child: Text(PosLocalization.tr('Add Employee')),
+                onPressed: isSaving
+                    ? null
+                    : () async {
+                        final cleanName = nameCtrl.text.trim();
+                        final cleanRole = roleCtrl.text.trim();
+                        if (cleanName.isEmpty) {
+                          setDlgState(
+                              () => formError = 'Staff full name is required.');
+                          return;
+                        }
+                        if (cleanRole.isEmpty) {
+                          setDlgState(() =>
+                              formError = 'Designation / Role is required.');
+                          return;
+                        }
+                        if (allowLogin && usernameCtrl.text.trim().isEmpty) {
+                          setDlgState(() => formError =
+                              'Username (Login ID) is required when POS login is enabled.');
+                          return;
+                        }
+                        if (allowLogin &&
+                            existingUserId == null &&
+                            passwordCtrl.text.trim().isEmpty) {
+                          setDlgState(() => formError =
+                              'Password is required to create a new POS login.');
+                          return;
+                        }
+                        final parsedSal =
+                            double.tryParse(salCtrl.text.trim()) ?? -1;
+                        if (parsedSal < 0) {
+                          setDlgState(() =>
+                              formError = 'Enter a valid non-negative salary.');
+                          return;
+                        }
+                        setDlgState(() {
+                          isSaving = true;
+                          formError = null;
+                        });
+                        try {
+                          final matchedLoc = _locations
+                              .where((l) => l.name == safeBranch)
+                              .firstOrNull;
+                          final db = await DatabaseService.initialize();
+                          await db.saveHrmStaffWithOptionalLogin(
+                            hrmDbId: (existing?['_dbId'] as num?)?.toInt(),
+                            empId: existing?['empId'] as String?,
+                            name: cleanName,
+                            designation: cleanRole,
+                            phone: phoneCtrl.text.trim(),
+                            salary: parsedSal,
+                            staffStatus: staffStatus,
+                            allowLogin: allowLogin,
+                            existingUserId: existingUserId,
+                            username: usernameCtrl.text.trim(),
+                            rawPassword: passwordCtrl.text.trim(),
+                            loginRole: safeRole,
+                            branchId: matchedLoc?.id ?? 1,
+                            branchName: safeBranch,
+                            email: emailCtrl.text.trim(),
+                            mustChangePassword: mustChangePassword,
+                            attendance: existing?['attendance'] as String?,
+                            joining: existing?['joining'] as String?,
+                          );
+                          await _loadStaff();
+                          if (ctx.mounted) Navigator.pop(ctx);
+                          if (mounted) {
+                            AppToast.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(isEdit
+                                    ? 'Staff record updated for "$cleanName".'
+                                    : 'Staff member "$cleanName" added.'),
+                                backgroundColor: const Color(0xFF10B981),
+                              ),
+                            );
+                          }
+                        } catch (e) {
+                          setDlgState(() {
+                            isSaving = false;
+                            formError = '$e'.replaceFirst('Bad state: ', '');
+                          });
+                        }
+                      },
+                child: Text(PosLocalization.tr(
+                    isEdit ? 'Save Changes' : 'Add Employee')),
               ),
             ],
           );
         },
+      ),
+    );
+  }
+
+  void _showEmploymentActionDialog(Map<String, dynamic> emp) {
+    final name = (emp['name'] as String? ?? '').trim();
+    final curStatus = _staffStatusOf(emp);
+    final isSuspended = curStatus == 'suspended';
+    final isTerm = curStatus == 'terminated';
+
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Employment Action: $name'),
+        content: Text(
+          isTerm
+              ? 'This employee is currently terminated (hidden from payroll & attendance, POS login disabled). Choose an action:'
+              : (isSuspended
+                  ? 'This employee is currently suspended (POS login disabled, paused from payroll). Choose an action:'
+                  : 'Suspend temporarily disables POS login and pauses monthly payroll. Terminate permanently archives the employee while preserving historical records.'),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
+          if (curStatus != 'active')
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF10B981),
+                foregroundColor: Colors.white,
+              ),
+              onPressed: () async {
+                Navigator.pop(ctx);
+                final db = await DatabaseService.initialize();
+                await db.saveHrmStaffWithOptionalLogin(
+                  hrmDbId: (emp['_dbId'] as num?)?.toInt(),
+                  empId: emp['empId'] as String?,
+                  name: name,
+                  designation: emp['role'] as String? ?? 'Staff',
+                  phone: emp['phone'] as String? ?? '',
+                  salary: (emp['salary'] as num?)?.toDouble() ?? 0.0,
+                  staffStatus: 'active',
+                  allowLogin: (emp['userId'] as num?) != null,
+                  existingUserId: (emp['userId'] as num?)?.toInt(),
+                  username: emp['username'] as String? ?? '',
+                  loginRole: emp['loginRole'] as String? ?? 'cashier',
+                  attendance: emp['attendance'] as String?,
+                  joining: emp['joining'] as String?,
+                );
+                await _loadStaff();
+              },
+              child: const Text('Restore Active'),
+            ),
+          if (!isSuspended && !isTerm)
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFFD97706),
+                foregroundColor: Colors.white,
+              ),
+              onPressed: () async {
+                Navigator.pop(ctx);
+                final db = await DatabaseService.initialize();
+                await db.saveHrmStaffWithOptionalLogin(
+                  hrmDbId: (emp['_dbId'] as num?)?.toInt(),
+                  empId: emp['empId'] as String?,
+                  name: name,
+                  designation: emp['role'] as String? ?? 'Staff',
+                  phone: emp['phone'] as String? ?? '',
+                  salary: (emp['salary'] as num?)?.toDouble() ?? 0.0,
+                  staffStatus: 'suspended',
+                  allowLogin: false,
+                  existingUserId: (emp['userId'] as num?)?.toInt(),
+                  username: emp['username'] as String? ?? '',
+                  loginRole: emp['loginRole'] as String? ?? 'cashier',
+                  attendance: emp['attendance'] as String?,
+                  joining: emp['joining'] as String?,
+                );
+                await _loadStaff();
+              },
+              child: const Text('Suspend Temporarily'),
+            ),
+          if (!isTerm)
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.red,
+                foregroundColor: Colors.white,
+              ),
+              onPressed: () async {
+                Navigator.pop(ctx);
+                final db = await DatabaseService.initialize();
+                await db.saveHrmStaffWithOptionalLogin(
+                  hrmDbId: (emp['_dbId'] as num?)?.toInt(),
+                  empId: emp['empId'] as String?,
+                  name: name,
+                  designation: emp['role'] as String? ?? 'Staff',
+                  phone: emp['phone'] as String? ?? '',
+                  salary: (emp['salary'] as num?)?.toDouble() ?? 0.0,
+                  staffStatus: 'terminated',
+                  allowLogin: false,
+                  existingUserId: (emp['userId'] as num?)?.toInt(),
+                  username: emp['username'] as String? ?? '',
+                  loginRole: emp['loginRole'] as String? ?? 'cashier',
+                  attendance: emp['attendance'] as String?,
+                  joining: emp['joining'] as String?,
+                );
+                await _loadStaff();
+              },
+              child: const Text('Terminate Employment'),
+            ),
+        ],
       ),
     );
   }
@@ -1098,6 +1633,16 @@ class _HrmEmployeeScreenState extends State<HrmEmployeeScreen>
 
   void _showProcessPayrollDialog() {
     final currency = widget.settings.currencySymbol;
+    final payrollStaff = _activePayrollStaff;
+    if (payrollStaff.isEmpty) {
+      AppToast.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('No active employees eligible for payroll.'),
+          backgroundColor: Color(0xFFD97706),
+        ),
+      );
+      return;
+    }
     String selectedMonth = DateFormat('MMMM yyyy').format(DateTime.now());
     PaymentAccount? selectedAccount =
         _paymentAccounts.isNotEmpty ? _paymentAccounts.first : null;
@@ -1106,7 +1651,7 @@ class _HrmEmployeeScreenState extends State<HrmEmployeeScreen>
     final deductionsMap = <String, double>{};
     final loanDeductionsMap = <String, double>{};
 
-    for (final emp in _staff) {
+    for (final emp in payrollStaff) {
       final id = emp['empId'] as String;
       allowancesMap[id] = 2000.0; // Default Medical / Conveyance
 
@@ -1145,7 +1690,7 @@ class _HrmEmployeeScreenState extends State<HrmEmployeeScreen>
             double totalAllowances = 0;
             double totalDeductions = 0;
 
-            for (final emp in _staff) {
+            for (final emp in payrollStaff) {
               final id = emp['empId'] as String;
               final basic = (emp['salary'] as num?)?.toDouble() ?? 30000.0;
               final alw = allowancesMap[id] ?? 0.0;
@@ -1259,10 +1804,10 @@ class _HrmEmployeeScreenState extends State<HrmEmployeeScreen>
                         child: ListView.separated(
                           shrinkWrap: true,
                           physics: const NeverScrollableScrollPhysics(),
-                          itemCount: _staff.length,
+                          itemCount: payrollStaff.length,
                           separatorBuilder: (_, __) => const Divider(height: 1),
                           itemBuilder: (ctx, idx) {
-                            final emp = _staff[idx];
+                            final emp = payrollStaff[idx];
                             final id = emp['empId'] as String;
                             final basic =
                                 (emp['salary'] as num?)?.toDouble() ?? 30000.0;
@@ -1436,7 +1981,7 @@ class _HrmEmployeeScreenState extends State<HrmEmployeeScreen>
                                 refNo:
                                     'PAY-${DateFormat('yyyyMM').format(DateTime.now())}',
                                 note:
-                                    'Staff Salary Disbursal for $selectedMonth (${_staff.length} employees)',
+                                    'Staff Salary Disbursal for $selectedMonth (${payrollStaff.length} employees)',
                                 date: nowIso,
                                 paymentMethod: canonicalMethod,
                                 paymentTo: 'Staff Payroll ($selectedMonth)',
@@ -1453,7 +1998,7 @@ class _HrmEmployeeScreenState extends State<HrmEmployeeScreen>
                               'accountId': selectedAccount?.id,
                               'accountName':
                                   selectedAccount?.name ?? 'Cash in Hand',
-                              'employeeCount': _staff.length,
+                              'employeeCount': payrollStaff.length,
                             };
 
                             await db.saveModuleRecord(
@@ -1708,19 +2253,52 @@ class _HrmEmployeeScreenState extends State<HrmEmployeeScreen>
 
   @override
   Widget build(BuildContext context) {
+    final actor = AuthService.currentUser;
+    if (actor != null && !actor.isSuperAdmin) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('HR & Employee Management')),
+        body: const Center(
+          child: Padding(
+            padding: EdgeInsets.all(32),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.lock_person_rounded,
+                    size: 56, color: Color(0xFFDC2626)),
+                SizedBox(height: 14),
+                Text(
+                  'Access Restricted (SuperAdmin Only)',
+                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+                ),
+                SizedBox(height: 6),
+                Text(
+                  'Only SuperAdmin / Owner can manage employees, salaries, payroll and login access.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 13, color: Color(0xFF64748B)),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final currency = widget.settings.currencySymbol;
     final formattedDate =
         DateFormat('dd MMM yyyy').format(_selectedAttendanceDate);
+    final activeStaff = _activePayrollStaff;
+    final visibleStaff = _visibleAttendanceStaff;
+    final terminatedCount = _staff.where(_isTerminated).length;
 
-    // KPI computations
-    int totalStaff = _staff.length;
+    // KPI computations (active staff only)
+    int totalStaff = activeStaff.length;
     int presentCount = 0;
     int absentCount = 0;
     int onLeaveCount = 0;
     int lateCount = 0;
 
-    for (final emp in _staff) {
+    for (final emp in activeStaff) {
       final id = emp['empId'] as String;
       final att = _dailyAttendance[id];
       final st = (att?['status'] as String? ?? 'Present').toLowerCase();
@@ -1968,6 +2546,26 @@ class _HrmEmployeeScreenState extends State<HrmEmployeeScreen>
                   ],
                 ),
                 const SizedBox(height: 18),
+                if (terminatedCount > 0)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      children: [
+                        FilterChip(
+                          selected: _showTerminatedStaff,
+                          label: Text(
+                            _showTerminatedStaff
+                                ? 'Hiding Terminated ($terminatedCount)'
+                                : 'Show Terminated ($terminatedCount)',
+                            style: const TextStyle(fontSize: 12),
+                          ),
+                          onSelected: (v) =>
+                              setState(() => _showTerminatedStaff = v),
+                        ),
+                      ],
+                    ),
+                  ),
 
                 // Staff Attendance Table
                 Container(
@@ -1994,6 +2592,13 @@ class _HrmEmployeeScreenState extends State<HrmEmployeeScreen>
                                         : const Color(0xFF475569)))),
                         DataColumn(
                             label: Text(PosLocalization.tr('DESIGNATION'),
+                                style: TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                    color: isDark
+                                        ? const Color(0xFF94A3B8)
+                                        : const Color(0xFF475569)))),
+                        DataColumn(
+                            label: Text(PosLocalization.tr('POS LOGIN'),
                                 style: TextStyle(
                                     fontWeight: FontWeight.bold,
                                     color: isDark
@@ -2028,8 +2633,14 @@ class _HrmEmployeeScreenState extends State<HrmEmployeeScreen>
                                         ? const Color(0xFF94A3B8)
                                         : const Color(0xFF475569)))),
                       ],
-                      rows: _staff.map((s) {
+                      rows: visibleStaff.map((s) {
                         final empId = s['empId'] as String;
+                        final empName = (s['name'] as String? ?? '').trim();
+                        final empStatus = _staffStatusOf(s);
+                        final isEmpActive = empStatus == 'active';
+                        final hasLogin = s['hasLogin'] == true;
+                        final username =
+                            (s['username'] as String? ?? '').trim();
                         final att = _dailyAttendance[empId] ?? {};
                         final statusStr = att['status'] as String? ?? 'Present';
                         final isPresent = statusStr.toLowerCase() == 'present';
@@ -2053,13 +2664,21 @@ class _HrmEmployeeScreenState extends State<HrmEmployeeScreen>
                                 children: [
                                   CircleAvatar(
                                     radius: 16,
-                                    backgroundColor: const Color(0xFF2563EB)
-                                        .withValues(alpha: 0.15),
+                                    backgroundColor: isEmpActive
+                                        ? const Color(0xFF2563EB)
+                                            .withValues(alpha: 0.15)
+                                        : Colors.red.withValues(alpha: 0.15),
                                     child: Text(
-                                        (s['name'] as String).substring(0, 1),
-                                        style: const TextStyle(
+                                        empName.isNotEmpty
+                                            ? empName
+                                                .substring(0, 1)
+                                                .toUpperCase()
+                                            : '?',
+                                        style: TextStyle(
                                             fontWeight: FontWeight.bold,
-                                            color: Color(0xFF2563EB))),
+                                            color: isEmpActive
+                                                ? const Color(0xFF2563EB)
+                                                : Colors.red)),
                                   ),
                                   const SizedBox(width: 10),
                                   Column(
@@ -2067,12 +2686,48 @@ class _HrmEmployeeScreenState extends State<HrmEmployeeScreen>
                                         CrossAxisAlignment.start,
                                     mainAxisAlignment: MainAxisAlignment.center,
                                     children: [
-                                      Text(s['name'] as String,
-                                          style: TextStyle(
-                                              fontWeight: FontWeight.bold,
-                                              color: isDark
-                                                  ? Colors.white
-                                                  : const Color(0xFF0F172A))),
+                                      Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Text(empName,
+                                              style: TextStyle(
+                                                  fontWeight: FontWeight.bold,
+                                                  color: isDark
+                                                      ? Colors.white
+                                                      : const Color(
+                                                          0xFF0F172A))),
+                                          if (!isEmpActive) ...[
+                                            const SizedBox(width: 6),
+                                            Container(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                      horizontal: 6,
+                                                      vertical: 1),
+                                              decoration: BoxDecoration(
+                                                color: empStatus == 'terminated'
+                                                    ? Colors.red
+                                                        .withValues(alpha: 0.15)
+                                                    : const Color(0xFFD97706)
+                                                        .withValues(
+                                                            alpha: 0.15),
+                                                borderRadius:
+                                                    BorderRadius.circular(4),
+                                              ),
+                                              child: Text(
+                                                empStatus.toUpperCase(),
+                                                style: TextStyle(
+                                                    fontSize: 9,
+                                                    fontWeight: FontWeight.bold,
+                                                    color: empStatus ==
+                                                            'terminated'
+                                                        ? Colors.red
+                                                        : const Color(
+                                                            0xFFD97706)),
+                                              ),
+                                            ),
+                                          ],
+                                        ],
+                                      ),
                                       Text(empId,
                                           style: TextStyle(
                                               fontSize: 11,
@@ -2084,12 +2739,46 @@ class _HrmEmployeeScreenState extends State<HrmEmployeeScreen>
                                 ],
                               ),
                             ),
-                            DataCell(Text(s['role'] as String,
+                            DataCell(Text(s['role'] as String? ?? '',
                                 style: TextStyle(
                                     fontSize: 12,
                                     color: isDark
                                         ? const Color(0xFFCBD5E1)
                                         : const Color(0xFF334155)))),
+                            DataCell(
+                              Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Transform.scale(
+                                    scale: 0.8,
+                                    child: Switch.adaptive(
+                                      value: hasLogin,
+                                      activeThumbColor: const Color(0xFF10B981),
+                                      onChanged: isEmpActive
+                                          ? (v) => _handleQuickLoginToggle(s, v)
+                                          : null,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 2),
+                                  Text(
+                                    hasLogin
+                                        ? '@${username.isNotEmpty ? username : 'active'}'
+                                        : (username.isNotEmpty
+                                            ? 'OFF (@$username)'
+                                            : 'No Login'),
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w600,
+                                      color: hasLogin
+                                          ? const Color(0xFF10B981)
+                                          : (isDark
+                                              ? const Color(0xFF94A3B8)
+                                              : const Color(0xFF64748B)),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
                             DataCell(Text(clockIn,
                                 style: TextStyle(
                                     fontSize: 12,
@@ -2121,33 +2810,61 @@ class _HrmEmployeeScreenState extends State<HrmEmployeeScreen>
                             ),
                             DataCell(
                               Row(
+                                mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  ElevatedButton(
-                                    style: ElevatedButton.styleFrom(
-                                      backgroundColor: isPresent
+                                  if (isEmpActive) ...[
+                                    ElevatedButton(
+                                      style: ElevatedButton.styleFrom(
+                                        backgroundColor: isPresent
+                                            ? const Color(0xFFEF4444)
+                                            : const Color(0xFF10B981),
+                                        foregroundColor: Colors.white,
+                                        visualDensity: VisualDensity.compact,
+                                      ),
+                                      onPressed: () {
+                                        final next =
+                                            isPresent ? 'Absent' : 'Present';
+                                        _saveAttendanceEntry(empId,
+                                            status: next);
+                                      },
+                                      child: Text(
+                                          isPresent
+                                              ? 'Mark Absent'
+                                              : 'Mark Present',
+                                          style: const TextStyle(fontSize: 11)),
+                                    ),
+                                    const SizedBox(width: 6),
+                                    OutlinedButton(
+                                      style: OutlinedButton.styleFrom(
+                                          visualDensity: VisualDensity.compact),
+                                      onPressed: () => _showPunchDialog(s),
+                                      child: Text(PosLocalization.tr('Punch'),
+                                          style: const TextStyle(fontSize: 11)),
+                                    ),
+                                    const SizedBox(width: 4),
+                                  ],
+                                  IconButton(
+                                    icon: const Icon(Icons.edit_outlined,
+                                        size: 17, color: Color(0xFF0284C7)),
+                                    tooltip: 'Edit Staff, Salary & Login',
+                                    onPressed: () =>
+                                        _showEmployeeEditorModal(existing: s),
+                                  ),
+                                  IconButton(
+                                    icon: Icon(
+                                      isEmpActive
+                                          ? Icons.person_off_outlined
+                                          : Icons.restart_alt_rounded,
+                                      size: 17,
+                                      color: isEmpActive
                                           ? const Color(0xFFEF4444)
                                           : const Color(0xFF10B981),
-                                      foregroundColor: Colors.white,
-                                      visualDensity: VisualDensity.compact,
                                     ),
-                                    onPressed: () {
-                                      final next =
-                                          isPresent ? 'Absent' : 'Present';
-                                      _saveAttendanceEntry(empId, status: next);
-                                    },
-                                    child: Text(
-                                        isPresent
-                                            ? 'Mark Absent'
-                                            : 'Mark Present',
-                                        style: const TextStyle(fontSize: 11)),
-                                  ),
-                                  const SizedBox(width: 6),
-                                  OutlinedButton(
-                                    style: OutlinedButton.styleFrom(
-                                        visualDensity: VisualDensity.compact),
-                                    onPressed: () => _showPunchDialog(s),
-                                    child: Text(PosLocalization.tr('Punch'),
-                                        style: const TextStyle(fontSize: 11)),
+                                    tooltip: isEmpActive
+                                        ? 'Suspend / Terminate'
+                                        : 'Restore / Terminate',
+                                    onPressed: () =>
+                                        _showEmploymentActionDialog(s),
                                   ),
                                 ],
                               ),
@@ -2219,7 +2936,7 @@ class _HrmEmployeeScreenState extends State<HrmEmployeeScreen>
                           style: ElevatedButton.styleFrom(
                               backgroundColor: const Color(0xFF10B981),
                               foregroundColor: Colors.white),
-                          onPressed: () => _openPayrollPrint(_staff),
+                          onPressed: () => _openPayrollPrint(activeStaff),
                           icon: const Icon(Icons.print, size: 16),
                           label:
                               Text(PosLocalization.tr('Print All Pay Slips')),
@@ -2232,9 +2949,9 @@ class _HrmEmployeeScreenState extends State<HrmEmployeeScreen>
                 ListView.builder(
                   shrinkWrap: true,
                   physics: const NeverScrollableScrollPhysics(),
-                  itemCount: _staff.length,
+                  itemCount: activeStaff.length,
                   itemBuilder: (context, idx) {
-                    final e = _staff[idx];
+                    final e = activeStaff[idx];
                     final basic = (e['salary'] as num?)?.toDouble() ?? 40000.0;
                     final net = basic;
 

@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../../models/models.dart';
 import '../../services/database_service.dart';
 import 'receipt_dialog.dart';
+import 'my_daily_sales_dialog.dart';
 import '../returns/sales_return_dialog.dart';
 import '../../services/localization_service.dart';
 import '../../utils/currency_formatter.dart';
@@ -412,6 +413,29 @@ class _RecentTransactionsDialogState extends State<RecentTransactionsDialog> {
                         ],
                       ),
                     ),
+                    OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: const Color(0xFF4F46E5),
+                        side: const BorderSide(color: Color(0xFF4F46E5)),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 12, vertical: 8),
+                      ),
+                      icon: const Icon(Icons.summarize_outlined, size: 16),
+                      label: Text(
+                        PosLocalization.tr('My Daily Sales',
+                            settings: widget.settings),
+                        style: const TextStyle(
+                            fontSize: 12, fontWeight: FontWeight.bold),
+                      ),
+                      onPressed: () {
+                        showDialog(
+                          context: context,
+                          builder: (_) =>
+                              MyDailySalesDialog(settings: widget.settings),
+                        );
+                      },
+                    ),
+                    const SizedBox(width: 6),
                     IconButton(
                       icon: const Icon(Icons.refresh_rounded, size: 20),
                       tooltip: PosLocalization.tr('Reload Transactions'),

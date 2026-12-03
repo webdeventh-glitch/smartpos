@@ -41,6 +41,14 @@ class PrintPreviewBundle {
 }
 
 class PrintService {
+  /// Standard ITU-R BT.709 luminance grayscale matrix for monochrome B&W print previews.
+  static const List<double> grayscaleColorMatrix = <double>[
+    0.2126, 0.7152, 0.0722, 0, 0, //
+    0.2126, 0.7152, 0.0722, 0, 0, //
+    0.2126, 0.7152, 0.0722, 0, 0, //
+    0, 0, 0, 1, 0, //
+  ];
+
   static String? _findHeadlessBrowserExecutable() {
     if (!Platform.isWindows) return null;
     final pf86 =
@@ -230,12 +238,12 @@ $_winRtPdfPreamble
 \$pngFiles = @()
 for (\$i = 0; \$i -lt \$pageCount; \$i++) {
   \$page = \$pdfDoc.GetPage([uint32]\$i)
-  if (\$i -eq 0 -and \$page.Size.Width -gt \$page.Size.Height) {
+  if (\$i -eq 0 -and \$page.Size.Width -gt 400 -and \$page.Size.Width -gt \$page.Size.Height) {
     \$isLandscape = \$true
   }
   \$stream = New-Object Windows.Storage.Streams.InMemoryRandomAccessStream
   \$opts = New-Object Windows.Data.Pdf.PdfPageRenderOptions
-  \$dpiScale = 2.0
+  \$dpiScale = [Math]::Min(4.0, [Math]::Max(2.0, 620.0 / [Math]::Max(1.0, \$page.Size.Width)))
   \$opts.DestinationWidth = [uint32]([Math]::Max(1, [int][Math]::Round(\$page.Size.Width * \$dpiScale)))
   \$opts.DestinationHeight = [uint32]([Math]::Max(1, [int][Math]::Round(\$page.Size.Height * \$dpiScale)))
   AwaitAct (\$page.RenderToStreamAsync(\$stream, \$opts))
@@ -454,6 +462,9 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
   \$img = [System.Drawing.Image]::FromStream(\$netStream)
   try {
     \$ev.Graphics.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
+    \$hardX = [float]\$ev.PageSettings.HardMarginX
+    \$hardY = [float]\$ev.PageSettings.HardMarginY
+    \$ev.Graphics.TranslateTransform(-\$hardX, -\$hardY)
     \$bounds = \$ev.PageBounds
     \$ratioX = [double]\$bounds.Width / [double]\$img.Width
     \$ratioY = [double]\$bounds.Height / [double]\$img.Height
@@ -1050,17 +1061,17 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
       final p = products[i];
       final inStock = p.stockQuantity > 0;
       rowsHtml.writeln('''
-        <tr style="background: ${i % 2 == 0 ? '#ffffff' : '#f8fafc'};">
+        <tr style="background: ${i % 2 == 0 ? '#ffffff' : '#fafafa'};">
           <td style="text-align:center; padding: 6px 4px;">${i + 1}</td>
-          <td style="font-weight: bold; padding: 6px 8px;">${_escape(p.name)}</td>
-          <td style="padding: 6px 8px; color: #475569;">${_escape(p.categoryName)}</td>
-          <td style="padding: 6px 8px; font-family: monospace;">${_escape(p.sku.isNotEmpty ? p.sku : p.barcode)}</td>
-          <td style="text-align:center; padding: 6px 4px;">${_escape(p.unit)}</td>
-          <td style="text-align:right; padding: 6px 8px; font-weight: bold; color: #0284c7;">${CurrencyFormatter.exact((p.purchasePrice).toDouble(), currency: cur)}</td>
-          <td style="text-align:right; padding: 6px 8px; font-weight: 900; color: #059669;">${CurrencyFormatter.exact((p.sellingPrice).toDouble(), currency: cur)}</td>
+          <td style="font-weight: bold; padding: 6px 8px; color: #000;">${_escape(p.name)}</td>
+          <td style="padding: 6px 8px; color: #222;">${_escape(p.categoryName)}</td>
+          <td style="padding: 6px 8px; font-family: monospace; color: #000;">${_escape(p.sku.isNotEmpty ? p.sku : p.barcode)}</td>
+          <td style="text-align:center; padding: 6px 4px; color: #000;">${_escape(p.unit)}</td>
+          <td style="text-align:right; padding: 6px 8px; font-weight: bold; color: #000;">${CurrencyFormatter.exact((p.purchasePrice).toDouble(), currency: cur)}</td>
+          <td style="text-align:right; padding: 6px 8px; font-weight: 900; color: #000;">${CurrencyFormatter.exact((p.sellingPrice).toDouble(), currency: cur)}</td>
           <td style="text-align:center; padding: 6px 4px;">
-            <span style="display:inline-block; padding: 2px 6px; border-radius: 4px; font-size: 11px; font-weight: bold; background: ${inStock ? '#dcfce7' : '#fee2e2'}; color: ${inStock ? '#166534' : '#991b1b'};">
-              ${inStock ? '${p.stockQuantity.toStringAsFixed(0)} in stock' : 'Out of stock'}
+            <span style="display:inline-block; padding: 2px 6px; border-radius: 3px; font-size: 10.5px; font-weight: bold; border: 1px solid #000; background: ${inStock ? '#ffffff' : '#f3f4f6'}; color: #000;">
+              ${inStock ? '${p.stockQuantity.toStringAsFixed(0)} in stock' : 'OUT OF STOCK'}
             </span>
           </td>
         </tr>
@@ -1074,11 +1085,12 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
   <meta charset="utf-8">
   <title>Price List - ${_escape(settings.businessName)}</title>
   <style>
+    * { box-sizing: border-box; }
     @page { size: A4 portrait; margin: 10mm; }
-    body { font-family: 'Segoe UI', Tahoma, sans-serif; font-size: 12px; color: #1e293b; margin: 0; padding: 0; }
-    table { width: 100%; border-collapse: collapse; margin-top: 12px; }
-    th { background: #0f172a; color: #ffffff; padding: 8px 6px; text-align: left; font-size: 11px; }
-    td { border-bottom: 1px solid #e2e8f0; font-size: 11.5px; }
+    body { font-family: 'Segoe UI', Tahoma, sans-serif; font-size: 12px; color: #000; background: #fff; margin: 0; padding: 0; }
+    table { width: 100%; border-collapse: collapse; margin-top: 12px; border: 1px solid #000; }
+    th { background: #f3f4f6; color: #000; padding: 7px 6px; text-align: left; font-size: 11px; font-weight: bold; border: 1px solid #000; }
+    td { border: 1px solid #444; font-size: 11px; color: #000; }
     .text-right { text-align: right; }
     @media print { body { margin: 0; } }
   </style>
@@ -1087,12 +1099,12 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
   </script>
 </head>
 <body>
-  <div style="display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 3px solid #0f172a; padding-bottom: 8px;">
+  <div style="display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 2px solid #000; padding-bottom: 8px;">
     <div>
-      <h2 style="margin: 0; font-size: 20px; color: #0f172a;">${_escape(settings.businessName.toUpperCase())}</h2>
-      <div style="font-size: 12px; color: #64748b;">${_escape(settings.branchName)} &bull; Official Product Rate Card & Price Catalog</div>
+      <h2 style="margin: 0; font-size: 20px; color: #000;">${_escape(settings.businessName.toUpperCase())}</h2>
+      <div style="font-size: 11.5px; color: #222;">${_escape(settings.branchName)} &bull; Official Product Rate Card & Price Catalog</div>
     </div>
-    <div style="text-align: right; font-size: 11px;">
+    <div style="text-align: right; font-size: 11px; color: #000;">
       <div><strong>TOTAL ITEMS:</strong> ${products.length}</div>
       ${categoryFilter != null ? '<div><strong>CATEGORY:</strong> ${_escape(categoryFilter)}</div>' : ''}
       <div><strong>DATE:</strong> ${DateFormat('dd MMM yyyy, hh:mm a').format(DateTime.now())}</div>
@@ -1109,7 +1121,7 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
         <th style="width: 45px; text-align: center;">Unit</th>
         <th style="width: 90px; text-align: right;">Cost Price</th>
         <th style="width: 95px; text-align: right;">Retail Price</th>
-        <th style="width: 90px; text-align: center;">Availability</th>
+        <th style="width: 95px; text-align: center;">Availability</th>
       </tr>
     </thead>
     <tbody>
@@ -1117,7 +1129,7 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
     </tbody>
   </table>
 
-  <div style="margin-top: 20px; font-size: 10px; color: #888; text-align: center; border-top: 1px solid #e2e8f0; padding-top: 8px;">
+  <div style="margin-top: 20px; font-size: 10px; color: #333; text-align: center; border-top: 1px solid #000; padding-top: 8px;">
     Prices and inventory stock are subject to commercial change without prior notice. Generated by Smart POS Enterprise.
   </div>
 </body>
@@ -1130,46 +1142,87 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
     required List<Product> products,
     required BusinessSettings settings,
     String? categoryFilter,
+    Map<int, double>? demandQtyOverrides,
+    Map<int, double?>? upcomingCostOverrides,
+    String? supplierName,
   }) {
     final cur = settings.currencySymbol;
     final rowsHtml = StringBuffer();
     double totalEstimatedBudget = 0.0;
     double totalUnitsDemanded = 0.0;
+    int quotedCount = 0;
+    int displayedRows = 0;
 
     for (int i = 0; i < products.length; i++) {
       final p = products[i];
       final currentStock = p.stockQuantity;
       final alertQty = p.alertQuantity > 0 ? p.alertQuantity : 5.0;
-      final double reorderDemandQty =
+      final double defaultDemand =
           ((alertQty * 2) - currentStock).clamp(1.0, 99999.0);
-      final double estLineCost = reorderDemandQty * p.purchasePrice;
-      totalEstimatedBudget += estLineCost;
-      totalUnitsDemanded += reorderDemandQty;
+      final double reorderDemandQty = (p.id != null &&
+              demandQtyOverrides != null &&
+              demandQtyOverrides.containsKey(p.id))
+          ? demandQtyOverrides[p.id]!
+          : defaultDemand;
+      if (reorderDemandQty <= 0) continue;
 
-      final isCritical = currentStock <= 0;
+      final double? effectiveUnitCost = upcomingCostOverrides != null
+          ? (p.id != null ? upcomingCostOverrides[p.id] : null)
+          : p.purchasePrice;
+      final bool hasAgreedCost =
+          effectiveUnitCost != null && effectiveUnitCost > 0;
+      final double estLineCost =
+          hasAgreedCost ? reorderDemandQty * effectiveUnitCost : 0.0;
+      if (hasAgreedCost) {
+        totalEstimatedBudget += estLineCost;
+        quotedCount++;
+      }
+      totalUnitsDemanded += reorderDemandQty;
+      displayedRows++;
+
+      final isOutOfStock = currentStock <= 0;
+      final stockCellHtml = isOutOfStock
+          ? '<span style="display:inline-block; font-size: 9.5px; font-weight: 900; border: 1.5px solid #000; background: #fff; color: #000; padding: 2px 5px; border-radius: 2px;">OUT OF STOCK</span>'
+          : '${currentStock == currentStock.roundToDouble() ? currentStock.toStringAsFixed(0) : currentStock.toStringAsFixed(2)} ${_escape(p.unit)}';
+
+      final demandStr = reorderDemandQty == reorderDemandQty.roundToDouble()
+          ? reorderDemandQty.toStringAsFixed(0)
+          : reorderDemandQty.toStringAsFixed(2);
+      final alertStr = alertQty == alertQty.roundToDouble()
+          ? alertQty.toStringAsFixed(0)
+          : alertQty.toStringAsFixed(2);
+
+      final unitCostCell = hasAgreedCost
+          ? CurrencyFormatter.exact(effectiveUnitCost.toDouble(), currency: cur)
+          : '<span style="color:#444; font-weight:normal; font-style:italic;">Supplier Quote</span>';
+      final estTotalCell = hasAgreedCost
+          ? CurrencyFormatter.exact(estLineCost.toDouble(), currency: cur)
+          : '<span style="color:#444; font-weight:normal;">TBD</span>';
 
       rowsHtml.writeln('''
-        <tr style="background: ${i % 2 == 0 ? '#ffffff' : '#f8fafc'};">
-          <td style="text-align:center; padding: 6px 4px;">${i + 1}</td>
-          <td style="font-weight: bold; padding: 6px 8px;">
+        <tr style="background: ${displayedRows.isOdd ? '#ffffff' : '#fafafa'};">
+          <td style="text-align:center; padding: 6px 4px;">$displayedRows</td>
+          <td style="font-weight: bold; padding: 6px 8px; color: #000;">
             ${_escape(p.name)}
-            ${p.brandName.isNotEmpty ? '<br><small style="color: #64748b; font-weight: normal;">Brand: ${_escape(p.brandName)}</small>' : ''}
+            ${p.brandName.isNotEmpty ? '<br><small style="color: #333; font-weight: normal;">Brand: ${_escape(p.brandName)}</small>' : ''}
           </td>
-          <td style="padding: 6px 8px; font-family: monospace;">${_escape(p.sku.isNotEmpty ? p.sku : p.barcode)}</td>
-          <td style="padding: 6px 8px; color: #475569;">${_escape(p.categoryName)}</td>
-          <td style="text-align:center; padding: 6px 4px; font-weight: bold; color: ${isCritical ? '#dc2626' : '#d97706'};">
-            ${currentStock.toStringAsFixed(0)} ${_escape(p.unit)}
-            ${isCritical ? '<br><span style="font-size: 9px; background: #fee2e2; color: #dc2626; padding: 1px 4px; border-radius: 3px;">OUT OF STOCK</span>' : ''}
+          <td style="padding: 6px 8px; font-family: monospace; color: #000;">${_escape(p.sku.isNotEmpty ? p.sku : p.barcode)}</td>
+          <td style="padding: 6px 8px; color: #222;">${_escape(p.categoryName)}</td>
+          <td style="text-align:center; padding: 6px 4px; font-weight: bold; color: #000;">$stockCellHtml</td>
+          <td style="text-align:center; padding: 6px 4px; color: #000;">$alertStr</td>
+          <td style="text-align:center; padding: 6px 4px; font-weight: 900; color: #000; background: #f3f4f6;">
+            $demandStr ${_escape(p.unit)}
           </td>
-          <td style="text-align:center; padding: 6px 4px; color: #475569;">${alertQty.toStringAsFixed(0)}</td>
-          <td style="text-align:center; padding: 6px 4px; font-weight: 900; color: #2563eb; background: #eff6ff;">
-            ${reorderDemandQty.toStringAsFixed(0)} ${_escape(p.unit)}
-          </td>
-          <td style="text-align:right; padding: 6px 8px; font-weight: bold;">${CurrencyFormatter.exact((p.purchasePrice).toDouble(), currency: cur)}</td>
-          <td style="text-align:right; padding: 6px 8px; font-weight: 900; color: #059669;">${CurrencyFormatter.exact((estLineCost).toDouble(), currency: cur)}</td>
+          <td style="text-align:right; padding: 6px 8px; font-weight: bold; color: #000;">$unitCostCell</td>
+          <td style="text-align:right; padding: 6px 8px; font-weight: 900; color: #000;">$estTotalCell</td>
         </tr>
       ''');
     }
+
+    final budgetSummary = quotedCount == 0
+        ? 'Pending Supplier Quote'
+        : CurrencyFormatter.exact(totalEstimatedBudget.toDouble(),
+            currency: cur);
 
     return '''
 <!DOCTYPE html>
@@ -1178,11 +1231,12 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
   <meta charset="utf-8">
   <title>Stock Demand &amp; Reorder Sheet - ${_escape(settings.businessName)}</title>
   <style>
+    * { box-sizing: border-box; }
     @page { size: A4 portrait; margin: 10mm; }
-    body { font-family: 'Segoe UI', Tahoma, sans-serif; font-size: 11.5px; color: #1e293b; margin: 0; padding: 0; }
-    table { width: 100%; border-collapse: collapse; margin-top: 12px; }
-    th { background: #0f172a; color: #ffffff; padding: 8px 6px; text-align: left; font-size: 11px; }
-    td { border-bottom: 1px solid #e2e8f0; font-size: 11px; }
+    body { font-family: 'Segoe UI', Tahoma, sans-serif; font-size: 11.5px; color: #000; background: #fff; margin: 0; padding: 0; }
+    table { width: 100%; border-collapse: collapse; margin-top: 12px; border: 1px solid #000; }
+    th { background: #f3f4f6; color: #000; padding: 7px 6px; text-align: left; font-size: 10.5px; font-weight: bold; border: 1px solid #000; }
+    td { border: 1px solid #444; font-size: 11px; color: #000; }
     .text-right { text-align: right; }
     @media print { body { margin: 0; } }
   </style>
@@ -1191,15 +1245,16 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
   </script>
 </head>
 <body>
-  <div style="display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 3px solid #0f172a; padding-bottom: 8px;">
+  <div style="display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 2px solid #000; padding-bottom: 8px;">
     <div>
-      <h2 style="margin: 0; font-size: 18px; color: #0f172a;">${_escape(settings.businessName.toUpperCase())}</h2>
-      <div style="font-size: 11.5px; color: #64748b;">${_escape(settings.branchName)} &bull; ${_escape(PosLocalization.tr('Official Inventory Reorder Demand Sheet', settings: settings))}</div>
+      <h2 style="margin: 0; font-size: 19px; color: #000;">${_escape(settings.businessName.toUpperCase())}</h2>
+      <div style="font-size: 11.5px; color: #222;">${_escape(settings.branchName)} &bull; ${_escape(PosLocalization.tr('Official Inventory Reorder Demand Sheet', settings: settings))}</div>
+      ${(supplierName ?? '').trim().isNotEmpty ? '<div style="font-size: 11px; color: #000; margin-top: 2px;"><strong>SUPPLIER / VENDOR:</strong> ${_escape(supplierName!.trim())}</div>' : ''}
     </div>
-    <div style="text-align: right; font-size: 11px;">
-      <div><strong>ITEMS TO REORDER:</strong> ${products.length}</div>
-      <div><strong>TOTAL DEMAND UNITS:</strong> ${totalUnitsDemanded.toStringAsFixed(0)}</div>
-      <div><strong>ESTIMATED BUDGET:</strong> ${CurrencyFormatter.exact((totalEstimatedBudget).toDouble(), currency: cur)}</div>
+    <div style="text-align: right; font-size: 11px; color: #000;">
+      <div><strong>ITEMS TO REORDER:</strong> $displayedRows</div>
+      <div><strong>TOTAL DEMAND UNITS:</strong> ${totalUnitsDemanded == totalUnitsDemanded.roundToDouble() ? totalUnitsDemanded.toStringAsFixed(0) : totalUnitsDemanded.toStringAsFixed(2)}</div>
+      <div><strong>ESTIMATED BUDGET:</strong> $budgetSummary</div>
       <div><strong>DATE:</strong> ${DateFormat('dd MMM yyyy, hh:mm a').format(DateTime.now())}</div>
     </div>
   </div>
@@ -1207,14 +1262,14 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
   <table>
     <thead>
       <tr>
-        <th style="width: 25px; text-align: center;">S#</th>
-        <th>Product Name & Specification</th>
-        <th style="width: 95px;">Code / SKU</th>
+        <th style="width: 28px; text-align: center;">S#</th>
+        <th>Product Name &amp; Specification</th>
+        <th style="width: 90px;">Code / SKU</th>
         <th style="width: 85px;">Category</th>
-        <th style="width: 75px; text-align: center;">Current Stock</th>
-        <th style="width: 60px; text-align: center;">Min Alert</th>
+        <th style="width: 78px; text-align: center;">Current Stock</th>
+        <th style="width: 55px; text-align: center;">Min Alert</th>
         <th style="width: 80px; text-align: center;">Demand Qty</th>
-        <th style="width: 80px; text-align: right;">Unit Cost</th>
+        <th style="width: 85px; text-align: right;">Unit Cost</th>
         <th style="width: 90px; text-align: right;">Est. Total</th>
       </tr>
     </thead>
@@ -1222,27 +1277,27 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
       $rowsHtml
     </tbody>
     <tfoot>
-      <tr style="background: #f1f5f9; font-weight: bold; border-top: 2px solid #0f172a;">
-        <td colspan="6" style="padding: 8px 6px; text-align: right;">${_escape(PosLocalization.tr('GRAND TOTALS', settings: settings))}:</td>
-        <td style="text-align: center; color: #2563eb; font-weight: 900; padding: 8px 4px;">${totalUnitsDemanded.toStringAsFixed(0)} Units</td>
+      <tr style="background: #f3f4f6; font-weight: bold; border-top: 2px solid #000; border-bottom: 2px solid #000;">
+        <td colspan="6" style="padding: 8px 6px; text-align: right; color: #000;">${_escape(PosLocalization.tr('GRAND TOTALS', settings: settings))}:</td>
+        <td style="text-align: center; color: #000; font-weight: 900; padding: 8px 4px;">${totalUnitsDemanded == totalUnitsDemanded.roundToDouble() ? totalUnitsDemanded.toStringAsFixed(0) : totalUnitsDemanded.toStringAsFixed(2)} Units</td>
         <td></td>
-        <td style="text-align: right; color: #059669; font-weight: 900; padding: 8px 6px;">${CurrencyFormatter.exact((totalEstimatedBudget).toDouble(), currency: cur)}</td>
+        <td style="text-align: right; color: #000; font-weight: 900; padding: 8px 6px;">$budgetSummary</td>
       </tr>
     </tfoot>
   </table>
 
-  <div style="margin-top: 30px; display: flex; justify-content: space-between; font-size: 11px;">
+  <div style="margin-top: 28px; display: flex; justify-content: space-between; font-size: 11px; color: #000;">
     <div>
       <div>Prepared By (Store Manager): _______________________</div>
-      <div style="color: #64748b; font-size: 10px; margin-top: 2px;">Sign & Stamp</div>
+      <div style="color: #333; font-size: 10px; margin-top: 2px;">Sign &amp; Stamp</div>
     </div>
     <div style="text-align: right;">
       <div>Approved By (Owner / Procurement): _______________________</div>
-      <div style="color: #64748b; font-size: 10px; margin-top: 2px;">Purchase Order Approval</div>
+      <div style="color: #333; font-size: 10px; margin-top: 2px;">Purchase Order Approval</div>
     </div>
   </div>
 
-  <div style="margin-top: 25px; font-size: 9.5px; color: #888; text-align: center; border-top: 1px solid #e2e8f0; padding-top: 8px;">
+  <div style="margin-top: 22px; font-size: 9.5px; color: #333; text-align: center; border-top: 1px solid #000; padding-top: 8px;">
     Official Purchase Requisition generated by Smart POS Enterprise.
   </div>
 </body>
@@ -1266,17 +1321,17 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
       final due = c.balance > 0 ? c.balance : 0.0;
       grandTotalDues += due;
       rowsHtml.writeln('''
-        <tr style="background: ${i % 2 == 0 ? '#ffffff' : '#fff5f5'};">
+        <tr style="background: ${i % 2 == 0 ? '#ffffff' : '#fafafa'};">
           <td style="text-align:center; padding: 8px 4px;">${i + 1}</td>
-          <td style="font-weight: bold; padding: 8px;">
+          <td style="font-weight: bold; padding: 8px; color: #000;">
             ${_escape(c.name)}
-            ${c.businessName != null && c.businessName!.isNotEmpty ? '<br><span style="font-size: 10px; color: #64748b;">Shop: ${_escape(c.businessName!)}</span>' : ''}
+            ${c.businessName != null && c.businessName!.isNotEmpty ? '<br><span style="font-size: 10px; color: #333;">Shop: ${_escape(c.businessName!)}</span>' : ''}
           </td>
-          <td style="padding: 8px; font-family: monospace;">${_escape(c.phone.isNotEmpty ? c.phone : '-')}</td>
-          <td style="padding: 8px; font-size: 11px; color: #475569;">${_escape(c.address.isNotEmpty ? c.address : '-')}</td>
-          <td style="text-align:right; padding: 8px; color: #64748b;">${CurrencyFormatter.exact((c.creditLimit).toDouble(), currency: cur)}</td>
-          <td style="text-align:right; padding: 8px; font-weight: 900; color: #dc2626; font-size: 13px;">${CurrencyFormatter.exact((due).toDouble(), currency: cur)}</td>
-          <td style="border-left: 1px solid #e2e8f0; width: 140px; padding: 4px;"></td>
+          <td style="padding: 8px; font-family: monospace; color: #000;">${_escape(c.phone.isNotEmpty ? c.phone : '-')}</td>
+          <td style="padding: 8px; font-size: 11px; color: #222;">${_escape(c.address.isNotEmpty ? c.address : '-')}</td>
+          <td style="text-align:right; padding: 8px; color: #000;">${CurrencyFormatter.exact((c.creditLimit).toDouble(), currency: cur)}</td>
+          <td style="text-align:right; padding: 8px; font-weight: 900; color: #000; font-size: 12.5px;">${CurrencyFormatter.exact((due).toDouble(), currency: cur)}</td>
+          <td style="width: 140px; padding: 4px;"></td>
         </tr>
       ''');
     }
@@ -1288,11 +1343,12 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
   <meta charset="utf-8">
   <title>Defaulters Recovery Sheet - ${_escape(settings.businessName)}</title>
   <style>
+    * { box-sizing: border-box; }
     @page { size: A4 landscape; margin: 10mm; }
-    body { font-family: 'Segoe UI', Tahoma, sans-serif; font-size: 12px; color: #1e293b; margin: 0; padding: 0; }
-    table { width: 100%; border-collapse: collapse; margin-top: 12px; }
-    th { background: #991b1b; color: #ffffff; padding: 8px 6px; text-align: left; font-size: 11.5px; }
-    td { border-bottom: 1px solid #fee2e2; }
+    body { font-family: 'Segoe UI', Tahoma, sans-serif; font-size: 12px; color: #000; background: #fff; margin: 0; padding: 0; }
+    table { width: 100%; border-collapse: collapse; margin-top: 12px; border: 1px solid #000; }
+    th { background: #f3f4f6; color: #000; padding: 8px 6px; text-align: left; font-size: 11px; font-weight: bold; border: 1px solid #000; }
+    td { border: 1px solid #444; color: #000; }
     .text-right { text-align: right; }
     @media print { body { margin: 0; } }
   </style>
@@ -1301,16 +1357,16 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
   </script>
 </head>
 <body>
-  <div style="display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 3px solid #991b1b; padding-bottom: 8px;">
+  <div style="display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 2px solid #000; padding-bottom: 8px;">
     <div>
-      <h2 style="margin: 0; font-size: 20px; color: #991b1b;">${_escape(settings.businessName.toUpperCase())}</h2>
-      <div style="font-size: 13px; font-weight: bold; color: #0f172a;">CREDIT DEFAULTERS & OUTSTANDING RECEIVABLES RECOVERY SHEET</div>
-      <div style="font-size: 11px; color: #64748b;">Branch: ${_escape(settings.branchName)} &bull; Contact: ${_escape(settings.phone)}</div>
+      <h2 style="margin: 0; font-size: 20px; color: #000;">${_escape(settings.businessName.toUpperCase())}</h2>
+      <div style="font-size: 13px; font-weight: bold; color: #000;">CREDIT DEFAULTERS & OUTSTANDING RECEIVABLES RECOVERY SHEET</div>
+      <div style="font-size: 11px; color: #222;">Branch: ${_escape(settings.branchName)} &bull; Contact: ${_escape(settings.phone)}</div>
     </div>
-    <div style="text-align: right;">
-      <div style="font-size: 14px; font-weight: 900; color: #dc2626;">TOTAL OVERDUE: ${CurrencyFormatter.exact((grandTotalDues).toDouble(), currency: cur)}</div>
+    <div style="text-align: right; color: #000;">
+      <div style="font-size: 14px; font-weight: 900;">TOTAL OVERDUE: ${CurrencyFormatter.exact((grandTotalDues).toDouble(), currency: cur)}</div>
       <div style="font-size: 12px; font-weight: bold;">TOTAL DEFAULTERS: ${defaulters.length} Accounts</div>
-      <div style="font-size: 11px; color: #64748b;">GENERATED: ${DateFormat('dd MMM yyyy, hh:mm a').format(DateTime.now())}</div>
+      <div style="font-size: 11px; color: #222;">GENERATED: ${DateFormat('dd MMM yyyy, hh:mm a').format(DateTime.now())}</div>
     </div>
   </div>
 
@@ -1376,15 +1432,16 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
   <meta charset="utf-8">
   <title>${_escape(effectiveTitle)} - ${_escape(settings.businessName)}</title>
   <style>
+    * { box-sizing: border-box; }
     @page { size: A4 portrait; margin: 12mm; }
-    body { font-family: 'Segoe UI', Tahoma, sans-serif; font-size: 12.5px; color: #1e293b; margin: 0; padding: 0; line-height: 1.4; }
-    .grid { display: flex; flex-wrap: wrap; gap: 12px; margin: 16px 0; }
-    .card { flex: 1; min-width: 140px; background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 8px; padding: 12px; }
-    .card-title { font-size: 10.5px; font-weight: bold; color: #64748b; text-transform: uppercase; }
-    .card-val { font-size: 18px; font-weight: 900; margin-top: 4px; }
-    table { width: 100%; border-collapse: collapse; margin-top: 14px; }
-    th { background: #0f172a; color: #fff; padding: 8px; text-align: left; font-size: 11px; }
-    td { padding: 8px; border-bottom: 1px solid #e2e8f0; }
+    body { font-family: 'Segoe UI', Tahoma, sans-serif; font-size: 12.5px; color: #000; background: #fff; margin: 0; padding: 0; line-height: 1.4; }
+    .grid { display: flex; flex-wrap: wrap; gap: 10px; margin: 14px 0; }
+    .card { flex: 1; min-width: 140px; background: #fff; border: 1px solid #000; border-radius: 4px; padding: 10px; }
+    .card-title { font-size: 10px; font-weight: bold; color: #222; text-transform: uppercase; }
+    .card-val { font-size: 17px; font-weight: 900; margin-top: 4px; color: #000 !important; }
+    table { width: 100%; border-collapse: collapse; margin-top: 12px; border: 1px solid #000; }
+    th { background: #f3f4f6; color: #000; padding: 8px; text-align: left; font-size: 11px; font-weight: bold; border: 1px solid #000; }
+    td { padding: 7px 8px; border: 1px solid #444; color: #000; }
     .text-right { text-align: right; }
     .bold { font-weight: bold; }
     @media print { body { margin: 0; } }
@@ -1394,13 +1451,13 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
   </script>
 </head>
 <body>
-  <div style="border-bottom: 3px solid #4f46e5; padding-bottom: 10px; display: flex; justify-content: space-between; align-items: flex-end;">
+  <div style="border-bottom: 2px solid #000; padding-bottom: 10px; display: flex; justify-content: space-between; align-items: flex-end;">
     <div>
-      <h2 style="margin: 0; font-size: 22px; color: #4f46e5;">${_escape(settings.businessName.toUpperCase())}</h2>
-      <div style="font-size: 15px; font-weight: 900; color: #0f172a; margin-top: 2px;">${_escape(effectiveTitle)}</div>
-      <div style="font-size: 11.5px; color: #64748b;">${_escape(settings.branchName)} &bull; Date Period: ${_escape(effectiveDateRange.isNotEmpty ? effectiveDateRange : 'All-Time Analytics')}</div>
+      <h2 style="margin: 0; font-size: 21px; color: #000;">${_escape(settings.businessName.toUpperCase())}</h2>
+      <div style="font-size: 14px; font-weight: 900; color: #000; margin-top: 2px;">${_escape(effectiveTitle)}</div>
+      <div style="font-size: 11px; color: #222;">${_escape(settings.branchName)} &bull; Date Period: ${_escape(effectiveDateRange.isNotEmpty ? effectiveDateRange : 'All-Time Analytics')}</div>
     </div>
-    <div style="text-align: right; font-size: 11px; color: #64748b;">
+    <div style="text-align: right; font-size: 11px; color: #222;">
       <div>Generated: ${DateFormat('dd MMM yyyy, hh:mm a').format(DateTime.now())}</div>
       <div>Software: Smart POS Enterprise ERP</div>
     </div>
@@ -1438,42 +1495,42 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
       <tr>
         <td class="bold">Gross Sales Invoices</td>
         <td class="text-right bold">${CurrencyFormatter.exact((totalSales).toDouble(), currency: cur)}</td>
-        <td style="color:#64748b;">Customer orders dispatched</td>
+        <td>Customer orders dispatched</td>
       </tr>
       <tr>
         <td class="bold">Cost of Goods Sold (COGS)</td>
-        <td class="text-right bold" style="color:#0284c7;">${CurrencyFormatter.exact((((reportData['totalCogs'] as num?)?.toDouble() ?? (totalSales - grossProfit))).toDouble(), currency: cur)}</td>
-        <td style="color:#64748b;">Acquisition cost of sold inventory</td>
+        <td class="text-right bold">${CurrencyFormatter.exact((((reportData['totalCogs'] as num?)?.toDouble() ?? (totalSales - grossProfit))).toDouble(), currency: cur)}</td>
+        <td>Acquisition cost of sold inventory</td>
       </tr>
-      <tr style="background:#f8fafc;">
+      <tr style="background:#f3f4f6;">
         <td class="bold">Gross Profit</td>
-        <td class="text-right bold" style="color:#059669;">${CurrencyFormatter.exact((grossProfit).toDouble(), currency: cur)}</td>
-        <td style="color:#64748b;">Gross Trading Margin</td>
+        <td class="text-right bold">${CurrencyFormatter.exact((grossProfit).toDouble(), currency: cur)}</td>
+        <td>Gross Trading Margin</td>
       </tr>
       <tr>
         <td class="bold">Operating Overhead Expenses</td>
-        <td class="text-right bold" style="color:#dc2626;">${CurrencyFormatter.exact((totalExpenses).toDouble(), currency: cur)}</td>
-        <td style="color:#64748b;">Rent, salaries, bills & transport</td>
+        <td class="text-right bold">${CurrencyFormatter.exact((totalExpenses).toDouble(), currency: cur)}</td>
+        <td>Rent, salaries, bills &amp; transport</td>
       </tr>
-      <tr style="background:#ecfdf5; font-size: 14px; border-top: 2px solid #059669; border-bottom: 2px solid #059669;">
+      <tr style="background:#f3f4f6; font-size: 13px; border-top: 2px solid #000; border-bottom: 2px solid #000;">
         <td class="bold">NET BUSINESS PROFIT</td>
-        <td class="text-right bold" style="color:#059669;">${CurrencyFormatter.exact((netProfit).toDouble(), currency: cur)}</td>
-        <td class="bold" style="color:#059669;">Net Retained Earnings</td>
+        <td class="text-right bold">${CurrencyFormatter.exact((netProfit).toDouble(), currency: cur)}</td>
+        <td class="bold">Net Retained Earnings</td>
       </tr>
       <tr>
         <td class="bold">Inventory Asset Valuation</td>
         <td class="text-right bold">${CurrencyFormatter.exact((totalStockCost).toDouble(), currency: cur)}</td>
-        <td style="color:#64748b;">Current asset value in warehouse</td>
+        <td>Current asset value in warehouse</td>
       </tr>
       <tr>
         <td class="bold">Customer Dues (Receivables / Khata)</td>
-        <td class="text-right bold" style="color:#dc2626;">${CurrencyFormatter.exact((totalReceivable).toDouble(), currency: cur)}</td>
-        <td style="color:#64748b;">Outstanding receivables to be collected</td>
+        <td class="text-right bold">${CurrencyFormatter.exact((totalReceivable).toDouble(), currency: cur)}</td>
+        <td>Outstanding receivables to be collected</td>
       </tr>
       <tr>
         <td class="bold">Supplier Dues (Payables)</td>
-        <td class="text-right bold" style="color:#d97706;">${CurrencyFormatter.exact((totalPayable).toDouble(), currency: cur)}</td>
-        <td style="color:#64748b;">Vendor liabilities payable</td>
+        <td class="text-right bold">${CurrencyFormatter.exact((totalPayable).toDouble(), currency: cur)}</td>
+        <td>Vendor liabilities payable</td>
       </tr>
     </tbody>
   </table>
@@ -1579,6 +1636,9 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
   <meta charset="utf-8">
   <title>Invoice - ${_escape(sale.invoiceNo)}</title>
   <style>
+    * {
+      box-sizing: border-box;
+    }
     @page {
       size: A4 portrait;
       margin: 8mm 10mm;
@@ -2250,16 +2310,16 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
       }
 
       final statusBadge = status == 'open'
-          ? '<span style="background: #ecfdf5; color: #047857; font-weight: bold; padding: 2px 6px; border-radius: 4px; border: 1px solid #a7f3d0;">OPEN</span>'
-          : '<span style="background: #f1f5f9; color: #475569; font-weight: bold; padding: 2px 6px; border-radius: 4px; border: 1px solid #cbd5e1;">CLOSED</span>';
+          ? '<span style="background: #f3f4f6; color: #000; font-weight: bold; padding: 2px 6px; border: 1px solid #000;">OPEN</span>'
+          : '<span style="background: #fff; color: #000; font-weight: bold; padding: 2px 6px; border: 1px solid #555;">CLOSED</span>';
 
       final diffText = status == 'open'
           ? '--'
           : (diff == 0.0
-              ? '<span style="color: #047857; font-weight: bold;">Exact Match</span>'
+              ? '<span style="color: #000; font-weight: bold;">Exact Match</span>'
               : (diff > 0
-                  ? '<span style="color: #047857; font-weight: bold;">+${CurrencyFormatter.exact((diff).toDouble(), currency: cur)} Surplus</span>'
-                  : '<span style="color: #dc2626; font-weight: bold;">-${CurrencyFormatter.exact(((-diff)).toDouble(), currency: cur)} Shortage</span>'));
+                  ? '<span style="color: #000; font-weight: bold;">+${CurrencyFormatter.exact((diff).toDouble(), currency: cur)} Surplus</span>'
+                  : '<span style="color: #000; font-weight: 900; text-decoration: underline;">-${CurrencyFormatter.exact(((-diff)).toDouble(), currency: cur)} Shortage</span>'));
 
       rowsHtml.writeln('''
         <tr>
@@ -2286,20 +2346,21 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
   <title>Cash Register Shifts Audit Report - ${_escape(settings.businessName)}</title>
   <style>
     @page { size: A4 landscape; margin: 10mm; }
-    body { font-family: 'Segoe UI', Tahoma, sans-serif; font-size: 11px; color: #0f172a; margin: 0; padding: 0; }
-    .header { text-align: center; margin-bottom: 14px; border-bottom: 2px solid #0f172a; padding-bottom: 8px; }
-    .title { font-size: 18px; font-weight: 900; text-transform: uppercase; color: #1e3a8a; }
-    .subtitle { font-size: 11px; color: #475569; margin-top: 3px; }
+    * { box-sizing: border-box; }
+    body { font-family: 'Segoe UI', Tahoma, sans-serif; font-size: 11px; color: #000; background: #fff; margin: 0; padding: 0; }
+    .header { text-align: center; margin-bottom: 14px; border-bottom: 2px solid #000; padding-bottom: 8px; }
+    .title { font-size: 18px; font-weight: 900; text-transform: uppercase; color: #000; }
+    .subtitle { font-size: 11px; color: #333; margin-top: 3px; }
     .kpi-row { display: flex; gap: 10px; margin-bottom: 14px; }
-    .kpi-card { flex: 1; background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 6px; padding: 8px 12px; }
-    .kpi-title { font-size: 9.5px; font-weight: bold; color: #64748b; text-transform: uppercase; }
-    .kpi-val { font-size: 15px; font-weight: 900; color: #0f172a; margin-top: 2px; }
+    .kpi-card { flex: 1; background: #fff; border: 1.5px solid #000; padding: 8px 12px; }
+    .kpi-title { font-size: 9.5px; font-weight: bold; color: #333; text-transform: uppercase; }
+    .kpi-val { font-size: 15px; font-weight: 900; color: #000; margin-top: 2px; }
     table { width: 100%; border-collapse: collapse; margin-top: 8px; }
-    th { background: #1e3a8a; color: #fff; padding: 6px 8px; font-size: 10px; text-align: left; }
-    td { padding: 6px 8px; border-bottom: 1px solid #e2e8f0; font-size: 10.5px; }
+    th { background: #f3f4f6; color: #000; border-top: 1.5px solid #000; border-bottom: 1.5px solid #000; padding: 6px 8px; font-size: 10px; font-weight: 800; text-align: left; text-transform: uppercase; }
+    td { padding: 6px 8px; border-bottom: 1px solid #d1d5db; color: #000; font-size: 10.5px; }
     .text-right { text-align: right; }
     .bold { font-weight: bold; }
-    .totals-row td { background: #f1f5f9; font-weight: 900; border-top: 2px solid #0f172a; border-bottom: 2px solid #0f172a; }
+    .totals-row td { background: #f3f4f6; font-weight: 900; border-top: 2px solid #000; border-bottom: 2px solid #000; color: #000; }
     @media print { body { margin: 0; } }
   </style>
   <script>window.addEventListener('load', function() { setTimeout(function() { window.print(); }, 250); });</script>
@@ -2317,11 +2378,11 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
     </div>
     <div class="kpi-card">
       <div class="kpi-title">Total Cash Sales</div>
-      <div class="kpi-val" style="color: #047857;">${CurrencyFormatter.exact((totalCash).toDouble(), currency: cur)}</div>
+      <div class="kpi-val">${CurrencyFormatter.exact((totalCash).toDouble(), currency: cur)}</div>
     </div>
     <div class="kpi-card">
       <div class="kpi-title">Total Card / Digital Sales</div>
-      <div class="kpi-val" style="color: #1e40af;">${CurrencyFormatter.exact((totalCard).toDouble(), currency: cur)}</div>
+      <div class="kpi-val">${CurrencyFormatter.exact((totalCard).toDouble(), currency: cur)}</div>
     </div>
     <div class="kpi-card">
       <div class="kpi-title">Total Counted Cash</div>
@@ -2329,7 +2390,7 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
     </div>
     <div class="kpi-card">
       <div class="kpi-title">Net Cash Variance</div>
-      <div class="kpi-val" style="color: ${totalVariance >= 0 ? '#047857' : '#dc2626'};">${totalVariance >= 0 ? '+' : ''}${CurrencyFormatter.exact((totalVariance).toDouble(), currency: cur)}</div>
+      <div class="kpi-val">${totalVariance >= 0 ? '+' : ''}${CurrencyFormatter.exact((totalVariance).toDouble(), currency: cur)}</div>
     </div>
   </div>
 
@@ -2354,11 +2415,11 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
       <tr class="totals-row">
         <td colspan="5" style="text-align: right;">GRAND TOTALS:</td>
         <td class="text-right">${CurrencyFormatter.exact((totalOpening).toDouble(), currency: cur)}</td>
-        <td class="text-right" style="color: #047857;">${CurrencyFormatter.exact((totalCash).toDouble(), currency: cur)}</td>
-        <td class="text-right" style="color: #1e40af;">${CurrencyFormatter.exact((totalCard).toDouble(), currency: cur)}</td>
+        <td class="text-right">${CurrencyFormatter.exact((totalCash).toDouble(), currency: cur)}</td>
+        <td class="text-right">${CurrencyFormatter.exact((totalCard).toDouble(), currency: cur)}</td>
         <td class="text-right">${CurrencyFormatter.exact(((totalCash + totalCard)).toDouble(), currency: cur)}</td>
         <td class="text-right">${CurrencyFormatter.exact((totalClosing).toDouble(), currency: cur)}</td>
-        <td class="text-right" style="color: ${totalVariance >= 0 ? '#047857' : '#dc2626'};">${totalVariance >= 0 ? '+' : ''}${CurrencyFormatter.exact((totalVariance).toDouble(), currency: cur)}</td>
+        <td class="text-right">${totalVariance >= 0 ? '+' : ''}${CurrencyFormatter.exact((totalVariance).toDouble(), currency: cur)}</td>
       </tr>
     </tbody>
   </table>
@@ -2398,21 +2459,21 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
 
       String badge;
       if (days == null) {
-        badge = '<span style="color: #64748b;">Not Set</span>';
+        badge = '<span style="color: #333;">Not Set</span>';
       } else if (days < 0) {
         expiredCount++;
         badge =
-            '<span style="background: #fef2f2; color: #dc2626; font-weight: bold; padding: 2px 6px; border-radius: 4px; border: 1px solid #fecaca;">EXPIRED (${-days}d ago)</span>';
+            '<span style="background: #e5e7eb; color: #000; font-weight: 900; padding: 2px 6px; border: 1.5px solid #000;">EXPIRED (${-days}d ago)</span>';
       } else if (days <= 30) {
         criticalCount++;
         badge =
-            '<span style="background: #fff7ed; color: #ea580c; font-weight: bold; padding: 2px 6px; border-radius: 4px; border: 1px solid #fed7aa;">CRITICAL ($days days left)</span>';
+            '<span style="background: #f3f4f6; color: #000; font-weight: bold; padding: 2px 6px; border: 1px solid #000;">CRITICAL ($days days left)</span>';
       } else if (days <= 60) {
         badge =
-            '<span style="background: #fefce8; color: #ca8a04; font-weight: bold; padding: 2px 6px; border-radius: 4px; border: 1px solid #fef08a;">WARNING ($days days)</span>';
+            '<span style="background: #fff; color: #000; font-weight: bold; padding: 2px 6px; border: 1px dashed #000;">WARNING ($days days)</span>';
       } else {
         badge =
-            '<span style="background: #ecfdf5; color: #047857; font-weight: bold; padding: 2px 6px; border-radius: 4px; border: 1px solid #a7f3d0;">VALID ($days days)</span>';
+            '<span style="background: #fff; color: #000; font-weight: bold; padding: 2px 6px; border: 1px solid #555;">VALID ($days days)</span>';
       }
 
       rowsHtml.writeln('''
@@ -2425,7 +2486,7 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
           <td style="text-align: center;">$badge</td>
           <td class="text-right bold">${qty.toInt()}</td>
           <td class="text-right">${CurrencyFormatter.exact((cost).toDouble(), currency: cur)}</td>
-          <td class="text-right bold" style="color: #dc2626;">${CurrencyFormatter.exact((costVal).toDouble(), currency: cur)}</td>
+          <td class="text-right bold">${CurrencyFormatter.exact((costVal).toDouble(), currency: cur)}</td>
         </tr>
       ''');
     }
@@ -2438,20 +2499,21 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
   <title>Stock Expiry &amp; Batch Traceability Report - ${_escape(settings.businessName)}</title>
   <style>
     @page { size: A4 landscape; margin: 10mm; }
-    body { font-family: 'Segoe UI', Tahoma, sans-serif; font-size: 11px; color: #0f172a; margin: 0; padding: 0; }
-    .header { text-align: center; margin-bottom: 14px; border-bottom: 2px solid #dc2626; padding-bottom: 8px; }
-    .title { font-size: 18px; font-weight: 900; text-transform: uppercase; color: #991b1b; }
-    .subtitle { font-size: 11px; color: #475569; margin-top: 3px; }
+    * { box-sizing: border-box; }
+    body { font-family: 'Segoe UI', Tahoma, sans-serif; font-size: 11px; color: #000; background: #fff; margin: 0; padding: 0; }
+    .header { text-align: center; margin-bottom: 14px; border-bottom: 2px solid #000; padding-bottom: 8px; }
+    .title { font-size: 18px; font-weight: 900; text-transform: uppercase; color: #000; }
+    .subtitle { font-size: 11px; color: #333; margin-top: 3px; }
     .kpi-row { display: flex; gap: 10px; margin-bottom: 14px; }
-    .kpi-card { flex: 1; background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 6px; padding: 8px 12px; }
-    .kpi-title { font-size: 9.5px; font-weight: bold; color: #64748b; text-transform: uppercase; }
-    .kpi-val { font-size: 15px; font-weight: 900; color: #0f172a; margin-top: 2px; }
+    .kpi-card { flex: 1; background: #fff; border: 1.5px solid #000; padding: 8px 12px; }
+    .kpi-title { font-size: 9.5px; font-weight: bold; color: #333; text-transform: uppercase; }
+    .kpi-val { font-size: 15px; font-weight: 900; color: #000; margin-top: 2px; }
     table { width: 100%; border-collapse: collapse; margin-top: 8px; }
-    th { background: #991b1b; color: #fff; padding: 6px 8px; font-size: 10px; text-align: left; }
-    td { padding: 6px 8px; border-bottom: 1px solid #e2e8f0; font-size: 10.5px; }
+    th { background: #f3f4f6; color: #000; border-top: 1.5px solid #000; border-bottom: 1.5px solid #000; padding: 6px 8px; font-size: 10px; font-weight: 800; text-align: left; text-transform: uppercase; }
+    td { padding: 6px 8px; border-bottom: 1px solid #d1d5db; color: #000; font-size: 10.5px; }
     .text-right { text-align: right; }
     .bold { font-weight: bold; }
-    .totals-row td { background: #fef2f2; font-weight: 900; border-top: 2px solid #991b1b; border-bottom: 2px solid #991b1b; }
+    .totals-row td { background: #f3f4f6; font-weight: 900; border-top: 2px solid #000; border-bottom: 2px solid #000; color: #000; }
     @media print { body { margin: 0; } }
   </style>
   <script>window.addEventListener('load', function() { setTimeout(function() { window.print(); }, 250); });</script>
@@ -2469,15 +2531,15 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
     </div>
     <div class="kpi-card">
       <div class="kpi-title">Already Expired Stock</div>
-      <div class="kpi-val" style="color: #dc2626;">$expiredCount Items</div>
+      <div class="kpi-val">$expiredCount Items</div>
     </div>
     <div class="kpi-card">
       <div class="kpi-title">Expiring in &le; 30 Days</div>
-      <div class="kpi-val" style="color: #ea580c;">$criticalCount Items</div>
+      <div class="kpi-val">$criticalCount Items</div>
     </div>
     <div class="kpi-card">
       <div class="kpi-title">Total Cost Value at Risk</div>
-      <div class="kpi-val" style="color: #dc2626;">${CurrencyFormatter.exact((totalCostRisk).toDouble(), currency: cur)}</div>
+      <div class="kpi-val">${CurrencyFormatter.exact((totalCostRisk).toDouble(), currency: cur)}</div>
     </div>
   </div>
 
@@ -2501,13 +2563,511 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
         <td colspan="6" style="text-align: right;">TOTAL RISK VALUE:</td>
         <td class="text-right">${expiryItems.fold<double>(0.0, (acc, item) => acc + ((item['stock_quantity'] as num?)?.toDouble() ?? 0.0)).toInt()}</td>
         <td class="text-right">--</td>
-        <td class="text-right" style="color: #dc2626;">${CurrencyFormatter.exact((totalCostRisk).toDouble(), currency: cur)}</td>
+        <td class="text-right">${CurrencyFormatter.exact((totalCostRisk).toDouble(), currency: cur)}</td>
       </tr>
     </tbody>
   </table>
 </body>
 </html>
     ''';
+  }
+
+  // ================= 7B. CASHIER DAILY SALES & HANDOVER SHEET =================
+  static String generateCashierDailySalesHtml({
+    required Map<String, dynamic> reportData,
+    required BusinessSettings settings,
+    required String period,
+    String cashierLabel = 'All Cashiers',
+    String paperSize = 'a4',
+    bool hideExpectedCash = false,
+  }) {
+    final cur = settings.currencySymbol;
+    final now = DateFormat('dd MMM yyyy, hh:mm a').format(DateTime.now());
+    final normSize = paperSize.trim().toLowerCase();
+    final isThermal = normSize == '58mm' || normSize == '80mm';
+    final rollWidth = normSize == '58mm' ? '52mm' : '72mm';
+
+    final summary =
+        (reportData['summary'] as Map?)?.cast<String, dynamic>() ?? const {};
+    final cashiers = ((reportData['cashiers'] as List?) ?? const [])
+        .cast<Map<String, dynamic>>();
+    final invoices = ((reportData['invoices'] as List?) ?? const [])
+        .cast<Map<String, dynamic>>();
+
+    final invoiceCount = (summary['invoiceCount'] as num?)?.toInt() ?? 0;
+    final grossSales = (summary['grossSales'] as num?)?.toDouble() ?? 0.0;
+    final cashSales = (summary['cashSales'] as num?)?.toDouble() ?? 0.0;
+    final cardBankSales = (summary['cardBankSales'] as num?)?.toDouble() ?? 0.0;
+    final khataCash =
+        (summary['khataCashCollected'] as num?)?.toDouble() ?? 0.0;
+    final khataBank =
+        (summary['khataBankCollected'] as num?)?.toDouble() ?? 0.0;
+    final creditDue = (summary['creditDue'] as num?)?.toDouble() ?? 0.0;
+    final cashRefunds = (summary['cashRefunds'] as num?)?.toDouble() ?? 0.0;
+    final cashExpenses = (summary['cashExpenses'] as num?)?.toDouble() ?? 0.0;
+    final netCashHandover =
+        (summary['netCashHandover'] as num?)?.toDouble() ?? 0.0;
+    final totalCollection =
+        (summary['totalCollection'] as num?)?.toDouble() ?? 0.0;
+
+    String money(double v) => CurrencyFormatter.exact(v, currency: cur);
+
+    if (isThermal) {
+      final invLines = StringBuffer();
+      for (final inv in invoices.take(120)) {
+        final invNo = _escape('${inv['invoice_no'] ?? ''}');
+        final cust = _escape('${inv['customer_name'] ?? 'Walk-in'}');
+        final meth =
+            _escape('${inv['payment_method'] ?? 'cash'}'.toUpperCase());
+        final tot = (inv['total_amount'] as num?)?.toDouble() ?? 0.0;
+        final due = (inv['due_amount'] as num?)?.toDouble() ?? 0.0;
+        invLines.writeln('''
+          <tr>
+            <td style="padding:2px 0; border-bottom:1px dashed #999;">
+              <strong>$invNo</strong> ($meth)<br>
+              <span style="font-size:9.5px;">$cust${due > 0.01 ? ' | Due: ${money(due)}' : ''}</span>
+            </td>
+            <td style="padding:2px 0; border-bottom:1px dashed #999; text-align:right; font-weight:bold; white-space:nowrap;">${money(tot)}</td>
+          </tr>
+        ''');
+      }
+
+      return '''
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Cashier Daily Sales - ${_escape(cashierLabel)}</title>
+  <style>
+    @page { size: $rollWidth auto; margin: 3mm; }
+    * { box-sizing: border-box; }
+    body { width: $rollWidth; margin: 0 auto; font-family: 'Segoe UI', Tahoma, sans-serif; font-size: 11px; color: #000; background: #fff; }
+    .center { text-align: center; }
+    .line { border-top: 1px dashed #000; margin: 6px 0; }
+    .solid { border-top: 2px solid #000; margin: 6px 0; }
+    table { width: 100%; border-collapse: collapse; font-size: 10.5px; }
+    .kv td { padding: 2px 0; }
+    .kv td:last-child { text-align: right; font-weight: bold; }
+    .box { border: 1.5px solid #000; padding: 6px; margin: 6px 0; background: #f3f4f6; }
+  </style>
+</head>
+<body>
+  <div class="center">
+    <div style="font-size:14px; font-weight:900;">${_escape(settings.businessName.toUpperCase())}</div>
+    <div style="font-size:10px;">${_escape(settings.branchName)}</div>
+    <div style="font-size:12px; font-weight:900; margin-top:4px;">DAILY SALES SUMMARY</div>
+  </div>
+  <div class="solid"></div>
+  <table class="kv">
+    <tr><td>Cashier:</td><td>${_escape(cashierLabel)}</td></tr>
+    <tr><td>Period:</td><td>${_escape(period)}</td></tr>
+    <tr><td>Printed:</td><td>$now</td></tr>
+  </table>
+  <div class="line"></div>
+  <table class="kv">
+    <tr><td>Total Bills:</td><td>$invoiceCount</td></tr>
+    <tr><td>Gross Sales:</td><td>${money(grossSales)}</td></tr>
+    <tr><td>Credit / Udhaar Due:</td><td>${money(creditDue)}</td></tr>
+    <tr><td>Cash Sales Received:</td><td>${hideExpectedCash ? 'HIDDEN (Blind)' : money(cashSales)}</td></tr>
+    <tr><td>Card / Bank Sales:</td><td>${money(cardBankSales)}</td></tr>
+    <tr><td>Khata Cash Rec.:</td><td>${hideExpectedCash ? 'HIDDEN (Blind)' : money(khataCash)}</td></tr>
+    <tr><td>Khata Bank Rec.:</td><td>${money(khataBank)}</td></tr>
+    <tr><td>Cash Refunds (-):</td><td>${hideExpectedCash ? 'HIDDEN (Blind)' : money(cashRefunds)}</td></tr>
+    <tr><td>Cash Expenses (-):</td><td>${hideExpectedCash ? 'HIDDEN (Blind)' : money(cashExpenses)}</td></tr>
+  </table>
+  <div class="box">
+    <table class="kv">
+      <tr>
+        <td style="font-weight:900; font-size:12px;">NET CASH IN HAND:</td>
+        <td style="font-weight:900; font-size:13px;">${hideExpectedCash ? 'HIDDEN' : money(netCashHandover)}</td>
+      </tr>
+    </table>
+  </div>
+  ${invoices.isNotEmpty ? '''
+  <div style="font-weight:bold; font-size:10.5px; margin-top:6px;">BILLS / INVOICES (${invoices.length}):</div>
+  <div class="line"></div>
+  <table>${invLines.toString()}</table>
+  ''' : ''}
+  <div style="margin-top:14px; font-size:10px;">
+    Cashier Sign: _______________________
+  </div>
+</body>
+</html>
+''';
+    }
+
+    final cashierRowsHtml = StringBuffer();
+    for (final r in cashiers) {
+      final name = _escape('${r['cashierName'] ?? 'Cashier'}');
+      final cnt = (r['invoiceCount'] as num?)?.toInt() ?? 0;
+      final gross = (r['grossSales'] as num?)?.toDouble() ?? 0.0;
+      final cSales = (r['cashSales'] as num?)?.toDouble() ?? 0.0;
+      final cbSales = ((r['cardSales'] as num?)?.toDouble() ?? 0.0) +
+          ((r['bankOtherSales'] as num?)?.toDouble() ?? 0.0);
+      final kRec = ((r['khataCashCollected'] as num?)?.toDouble() ?? 0.0) +
+          ((r['khataBankCollected'] as num?)?.toDouble() ?? 0.0);
+      final due = (r['creditDue'] as num?)?.toDouble() ?? 0.0;
+      final refExp = ((r['cashRefunds'] as num?)?.toDouble() ?? 0.0) +
+          ((r['cashExpenses'] as num?)?.toDouble() ?? 0.0);
+      final handover = (r['netCashHandover'] as num?)?.toDouble() ?? 0.0;
+      cashierRowsHtml.writeln('''
+        <tr>
+          <td class="bold">$name</td>
+          <td class="text-right">$cnt</td>
+          <td class="text-right bold">${money(gross)}</td>
+          <td class="text-right">${hideExpectedCash ? 'Hidden' : money(cSales)}</td>
+          <td class="text-right">${money(cbSales)}</td>
+          <td class="text-right">${money(kRec)}</td>
+          <td class="text-right">${money(due)}</td>
+          <td class="text-right">${hideExpectedCash ? 'Hidden' : money(refExp)}</td>
+          <td class="text-right bold">${hideExpectedCash ? 'Hidden' : money(handover)}</td>
+        </tr>
+      ''');
+    }
+
+    final invoiceRowsHtml = StringBuffer();
+    final dfTime = DateFormat('dd MMM, hh:mm a');
+    for (int i = 0; i < invoices.length; i++) {
+      final inv = invoices[i];
+      final dt = DateTime.tryParse('${inv['created_at'] ?? ''}');
+      final dtLabel = dt != null
+          ? dfTime.format(dt)
+          : _escape('${inv['created_at'] ?? '-'}');
+      final tot = (inv['total_amount'] as num?)?.toDouble() ?? 0.0;
+      final paid = (inv['paid_amount'] as num?)?.toDouble() ?? 0.0;
+      final due = (inv['due_amount'] as num?)?.toDouble() ?? 0.0;
+      invoiceRowsHtml.writeln('''
+        <tr>
+          <td style="text-align:center;">${i + 1}</td>
+          <td style="font-family:monospace;" class="bold">${_escape('${inv['invoice_no'] ?? '-'}')}</td>
+          <td>$dtLabel</td>
+          <td>${_escape('${inv['customer_name'] ?? 'Walk-in'}')}</td>
+          <td>${_escape('${inv['cashier_name'] ?? 'Cashier'}')}</td>
+          <td style="text-align:center;">${_escape('${inv['payment_method'] ?? 'cash'}'.toUpperCase())}</td>
+          <td class="text-right bold">${money(tot)}</td>
+          <td class="text-right">${money(paid)}</td>
+          <td class="text-right">${due > 0.01 ? money(due) : '-'}</td>
+        </tr>
+      ''');
+    }
+
+    return '''
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Cashier Daily Sales &amp; Handover Report - ${_escape(cashierLabel)}</title>
+  <style>
+    @page { size: A4 portrait; margin: 12mm; }
+    * { box-sizing: border-box; }
+    body { font-family: 'Segoe UI', Tahoma, sans-serif; font-size: 11px; color: #000; background: #fff; margin: 0; padding: 0; }
+    .header { display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 2px solid #000; padding-bottom: 8px; margin-bottom: 12px; }
+    .title { font-size: 18px; font-weight: 900; text-transform: uppercase; color: #000; }
+    .subtitle { font-size: 11px; color: #333; margin-top: 2px; }
+    .kpi-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 14px; }
+    .kpi { border: 1.5px solid #000; padding: 7px 9px; background: #fff; }
+    .kpi.highlight { background: #f3f4f6; border-width: 2px; }
+    .kpi-lbl { font-size: 9px; font-weight: bold; text-transform: uppercase; color: #333; }
+    .kpi-val { font-size: 13.5px; font-weight: 900; margin-top: 2px; color: #000; }
+    .sec-title { font-size: 12px; font-weight: 900; text-transform: uppercase; margin: 12px 0 6px; border-bottom: 1px solid #000; padding-bottom: 3px; }
+    table { width: 100%; border-collapse: collapse; margin-bottom: 12px; }
+    th { background: #f3f4f6; color: #000; border: 1px solid #000; padding: 5px 6px; font-size: 9.5px; font-weight: 800; text-align: left; text-transform: uppercase; }
+    td { border: 1px solid #bbb; padding: 5px 6px; font-size: 10px; color: #000; }
+    .text-right { text-align: right; }
+    .bold { font-weight: bold; }
+    .totals-row td { background: #f3f4f6; font-weight: 900; border-top: 2px solid #000; border-bottom: 2px solid #000; }
+    @media print { body { margin: 0; } }
+  </style>
+  <script>window.addEventListener('load', function() { setTimeout(function() { window.print(); }, 250); });</script>
+</head>
+<body>
+  <div class="header">
+    <div>
+      <div class="title">${_escape(settings.businessName)}</div>
+      <div class="subtitle">${_escape(settings.branchName)} &bull; CASHIER DAILY SALES &amp; HANDOVER SHEET</div>
+    </div>
+    <div style="text-align:right; font-size:10.5px;">
+      <div><strong>CASHIER:</strong> ${_escape(cashierLabel)}</div>
+      <div><strong>PERIOD:</strong> ${_escape(period)}</div>
+      <div><strong>GENERATED:</strong> $now</div>
+    </div>
+  </div>
+
+  <div class="kpi-grid">
+    <div class="kpi">
+      <div class="kpi-lbl">Total Bills / Gross Sales</div>
+      <div class="kpi-val">${money(grossSales)} ($invoiceCount bills)</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-lbl">Cash + Card/Bank Collected</div>
+      <div class="kpi-val">${hideExpectedCash ? 'Blind Mode' : money(totalCollection)}</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-lbl">Credit / Udhaar &amp; Deductions</div>
+      <div class="kpi-val">Due: ${money(creditDue)} | Ded: ${hideExpectedCash ? 'Hidden' : money(cashRefunds + cashExpenses)}</div>
+    </div>
+    <div class="kpi highlight">
+      <div class="kpi-lbl">NET CASH HANDOVER</div>
+      <div class="kpi-val">${hideExpectedCash ? 'HIDDEN (Blind Shift)' : money(netCashHandover)}</div>
+    </div>
+  </div>
+
+  ${cashiers.isNotEmpty ? '''
+  <div class="sec-title">Cashier / Counter Summary</div>
+  <table>
+    <thead>
+      <tr>
+        <th>Cashier Name</th>
+        <th class="text-right">Bills</th>
+        <th class="text-right">Gross Sales</th>
+        <th class="text-right">Cash Sales</th>
+        <th class="text-right">Card / Bank</th>
+        <th class="text-right">Khata Rec.</th>
+        <th class="text-right">Credit Due</th>
+        <th class="text-right">Ref / Exp (-)</th>
+        <th class="text-right">Net Cash Handover</th>
+      </tr>
+    </thead>
+    <tbody>
+      ${cashierRowsHtml.toString()}
+      <tr class="totals-row">
+        <td>TOTAL</td>
+        <td class="text-right">$invoiceCount</td>
+        <td class="text-right">${money(grossSales)}</td>
+        <td class="text-right">${hideExpectedCash ? 'Hidden' : money(cashSales)}</td>
+        <td class="text-right">${money(cardBankSales)}</td>
+        <td class="text-right">${money(khataCash + khataBank)}</td>
+        <td class="text-right">${money(creditDue)}</td>
+        <td class="text-right">${hideExpectedCash ? 'Hidden' : money(cashRefunds + cashExpenses)}</td>
+        <td class="text-right">${hideExpectedCash ? 'Hidden' : money(netCashHandover)}</td>
+      </tr>
+    </tbody>
+  </table>
+  ''' : ''}
+
+  <div class="sec-title">Itemized Sales Bills (${invoices.length})</div>
+  ${invoices.isEmpty ? '<p style="font-size:11px; color:#333;">No finalized invoices recorded in this period for ${_escape(cashierLabel)}.</p>' : '''
+  <table>
+    <thead>
+      <tr>
+        <th style="width:28px; text-align:center;">S#</th>
+        <th style="width:95px;">Invoice #</th>
+        <th style="width:110px;">Date &amp; Time</th>
+        <th>Customer</th>
+        <th>Cashier</th>
+        <th style="width:65px; text-align:center;">Method</th>
+        <th class="text-right">Bill Total</th>
+        <th class="text-right">Paid</th>
+        <th class="text-right">Due</th>
+      </tr>
+    </thead>
+    <tbody>
+      ${invoiceRowsHtml.toString()}
+    </tbody>
+  </table>
+  '''}
+
+  <div style="margin-top:26px; display:flex; justify-content:space-between; font-size:11px; font-weight:bold;">
+    <div>Cashier Signature: ________________________</div>
+    <div>Owner / Manager Verified By: ________________________</div>
+  </div>
+</body>
+</html>
+''';
+  }
+
+  // ================= 7C. SALES & PURCHASE COMPARATIVE REPORT (B&W) =================
+  static String generateSalesSummaryReportHtml({
+    required BusinessSettings settings,
+    required Map<String, dynamic> reportData,
+    required Map<String, dynamic> quotationStats,
+    required List<Map<String, dynamic>> invoices,
+    required String period,
+  }) {
+    final cur = settings.currencySymbol;
+    final now = DateFormat('dd MMM yyyy, hh:mm a').format(DateTime.now());
+    final totalSales = (reportData['totalSales'] as num?)?.toDouble() ?? 0.0;
+    final paidSales = (reportData['totalPaidSales'] as num?)?.toDouble() ?? 0.0;
+    final dueSales = (reportData['totalDueSales'] as num?)?.toDouble() ?? 0.0;
+    final invCount = (reportData['invoiceCount'] as num?)?.toInt() ?? 0;
+    final totalPurchases =
+        (reportData['totalPurchases'] as num?)?.toDouble() ?? 0.0;
+    final paidPurchases =
+        (reportData['totalPaidPurchases'] as num?)?.toDouble() ?? 0.0;
+    final duePurchases =
+        (reportData['totalDuePurchases'] as num?)?.toDouble() ?? 0.0;
+    final poCount = (reportData['poCount'] as num?)?.toInt() ?? 0;
+
+    String money(double v) => CurrencyFormatter.exact(v, currency: cur);
+    final invRows = StringBuffer();
+    final dfTime = DateFormat('dd MMM, hh:mm a');
+    for (int i = 0; i < invoices.length; i++) {
+      final inv = invoices[i];
+      final dt = DateTime.tryParse('${inv['created_at'] ?? ''}');
+      final dtLabel = dt != null
+          ? dfTime.format(dt)
+          : _escape('${inv['created_at'] ?? '-'}');
+      invRows.writeln('''
+        <tr>
+          <td style="text-align:center;">${i + 1}</td>
+          <td style="font-family:monospace;" class="bold">${_escape('${inv['invoice_no'] ?? '-'}')}</td>
+          <td>$dtLabel</td>
+          <td>${_escape('${inv['customer_name'] ?? 'Walk-in'}')}</td>
+          <td>${_escape('${inv['cashier_name'] ?? 'Cashier'}')}</td>
+          <td style="text-align:center;">${_escape('${inv['payment_method'] ?? 'cash'}'.toUpperCase())}</td>
+          <td class="text-right bold">${money((inv['total_amount'] as num?)?.toDouble() ?? 0.0)}</td>
+          <td class="text-right">${money((inv['paid_amount'] as num?)?.toDouble() ?? 0.0)}</td>
+          <td class="text-right">${((inv['due_amount'] as num?)?.toDouble() ?? 0.0) > 0.01 ? money((inv['due_amount'] as num?)?.toDouble() ?? 0.0) : '-'}</td>
+        </tr>
+      ''');
+    }
+
+    return '''
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Sales &amp; Purchase Report - ${_escape(settings.businessName)}</title>
+  <style>
+    @page { size: A4 portrait; margin: 12mm; }
+    * { box-sizing: border-box; }
+    body { font-family: 'Segoe UI', Tahoma, sans-serif; font-size: 11px; color: #000; background: #fff; margin: 0; padding: 0; }
+    .header { display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 2px solid #000; padding-bottom: 8px; margin-bottom: 14px; }
+    .title { font-size: 18px; font-weight: 900; text-transform: uppercase; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 14px; }
+    .card { border: 1.5px solid #000; padding: 10px 12px; }
+    .card-h { font-size: 11px; font-weight: 900; text-transform: uppercase; border-bottom: 1px solid #000; padding-bottom: 4px; margin-bottom: 8px; }
+    .kv { width: 100%; border-collapse: collapse; }
+    .kv td { padding: 3px 0; font-size: 11px; border: none; }
+    .kv td:last-child { text-align: right; font-weight: bold; }
+    table.list { width: 100%; border-collapse: collapse; margin-top: 8px; }
+    table.list th { background: #f3f4f6; color: #000; border: 1px solid #000; padding: 5px 6px; font-size: 9.5px; text-align: left; text-transform: uppercase; }
+    table.list td { border: 1px solid #bbb; padding: 5px 6px; font-size: 10px; }
+    .text-right { text-align: right; }
+    .bold { font-weight: bold; }
+    @media print { body { margin: 0; } }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div>
+      <div class="title">${_escape(settings.businessName)}</div>
+      <div style="font-size:11px; color:#333;">${_escape(settings.branchName)} &bull; SALES &amp; PURCHASE SUMMARY REPORT</div>
+    </div>
+    <div style="text-align:right; font-size:10.5px;">
+      <div><strong>PERIOD:</strong> ${_escape(period)}</div>
+      <div><strong>GENERATED:</strong> $now</div>
+    </div>
+  </div>
+  <div class="grid">
+    <div class="card">
+      <div class="card-h">Sales Breakdown ($invCount Bills)</div>
+      <table class="kv">
+        <tr><td>Total Invoiced Sales:</td><td>${money(totalSales)}</td></tr>
+        <tr><td>Received / Paid Amount:</td><td>${money(paidSales)}</td></tr>
+        <tr><td>Credit / Udhaar Due:</td><td>${money(dueSales)}</td></tr>
+        <tr><td>Quotations Converted:</td><td>${quotationStats['convertedQuotations'] ?? 0} / ${quotationStats['totalQuotations'] ?? 0}</td></tr>
+      </table>
+    </div>
+    <div class="card">
+      <div class="card-h">Purchases Breakdown ($poCount Orders)</div>
+      <table class="kv">
+        <tr><td>Total Stock Purchases:</td><td>${money(totalPurchases)}</td></tr>
+        <tr><td>Paid to Suppliers:</td><td>${money(paidPurchases)}</td></tr>
+        <tr><td>Supplier Balance Due:</td><td>${money(duePurchases)}</td></tr>
+        <tr><td>Net Trade Gap (Sales - Purchases):</td><td>${money(totalSales - totalPurchases)}</td></tr>
+      </table>
+    </div>
+  </div>
+  <div style="font-size:12px; font-weight:900; text-transform:uppercase; border-bottom:1px solid #000; padding-bottom:3px; margin-bottom:6px;">
+    Sales Invoices in Period (${invoices.length})
+  </div>
+  ${invoices.isEmpty ? '<p style="font-size:11px; color:#333;">No finalized invoices recorded in this period.</p>' : '''
+  <table class="list">
+    <thead>
+      <tr>
+        <th style="width:28px; text-align:center;">S#</th>
+        <th style="width:95px;">Invoice #</th>
+        <th style="width:110px;">Date &amp; Time</th>
+        <th>Customer</th>
+        <th>Cashier</th>
+        <th style="width:65px; text-align:center;">Method</th>
+        <th class="text-right">Total</th>
+        <th class="text-right">Paid</th>
+        <th class="text-right">Due</th>
+      </tr>
+    </thead>
+    <tbody>${invRows.toString()}</tbody>
+  </table>
+  '''}
+</body>
+</html>
+''';
+  }
+
+  // ================= 7D. GENERIC TABULAR B&W REPORT =================
+  static String generateTabularReportHtml({
+    required BusinessSettings settings,
+    required String title,
+    required String subtitle,
+    Map<String, String> summaryMetrics = const {},
+    required List<String> headers,
+    required List<List<String>> rows,
+  }) {
+    final now = DateFormat('dd MMM yyyy, hh:mm a').format(DateTime.now());
+    final kpisHtml = summaryMetrics.entries.map((e) => '''
+          <div class="kpi">
+            <div class="kpi-lbl">${_escape(e.key)}</div>
+            <div class="kpi-val">${_escape(e.value)}</div>
+          </div>
+        ''').join();
+    final thHtml = headers.map((h) => '<th>${_escape(h)}</th>').join();
+    final trHtml = rows
+        .map((r) =>
+            '<tr>${r.map((cell) => '<td>${_escape(cell)}</td>').join()}</tr>')
+        .join();
+
+    return '''
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>${_escape(title)} - ${_escape(settings.businessName)}</title>
+  <style>
+    @page { size: A4 portrait; margin: 12mm; }
+    * { box-sizing: border-box; }
+    body { font-family: 'Segoe UI', Tahoma, sans-serif; font-size: 11px; color: #000; background: #fff; margin: 0; padding: 0; }
+    .header { display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 2px solid #000; padding-bottom: 8px; margin-bottom: 12px; }
+    .title { font-size: 17px; font-weight: 900; text-transform: uppercase; }
+    .kpi-row { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+    .kpi { flex: 1; min-width: 120px; border: 1.5px solid #000; padding: 7px 10px; background: #fff; }
+    .kpi-lbl { font-size: 9px; font-weight: bold; text-transform: uppercase; color: #333; }
+    .kpi-val { font-size: 13px; font-weight: 900; margin-top: 2px; }
+    table { width: 100%; border-collapse: collapse; margin-top: 6px; }
+    th { background: #f3f4f6; color: #000; border: 1px solid #000; padding: 6px 7px; font-size: 10px; font-weight: 800; text-align: left; text-transform: uppercase; }
+    td { border: 1px solid #bbb; padding: 5px 7px; font-size: 10.5px; color: #000; }
+    @media print { body { margin: 0; } }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div>
+      <div class="title">${_escape(settings.businessName)}</div>
+      <div style="font-size:11px; font-weight:bold;">${_escape(title)}</div>
+      <div style="font-size:10.5px; color:#333;">${_escape(settings.branchName)} &bull; ${_escape(subtitle)}</div>
+    </div>
+    <div style="font-size:10px; text-align:right;">GENERATED: $now</div>
+  </div>
+  ${summaryMetrics.isNotEmpty ? '<div class="kpi-row">$kpisHtml</div>' : ''}
+  ${rows.isEmpty ? '<p style="font-size:11px; color:#333;">No records found for this period.</p>' : '''
+  <table>
+    <thead><tr>$thHtml</tr></thead>
+    <tbody>$trHtml</tbody>
+  </table>
+  '''}
+</body>
+</html>
+''';
   }
 
   // ================= 8. PRODUCT SPECIFICATION & DETAIL SHEET =================

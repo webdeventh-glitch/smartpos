@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:desktop_starter/models/models.dart';
+import 'package:desktop_starter/navigation/app_routes.dart';
 import 'package:desktop_starter/repositories/base_repository.dart';
 import 'package:desktop_starter/services/auth_service.dart';
 import 'package:desktop_starter/services/database_encryption_service.dart';
@@ -391,6 +392,181 @@ void main() {
         () => MySqlService.sanitizeDbIdentifier('smart`pos'),
         throwsA(isA<FormatException>()),
       );
+    });
+  });
+
+  group('Phase 2.4: Unified Staff/HR, Login Toggle & SuperAdmin-Only Guards',
+      () {
+    test(
+        'Cashier, Manager and non-SuperAdmin Admin cannot access User Management, HRM or modify salaries/logins',
+        () async {
+      final settings = BusinessSettings(
+        businessName: 'Sec Store',
+        enabledModules: ModuleRegistry.allModules.join(','),
+        isConfigured: true,
+      );
+
+      for (final roleName in ['cashier', 'salesman', 'manager', 'admin']) {
+        final actor = makeUser(
+          id: 50,
+          username: 'actor_$roleName',
+          role: roleName,
+          perms: const [
+            'pos.access',
+            'expense.add',
+            'user.manage',
+            'role.manage',
+          ],
+        );
+        expect(
+          RoutePermissions.canAccess(actor, AppRoute.userManagement,
+              settings: settings),
+          isFalse,
+          reason: '$roleName must not access User Management',
+        );
+        expect(
+          RoutePermissions.canAccess(actor, AppRoute.hrmEmployee,
+              settings: settings),
+          isFalse,
+          reason: '$roleName must not access HR & Payroll',
+        );
+
+        AuthService.currentUserNotifier.value = actor;
+        await expectLater(
+          () => db.saveHrmStaffWithOptionalLogin(
+            name: 'Unauthorized Staff',
+            designation: 'Guard',
+            salary: 99999,
+          ),
+          throwsA(isA<StateError>()),
+        );
+        await expectLater(
+          () => db.saveModuleRecord(
+            moduleKey: 'hrm',
+            recordType: 'employee',
+            title: 'EMP-99 • Hack',
+            data: {'empId': 'EMP-99', 'name': 'Hack', 'salary': 900000},
+          ),
+          throwsA(isA<StateError>()),
+        );
+        await expectLater(
+          () => db.addUser(makeUser(id: 99, username: 'hack_$roleName')),
+          throwsA(isA<StateError>()),
+        );
+      }
+
+      final superAdmin = makeUser(
+        id: 999,
+        username: 'owner_root',
+        role: 'superadmin',
+      );
+      expect(
+        RoutePermissions.canAccess(superAdmin, AppRoute.userManagement,
+            settings: settings),
+        isTrue,
+      );
+      expect(
+        RoutePermissions.canAccess(superAdmin, AppRoute.hrmEmployee,
+            settings: settings),
+        isTrue,
+      );
+    });
+
+    test(
+        'Security Guard without login -> toggle login ON -> toggle OFF -> suspend/terminate lifecycle',
+        () async {
+      AuthService.currentUserNotifier.value = makeUser(
+        id: 999,
+        username: 'owner_root',
+        role: 'superadmin',
+      );
+
+      // 1. Add Security Guard with allowLogin: false
+      final guard = await db.saveHrmStaffWithOptionalLogin(
+        name: 'Akram Khan',
+        designation: 'Security Guard',
+        phone: '03001112233',
+        salary: 28000,
+        allowLogin: false,
+      );
+      expect(guard['userId'], isNull);
+      expect(guard['hasLogin'], isFalse);
+      expect(guard['salary'], 28000.0);
+      expect(guard['staffStatus'], 'active');
+
+      // 2. Grant POS login later by toggling login ON with credentials
+      final withLogin = await db.saveHrmStaffWithOptionalLogin(
+        hrmDbId: (guard['_dbId'] as num).toInt(),
+        empId: guard['empId'] as String,
+        name: 'Akram Khan',
+        designation: 'Security Guard',
+        phone: '03001112233',
+        salary: 30000,
+        staffStatus: 'active',
+        allowLogin: true,
+        username: 'akram_guard',
+        rawPassword: 'Guard#Pass2026!',
+        loginRole: 'cashier',
+      );
+      expect(withLogin['userId'], isNotNull);
+      expect(withLogin['hasLogin'], isTrue);
+      expect(withLogin['salary'], 30000.0);
+
+      // Verify guard CAN sign in now
+      final loginOk =
+          await AuthService.loginDetailed('akram_guard', 'Guard#Pass2026!');
+      expect(loginOk.success, isTrue);
+
+      // Restore superadmin actor for admin action
+      AuthService.currentUserNotifier.value = makeUser(
+        id: 999,
+        username: 'owner_root',
+        role: 'superadmin',
+      );
+
+      // 3. Quick-toggle POS login OFF -> login immediately rejected, employee still active
+      final toggledOff = await db.toggleHrmEmployeeLogin(
+        employee: withLogin,
+        enable: false,
+      );
+      expect(toggledOff['hasLogin'], isFalse);
+
+      final loginBlocked =
+          await AuthService.loginDetailed('akram_guard', 'Guard#Pass2026!');
+      expect(loginBlocked.success, isFalse);
+
+      // 4. Quick-toggle POS login ON again -> existing credentials work immediately
+      AuthService.currentUserNotifier.value = makeUser(
+        id: 999,
+        username: 'owner_root',
+        role: 'superadmin',
+      );
+      final toggledOn = await db.toggleHrmEmployeeLogin(
+        employee: toggledOff,
+        enable: true,
+      );
+      expect(toggledOn['hasLogin'], isTrue);
+      final loginRestored =
+          await AuthService.loginDetailed('akram_guard', 'Guard#Pass2026!');
+      expect(loginRestored.success, isTrue);
+
+      // 5. Terminate via User Management deleteUser -> HR record updated to terminated
+      AuthService.currentUserNotifier.value = makeUser(
+        id: 999,
+        username: 'owner_root',
+        role: 'superadmin',
+      );
+      final uid = (toggledOn['userId'] as num).toInt();
+      await db.deleteUser(uid);
+      final hrmRows = await db.getModuleRecords('hrm', recordType: 'employee');
+      final terminatedRec =
+          hrmRows.firstWhere((r) => r['empId'] == guard['empId']);
+      expect(terminatedRec['staffStatus'], 'terminated');
+      expect(terminatedRec['hasLogin'], isFalse);
+
+      final loginAfterDelete =
+          await AuthService.loginDetailed('akram_guard', 'Guard#Pass2026!');
+      expect(loginAfterDelete.success, isFalse);
     });
   });
 }
