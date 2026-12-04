@@ -1485,7 +1485,7 @@ void main() {
       expect(find.textContaining('Ledger Mismatch'), findsOneWidget);
       expect(find.textContaining('Negative Balance:'), findsOneWidget);
       expect(find.text('Reconcile from Ledger'), findsOneWidget);
-      expect(find.text('Adjust'), findsAtLeastNWidgets(1));
+      expect(find.text('Actions'), findsAtLeastNWidgets(1));
 
       // Tap Reconcile from Ledger and verify ghost -3,888,000 heals back to 0.00
       await tester.tap(find.text('Reconcile from Ledger'));
@@ -1505,11 +1505,14 @@ void main() {
       expect(find.textContaining('Ledger Mismatch'), findsNothing);
       expect(find.textContaining('Negative Balance:'), findsNothing);
 
-      // Open Adjust dialog on first account and click Save Balance
-      final adjustBtn = find.text('Adjust').first;
-      await tester.ensureVisible(adjustBtn);
+      // Open Actions menu on first account, pick Adjust, and click Save Balance
+      final actionsBtn = find.text('Actions').first;
+      await tester.ensureVisible(actionsBtn);
       await tester.pumpAndSettle();
-      await tester.tap(adjustBtn);
+      await tester.tap(actionsBtn);
+      await tester.pumpAndSettle();
+      final adjustItem = find.text('Adjust').last;
+      await tester.tap(adjustItem);
       await tester.pumpAndSettle();
       expect(find.textContaining('Adjust Account Balance'), findsOneWidget);
       await tester.tap(find.text('Reset Both to 0.00'));

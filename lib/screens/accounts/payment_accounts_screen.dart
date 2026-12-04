@@ -1803,147 +1803,7 @@ class _PaymentAccountsScreenState extends State<PaymentAccountsScreen>
                                               style: const TextStyle(
                                                   fontSize: 12))),
                                           DataCell(
-                                            Row(
-                                              mainAxisSize: MainAxisSize.min,
-                                              children: [
-                                                ElevatedButton.icon(
-                                                  style:
-                                                      ElevatedButton.styleFrom(
-                                                    backgroundColor:
-                                                        const Color(0xFFECFDF5),
-                                                    foregroundColor:
-                                                        const Color(0xFF059669),
-                                                    elevation: 0,
-                                                    padding: const EdgeInsets
-                                                        .symmetric(
-                                                        horizontal: 10,
-                                                        vertical: 6),
-                                                    shape:
-                                                        RoundedRectangleBorder(
-                                                            borderRadius:
-                                                                BorderRadius
-                                                                    .circular(
-                                                                        6)),
-                                                  ),
-                                                  icon: const Icon(
-                                                      Icons
-                                                          .arrow_downward_rounded,
-                                                      size: 14),
-                                                  label: Text(
-                                                      PosLocalization.tr(
-                                                          'Deposit'),
-                                                      style: const TextStyle(
-                                                          fontSize: 11,
-                                                          fontWeight:
-                                                              FontWeight.bold)),
-                                                  onPressed: () =>
-                                                      _showDepositDialog(a),
-                                                ),
-                                                const SizedBox(width: 6),
-                                                ElevatedButton.icon(
-                                                  style:
-                                                      ElevatedButton.styleFrom(
-                                                    backgroundColor:
-                                                        const Color(0xFFEFF6FF),
-                                                    foregroundColor:
-                                                        const Color(0xFF2563EB),
-                                                    elevation: 0,
-                                                    padding: const EdgeInsets
-                                                        .symmetric(
-                                                        horizontal: 10,
-                                                        vertical: 6),
-                                                    shape:
-                                                        RoundedRectangleBorder(
-                                                            borderRadius:
-                                                                BorderRadius
-                                                                    .circular(
-                                                                        6)),
-                                                  ),
-                                                  icon: const Icon(
-                                                      Icons.sync_alt_rounded,
-                                                      size: 14),
-                                                  label: Text(
-                                                      PosLocalization.tr(
-                                                          'Transfer'),
-                                                      style: const TextStyle(
-                                                          fontSize: 11,
-                                                          fontWeight:
-                                                              FontWeight.bold)),
-                                                  onPressed: () =>
-                                                      _showTransferFundsDialog(
-                                                          initialFromAccount:
-                                                              a),
-                                                ),
-                                                const SizedBox(width: 6),
-                                                ElevatedButton.icon(
-                                                  style:
-                                                      ElevatedButton.styleFrom(
-                                                    backgroundColor:
-                                                        const Color(0xFFEEF2FF),
-                                                    foregroundColor:
-                                                        const Color(0xFF4F46E5),
-                                                    elevation: 0,
-                                                    padding: const EdgeInsets
-                                                        .symmetric(
-                                                        horizontal: 10,
-                                                        vertical: 6),
-                                                    shape:
-                                                        RoundedRectangleBorder(
-                                                            borderRadius:
-                                                                BorderRadius
-                                                                    .circular(
-                                                                        6)),
-                                                  ),
-                                                  icon: const Icon(
-                                                      Icons
-                                                          .receipt_long_rounded,
-                                                      size: 14),
-                                                  label: Text(
-                                                      PosLocalization.tr(
-                                                          'Statement'),
-                                                      style: const TextStyle(
-                                                          fontSize: 11,
-                                                          fontWeight:
-                                                              FontWeight.bold)),
-                                                  onPressed: () =>
-                                                      _showStatementDialog(a),
-                                                ),
-                                                const SizedBox(width: 6),
-                                                ElevatedButton.icon(
-                                                  style:
-                                                      ElevatedButton.styleFrom(
-                                                    backgroundColor:
-                                                        const Color(0xFFFFFBEB),
-                                                    foregroundColor:
-                                                        const Color(0xFFB45309),
-                                                    elevation: 0,
-                                                    padding: const EdgeInsets
-                                                        .symmetric(
-                                                        horizontal: 10,
-                                                        vertical: 6),
-                                                    shape:
-                                                        RoundedRectangleBorder(
-                                                            borderRadius:
-                                                                BorderRadius
-                                                                    .circular(
-                                                                        6)),
-                                                  ),
-                                                  icon: const Icon(
-                                                      Icons.tune_rounded,
-                                                      size: 14),
-                                                  label: Text(
-                                                      PosLocalization.tr(
-                                                          'Adjust'),
-                                                      style: const TextStyle(
-                                                          fontSize: 11,
-                                                          fontWeight:
-                                                              FontWeight.bold)),
-                                                  onPressed: () =>
-                                                      _showAdjustBalanceDialog(
-                                                          a),
-                                                ),
-                                              ],
-                                            ),
+                                            _buildAccountActionsMenu(a, isDark),
                                           ),
                                         ]);
                                       }).toList(),
@@ -2071,6 +1931,85 @@ class _PaymentAccountsScreenState extends State<PaymentAccountsScreen>
                       ],
                     ),
                   ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildAccountActionsMenu(PaymentAccount acc, bool isDark) {
+    return SmartPopupMenu<String>(
+      tooltip: PosLocalization.tr('Actions'),
+      minWidth: 190,
+      onSelected: (action) {
+        switch (action) {
+          case 'deposit':
+            _showDepositDialog(acc);
+            break;
+          case 'transfer':
+            _showTransferFundsDialog(initialFromAccount: acc);
+            break;
+          case 'statement':
+            _showStatementDialog(acc);
+            break;
+          case 'adjust':
+            _showAdjustBalanceDialog(acc);
+            break;
+        }
+      },
+      items: [
+        SmartPopupMenuItem(
+          value: 'deposit',
+          icon: Icons.arrow_downward_rounded,
+          label: PosLocalization.tr('Deposit'),
+          color: const Color(0xFF059669),
+        ),
+        SmartPopupMenuItem(
+          value: 'transfer',
+          icon: Icons.sync_alt_rounded,
+          label: PosLocalization.tr('Transfer'),
+          color: const Color(0xFF2563EB),
+        ),
+        SmartPopupMenuItem(
+          value: 'statement',
+          icon: Icons.receipt_long_rounded,
+          label: PosLocalization.tr('Statement'),
+          color: const Color(0xFF4F46E5),
+        ),
+        const SmartPopupMenuDivider(),
+        SmartPopupMenuItem(
+          value: 'adjust',
+          icon: Icons.tune_rounded,
+          label: PosLocalization.tr('Adjust'),
+          color: const Color(0xFFD97706),
+        ),
+      ],
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        decoration: BoxDecoration(
+          color: isDark ? const Color(0xFF0F172A) : const Color(0xFFF0F9FF),
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(
+            color: const Color(0xFF0284C7).withValues(alpha: 0.65),
+          ),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              PosLocalization.tr('Actions'),
+              style: const TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                color: Color(0xFF0284C7),
+              ),
+            ),
+            const SizedBox(width: 2),
+            const Icon(
+              Icons.arrow_drop_down_rounded,
+              size: 16,
+              color: Color(0xFF0284C7),
+            ),
           ],
         ),
       ),
