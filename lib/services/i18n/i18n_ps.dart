@@ -60,8 +60,8 @@ const Map<String, String> i18nExtraPs = {
   'API Key / Username': 'API Key / کارن نوم',
   'API Secret / Password': 'API Secret / پټنوم',
   'Abnormal (Theft, Accident)': 'Abnormal (Theft, Accident)',
-  'About Developer & Support (Webdeventh)':
-      'About پراختیا ورکوونکی & ملاتړ (Webdeventh)',
+  'About Developer & Support (Webpixels)':
+      'About پراختیا ورکوونکی & ملاتړ (Webpixels)',
   'About Smart POS & Developer Support':
       'About Smart POS & پراختیا ورکوونکی ملاتړ',
   'Absent / Unpaid': 'Absent / نا تادیه شوی',
@@ -1716,8 +1716,8 @@ const Map<String, String> i18nExtraPs = {
   '{title} Disabled': '{title} بند',
   '{title} Locked': '{title} قلف شوی',
   '{type} • {server}': '{type} • {server}',
-  '© 2026 Webdeventh. All Rights Reserved.':
-      '© 2026 Webdeventh. ټول Rights Reserved.',
+  '© 2026 Webpixels. All Rights Reserved.':
+      '© 2026 Webpixels. ټول Rights Reserved.',
   '• All ending balances will be locked and carried forward as opening balances for the new fiscal year.\\n• A permanent audit certificate will be recorded in the system database.':
       '• ټول وروستي بیلانسونه به قلف او نوي مالي کال ته انتقال شي.\\n• په ډیټابیس کې به دایمي سند ثبت شي.',
   '● LIVE LEDGER AUDIT': '● ژوندی کھاتہ تفتیش',

@@ -1192,7 +1192,7 @@ class _SmartAppBarState extends State<SmartAppBar> {
                             settings: widget.settings,
                           ),
                           tooltip: PosLocalization.tr(
-                              'About Developer & Support (Webdeventh)',
+                              'About Developer & Support (Webpixels)',
                               settings: widget.settings),
                         ),
 

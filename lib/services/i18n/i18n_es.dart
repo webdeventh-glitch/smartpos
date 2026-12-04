@@ -61,8 +61,8 @@ const Map<String, String> i18nExtraEs = {
   'API Key / Username': 'API Key / Usuario',
   'API Secret / Password': 'API Secret / Contraseña',
   'Abnormal (Theft, Accident)': 'Abnormal (Theft, Accident)',
-  'About Developer & Support (Webdeventh)':
-      'About Desarrollador & Soporte (Webdeventh)',
+  'About Developer & Support (Webpixels)':
+      'About Desarrollador & Soporte (Webpixels)',
   'About Smart POS & Developer Support':
       'About Smart POS & Desarrollador Soporte',
   'Absent / Unpaid': 'Absent / No pagado',
@@ -1744,8 +1744,8 @@ const Map<String, String> i18nExtraEs = {
   '{title} Disabled': '{title} Desactivado',
   '{title} Locked': '{title} Bloqueado',
   '{type} • {server}': '{type} • {server}',
-  '© 2026 Webdeventh. All Rights Reserved.':
-      '© 2026 Webdeventh. Todos Rights Reserved.',
+  '© 2026 Webpixels. All Rights Reserved.':
+      '© 2026 Webpixels. Todos Rights Reserved.',
   '• All ending balances will be locked and carried forward as opening balances for the new fiscal year.\\n• A permanent audit certificate will be recorded in the system database.':
       '• Todos los saldos finales se bloquearán y trasladarán como saldos iniciales del nuevo año fiscal.\\n• Se registrará un certificado de auditoría permanente.',
   '● LIVE LEDGER AUDIT': '● En vivo Libro mayor Auditoría',

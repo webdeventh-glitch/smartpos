@@ -60,8 +60,8 @@ const Map<String, String> i18nExtraFa = {
   'API Key / Username': 'API Key / نام کاربری',
   'API Secret / Password': 'API Secret / رمز عبور',
   'Abnormal (Theft, Accident)': 'Abnormal (Theft, Accident)',
-  'About Developer & Support (Webdeventh)':
-      'About توسعه‌دهنده & پشتیبانی (Webdeventh)',
+  'About Developer & Support (Webpixels)':
+      'About توسعه‌دهنده & پشتیبانی (Webpixels)',
   'About Smart POS & Developer Support':
       'About Smart POS & توسعه‌دهنده پشتیبانی',
   'Absent / Unpaid': 'Absent / پرداخت نشده',
@@ -1720,8 +1720,8 @@ const Map<String, String> i18nExtraFa = {
   '{title} Disabled': '{title} غیرفعال',
   '{title} Locked': '{title} قفل شده',
   '{type} • {server}': '{type} • {server}',
-  '© 2026 Webdeventh. All Rights Reserved.':
-      '© 2026 Webdeventh. همه Rights Reserved.',
+  '© 2026 Webpixels. All Rights Reserved.':
+      '© 2026 Webpixels. همه Rights Reserved.',
   '• All ending balances will be locked and carried forward as opening balances for the new fiscal year.\\n• A permanent audit certificate will be recorded in the system database.':
       '• تمام مانده‌های پایانی قفل شده و به عنوان مانده افتتاحیه سال مالی جدید منتقل می‌شوند.\\n• گواهی حسابرسی دائمی در سیستم ثبت خواهد شد.',
   '● LIVE LEDGER AUDIT': '● زنده دفتر کل حسابرسی',

@@ -61,8 +61,8 @@ const Map<String, String> i18nExtraNl = {
   'API Key / Username': 'API Key / Gebruikersnaam',
   'API Secret / Password': 'API Secret / Wachtwoord',
   'Abnormal (Theft, Accident)': 'Abnormal (Theft, Accident)',
-  'About Developer & Support (Webdeventh)':
-      'About Ontwikkelaar & Ondersteuning (Webdeventh)',
+  'About Developer & Support (Webpixels)':
+      'About Ontwikkelaar & Ondersteuning (Webpixels)',
   'About Smart POS & Developer Support':
       'About Smart POS & Ontwikkelaar Ondersteuning',
   'Absent / Unpaid': 'Absent / Onbetaald',
@@ -1745,8 +1745,8 @@ const Map<String, String> i18nExtraNl = {
   '{title} Disabled': '{title} Uitgeschakeld',
   '{title} Locked': '{title} Vergrendeld',
   '{type} • {server}': '{type} • {server}',
-  '© 2026 Webdeventh. All Rights Reserved.':
-      '© 2026 Webdeventh. Alle Rights Reserved.',
+  '© 2026 Webpixels. All Rights Reserved.':
+      '© 2026 Webpixels. Alle Rights Reserved.',
   '• All ending balances will be locked and carried forward as opening balances for the new fiscal year.\\n• A permanent audit certificate will be recorded in the system database.':
       '• Alle eindsaldi worden vergrendeld en overgedragen als beginsaldi voor het nieuwe boekjaar.\\n• Er wordt een permanent auditcertificaat opgeslagen.',
   '● LIVE LEDGER AUDIT': '● Live Grootboek Audit',

@@ -61,7 +61,7 @@ const Map<String, String> i18nExtraAr = {
   'API Key / Username': 'API Key / اسم المستخدم',
   'API Secret / Password': 'API Secret / كلمة المرور',
   'Abnormal (Theft, Accident)': 'Abnormal (Theft, Accident)',
-  'About Developer & Support (Webdeventh)': 'About المطور & الدعم (Webdeventh)',
+  'About Developer & Support (Webpixels)': 'About المطور & الدعم (Webpixels)',
   'About Smart POS & Developer Support': 'About Smart POS & المطور الدعم',
   'Absent / Unpaid': 'Absent / غير مدفوع',
   'Accent Color:': 'Accent اللون:',
@@ -1721,8 +1721,8 @@ const Map<String, String> i18nExtraAr = {
   '{title} Disabled': '{title} معطل',
   '{title} Locked': '{title} مقفل',
   '{type} • {server}': '{type} • {server}',
-  '© 2026 Webdeventh. All Rights Reserved.':
-      '© 2026 Webdeventh. الكل Rights Reserved.',
+  '© 2026 Webpixels. All Rights Reserved.':
+      '© 2026 Webpixels. الكل Rights Reserved.',
   '• All ending balances will be locked and carried forward as opening balances for the new fiscal year.\\n• A permanent audit certificate will be recorded in the system database.':
       '• سيتم إقفال جميع الأرصدة الختامية وترحيلها كأرصدة افتتاحية للعام المالي الجديد.\\n• سيتم تسجيل شهادة تدقيق دائمة في قاعدة البيانات.',
   '● LIVE LEDGER AUDIT': '● مباشر دفتر الأستاذ تدقيق',

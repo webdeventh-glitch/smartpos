@@ -1310,7 +1310,7 @@ class _SmartSidebarState extends State<SmartSidebar> {
                             ),
                             Tooltip(
                               message: PosLocalization.tr(
-                                  'About Developer & Support (Webdeventh)',
+                                  'About Developer & Support (Webpixels)',
                                   settings: widget.settings),
                               child: InkWell(
                                 onTap: () => AboutDeveloperDialog.show(context,

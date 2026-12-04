@@ -490,7 +490,7 @@ class _LicenseManagementTabState extends State<LicenseManagementTab>
                       ),
                       const SizedBox(height: 10),
                       Text(
-                        'Webdeventh Software Solutions (Engr. Muhammad Rafiq)\n'
+                        'Webpixels Software Solutions (Engr. Muhammad Rafiq)\n'
                         'Website: https://webpixels.net  •  Phone / WhatsApp: +92 313 8437438  •  WhatsApp Only: +92 320 1166949  •  Email: webdeventh@gmail.com',
                         style: TextStyle(
                           fontSize: 12,

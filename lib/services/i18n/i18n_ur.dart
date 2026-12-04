@@ -61,7 +61,7 @@ const Map<String, String> i18nExtraUr = {
   'API Key / Username': 'API Key / صارف نام',
   'API Secret / Password': 'API Secret / پاس ورڈ',
   'Abnormal (Theft, Accident)': 'Abnormal (Theft, Accident)',
-  'About Developer & Support (Webdeventh)': 'About ڈویلپر & سپورٹ (Webdeventh)',
+  'About Developer & Support (Webpixels)': 'About ڈویلپر & سپورٹ (Webpixels)',
   'About Smart POS & Developer Support': 'اسمارٹ پی او ایس اور ڈویلپر سپورٹ',
   'Absent / Unpaid': 'Absent / غیر ادا شدہ',
   'Accent Color:': 'Accent رنگ:',
@@ -1719,8 +1719,8 @@ const Map<String, String> i18nExtraUr = {
   '{title} Disabled': '{title} بند',
   '{title} Locked': '{title} مقفل',
   '{type} • {server}': '{type} • {server}',
-  '© 2026 Webdeventh. All Rights Reserved.':
-      '© 2026 Webdeventh۔ جملہ حقوق محفوظ ہیں۔',
+  '© 2026 Webpixels. All Rights Reserved.':
+      '© 2026 Webpixels۔ جملہ حقوق محفوظ ہیں۔',
   '• All ending balances will be locked and carried forward as opening balances for the new fiscal year.\\n• A permanent audit certificate will be recorded in the system database.':
       '• تمام اختتامی بیلنس لاک کر کے نئے مالی سال کے اوپننگ بیلنس کے طور پر آگے منتقل کر دیے جائیں گے۔\\n• سسٹم ڈیٹا بیس میں مستقل آڈٹ سرٹیفکیٹ محفوظ ہو جائے گا۔',
   '● LIVE LEDGER AUDIT': '● لائیو کھاتہ آڈٹ',

@@ -8,7 +8,7 @@ import '../services/qulop_service.dart';
 import 'system_logs_dialog.dart';
 
 /// Professional "About Developer & Software Support" modal dialog.
-/// Displays official company details for Webdeventh Software Solutions,
+/// Displays official company details for Webpixels Software Solutions,
 /// website, mobile, email, WhatsApp direct launch, and diagnostic info.
 class AboutDeveloperDialog extends StatefulWidget {
   final BusinessSettings? settings;
@@ -32,8 +32,8 @@ class _AboutDeveloperDialogState extends State<AboutDeveloperDialog> {
   final String _licenseTier = 'Enterprise Lifetime';
   bool _copied = false;
 
-  static const String companyName = 'Webdeventh Software Solutions';
-  static const String developerName = 'Engr. Muhammad Rafiq (Webdeventh)';
+  static const String companyName = 'Webpixels Software Solutions';
+  static const String developerName = 'Engr. Muhammad Rafiq (Webpixels)';
   static const String websiteUrl = 'https://webpixels.net';
   static const String phoneDisplay = '+92 313 8437438';
   static const String whatsappOnlyDisplay = '+92 320 1166949';
@@ -649,7 +649,7 @@ class _AboutDeveloperDialogState extends State<AboutDeveloperDialog> {
                       Expanded(
                         child: Text(
                           PosLocalization.tr(
-                              '© 2026 Webdeventh. All Rights Reserved.',
+                              '© 2026 Webpixels. All Rights Reserved.',
                               settings: widget.settings),
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
