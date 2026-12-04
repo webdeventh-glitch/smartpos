@@ -17,6 +17,7 @@ import '../../services/local_api_service.dart';
 import '../../services/theme_service.dart';
 import '../../services/pos_sound_service.dart';
 import '../../services/pos_voice_search_service.dart';
+import '../../utils/input_validators.dart';
 import '../../widgets/smart_menu_dropdown.dart';
 import 'quick_customer_dialog.dart';
 import 'customer_search_dialog.dart';
@@ -157,7 +158,10 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
   // Searchable Dropdown Overlays (Customer & Product)
   final LayerLink _customerDropdownLink = LayerLink();
   final GlobalKey _customerBoxKey = GlobalKey();
+  final FocusNode _customerSearchFocusNode = FocusNode();
   OverlayEntry? _customerDropdownOverlay;
+  String _customerSearchQuery = '';
+  int _customerHighlightIndex = 0;
   final LayerLink _productDropdownLink = LayerLink();
   final GlobalKey _productBoxKey = GlobalKey();
   OverlayEntry? _productDropdownOverlay;
@@ -222,6 +226,7 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
         ref
             .read(cartProvider.notifier)
             .setBonusSystemEnabled(widget.settings.enableBonusSystem);
+        _refocusBarcodeIfEnabled();
       }
     });
     _catalogScrollController.addListener(_onCatalogScroll);
@@ -278,6 +283,7 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
     _cartScrollController.dispose();
     _searchController.dispose();
     _searchFocusNode.dispose();
+    _customerSearchFocusNode.dispose();
     _customWalkInNameCtrl.dispose();
     _customWalkInPhoneCtrl.dispose();
     _customWalkInAddressCtrl.dispose();
@@ -339,6 +345,12 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
         oldWidget.settings.serverHost != widget.settings.serverHost ||
         oldWidget.settings.serverPort != widget.settings.serverPort) {
       unawaited(LanRealtimeService.instance.configure(widget.settings));
+    }
+    if (oldWidget.settings.keyboardShortcutsJson !=
+        widget.settings.keyboardShortcutsJson) {
+      _shortcutsJson = widget.settings.keyboardShortcutsJson;
+      _shortcutBindings =
+          KeyboardShortcutsService.resolveBindings(_shortcutsJson);
     }
   }
 
@@ -631,22 +643,50 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
       includeTotalCount: false,
     );
     if (!mounted || !db.db.isOpen || token != _catalogQueryToken) return;
+    final locId = _selectedLocationId;
+    final pageIds = page.items.map((p) => p.id).whereType<int>().toList();
+    final batchStocks = pageIds.isEmpty
+        ? const <int, double>{}
+        : await db.getProductsStockAtLocationBatch(pageIds, locId);
+    if (!mounted || !db.db.isOpen || token != _catalogQueryToken) return;
+    final batchLists = pageIds.isEmpty
+        ? const <int, List<ProductSerialBatch>>{}
+        : await db.getActiveBatchesAtLocationBatch(pageIds, locId);
+    if (!mounted || !db.db.isOpen || token != _catalogQueryToken) return;
+    final sameLoc = _locationStocksCacheLocationId == locId;
+    final nextStocks =
+        sameLoc ? Map<int, double>.from(_locationStocks) : <int, double>{};
+    final nextPrices = sameLoc
+        ? Map<int, double>.from(_locationSellingPrices)
+        : <int, double>{};
+    final nextBatches = sameLoc
+        ? Map<int, List<ProductSerialBatch>>.from(_locationActiveBatches)
+        : <int, List<ProductSerialBatch>>{};
+    for (final p in page.items) {
+      final id = p.id;
+      if (id == null) continue;
+      nextStocks[id] = batchStocks[id] ?? p.stockQuantity;
+      final active = batchLists[id] ?? const <ProductSerialBatch>[];
+      nextBatches[id] = active;
+      final pricedBatch = active.where((b) => b.sellingPrice > 0).firstOrNull;
+      if (pricedBatch != null) {
+        nextPrices[id] = pricedBatch.sellingPrice;
+      } else {
+        nextPrices.remove(id);
+      }
+    }
     setState(() {
       _products = page.items;
-      _locationStocks = {
-        for (final p in page.items)
-          if (p.id != null)
-            p.id!: _selectedLocationId > 1 ? 0.0 : p.stockQuantity,
-      };
-      _locationStocksCacheLocationId = null;
-      _locationActiveBatches = {};
+      _locationStocks = nextStocks;
+      _locationSellingPrices = nextPrices;
+      _locationActiveBatches = nextBatches;
+      _locationStocksCacheLocationId = locId;
       _catalogCursorName = page.nextCursorSortValue;
       _catalogCursorId = page.nextCursorId;
       _catalogHasMore = page.hasMore;
       _loadingMoreCatalog = false;
       _loadingCatalog = false;
     });
-    await _loadLocationStocks(page.items);
     if (!mounted) return;
     if (_catalogScrollController.hasClients &&
         _catalogScrollController.position.pixels > 0) {
@@ -1919,6 +1959,42 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
     _closeCustomerDropdown();
   }
 
+  Widget _buildDismissActions({required Widget child}) {
+    return Actions(
+      actions: <Type, Action<Intent>>{
+        DismissIntent: CallbackAction<DismissIntent>(
+          onInvoke: (_) {
+            _focusProductSearchField();
+            return null;
+          },
+        ),
+      },
+      child: child,
+    );
+  }
+
+  void _focusProductSearchField({bool selectAll = false}) {
+    _dismissActiveOverlays();
+    if (!mounted) return;
+    _searchFocusNode.requestFocus();
+    if (selectAll && _searchController.text.isNotEmpty) {
+      _searchController.selection = TextSelection(
+        baseOffset: 0,
+        extentOffset: _searchController.text.length,
+      );
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _searchFocusNode.requestFocus();
+      if (selectAll && _searchController.text.isNotEmpty) {
+        _searchController.selection = TextSelection(
+          baseOffset: 0,
+          extentOffset: _searchController.text.length,
+        );
+      }
+    });
+  }
+
   Future<void> _openQuickCreateCatalogProductDialog({
     String initialQuery = '',
   }) async {
@@ -2375,6 +2451,16 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
       _applyProductFilter(immediate: true);
       _refocusBarcodeIfEnabled();
     } else {
+      final list = _currentSearchDropdownDisplayList();
+      if (qtyMultiplier == 1.0 && list.isNotEmpty) {
+        final idx = _searchHighlightIndex.clamp(0, list.length - 1);
+        final picked = list[idx];
+        await _addToCart(picked);
+        _searchController.clear();
+        _applyProductFilter(immediate: true);
+        _refocusBarcodeIfEnabled();
+        return;
+      }
       _applyProductFilter(immediate: true);
       if (mounted) {
         AppToast.of(context).hideCurrentSnackBar();
@@ -3117,7 +3203,7 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
           _customWalkInNameCtrl.clear();
           _customWalkInPhoneCtrl.clear();
           _customWalkInAddressCtrl.clear();
-          showDialog(
+          showDialog<void>(
             context: context,
             barrierDismissible: false,
             builder: (_) => ReceiptDialog(
@@ -3130,7 +3216,11 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
               customCustomerAddress:
                   walkInAddress.isNotEmpty ? walkInAddress : null,
             ),
-          );
+          ).then((_) {
+            if (mounted) {
+              _focusProductSearchField();
+            }
+          });
         }
       }
     } finally {
@@ -3149,6 +3239,8 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
   }
 
   void _quickCashCheckout() {
+    _dismissActiveOverlays();
+    if (_isSubmittingCheckout) return;
     if (_cart.isEmpty) {
       AppToast.of(context).showSnackBar(
         SnackBar(
@@ -3267,160 +3359,208 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
             Navigator.pop(ctx, tendered);
           }
 
-          return AlertDialog(
-            backgroundColor: cardBg,
-            shape:
-                RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-            title: Row(
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(8),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF16A34A).withValues(alpha: 0.14),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: const Icon(Icons.verified_rounded,
-                      color: Color(0xFF16A34A), size: 22),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        PosLocalization.tr('Confirm Cash Sale',
-                            settings: widget.settings),
-                        style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w800,
-                            color: textPrimary),
-                      ),
-                      Text(
-                        '${_selectedCustomer?.name ?? 'Walk-in Customer'} • ${_cart.length} item(s)',
-                        style: TextStyle(fontSize: 11.5, color: textSecondary),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-            content: SizedBox(
-              width: 390,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
+          void setQuickAmount(double val) {
+            final formatted = val.truncateToDouble() == val
+                ? val.toInt().toString()
+                : val.toStringAsFixed(2);
+            setDlgState(() {
+              tenderedCtrl.text = formatted;
+              tenderedCtrl.selection = TextSelection(
+                baseOffset: 0,
+                extentOffset: formatted.length,
+              );
+              errorMsg = null;
+            });
+          }
+
+          return CallbackShortcuts(
+            bindings: {
+              const SingleActivator(LogicalKeyboardKey.f2): submitConfirm,
+              const SingleActivator(LogicalKeyboardKey.enter): submitConfirm,
+              const SingleActivator(LogicalKeyboardKey.numpadEnter):
+                  submitConfirm,
+              const SingleActivator(LogicalKeyboardKey.escape): () =>
+                  Navigator.pop(ctx),
+            },
+            child: AlertDialog(
+              backgroundColor: cardBg,
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16)),
+              title: Row(
                 children: [
                   Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 14, vertical: 10),
+                    padding: const EdgeInsets.all(8),
                     decoration: BoxDecoration(
-                      color: isDark
-                          ? const Color(0xFF064E3B).withValues(alpha: 0.45)
-                          : const Color(0xFFF0FDF4),
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(
-                        color: isDark
-                            ? const Color(0xFF059669)
-                            : const Color(0xFF86EFAC),
-                      ),
+                      color: const Color(0xFF16A34A).withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(8),
                     ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    child: const Icon(Icons.verified_rounded,
+                        color: Color(0xFF16A34A), size: 22),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('NET PAYABLE',
-                            style: TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w800,
-                                color: isDark
-                                    ? const Color(0xFF6EE7B7)
-                                    : const Color(0xFF166534))),
                         Text(
-                          CurrencyFormatter.exact(total,
-                              currency: '$currency '),
+                          PosLocalization.tr('Confirm Cash Sale',
+                              settings: widget.settings),
                           style: TextStyle(
-                              fontSize: 22,
-                              fontWeight: FontWeight.w900,
-                              color: isDark
-                                  ? Colors.white
-                                  : const Color(0xFF15803D)),
+                              fontSize: 16,
+                              fontWeight: FontWeight.w800,
+                              color: textPrimary),
+                        ),
+                        Text(
+                          '${_selectedCustomer?.name ?? 'Walk-in Customer'} • ${_cart.length} item(s)',
+                          style:
+                              TextStyle(fontSize: 11.5, color: textSecondary),
                         ),
                       ],
                     ),
                   ),
-                  const SizedBox(height: 12),
-                  Text('Cash Received ($currency)',
-                      style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.bold,
-                          color: textSecondary)),
-                  const SizedBox(height: 6),
-                  TextField(
-                    controller: tenderedCtrl,
-                    autofocus: true,
-                    keyboardType:
-                        const TextInputType.numberWithOptions(decimal: true),
-                    style: TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w800,
-                        color: textPrimary),
-                    onChanged: (_) {
-                      setDlgState(() => errorMsg = null);
-                    },
-                    onSubmitted: (_) => submitConfirm(),
-                    decoration: InputDecoration(
-                      errorText: errorMsg,
-                      isDense: true,
-                      filled: true,
-                      fillColor:
-                          isDark ? const Color(0xFF0F172A) : Colors.white,
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(8),
-                        borderSide: BorderSide(color: borderColor),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text('Change Return:',
-                          style: TextStyle(
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w600,
-                              color: textSecondary)),
-                      Text(
-                        CurrencyFormatter.exact(changeDue,
-                            currency: '$currency '),
-                        style: const TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w900,
-                          color: Color(0xFFD97706),
-                        ),
-                      ),
-                    ],
-                  ),
                 ],
               ),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(ctx),
-                child: Text('Cancel [Esc]',
-                    style: TextStyle(color: textSecondary)),
-              ),
-              ElevatedButton.icon(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF16A34A),
-                  foregroundColor: Colors.white,
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+              content: SizedBox(
+                width: 400,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 14, vertical: 10),
+                      decoration: BoxDecoration(
+                        color: isDark
+                            ? const Color(0xFF064E3B).withValues(alpha: 0.45)
+                            : const Color(0xFFF0FDF4),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(
+                          color: isDark
+                              ? const Color(0xFF059669)
+                              : const Color(0xFF86EFAC),
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text('NET PAYABLE',
+                              style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w800,
+                                  color: isDark
+                                      ? const Color(0xFF6EE7B7)
+                                      : const Color(0xFF166534))),
+                          Text(
+                            CurrencyFormatter.exact(total,
+                                currency: '$currency '),
+                            style: TextStyle(
+                                fontSize: 22,
+                                fontWeight: FontWeight.w900,
+                                color: isDark
+                                    ? Colors.white
+                                    : const Color(0xFF15803D)),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Text('Cash Received ($currency)',
+                        style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.bold,
+                            color: textSecondary)),
+                    const SizedBox(height: 6),
+                    TextField(
+                      controller: tenderedCtrl,
+                      autofocus: true,
+                      inputFormatters: InputValidators.decimalFormatters,
+                      keyboardType:
+                          const TextInputType.numberWithOptions(decimal: true),
+                      style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w800,
+                          color: textPrimary),
+                      onChanged: (_) {
+                        setDlgState(() => errorMsg = null);
+                      },
+                      onSubmitted: (_) => submitConfirm(),
+                      decoration: InputDecoration(
+                        errorText: errorMsg,
+                        isDense: true,
+                        filled: true,
+                        fillColor:
+                            isDark ? const Color(0xFF0F172A) : Colors.white,
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(8),
+                          borderSide: BorderSide(color: borderColor),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        ActionChip(
+                          label: const Text('Exact',
+                              style: TextStyle(
+                                  fontSize: 11, fontWeight: FontWeight.bold)),
+                          onPressed: () => setQuickAmount(total),
+                        ),
+                        for (final amt in const [500.0, 1000.0, 2000.0, 5000.0])
+                          if (amt >= total)
+                            ActionChip(
+                              label: Text('$currency ${amt.toInt()}',
+                                  style: const TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w600)),
+                              onPressed: () => setQuickAmount(amt),
+                            ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text('Change Return:',
+                            style: TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w600,
+                                color: textSecondary)),
+                        Text(
+                          CurrencyFormatter.exact(changeDue,
+                              currency: '$currency '),
+                          style: const TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w900,
+                            color: Color(0xFFD97706),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
                 ),
-                onPressed: submitConfirm,
-                icon: const Icon(Icons.check_circle_rounded, size: 18),
-                label: const Text('Confirm & Pay [Enter]'),
               ),
-            ],
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(ctx),
+                  child: Text('Cancel [Esc]',
+                      style: TextStyle(color: textSecondary)),
+                ),
+                ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF16A34A),
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 18, vertical: 10),
+                  ),
+                  onPressed: submitConfirm,
+                  icon: const Icon(Icons.check_circle_rounded, size: 18),
+                  label: const Text('Confirm & Pay [Enter / F2]'),
+                ),
+              ],
+            ),
           );
         },
       ),
@@ -3435,6 +3575,8 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
         changeReturn: change,
         paymentStatus: 'paid',
       );
+    } else if (mounted) {
+      _focusProductSearchField();
     }
   }
 
@@ -4476,189 +4618,194 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
             link: _productDropdownLink,
             showWhenUnlinked: false,
             offset: const Offset(0, 40),
-            child: TapRegion(
-              groupId: _productDropdownTapGroup,
-              onTapOutside: (_) => _closeProductDropdown(),
-              child: Material(
-                elevation: 10,
-                borderRadius: BorderRadius.circular(10),
-                color: bg,
-                child: Container(
-                  constraints: const BoxConstraints(maxHeight: 320),
-                  decoration: BoxDecoration(
-                    color: bg,
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: borderCol),
-                  ),
-                  child: displayList.isEmpty
-                      ? Padding(
-                          padding: const EdgeInsets.all(14),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              Text(
-                                '${PosLocalization.tr('No matching products found', settings: widget.settings)} ("${_searchController.text.trim()}")',
-                                style: TextStyle(
-                                    fontSize: 12.5,
-                                    fontWeight: FontWeight.w600,
-                                    color: textSecondary),
-                              ),
-                              const SizedBox(height: 10),
-                              Wrap(
-                                spacing: 8,
-                                runSpacing: 8,
-                                children: [
-                                  ElevatedButton.icon(
-                                    style: ElevatedButton.styleFrom(
-                                      backgroundColor: const Color(0xFF059669),
-                                      foregroundColor: Colors.white,
-                                      padding: const EdgeInsets.symmetric(
-                                          horizontal: 12, vertical: 8),
-                                    ),
-                                    icon: const Icon(Icons.add_business_rounded,
-                                        size: 16),
-                                    label: Text(
-                                      'Create & Add "${_searchController.text.trim()}" to Products',
-                                      style: const TextStyle(
-                                          fontSize: 12,
-                                          fontWeight: FontWeight.bold),
-                                    ),
-                                    onPressed: () {
-                                      final typed =
-                                          _searchController.text.trim();
-                                      _closeProductDropdown();
-                                      _openQuickCreateCatalogProductDialog(
-                                          initialQuery: typed);
-                                    },
-                                  ),
-                                  OutlinedButton.icon(
-                                    onPressed: () {
-                                      _closeProductDropdown();
-                                      _openCustomProductDialog();
-                                    },
-                                    icon: const Icon(Icons.flash_on_rounded,
-                                        size: 15),
-                                    label: const Text('One-Time Custom Item',
-                                        style: TextStyle(fontSize: 12)),
-                                  ),
-                                ],
-                              ),
-                            ],
-                          ),
-                        )
-                      : ListView.separated(
-                          padding: const EdgeInsets.symmetric(vertical: 6),
-                          shrinkWrap: true,
-                          itemCount: displayList.length,
-                          separatorBuilder: (_, __) => Divider(
-                              height: 1,
-                              color: borderCol.withValues(alpha: 0.4)),
-                          itemBuilder: (_, idx) {
-                            final p = displayList[idx];
-                            final locStock = p.id != null
-                                ? (_locationStocks[p.id!] ??
-                                    (_selectedLocationId > 1
-                                        ? 0.0
-                                        : p.stockQuantity))
-                                : p.stockQuantity;
-                            final displayPrice = p.id != null
-                                ? (_locationSellingPrices[p.id!] ??
-                                    p.sellingPrice)
-                                : p.sellingPrice;
-                            final stockColor = locStock <= 0
-                                ? const Color(0xFFEF4444)
-                                : (locStock <= p.alertQuantity
-                                    ? const Color(0xFFD97706)
-                                    : const Color(0xFF10B981));
-                            final isHighlighted = _searchDropdownArrowUsed &&
-                                idx ==
-                                    _searchHighlightIndex.clamp(
-                                        0, displayList.length - 1);
-                            return InkWell(
-                              onTap: () {
-                                _addToCart(p);
-                                _searchController.clear();
-                                _closeProductDropdown();
-                                _applyProductFilter(immediate: true);
-                                _searchFocusNode.requestFocus();
-                              },
-                              child: Container(
-                                color: isHighlighted
-                                    ? (isDark
-                                        ? const Color(0xFF312E81)
-                                            .withValues(alpha: 0.7)
-                                        : const Color(0xFFEEF2FF))
-                                    : Colors.transparent,
-                                padding: const EdgeInsets.symmetric(
-                                    horizontal: 12, vertical: 9),
-                                child: Row(
+            child: _buildDismissActions(
+              child: TapRegion(
+                groupId: _productDropdownTapGroup,
+                onTapOutside: (_) => _closeProductDropdown(),
+                child: Material(
+                  elevation: 10,
+                  borderRadius: BorderRadius.circular(10),
+                  color: bg,
+                  child: Container(
+                    constraints: const BoxConstraints(maxHeight: 320),
+                    decoration: BoxDecoration(
+                      color: bg,
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: borderCol),
+                    ),
+                    child: displayList.isEmpty
+                        ? Padding(
+                            padding: const EdgeInsets.all(14),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Text(
+                                  '${PosLocalization.tr('No matching products found', settings: widget.settings)} ("${_searchController.text.trim()}")',
+                                  style: TextStyle(
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w600,
+                                      color: textSecondary),
+                                ),
+                                const SizedBox(height: 10),
+                                Wrap(
+                                  spacing: 8,
+                                  runSpacing: 8,
                                   children: [
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            p.name,
-                                            style: TextStyle(
-                                              fontSize: 13,
-                                              fontWeight: FontWeight.w700,
-                                              color: textPrimary,
-                                            ),
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                          ),
-                                          const SizedBox(height: 2),
-                                          Text(
-                                            'SKU: ${p.sku}${p.barcode.isNotEmpty ? ' • ${p.barcode}' : ''}',
-                                            style: TextStyle(
-                                              fontSize: 11,
-                                              color: textSecondary,
-                                            ),
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                          ),
-                                        ],
+                                    ElevatedButton.icon(
+                                      style: ElevatedButton.styleFrom(
+                                        backgroundColor:
+                                            const Color(0xFF059669),
+                                        foregroundColor: Colors.white,
+                                        padding: const EdgeInsets.symmetric(
+                                            horizontal: 12, vertical: 8),
                                       ),
+                                      icon: const Icon(
+                                          Icons.add_business_rounded,
+                                          size: 16),
+                                      label: Text(
+                                        'Create & Add "${_searchController.text.trim()}" to Products',
+                                        style: const TextStyle(
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.bold),
+                                      ),
+                                      onPressed: () {
+                                        final typed =
+                                            _searchController.text.trim();
+                                        _closeProductDropdown();
+                                        _openQuickCreateCatalogProductDialog(
+                                            initialQuery: typed);
+                                      },
                                     ),
-                                    const SizedBox(width: 10),
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(
-                                          horizontal: 7, vertical: 2),
-                                      decoration: BoxDecoration(
-                                        color:
-                                            stockColor.withValues(alpha: 0.12),
-                                        borderRadius: BorderRadius.circular(6),
-                                      ),
-                                      child: Text(
-                                        'Stock: ${locStock % 1 == 0 ? locStock.toInt() : locStock.toStringAsFixed(1)}',
-                                        style: TextStyle(
-                                          fontSize: 11,
-                                          fontWeight: FontWeight.w700,
-                                          color: stockColor,
-                                        ),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 10),
-                                    Text(
-                                      CurrencyFormatter.exact(displayPrice,
-                                          currency:
-                                              '${widget.settings.currencySymbol} '),
-                                      style: TextStyle(
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.w800,
-                                        color: isDark
-                                            ? const Color(0xFF93C5FD)
-                                            : const Color(0xFF4F46E5),
-                                      ),
+                                    OutlinedButton.icon(
+                                      onPressed: () {
+                                        _closeProductDropdown();
+                                        _openCustomProductDialog();
+                                      },
+                                      icon: const Icon(Icons.flash_on_rounded,
+                                          size: 15),
+                                      label: const Text('One-Time Custom Item',
+                                          style: TextStyle(fontSize: 12)),
                                     ),
                                   ],
                                 ),
-                              ),
-                            );
-                          },
-                        ),
+                              ],
+                            ),
+                          )
+                        : ListView.separated(
+                            padding: const EdgeInsets.symmetric(vertical: 6),
+                            shrinkWrap: true,
+                            itemCount: displayList.length,
+                            separatorBuilder: (_, __) => Divider(
+                                height: 1,
+                                color: borderCol.withValues(alpha: 0.4)),
+                            itemBuilder: (_, idx) {
+                              final p = displayList[idx];
+                              final locStock = p.id != null
+                                  ? (_locationStocks[p.id!] ??
+                                      (_selectedLocationId > 1
+                                          ? 0.0
+                                          : p.stockQuantity))
+                                  : p.stockQuantity;
+                              final displayPrice = p.id != null
+                                  ? (_locationSellingPrices[p.id!] ??
+                                      p.sellingPrice)
+                                  : p.sellingPrice;
+                              final stockColor = locStock <= 0
+                                  ? const Color(0xFFEF4444)
+                                  : (locStock <= p.alertQuantity
+                                      ? const Color(0xFFD97706)
+                                      : const Color(0xFF10B981));
+                              final isHighlighted = _searchDropdownArrowUsed &&
+                                  idx ==
+                                      _searchHighlightIndex.clamp(
+                                          0, displayList.length - 1);
+                              return InkWell(
+                                onTap: () {
+                                  _addToCart(p);
+                                  _searchController.clear();
+                                  _closeProductDropdown();
+                                  _applyProductFilter(immediate: true);
+                                  _searchFocusNode.requestFocus();
+                                },
+                                child: Container(
+                                  color: isHighlighted
+                                      ? (isDark
+                                          ? const Color(0xFF312E81)
+                                              .withValues(alpha: 0.7)
+                                          : const Color(0xFFEEF2FF))
+                                      : Colors.transparent,
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 12, vertical: 9),
+                                  child: Row(
+                                    children: [
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              p.name,
+                                              style: TextStyle(
+                                                fontSize: 13,
+                                                fontWeight: FontWeight.w700,
+                                                color: textPrimary,
+                                              ),
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                            ),
+                                            const SizedBox(height: 2),
+                                            Text(
+                                              'SKU: ${p.sku}${p.barcode.isNotEmpty ? ' • ${p.barcode}' : ''}',
+                                              style: TextStyle(
+                                                fontSize: 11,
+                                                color: textSecondary,
+                                              ),
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                      const SizedBox(width: 10),
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                            horizontal: 7, vertical: 2),
+                                        decoration: BoxDecoration(
+                                          color: stockColor.withValues(
+                                              alpha: 0.12),
+                                          borderRadius:
+                                              BorderRadius.circular(6),
+                                        ),
+                                        child: Text(
+                                          'Stock: ${locStock % 1 == 0 ? locStock.toInt() : locStock.toStringAsFixed(1)}',
+                                          style: TextStyle(
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.w700,
+                                            color: stockColor,
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 10),
+                                      Text(
+                                        CurrencyFormatter.exact(displayPrice,
+                                            currency:
+                                                '${widget.settings.currencySymbol} '),
+                                        style: TextStyle(
+                                          fontSize: 13,
+                                          fontWeight: FontWeight.w800,
+                                          color: isDark
+                                              ? const Color(0xFF93C5FD)
+                                              : const Color(0xFF4F46E5),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                  ),
                 ),
               ),
             ),
@@ -4670,16 +4817,39 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
     Overlay.of(context).insert(_productDropdownOverlay!);
   }
 
-  void _openCustomerSearchModal() {
+  List<Contact> _currentFilteredCustomers() {
+    final q = _customerSearchQuery.trim().toLowerCase();
+    return _customers.where((c) {
+      if (q.isEmpty) return true;
+      return c.name.toLowerCase().contains(q) ||
+          c.phone.toLowerCase().contains(q);
+    }).toList();
+  }
+
+  void _openCustomerSearchModal({bool forceFocusSearch = false}) {
     if (_customerDropdownOverlay != null) {
+      if (forceFocusSearch) {
+        _customerSearchFocusNode.requestFocus();
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && _customerDropdownOverlay != null) {
+            _customerSearchFocusNode.requestFocus();
+          }
+        });
+        return;
+      }
       _closeCustomerDropdown();
+      return;
+    }
+    _closeProductDropdown();
+    final route = ModalRoute.of(context);
+    if (route != null && !route.isCurrent) {
       return;
     }
 
     final boxContext = _customerBoxKey.currentContext;
     final box = boxContext?.findRenderObject() as RenderBox?;
     if (box == null) {
-      showDialog(
+      showDialog<void>(
         context: context,
         builder: (_) => CustomerSearchDialog(
           customers: _customers,
@@ -4687,13 +4857,16 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
           currencySymbol: widget.settings.currencySymbol,
           onCustomerSelected: (c) => _selectCustomer(c, showBanner: true),
         ),
-      );
+      ).then((_) {
+        if (mounted) _focusProductSearchField();
+      });
       return;
     }
 
     final rawWidth = box.size.width;
     final width = rawWidth < 320.0 ? 320.0 : rawWidth;
-    String searchQuery = '';
+    _customerSearchQuery = '';
+    _customerHighlightIndex = 0;
 
     _customerDropdownOverlay = OverlayEntry(
       builder: (overlayCtx) {
@@ -4711,176 +4884,207 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
             link: _customerDropdownLink,
             showWhenUnlinked: false,
             offset: const Offset(0, 42),
-            child: TapRegion(
-              groupId: _customerDropdownTapGroup,
-              onTapOutside: (_) => _closeCustomerDropdown(),
-              child: StatefulBuilder(
-                builder: (ctx, setDropState) {
-                  final q = searchQuery.trim().toLowerCase();
-                  final filtered = _customers.where((c) {
-                    if (q.isEmpty) return true;
-                    return c.name.toLowerCase().contains(q) ||
-                        c.phone.toLowerCase().contains(q);
-                  }).toList();
+            child: _buildDismissActions(
+              child: TapRegion(
+                groupId: _customerDropdownTapGroup,
+                onTapOutside: (_) => _closeCustomerDropdown(),
+                child: StatefulBuilder(
+                  builder: (ctx, setDropState) {
+                    final filtered = _currentFilteredCustomers();
 
-                  return Material(
-                    elevation: 10,
-                    borderRadius: BorderRadius.circular(10),
-                    color: bg,
-                    child: Container(
-                      constraints: const BoxConstraints(maxHeight: 340),
-                      decoration: BoxDecoration(
-                        color: bg,
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(color: borderCol),
-                      ),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Padding(
-                            padding: const EdgeInsets.all(8),
-                            child: TextField(
-                              autofocus: true,
-                              style:
-                                  TextStyle(fontSize: 13, color: textPrimary),
-                              decoration: InputDecoration(
-                                hintText: PosLocalization.tr(
-                                    'Search customer by name or phone...',
-                                    settings: widget.settings),
-                                hintStyle: TextStyle(
-                                    fontSize: 12, color: textSecondary),
-                                prefixIcon: Icon(Icons.search,
-                                    size: 17, color: textSecondary),
-                                isDense: true,
-                                contentPadding: const EdgeInsets.symmetric(
-                                    horizontal: 10, vertical: 9),
-                                filled: true,
-                                fillColor: isDark
-                                    ? const Color(0xFF0F172A)
-                                    : const Color(0xFFF8FAFC),
-                                border: OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(8),
-                                  borderSide: BorderSide(color: borderCol),
-                                ),
-                              ),
-                              onChanged: (v) =>
-                                  setDropState(() => searchQuery = v),
-                              onSubmitted: (_) {
-                                if (filtered.isNotEmpty) {
-                                  _selectCustomer(filtered.first,
-                                      showBanner: true);
-                                  _closeCustomerDropdown();
-                                  _refocusBarcodeIfEnabled();
-                                }
-                              },
-                            ),
-                          ),
-                          Divider(
-                              height: 1,
-                              color: borderCol.withValues(alpha: 0.5)),
-                          Flexible(
-                            child: filtered.isEmpty
-                                ? Padding(
-                                    padding: const EdgeInsets.all(16),
-                                    child: Text(
-                                      PosLocalization.tr('No customers found',
-                                          settings: widget.settings),
-                                      style: TextStyle(
-                                          fontSize: 12.5, color: textSecondary),
+                    return Material(
+                      elevation: 10,
+                      borderRadius: BorderRadius.circular(10),
+                      color: bg,
+                      child: Container(
+                        constraints: const BoxConstraints(maxHeight: 340),
+                        decoration: BoxDecoration(
+                          color: bg,
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: borderCol),
+                        ),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Padding(
+                              padding: const EdgeInsets.all(8),
+                              child: TextField(
+                                focusNode: _customerSearchFocusNode,
+                                autofocus: true,
+                                style:
+                                    TextStyle(fontSize: 13, color: textPrimary),
+                                decoration: InputDecoration(
+                                  hintText: PosLocalization.tr(
+                                      'Search customer by name or phone...',
+                                      settings: widget.settings),
+                                  hintStyle: TextStyle(
+                                      fontSize: 12, color: textSecondary),
+                                  prefixIcon: Icon(Icons.search,
+                                      size: 17, color: textSecondary),
+                                  suffixIcon: Container(
+                                    margin: const EdgeInsets.all(5),
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 5, vertical: 2),
+                                    decoration: BoxDecoration(
+                                      color: borderCol.withValues(alpha: 0.35),
+                                      borderRadius: BorderRadius.circular(4),
                                     ),
-                                  )
-                                : ListView.separated(
-                                    padding:
-                                        const EdgeInsets.symmetric(vertical: 4),
-                                    shrinkWrap: true,
-                                    itemCount: filtered.length,
-                                    separatorBuilder: (_, __) => Divider(
-                                        height: 1,
-                                        color:
-                                            borderCol.withValues(alpha: 0.35)),
-                                    itemBuilder: (_, i) {
-                                      final c = filtered[i];
-                                      final isSel =
-                                          _selectedCustomer?.id == c.id;
-                                      return InkWell(
-                                        onTap: () {
-                                          _selectCustomer(c, showBanner: true);
-                                          _closeCustomerDropdown();
-                                        },
-                                        child: Container(
-                                          color: isSel
-                                              ? const Color(0xFF4F46E5)
-                                                  .withValues(alpha: 0.08)
-                                              : null,
-                                          padding: const EdgeInsets.symmetric(
-                                              horizontal: 12, vertical: 9),
-                                          child: Row(
-                                            children: [
-                                              Icon(
-                                                isSel
-                                                    ? Icons.check_circle_rounded
-                                                    : Icons
-                                                        .person_outline_rounded,
-                                                size: 17,
-                                                color: isSel
+                                    child: Text(
+                                      'Esc',
+                                      style: TextStyle(
+                                        fontSize: 9.5,
+                                        fontWeight: FontWeight.w700,
+                                        color: textSecondary,
+                                      ),
+                                    ),
+                                  ),
+                                  isDense: true,
+                                  contentPadding: const EdgeInsets.symmetric(
+                                      horizontal: 10, vertical: 9),
+                                  filled: true,
+                                  fillColor: isDark
+                                      ? const Color(0xFF0F172A)
+                                      : const Color(0xFFF8FAFC),
+                                  border: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(8),
+                                    borderSide: BorderSide(color: borderCol),
+                                  ),
+                                ),
+                                onChanged: (v) => setDropState(() {
+                                  _customerSearchQuery = v;
+                                  _customerHighlightIndex = 0;
+                                }),
+                                onSubmitted: (_) {
+                                  if (filtered.isNotEmpty) {
+                                    final idx = _customerHighlightIndex.clamp(
+                                        0, filtered.length - 1);
+                                    _selectCustomer(filtered[idx],
+                                        showBanner: true);
+                                    _focusProductSearchField();
+                                  }
+                                },
+                              ),
+                            ),
+                            Divider(
+                                height: 1,
+                                color: borderCol.withValues(alpha: 0.5)),
+                            Flexible(
+                              child: filtered.isEmpty
+                                  ? Padding(
+                                      padding: const EdgeInsets.all(16),
+                                      child: Text(
+                                        PosLocalization.tr('No customers found',
+                                            settings: widget.settings),
+                                        style: TextStyle(
+                                            fontSize: 12.5,
+                                            color: textSecondary),
+                                      ),
+                                    )
+                                  : ListView.separated(
+                                      padding: const EdgeInsets.symmetric(
+                                          vertical: 4),
+                                      shrinkWrap: true,
+                                      itemCount: filtered.length,
+                                      separatorBuilder: (_, __) => Divider(
+                                          height: 1,
+                                          color: borderCol.withValues(
+                                              alpha: 0.35)),
+                                      itemBuilder: (_, i) {
+                                        final c = filtered[i];
+                                        final isSel =
+                                            _selectedCustomer?.id == c.id;
+                                        final isHighlighted = i ==
+                                            _customerHighlightIndex.clamp(
+                                                0, filtered.length - 1);
+                                        return InkWell(
+                                          onTap: () {
+                                            _selectCustomer(c,
+                                                showBanner: true);
+                                            _focusProductSearchField();
+                                          },
+                                          child: Container(
+                                            color: isHighlighted
+                                                ? (isDark
+                                                    ? const Color(0xFF312E81)
+                                                        .withValues(alpha: 0.7)
+                                                    : const Color(0xFFEEF2FF))
+                                                : (isSel
                                                     ? const Color(0xFF4F46E5)
-                                                    : textSecondary,
-                                              ),
-                                              const SizedBox(width: 10),
-                                              Expanded(
-                                                child: Column(
-                                                  crossAxisAlignment:
-                                                      CrossAxisAlignment.start,
-                                                  children: [
-                                                    Text(
-                                                      c.name,
-                                                      style: TextStyle(
-                                                        fontSize: 13,
-                                                        fontWeight: isSel
-                                                            ? FontWeight.w800
-                                                            : FontWeight.w600,
-                                                        color: textPrimary,
-                                                      ),
-                                                    ),
-                                                    if (c.phone.isNotEmpty)
-                                                      Text(
-                                                        c.phone,
-                                                        style: TextStyle(
-                                                            fontSize: 11,
-                                                            color:
-                                                                textSecondary),
-                                                      ),
-                                                  ],
+                                                        .withValues(alpha: 0.08)
+                                                    : null),
+                                            padding: const EdgeInsets.symmetric(
+                                                horizontal: 12, vertical: 9),
+                                            child: Row(
+                                              children: [
+                                                Icon(
+                                                  isSel
+                                                      ? Icons
+                                                          .check_circle_rounded
+                                                      : Icons
+                                                          .person_outline_rounded,
+                                                  size: 17,
+                                                  color: isSel
+                                                      ? const Color(0xFF4F46E5)
+                                                      : textSecondary,
                                                 ),
-                                              ),
-                                              if (c.balance != 0)
-                                                Text(
-                                                  CurrencyFormatter.exact(
-                                                      c.balance,
-                                                      currency:
-                                                          '${widget.settings.currencySymbol} '),
-                                                  style: TextStyle(
-                                                    fontSize: 12,
-                                                    fontWeight: FontWeight.bold,
-                                                    color: c.balance > 0
-                                                        ? const Color(
-                                                            0xFFDC2626)
-                                                        : const Color(
-                                                            0xFF10B981),
+                                                const SizedBox(width: 10),
+                                                Expanded(
+                                                  child: Column(
+                                                    crossAxisAlignment:
+                                                        CrossAxisAlignment
+                                                            .start,
+                                                    children: [
+                                                      Text(
+                                                        c.name,
+                                                        style: TextStyle(
+                                                          fontSize: 13,
+                                                          fontWeight: isSel
+                                                              ? FontWeight.w800
+                                                              : FontWeight.w600,
+                                                          color: textPrimary,
+                                                        ),
+                                                      ),
+                                                      if (c.phone.isNotEmpty)
+                                                        Text(
+                                                          c.phone,
+                                                          style: TextStyle(
+                                                              fontSize: 11,
+                                                              color:
+                                                                  textSecondary),
+                                                        ),
+                                                    ],
                                                   ),
                                                 ),
-                                            ],
+                                                if (c.balance != 0)
+                                                  Text(
+                                                    CurrencyFormatter.exact(
+                                                        c.balance,
+                                                        currency:
+                                                            '${widget.settings.currencySymbol} '),
+                                                    style: TextStyle(
+                                                      fontSize: 12,
+                                                      fontWeight:
+                                                          FontWeight.bold,
+                                                      color: c.balance > 0
+                                                          ? const Color(
+                                                              0xFFDC2626)
+                                                          : const Color(
+                                                              0xFF10B981),
+                                                    ),
+                                                  ),
+                                              ],
+                                            ),
                                           ),
-                                        ),
-                                      );
-                                    },
-                                  ),
-                          ),
-                        ],
+                                        );
+                                      },
+                                    ),
+                            ),
+                          ],
+                        ),
                       ),
-                    ),
-                  );
-                },
+                    );
+                  },
+                ),
               ),
             ),
           ),
@@ -4889,6 +5093,11 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
     );
 
     Overlay.of(context).insert(_customerDropdownOverlay!);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _customerDropdownOverlay != null) {
+        _customerSearchFocusNode.requestFocus();
+      }
+    });
   }
 
   void _resetToWalkInCustomer() {
@@ -5021,7 +5230,7 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
       case 'quickCash':
         return _quickCashCheckout;
       case 'customerSearch':
-        return _openCustomerSearchModal;
+        return () => _openCustomerSearchModal(forceFocusSearch: true);
       case 'suspendSale':
         return _suspendSale;
       case 'toggleView':
@@ -5075,18 +5284,24 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
 
     final key = event.logicalKey;
     final ctrl = HardwareKeyboard.instance.isControlPressed;
+    final alt = HardwareKeyboard.instance.isAltPressed;
+    final shift = HardwareKeyboard.instance.isShiftPressed;
 
-    // Ctrl+F -> focus Product Search
-    if (key == LogicalKeyboardKey.keyF && ctrl) {
-      _closeCustomerDropdown();
-      _searchFocusNode.requestFocus();
+    // Esc -> close active dropdowns and ALWAYS focus Product Search field
+    if (key == LogicalKeyboardKey.escape && !ctrl && !alt) {
+      _focusProductSearchField();
       return true;
     }
 
-    // Ctrl+K -> Live Customer Search (alongside F3)
+    // Ctrl+F -> focus Product Search
+    if (key == LogicalKeyboardKey.keyF && ctrl) {
+      _focusProductSearchField(selectAll: true);
+      return true;
+    }
+
+    // Ctrl+K -> Live Customer Search & focus input (alongside F3)
     if (key == LogicalKeyboardKey.keyK && ctrl) {
-      _closeProductDropdown();
-      _openCustomerSearchModal();
+      _openCustomerSearchModal(forceFocusSearch: true);
       return true;
     }
 
@@ -5106,6 +5321,45 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
         widget.settings.enableVoiceSearch) {
       _startVoiceSearch();
       return true;
+    }
+
+    // Customer Search Dropdown Keyboard Navigation (ArrowUp / ArrowDown)
+    if (_customerDropdownOverlay != null && !ctrl && !alt) {
+      final filtered = _currentFilteredCustomers();
+      if (filtered.isNotEmpty) {
+        if (key == LogicalKeyboardKey.arrowDown) {
+          _customerHighlightIndex =
+              (_customerHighlightIndex + 1).clamp(0, filtered.length - 1);
+          _customerDropdownOverlay?.markNeedsBuild();
+          return true;
+        }
+        if (key == LogicalKeyboardKey.arrowUp) {
+          _customerHighlightIndex =
+              (_customerHighlightIndex - 1).clamp(0, filtered.length - 1);
+          _customerDropdownOverlay?.markNeedsBuild();
+          return true;
+        }
+      }
+    }
+
+    // Direct function key dispatch (F1-F12) resilient to stuck Windows lock/meta flags
+    if (!ctrl && !alt && !shift) {
+      for (final spec in KeyboardShortcutsService.actions) {
+        if (spec.isGlobalOrForm) continue;
+        final assignedKey = _shortcutBindings[spec.id] ?? spec.defaultKeyLabel;
+        final mappedKey =
+            KeyboardShortcutsService.parseFunctionKey(assignedKey);
+        if (mappedKey != null && key == mappedKey) {
+          _callbackForShortcutAction(spec.id)();
+          return true;
+        }
+      }
+      // Fallback: ensure F2 always triggers Quick Cash even if custom JSON omitted/mismatched
+      if (key == LogicalKeyboardKey.f2 &&
+          (_shortcutBindings['quickCash'] ?? 'F2').toUpperCase() == 'F2') {
+        _quickCashCheckout();
+        return true;
+      }
     }
 
     // Product Search Dropdown Keyboard Navigation (ArrowUp / ArrowDown)
@@ -5517,214 +5771,216 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
     final textSecondary =
         isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B);
 
-    return Focus(
-      autofocus: true,
-      child: Scaffold(
-        backgroundColor: screenBg,
-        body: Column(
-          children: [
-            // ================= TOP POS BAR =================
-            PosTopBar(
-              settings: widget.settings,
-              locations: _locations,
-              selectedLocationId: _selectedLocationId,
-              onLocationChanged: _changeSelectedLocation,
-              nowTime: nowTime,
-              isFullscreen: _isFullscreen,
-              onToggleFullscreen: () =>
-                  setState(() => _isFullscreen = !_isFullscreen),
-              diningMode: _diningMode,
-              selectedTable: _selectedTable,
-              parkedCount: _parkedCount,
-              grandTotal: _grandTotal,
-              cartItemCount: cartState.items.length,
-              productCount: _products.length,
-              showProductPanel: _showProductPanel,
-              isGridView: _isGridView,
-              lanWsConnected: _lanWsConnected,
-              isTabletCompact: isTabletCompact,
-              mobileTabIndex: _mobileTabIndex,
-              onMobileTabChanged: (idx) =>
-                  setState(() => _mobileTabIndex = idx),
-              onBackToDashboard: widget.onBackToDashboard,
-              onLoadInitialData: _loadInitialData,
-              onOpenDiningTablePicker: _openDiningTablePickerDialog,
-              onOpenKotDialog: _openKotDialog,
-              onShowNarcoticRegister: _showNarcoticRegisterDialog,
-              onOpenImeiModal: _openImeiModal,
-              onOpenPriceCheck: _openPriceCheckDialog,
-              onOpenCustomerFacingDisplay: _openCustomerFacingDisplay,
-              onOpenCashDrawer: _openCashDrawer,
-              onToggleProductLayout: _toggleProductLayout,
-              onToggleProductPanelVisibility: _toggleProductPanelVisibility,
-              onOpenParkedSales: _openParkedSales,
-              onClearCart: _clearCart,
-              onOpenRecentTransactions: _openRecentTransactionsModal,
-              onShowShortcuts: _showShortcutsDialog,
-              isDark: isDark,
-              cardBg: cardBg,
-              borderColor: borderColor,
-              textPrimary: textPrimary,
-              textSecondary: textSecondary,
-              currency: currency,
-            ),
+    return _buildDismissActions(
+      child: Focus(
+        child: Scaffold(
+          backgroundColor: screenBg,
+          body: Column(
+            children: [
+              // ================= TOP POS BAR =================
+              PosTopBar(
+                settings: widget.settings,
+                locations: _locations,
+                selectedLocationId: _selectedLocationId,
+                onLocationChanged: _changeSelectedLocation,
+                nowTime: nowTime,
+                isFullscreen: _isFullscreen,
+                onToggleFullscreen: () =>
+                    setState(() => _isFullscreen = !_isFullscreen),
+                diningMode: _diningMode,
+                selectedTable: _selectedTable,
+                parkedCount: _parkedCount,
+                grandTotal: _grandTotal,
+                cartItemCount: cartState.items.length,
+                productCount: _products.length,
+                showProductPanel: _showProductPanel,
+                isGridView: _isGridView,
+                lanWsConnected: _lanWsConnected,
+                isTabletCompact: isTabletCompact,
+                mobileTabIndex: _mobileTabIndex,
+                onMobileTabChanged: (idx) =>
+                    setState(() => _mobileTabIndex = idx),
+                onBackToDashboard: widget.onBackToDashboard,
+                onLoadInitialData: _loadInitialData,
+                onOpenDiningTablePicker: _openDiningTablePickerDialog,
+                onOpenKotDialog: _openKotDialog,
+                onShowNarcoticRegister: _showNarcoticRegisterDialog,
+                onOpenImeiModal: _openImeiModal,
+                onOpenPriceCheck: _openPriceCheckDialog,
+                onOpenCustomerFacingDisplay: _openCustomerFacingDisplay,
+                onOpenCashDrawer: _openCashDrawer,
+                onToggleProductLayout: _toggleProductLayout,
+                onToggleProductPanelVisibility: _toggleProductPanelVisibility,
+                onOpenParkedSales: _openParkedSales,
+                onClearCart: _clearCart,
+                onOpenRecentTransactions: _openRecentTransactionsModal,
+                onShowShortcuts: _showShortcutsDialog,
+                isDark: isDark,
+                cardBg: cardBg,
+                borderColor: borderColor,
+                textPrimary: textPrimary,
+                textSecondary: textSecondary,
+                currency: currency,
+              ),
 
-            // ================= MAIN TERMINAL SPLIT LAYOUT =================
-            Expanded(
-              child: Row(
-                children: [
-                  // ================= LEFT: ORDER CART & CHECKOUT =================
-                  if (!isTabletCompact || _mobileTabIndex == 0)
-                    Expanded(
-                      flex: isTabletCompact ? 1 : (_showProductPanel ? 7 : 1),
-                      child: PosCartPane(
-                        settings: widget.settings,
-                        commissionAgents: _commissionAgents,
-                        selectedCommissionAgent: _selectedCommissionAgent,
-                        onCommissionAgentChanged: (val) =>
-                            setState(() => _selectedCommissionAgent = val),
-                        appliedPromoRuleName: _appliedPromoRuleName,
-                        customerBoxKey: _customerBoxKey,
-                        customerDropdownLink: _customerDropdownLink,
-                        customerDropdownTapGroup: _customerDropdownTapGroup,
-                        selectedCustomer: _selectedCustomer,
-                        customWalkInNameCtrl: _customWalkInNameCtrl,
-                        isWholesaleMode: _isWholesaleMode,
-                        onToggleWholesaleMode: _toggleWholesaleMode,
-                        onOpenCustomProductDialog: _openCustomProductDialog,
-                        onOpenCustomerSearchModal: _openCustomerSearchModal,
-                        onResetToWalkInCustomer: _resetToWalkInCustomer,
-                        onShowPromptWalkInNameDialog:
-                            _showPromptWalkInNameDialog,
-                        onOpenQuickCustomerModal: _openQuickCustomerModal,
-                        onReceiveCustomerDuePayment: _receiveCustomerDuePayment,
-                        barcodeSearchRow: _buildBarcodeSearchRow(
+              // ================= MAIN TERMINAL SPLIT LAYOUT =================
+              Expanded(
+                child: Row(
+                  children: [
+                    // ================= LEFT: ORDER CART & CHECKOUT =================
+                    if (!isTabletCompact || _mobileTabIndex == 0)
+                      Expanded(
+                        flex: isTabletCompact ? 1 : (_showProductPanel ? 7 : 1),
+                        child: PosCartPane(
+                          settings: widget.settings,
+                          commissionAgents: _commissionAgents,
+                          selectedCommissionAgent: _selectedCommissionAgent,
+                          onCommissionAgentChanged: (val) =>
+                              setState(() => _selectedCommissionAgent = val),
+                          appliedPromoRuleName: _appliedPromoRuleName,
+                          customerBoxKey: _customerBoxKey,
+                          customerDropdownLink: _customerDropdownLink,
+                          customerDropdownTapGroup: _customerDropdownTapGroup,
+                          selectedCustomer: _selectedCustomer,
+                          customWalkInNameCtrl: _customWalkInNameCtrl,
+                          isWholesaleMode: _isWholesaleMode,
+                          onToggleWholesaleMode: _toggleWholesaleMode,
+                          onOpenCustomProductDialog: _openCustomProductDialog,
+                          onOpenCustomerSearchModal: _openCustomerSearchModal,
+                          onResetToWalkInCustomer: _resetToWalkInCustomer,
+                          onShowPromptWalkInNameDialog:
+                              _showPromptWalkInNameDialog,
+                          onOpenQuickCustomerModal: _openQuickCustomerModal,
+                          onReceiveCustomerDuePayment:
+                              _receiveCustomerDuePayment,
+                          barcodeSearchRow: _buildBarcodeSearchRow(
+                            isDark: isDark,
+                            inputBg: inputBg,
+                            inputBorder: inputBorder,
+                            textPrimary: textPrimary,
+                            textSecondary: textSecondary,
+                          ),
+                          unitDropdownBuilder: _buildCartItemUnitDropdown,
+                          summaryBar: PosSummaryBar(
+                            settings: widget.settings,
+                            totalQuantity: _totalQuantity,
+                            subtotal: _subtotal,
+                            calculatedDiscount: _calculatedDiscount,
+                            discountValue: _discountValue,
+                            discountType: _discountType,
+                            orderTax: _orderTax,
+                            shippingCharge: _shippingCharge,
+                            grandTotal: _grandTotal,
+                            wordsLanguage: _wordsLanguage,
+                            isSmallScreen: isSmallScreen,
+                            isDark: isDark,
+                            cardBg: cardBg,
+                            borderColor: borderColor,
+                            textPrimary: textPrimary,
+                            textSecondary: textSecondary,
+                            onEditDiscount: _showOrderDiscountDialog,
+                            onEditTax: _showOrderTaxDialog,
+                            onEditShipping: _showShippingDialog,
+                            onCancel: _clearCart,
+                            onSaveDraft: _saveDraft,
+                            onViewDrafts: () => _openRecentTransactionsModal(
+                                initialStatus: 'draft'),
+                            onParkSale: _suspendSale,
+                            onDraftQuote: _saveQuotation,
+                            onSendToCashCounterToken: _sendToCashCounterToken,
+                            onQuickCredit: _quickCreditCheckout,
+                            onRecentTransactions: _openRecentTransactionsModal,
+                            onQuickCard: _quickCardCheckout,
+                            onMultiplePay: _handleMultiplePayClick,
+                            onQuickCash: _quickCashCheckout,
+                          ),
+                          onOpenQuantityDialog: _openQuantityDialog,
+                          onShowItemDiscountDialog: _showItemDiscountDialog,
+                          onTryIncrementCartItem: _tryIncrementCartItem,
+                          onDecrementCartItem: _decrementCartItem,
+                          onRemoveCartItem: _removeCartItem,
+                          getDaysUntilExpiry: _getDaysUntilExpiry,
                           isDark: isDark,
+                          isSmallScreen: isSmallScreen,
+                          isTabletCompact: isTabletCompact,
+                          isTouchFriendly: isTouchFriendly,
+                          cardBg: cardBg,
+                          subtleBg: subtleBg,
+                          borderColor: borderColor,
                           inputBg: inputBg,
                           inputBorder: inputBorder,
                           textPrimary: textPrimary,
                           textSecondary: textSecondary,
+                          currency: currency,
+                          selectedCartIndex: _effectiveSelectedCartIndex,
+                          onSelectCartItem: (idx) => _selectCartIndex(idx),
+                          cartScrollController: _cartScrollController,
                         ),
-                        unitDropdownBuilder: _buildCartItemUnitDropdown,
-                        summaryBar: PosSummaryBar(
+                      ),
+
+                    // ================= RIGHT: COMPACT PRODUCT CATALOG =================
+                    if ((!isTabletCompact && _showProductPanel) ||
+                        (isTabletCompact && _mobileTabIndex == 1))
+                      Expanded(
+                        flex: isTabletCompact ? 1 : 3,
+                        child: PosCatalogPane(
                           settings: widget.settings,
-                          totalQuantity: _totalQuantity,
-                          subtotal: _subtotal,
-                          calculatedDiscount: _calculatedDiscount,
-                          discountValue: _discountValue,
-                          discountType: _discountType,
-                          orderTax: _orderTax,
-                          shippingCharge: _shippingCharge,
-                          grandTotal: _grandTotal,
-                          wordsLanguage: _wordsLanguage,
-                          isSmallScreen: isSmallScreen,
+                          products: _products,
+                          categories: _categories,
+                          brands: _brands,
+                          selectedCategoryId: _selectedCategoryId,
+                          selectedBrandId: _selectedBrandId,
+                          filterFeatured: _filterFeatured,
+                          isGridView: _isGridView,
+                          loadingCatalog: _loadingCatalog,
+                          loadingMoreCatalog: _loadingMoreCatalog,
+                          catalogScrollController: _catalogScrollController,
                           isDark: isDark,
-                          cardBg: cardBg,
+                          isSmallScreen: isSmallScreen,
+                          subtleBg: subtleBg,
                           borderColor: borderColor,
+                          inputBorder: inputBorder,
+                          cardBg: cardBg,
                           textPrimary: textPrimary,
                           textSecondary: textSecondary,
-                          onEditDiscount: _showOrderDiscountDialog,
-                          onEditTax: _showOrderTaxDialog,
-                          onEditShipping: _showShippingDialog,
-                          onCancel: _clearCart,
-                          onSaveDraft: _saveDraft,
-                          onViewDrafts: () => _openRecentTransactionsModal(
-                              initialStatus: 'draft'),
-                          onParkSale: _suspendSale,
-                          onDraftQuote: _saveQuotation,
-                          onSendToCashCounterToken: _sendToCashCounterToken,
-                          onQuickCredit: _quickCreditCheckout,
-                          onRecentTransactions: _openRecentTransactionsModal,
-                          onQuickCard: _quickCardCheckout,
-                          onMultiplePay: _handleMultiplePayClick,
-                          onQuickCash: _quickCashCheckout,
+                          onOpenCategoryFilter: _showCategoryFilterDialog,
+                          onClearCategory: () {
+                            setState(() => _selectedCategoryId = null);
+                            _applyProductFilter();
+                          },
+                          onOpenBrandFilter: _showBrandFilterDialog,
+                          onClearBrand: () {
+                            setState(() => _selectedBrandId = null);
+                            _applyProductFilter();
+                          },
+                          onToggleFeatured: () {
+                            setState(() => _filterFeatured = !_filterFeatured);
+                            _applyProductFilter();
+                          },
+                          onToggleProductLayout: _toggleProductLayout,
+                          onReloadCatalogFromScratch: _reloadCatalogFromScratch,
+                          locationStocks: _locationStocks,
+                          locationSellingPrices: _locationSellingPrices,
+                          onProductTap: (p) => _addToCart(p),
+                          getDaysUntilExpiry: _getDaysUntilExpiry,
                         ),
-                        onOpenQuantityDialog: _openQuantityDialog,
-                        onShowItemDiscountDialog: _showItemDiscountDialog,
-                        onTryIncrementCartItem: _tryIncrementCartItem,
-                        onDecrementCartItem: _decrementCartItem,
-                        onRemoveCartItem: _removeCartItem,
-                        getDaysUntilExpiry: _getDaysUntilExpiry,
-                        isDark: isDark,
-                        isSmallScreen: isSmallScreen,
-                        isTabletCompact: isTabletCompact,
-                        isTouchFriendly: isTouchFriendly,
-                        cardBg: cardBg,
-                        subtleBg: subtleBg,
-                        borderColor: borderColor,
-                        inputBg: inputBg,
-                        inputBorder: inputBorder,
-                        textPrimary: textPrimary,
-                        textSecondary: textSecondary,
-                        currency: currency,
-                        selectedCartIndex: _effectiveSelectedCartIndex,
-                        onSelectCartItem: (idx) => _selectCartIndex(idx),
-                        cartScrollController: _cartScrollController,
                       ),
-                    ),
-
-                  // ================= RIGHT: COMPACT PRODUCT CATALOG =================
-                  if ((!isTabletCompact && _showProductPanel) ||
-                      (isTabletCompact && _mobileTabIndex == 1))
-                    Expanded(
-                      flex: isTabletCompact ? 1 : 3,
-                      child: PosCatalogPane(
-                        settings: widget.settings,
-                        products: _products,
-                        categories: _categories,
-                        brands: _brands,
-                        selectedCategoryId: _selectedCategoryId,
-                        selectedBrandId: _selectedBrandId,
-                        filterFeatured: _filterFeatured,
-                        isGridView: _isGridView,
-                        loadingCatalog: _loadingCatalog,
-                        loadingMoreCatalog: _loadingMoreCatalog,
-                        catalogScrollController: _catalogScrollController,
-                        isDark: isDark,
-                        isSmallScreen: isSmallScreen,
-                        subtleBg: subtleBg,
-                        borderColor: borderColor,
-                        inputBorder: inputBorder,
-                        cardBg: cardBg,
-                        textPrimary: textPrimary,
-                        textSecondary: textSecondary,
-                        onOpenCategoryFilter: _showCategoryFilterDialog,
-                        onClearCategory: () {
-                          setState(() => _selectedCategoryId = null);
-                          _applyProductFilter();
-                        },
-                        onOpenBrandFilter: _showBrandFilterDialog,
-                        onClearBrand: () {
-                          setState(() => _selectedBrandId = null);
-                          _applyProductFilter();
-                        },
-                        onToggleFeatured: () {
-                          setState(() => _filterFeatured = !_filterFeatured);
-                          _applyProductFilter();
-                        },
-                        onToggleProductLayout: _toggleProductLayout,
-                        onReloadCatalogFromScratch: _reloadCatalogFromScratch,
-                        locationStocks: _locationStocks,
-                        locationSellingPrices: _locationSellingPrices,
-                        onProductTap: (p) => _addToCart(p),
-                        getDaysUntilExpiry: _getDaysUntilExpiry,
-                      ),
-                    ),
-                ],
+                  ],
+                ),
               ),
-            ),
 
-            // ================= SPEED SHORTCUTS FOOTER BAR =================
-            PosFooterBar(
-              settings: widget.settings,
-              shortcutBindings: _shortcutBindings,
-              isTouchFriendly: isTouchFriendly,
-              isDark: isDark,
-              cardBg: cardBg,
-              borderColor: borderColor,
-              textSecondary: textSecondary,
-            ),
-          ],
+              // ================= SPEED SHORTCUTS FOOTER BAR =================
+              PosFooterBar(
+                settings: widget.settings,
+                shortcutBindings: _shortcutBindings,
+                isTouchFriendly: isTouchFriendly,
+                isDark: isDark,
+                cardBg: cardBg,
+                borderColor: borderColor,
+                textSecondary: textSecondary,
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -5780,6 +6036,7 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
                 child: TextField(
                   controller: _searchController,
                   focusNode: _searchFocusNode,
+                  autofocus: widget.settings.autoFocusBarcodeSearch,
                   onSubmitted: (val) {
                     if (_productDropdownOverlay != null &&
                         _searchDropdownArrowUsed) {

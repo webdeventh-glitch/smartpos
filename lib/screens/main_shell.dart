@@ -123,7 +123,8 @@ class _MainShellState extends ConsumerState<MainShell> {
     if (modalRoute != null && !modalRoute.isCurrent) return false;
 
     if (event.logicalKey == LogicalKeyboardKey.keyK &&
-        HardwareKeyboard.instance.isControlPressed) {
+        HardwareKeyboard.instance.isControlPressed &&
+        ref.read(navigationProvider) != AppRoute.posTerminal) {
       _openQuickCommandPalette();
       return true;
     }

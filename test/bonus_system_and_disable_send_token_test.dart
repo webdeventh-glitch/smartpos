@@ -373,7 +373,7 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.f2);
     await tester.pumpAndSettle();
     expect(find.text('Confirm Cash Sale'), findsOneWidget);
-    expect(find.text('Confirm & Pay [Enter]'), findsOneWidget);
+    expect(find.text('Confirm & Pay [Enter / F2]'), findsOneWidget);
     await tester.tap(find.text('Cancel [Esc]'));
     await tester.pumpAndSettle();
     expect(container.read(cartProvider).items.length, 1);
@@ -542,6 +542,112 @@ void main() {
     });
     expect(savedProducts.any((p) => p.name == 'sdfl' && p.stockQuantity == 25),
         isTrue);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 11));
+  });
+
+  testWidgets(
+      'F3 focuses customer search, Esc focuses product search, Enter picks search match, and F2 confirms cash sale',
+      (tester) async {
+    tester.view.physicalSize = const Size(1440, 1000);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final tea = Product(
+      name: 'Tea Pack',
+      sku: 'SKU-TEA-9',
+      barcode: '99110011',
+      purchasePrice: 100,
+      sellingPrice: 150,
+      stockQuantity: 40,
+    );
+    await tester.runAsync(() async {
+      final db = await openFreshDb('pos_f2_f3_esc_focus.db');
+      await db.addProduct(tea);
+    });
+
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          home: Scaffold(
+            body: PosTerminalScreen(
+              settings: BusinessSettings(
+                isConfigured: true,
+                autoFocusBarcodeSearch: true,
+                confirmBeforeCashSale: true,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.runAsync(() async {
+      await Future<void>.delayed(const Duration(milliseconds: 700));
+    });
+    await tester.pump();
+
+    final productFieldFinder = find.byType(TextField).first;
+    final productFocusNode =
+        tester.widget<TextField>(productFieldFinder).focusNode!;
+    expect(productFocusNode.hasFocus, isTrue);
+
+    // Hit F3 -> opens Customer Search AND shifts focus into customer search field
+    await tester.sendKeyEvent(LogicalKeyboardKey.f3);
+    await tester.pumpAndSettle();
+    expect(find.text('Search customer by name or phone...'), findsOneWidget);
+    expect(productFocusNode.hasFocus, isFalse);
+
+    // Hit Escape -> closes Customer Search AND immediately focuses Product Search field
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.text('Search customer by name or phone...'), findsNothing);
+    expect(productFocusNode.hasFocus, isTrue);
+
+    final container = ProviderScope.containerOf(
+        tester.element(find.byType(PosTerminalScreen)));
+
+    // Type partial name and press Enter without ArrowDown -> picks top match into cart
+    await tester.enterText(productFieldFinder, 'Tea');
+    await tester.pump();
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pump();
+    await tester.runAsync(() async {
+      final deadline = DateTime.now().add(const Duration(seconds: 2));
+      while (container.read(cartProvider).items.isEmpty &&
+          DateTime.now().isBefore(deadline)) {
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      }
+    });
+    await tester.pumpAndSettle();
+
+    expect(container.read(cartProvider).items.length, 1);
+    expect(container.read(cartProvider).items.single.product.name, 'Tea Pack');
+
+    // Hit F2 while Product Search has focus -> opens Confirm Cash Sale dialog
+    await tester.sendKeyEvent(LogicalKeyboardKey.f2);
+    await tester.pumpAndSettle();
+    expect(find.text('Confirm Cash Sale'), findsOneWidget);
+    expect(find.text('Confirm & Pay [Enter / F2]'), findsOneWidget);
+
+    // Hit Escape to cancel Confirm Cash Sale -> returns focus cleanly to Product Search
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.text('Confirm Cash Sale'), findsNothing);
+    expect(productFocusNode.hasFocus, isTrue);
+
+    // Hit F2 again -> opens Confirm Cash Sale, then F2 again confirms
+    await tester.sendKeyEvent(LogicalKeyboardKey.f2);
+    await tester.pumpAndSettle();
+    expect(find.text('Confirm Cash Sale'), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.f2);
+    await tester.pump();
+    await tester.runAsync(() async {
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+    });
+    await tester.pumpAndSettle();
+    expect(find.text('Confirm Cash Sale'), findsNothing);
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(seconds: 11));
