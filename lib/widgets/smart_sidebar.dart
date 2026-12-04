@@ -39,6 +39,8 @@ class _SmartSidebarState extends State<SmartSidebar> {
   bool _expensesExpanded = false;
   bool _reportsExpanded = false;
   bool _settingsExpanded = false;
+  AppRoute? _activeSubItemRoute;
+  String? _activeSubItemTitle;
 
   @override
   void initState() {
@@ -50,6 +52,10 @@ class _SmartSidebarState extends State<SmartSidebar> {
   void didUpdateWidget(SmartSidebar oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.selectedRoute != widget.selectedRoute) {
+      if (_activeSubItemRoute != widget.selectedRoute) {
+        _activeSubItemRoute = null;
+        _activeSubItemTitle = null;
+      }
       _syncActiveSection(widget.selectedRoute);
     }
   }
@@ -416,6 +422,7 @@ class _SmartSidebarState extends State<SmartSidebar> {
   Widget _subItem({
     required String title,
     required AppRoute route,
+    bool isSecondaryAlias = false,
     VoidCallback? onTapCustom,
   }) {
     final displayTitle = _getDisplayTitle(title);
@@ -430,7 +437,15 @@ class _SmartSidebarState extends State<SmartSidebar> {
       return const SizedBox.shrink();
     }
 
-    final isSelected = widget.selectedRoute == route;
+    final bool isSelected;
+    if (onTapCustom != null) {
+      isSelected = false;
+    } else if (_activeSubItemRoute == route && _activeSubItemTitle != null) {
+      isSelected =
+          widget.selectedRoute == route && _activeSubItemTitle == title;
+    } else {
+      isSelected = widget.selectedRoute == route && !isSecondaryAlias;
+    }
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     final activeBg = isDark ? const Color(0xFF1E293B) : const Color(0xFFEEF2FF);
@@ -454,7 +469,14 @@ class _SmartSidebarState extends State<SmartSidebar> {
               : title,
           waitDuration: const Duration(milliseconds: 350),
           child: InkWell(
-            onTap: onTapCustom ?? () => widget.onSelect(route),
+            onTap: onTapCustom ??
+                () {
+                  setState(() {
+                    _activeSubItemRoute = route;
+                    _activeSubItemTitle = title;
+                  });
+                  widget.onSelect(route);
+                },
             borderRadius: BorderRadius.circular(8),
             child: Container(
               padding:
@@ -668,7 +690,11 @@ class _SmartSidebarState extends State<SmartSidebar> {
         ),
         if (!_renderCompact && _transfersExpanded) ...[
           _subItem(title: 'List Transfers', route: AppRoute.stockTransfers),
-          _subItem(title: 'Add Transfer', route: AppRoute.stockTransfers),
+          _subItem(
+            title: 'Add Transfer',
+            route: AppRoute.stockTransfers,
+            isSecondaryAlias: true,
+          ),
         ],
       ],
 
@@ -688,7 +714,11 @@ class _SmartSidebarState extends State<SmartSidebar> {
         ),
         if (!_renderCompact && _adjustmentsExpanded) ...[
           _subItem(title: 'Adjustments List', route: AppRoute.stockAdjustments),
-          _subItem(title: 'Add Adjustment', route: AppRoute.stockAdjustments),
+          _subItem(
+            title: 'Add Adjustment',
+            route: AppRoute.stockAdjustments,
+            isSecondaryAlias: true,
+          ),
         ],
       ],
 
@@ -721,7 +751,12 @@ class _SmartSidebarState extends State<SmartSidebar> {
                 title: 'Commission Agents', route: AppRoute.commissionAgents),
           if (canPos)
             _subItem(title: 'POS Terminal', route: AppRoute.posTerminal),
-          if (canSales) _subItem(title: 'List POS', route: AppRoute.salesList),
+          if (canSales)
+            _subItem(
+              title: 'List POS',
+              route: AppRoute.salesList,
+              isSecondaryAlias: true,
+            ),
           if (canReturns && _isModEnabled(BusinessSettings.moduleReturns))
             _subItem(title: 'Sales Return', route: AppRoute.salesReturn),
         ],
@@ -769,7 +804,11 @@ class _SmartSidebarState extends State<SmartSidebar> {
         ),
         if (!_renderCompact && _expensesExpanded) ...[
           _subItem(title: 'List Expenses', route: AppRoute.expenses),
-          _subItem(title: 'Add Expense', route: AppRoute.expenses),
+          _subItem(
+            title: 'Add Expense',
+            route: AppRoute.expenses,
+            isSecondaryAlias: true,
+          ),
         ],
       ],
 
@@ -797,7 +836,11 @@ class _SmartSidebarState extends State<SmartSidebar> {
         if (canSuppliers)
           _subItem(title: 'Suppliers', route: AppRoute.suppliers),
         if (canCustomers)
-          _subItem(title: 'Customer Groups', route: AppRoute.customers),
+          _subItem(
+            title: 'Customer Groups',
+            route: AppRoute.customers,
+            isSecondaryAlias: true,
+          ),
       ],
 
       if (canRoute(AppRoute.chequeManagement)) ...[
@@ -823,7 +866,11 @@ class _SmartSidebarState extends State<SmartSidebar> {
         ),
       if (!_renderCompact && _userMgmtExpanded && canManageUsers) ...[
         _subItem(title: 'Users', route: AppRoute.userManagement),
-        _subItem(title: 'Roles & Permissions', route: AppRoute.userManagement),
+        _subItem(
+          title: 'Roles & Permissions',
+          route: AppRoute.userManagement,
+          isSecondaryAlias: true,
+        ),
       ],
 
       // ==========================================
@@ -846,14 +893,30 @@ class _SmartSidebarState extends State<SmartSidebar> {
         ),
         if (!_renderCompact && _reportsExpanded) ...[
           _subItem(title: 'Profit / Loss Report', route: AppRoute.reports),
-          _subItem(title: 'Purchase & Sale', route: AppRoute.reports),
+          _subItem(
+            title: 'Purchase & Sale',
+            route: AppRoute.reports,
+            isSecondaryAlias: true,
+          ),
           if (_isModEnabled(BusinessSettings.moduleFiscalTax))
-            _subItem(title: 'Tax Report', route: AppRoute.reports),
-          _subItem(title: 'Contact Dues', route: AppRoute.reports),
+            _subItem(
+              title: 'Tax Report',
+              route: AppRoute.reports,
+              isSecondaryAlias: true,
+            ),
+          _subItem(
+            title: 'Contact Dues',
+            route: AppRoute.reports,
+            isSecondaryAlias: true,
+          ),
           if (_isModEnabled(BusinessSettings.moduleStockAudit))
             _subItem(
                 title: 'Stock & Expiry Audit', route: AppRoute.inventoryAudit),
-          _subItem(title: 'Trending Products', route: AppRoute.reports),
+          _subItem(
+            title: 'Trending Products',
+            route: AppRoute.reports,
+            isSecondaryAlias: true,
+          ),
         ],
       ] else if (canReports &&
           _isModEnabled(BusinessSettings.moduleStockAudit)) ...[
