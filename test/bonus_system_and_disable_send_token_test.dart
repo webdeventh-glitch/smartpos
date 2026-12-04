@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
@@ -54,6 +55,7 @@ void main() {
     final settings = await db.getBusinessSettings();
     expect(settings.enableCounterTokenQueue, isFalse);
     expect(settings.enableBonusSystem, isTrue);
+    expect(settings.enableVoiceSearch, isFalse);
 
     final prodId = await db.insertProduct(Product(
       name: 'Amoxicillin Strip',
@@ -74,11 +76,12 @@ void main() {
     expect(loaded.calculateAutoBonus(25), 4.0);
 
     await db.updateBusinessSettings(
-      settings.copyWith(enableBonusSystem: false),
+      settings.copyWith(enableBonusSystem: false, enableVoiceSearch: true),
     );
     final updated = await db.getBusinessSettings();
     expect(updated.enableBonusSystem, isFalse);
     expect(updated.enableCounterTokenQueue, isFalse);
+    expect(updated.enableVoiceSearch, isTrue);
   });
 
   test(
@@ -249,6 +252,102 @@ void main() {
     expect(find.text('Send Token'), findsNothing);
     expect(find.text('+Bonus: 1'), findsNothing);
     expect(find.text('+ Bonus'), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 11));
+  });
+
+  testWidgets(
+      'PosTerminalScreen supports ArrowUp/ArrowDown item selection and +/-/Delete qty controls plus Voice Search mic button',
+      (tester) async {
+    tester.view.physicalSize = const Size(1440, 1000);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final firstProd = Product(
+      id: 101,
+      name: 'Tea Pack',
+      sku: 'NAV-TEA',
+      barcode: 'NAV-TEA',
+      purchasePrice: 100,
+      sellingPrice: 150,
+      stockQuantity: 50,
+    );
+    final secondProd = Product(
+      id: 102,
+      name: 'Sugar Pack',
+      sku: 'NAV-SUGAR',
+      barcode: 'NAV-SUGAR',
+      purchasePrice: 80,
+      sellingPrice: 120,
+      stockQuantity: 50,
+    );
+    await tester.runAsync(() async {
+      final db = await openFreshDb('pos_keyboard_nav_widget.db');
+      await db.addProduct(firstProd);
+      await db.addProduct(secondProd);
+    });
+
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          home: Scaffold(
+            body: PosTerminalScreen(
+              settings: BusinessSettings(
+                isConfigured: true,
+                autoFocusBarcodeSearch: true,
+                enableVoiceSearch: true,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.runAsync(() async {
+      await Future<void>.delayed(const Duration(milliseconds: 700));
+    });
+    await tester.pump();
+
+    // Voice search mic button should be visible when enableVoiceSearch is true
+    expect(find.byIcon(Icons.mic_none_rounded), findsOneWidget);
+
+    final container = ProviderScope.containerOf(
+        tester.element(find.byType(PosTerminalScreen)));
+    container.read(cartProvider.notifier).addProduct(firstProd, quantity: 1);
+    container.read(cartProvider.notifier).addProduct(secondProd, quantity: 1);
+    await tester.pump();
+    await tester.runAsync(() async {
+      await Future<void>.delayed(const Duration(milliseconds: 250));
+    });
+    await tester.pump();
+
+    // Default target is last item (Sugar Pack); Numpad + increments it
+    await tester.sendKeyEvent(LogicalKeyboardKey.numpadAdd);
+    await tester.pump();
+    expect(container.read(cartProvider).items[0].quantity, 1.0);
+    expect(container.read(cartProvider).items[1].quantity, 2.0);
+
+    // Minus decrements Sugar Pack back to 1
+    await tester.sendKeyEvent(LogicalKeyboardKey.minus);
+    await tester.pump();
+    expect(container.read(cartProvider).items[1].quantity, 1.0);
+
+    // ArrowUp selects first item (Tea Pack); + increments Tea Pack
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.numpadAdd);
+    await tester.pump();
+    expect(container.read(cartProvider).items[0].quantity, 2.0);
+    expect(container.read(cartProvider).items[1].quantity, 1.0);
+
+    // ArrowDown returns to second item (Sugar Pack); Delete removes it
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.delete);
+    await tester.pump();
+    expect(container.read(cartProvider).items.length, 1);
+    expect(container.read(cartProvider).items.single.product.sku, 'NAV-TEA');
+
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(seconds: 11));
   });

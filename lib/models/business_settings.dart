@@ -107,6 +107,7 @@ class BusinessSettings {
   final bool confirmBeforeCancelSale;
   final bool enableCounterTokenQueue;
   final bool enableBonusSystem;
+  final bool enableVoiceSearch;
   final String fiscalComplianceMode; // 'none', 'zatca', 'fbr'
   final String fbrPosId;
   final String zatcaVatNumber;
@@ -231,6 +232,7 @@ class BusinessSettings {
     this.confirmBeforeCancelSale = true,
     this.enableCounterTokenQueue = false,
     this.enableBonusSystem = true,
+    this.enableVoiceSearch = false,
     this.fiscalComplianceMode = 'none',
     this.fbrPosId = '',
     this.zatcaVatNumber = '',
@@ -970,6 +972,7 @@ class BusinessSettings {
     bool? confirmBeforeCancelSale,
     bool? enableCounterTokenQueue,
     bool? enableBonusSystem,
+    bool? enableVoiceSearch,
     String? fiscalComplianceMode,
     String? fbrPosId,
     String? zatcaVatNumber,
@@ -1108,6 +1111,7 @@ class BusinessSettings {
       enableCounterTokenQueue:
           enableCounterTokenQueue ?? this.enableCounterTokenQueue,
       enableBonusSystem: enableBonusSystem ?? this.enableBonusSystem,
+      enableVoiceSearch: enableVoiceSearch ?? this.enableVoiceSearch,
       fiscalComplianceMode: fiscalComplianceMode ?? this.fiscalComplianceMode,
       fbrPosId: fbrPosId ?? this.fbrPosId,
       zatcaVatNumber: zatcaVatNumber ?? this.zatcaVatNumber,
@@ -1237,6 +1241,7 @@ class BusinessSettings {
         'confirm_before_cancel_sale': confirmBeforeCancelSale ? 1 : 0,
         'enable_counter_token_queue': enableCounterTokenQueue ? 1 : 0,
         'enable_bonus_system': enableBonusSystem ? 1 : 0,
+        'enable_voice_search': enableVoiceSearch ? 1 : 0,
         'fiscal_compliance_mode': fiscalComplianceMode,
         'fbr_pos_id': fbrPosId,
         'zatca_vat_number': zatcaVatNumber,
@@ -1384,6 +1389,7 @@ class BusinessSettings {
         enableCounterTokenQueue:
             modelAsBool(map['enable_counter_token_queue'], false),
         enableBonusSystem: modelAsBool(map['enable_bonus_system'], true),
+        enableVoiceSearch: modelAsBool(map['enable_voice_search'], false),
         fiscalComplianceMode:
             modelAsString(map['fiscal_compliance_mode'], 'none'),
         fbrPosId: modelAsString(map['fbr_pos_id']),

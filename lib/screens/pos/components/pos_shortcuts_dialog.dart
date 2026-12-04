@@ -217,6 +217,45 @@ class PosShortcutsDialog {
                           description: 'Toggle Wholesale Pricing Mode',
                           isDark: isDark,
                         ),
+                        PosShortcutRow(
+                          shortcutKey: '↑ / ↓',
+                          description:
+                              'Navigate Cart Items (or Search Results)',
+                          isDark: isDark,
+                        ),
+                        PosShortcutRow(
+                          shortcutKey: '+ / -',
+                          description:
+                              'Increase / Decrease Selected (or Last) Item Qty',
+                          isDark: isDark,
+                        ),
+                        PosShortcutRow(
+                          shortcutKey: 'Ctrl+Q',
+                          description: 'Edit Selected Item Quantity',
+                          isDark: isDark,
+                        ),
+                        PosShortcutRow(
+                          shortcutKey: 'Ctrl+E',
+                          description: 'Edit Selected Item Price / Discount',
+                          isDark: isDark,
+                        ),
+                        PosShortcutRow(
+                          shortcutKey: 'Del',
+                          description: 'Remove Selected Item from Cart',
+                          isDark: isDark,
+                        ),
+                        PosShortcutRow(
+                          shortcutKey: '2*SKU',
+                          description:
+                              'Multiply Quantity Prefix on Barcode / Search',
+                          isDark: isDark,
+                        ),
+                        if (settings.enableVoiceSearch)
+                          PosShortcutRow(
+                            shortcutKey: 'Ctrl+M',
+                            description: 'Voice Product Search (Mic)',
+                            isDark: isDark,
+                          ),
                       ],
                     ),
                   ),

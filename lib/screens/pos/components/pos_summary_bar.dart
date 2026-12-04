@@ -216,8 +216,8 @@ class PosSummaryBar extends StatelessWidget {
           // 1. Summary breakdown and Total Payable
           Padding(
             padding: EdgeInsets.symmetric(
-              horizontal: isSmallScreen ? 10 : 16,
-              vertical: isSmallScreen ? 6 : 10,
+              horizontal: isSmallScreen ? 10 : 14,
+              vertical: isSmallScreen ? 4 : 6,
             ),
             child: Row(
               children: [
@@ -288,11 +288,11 @@ class PosSummaryBar extends StatelessWidget {
                 // Big Green TOTAL PAYABLE Box with Words (Language controlled in Settings only)
                 Container(
                   padding: EdgeInsets.symmetric(
-                    horizontal: isSmallScreen ? 10 : 16,
-                    vertical: isSmallScreen ? 4 : 6,
+                    horizontal: isSmallScreen ? 10 : 14,
+                    vertical: isSmallScreen ? 3 : 4,
                   ),
                   constraints: BoxConstraints(
-                    minWidth: isSmallScreen ? 130 : 160,
+                    minWidth: isSmallScreen ? 124 : 152,
                   ),
                   decoration: BoxDecoration(
                     color: isDark ? const Color(0xFF064E3B) : Colors.white,
@@ -310,22 +310,22 @@ class PosSummaryBar extends StatelessWidget {
                       Text(
                         PosLocalization.tr('TOTAL PAYABLE', settings: settings),
                         style: TextStyle(
-                          fontSize: isSmallScreen ? 10 : 11,
+                          fontSize: isSmallScreen ? 9.5 : 10,
                           fontWeight: FontWeight.w900,
                           color: isDark
                               ? const Color(0xFF6EE7B7)
                               : const Color(0xFF16A34A),
-                          letterSpacing: isSmallScreen ? 0.4 : 0.8,
+                          letterSpacing: isSmallScreen ? 0.4 : 0.7,
                         ),
                       ),
                       Text(
                         CurrencyFormatter.exact(grandTotal),
                         style: TextStyle(
-                          fontSize: isSmallScreen ? 20 : 26,
+                          fontSize: isSmallScreen ? 18 : 22,
                           fontWeight: FontWeight.w900,
                           color:
                               isDark ? Colors.white : const Color(0xFF15803D),
-                          height: 1.1,
+                          height: 1.05,
                         ),
                       ),
                       if (grandTotal > 0)
@@ -371,7 +371,7 @@ class PosSummaryBar extends StatelessWidget {
           Container(
             padding: EdgeInsets.symmetric(
               horizontal: 10,
-              vertical: isSmallScreen ? 4 : 8,
+              vertical: isSmallScreen ? 4 : 6,
             ),
             decoration: BoxDecoration(
               color: cardBg,
@@ -387,18 +387,20 @@ class PosSummaryBar extends StatelessWidget {
                     children: [
                       OutlinedButton.icon(
                         style: OutlinedButton.styleFrom(
+                          minimumSize: const Size(0, 30),
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                           side: const BorderSide(color: Color(0xFFEF4444)),
                           foregroundColor: const Color(0xFFEF4444),
                           padding: const EdgeInsets.symmetric(
-                              horizontal: 10, vertical: 8),
+                              horizontal: 9, vertical: 5),
                           shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(6)),
                         ),
-                        icon: const Icon(Icons.cancel_outlined, size: 14),
+                        icon: const Icon(Icons.cancel_outlined, size: 13),
                         label: Text(
                           PosLocalization.tr('Cancel', settings: settings),
                           style: const TextStyle(
-                              fontSize: 12, fontWeight: FontWeight.bold),
+                              fontSize: 11.5, fontWeight: FontWeight.bold),
                         ),
                         onPressed: onCancel,
                       ),
@@ -406,18 +408,20 @@ class PosSummaryBar extends StatelessWidget {
                         const SizedBox(width: 6),
                         OutlinedButton.icon(
                           style: OutlinedButton.styleFrom(
+                            minimumSize: const Size(0, 30),
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                             side: BorderSide(color: borderColor),
                             foregroundColor: textPrimary,
                             padding: const EdgeInsets.symmetric(
-                                horizontal: 10, vertical: 8),
+                                horizontal: 9, vertical: 5),
                             shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(6)),
                           ),
-                          icon: const Icon(Icons.edit_note, size: 14),
+                          icon: const Icon(Icons.edit_note, size: 13),
                           label: Text(
                             PosLocalization.tr('Draft', settings: settings),
                             style: const TextStyle(
-                                fontSize: 12, fontWeight: FontWeight.bold),
+                                fontSize: 11.5, fontWeight: FontWeight.bold),
                           ),
                           onPressed: onSaveDraft,
                         ),
@@ -425,42 +429,46 @@ class PosSummaryBar extends StatelessWidget {
                       const SizedBox(width: 6),
                       OutlinedButton.icon(
                         style: OutlinedButton.styleFrom(
+                          minimumSize: const Size(0, 30),
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                           side: const BorderSide(color: Color(0xFF0284C7)),
                           foregroundColor: const Color(0xFF0284C7),
                           padding: const EdgeInsets.symmetric(
-                              horizontal: 10, vertical: 8),
+                              horizontal: 9, vertical: 5),
                           shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(6)),
                         ),
                         icon:
-                            const Icon(Icons.request_quote_outlined, size: 14),
+                            const Icon(Icons.request_quote_outlined, size: 13),
                         label: Text(
                           PosLocalization.tr('Quotation', settings: settings),
                           style: const TextStyle(
-                              fontSize: 12, fontWeight: FontWeight.bold),
+                              fontSize: 11.5, fontWeight: FontWeight.bold),
                         ),
                         onPressed: onDraftQuote,
                       ),
                       const SizedBox(width: 6),
                       OutlinedButton.icon(
                         style: OutlinedButton.styleFrom(
+                          minimumSize: const Size(0, 30),
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                           side: const BorderSide(color: Color(0xFFF59E0B)),
                           foregroundColor: const Color(0xFFF59E0B),
                           padding: const EdgeInsets.symmetric(
-                              horizontal: 10, vertical: 8),
+                              horizontal: 9, vertical: 5),
                           shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(6)),
                         ),
-                        icon: const Icon(Icons.pause_circle_outline, size: 14),
+                        icon: const Icon(Icons.pause_circle_outline, size: 13),
                         label: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             Text(
                               PosLocalization.tr('Park', settings: settings),
                               style: const TextStyle(
-                                  fontSize: 12, fontWeight: FontWeight.bold),
+                                  fontSize: 11.5, fontWeight: FontWeight.bold),
                             ),
-                            const SizedBox(width: 6),
+                            const SizedBox(width: 5),
                             _shortcutBadge('F4',
                                 fgColor: const Color(0xFFF59E0B),
                                 isDark: isDark),
@@ -473,20 +481,22 @@ class PosSummaryBar extends StatelessWidget {
                         const SizedBox(width: 6),
                         OutlinedButton.icon(
                           style: OutlinedButton.styleFrom(
+                            minimumSize: const Size(0, 30),
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                             side: const BorderSide(color: Color(0xFF0D9488)),
                             foregroundColor: const Color(0xFF0D9488),
                             padding: const EdgeInsets.symmetric(
-                                horizontal: 10, vertical: 8),
+                                horizontal: 9, vertical: 5),
                             shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(6)),
                           ),
                           icon: const Icon(Icons.confirmation_number_outlined,
-                              size: 14),
+                              size: 13),
                           label: Text(
                             PosLocalization.tr('Send Token',
                                 settings: settings),
                             style: const TextStyle(
-                                fontSize: 12, fontWeight: FontWeight.bold),
+                                fontSize: 11.5, fontWeight: FontWeight.bold),
                           ),
                           onPressed: onSendToCashCounterToken,
                         ),
@@ -495,14 +505,16 @@ class PosSummaryBar extends StatelessWidget {
                         const SizedBox(width: 6),
                         OutlinedButton.icon(
                           style: OutlinedButton.styleFrom(
+                            minimumSize: const Size(0, 30),
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                             side: const BorderSide(color: Color(0xFF8B5CF6)),
                             foregroundColor: const Color(0xFF8B5CF6),
                             padding: const EdgeInsets.symmetric(
-                                horizontal: 10, vertical: 8),
+                                horizontal: 9, vertical: 5),
                             shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(6)),
                           ),
-                          icon: const Icon(Icons.menu_book_rounded, size: 14),
+                          icon: const Icon(Icons.menu_book_rounded, size: 13),
                           label: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
@@ -510,9 +522,10 @@ class PosSummaryBar extends StatelessWidget {
                                 PosLocalization.tr('Credit / Khata',
                                     settings: settings),
                                 style: const TextStyle(
-                                    fontSize: 12, fontWeight: FontWeight.bold),
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.bold),
                               ),
-                              const SizedBox(width: 6),
+                              const SizedBox(width: 5),
                               _shortcutBadge('F6',
                                   fgColor: const Color(0xFF8B5CF6),
                                   isDark: isDark),
@@ -525,6 +538,8 @@ class PosSummaryBar extends StatelessWidget {
                         const SizedBox(width: 6),
                         OutlinedButton.icon(
                           style: OutlinedButton.styleFrom(
+                            minimumSize: const Size(0, 30),
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                             side: BorderSide(
                               color: isDark
                                   ? const Color(0xFF4338CA)
@@ -537,11 +552,11 @@ class PosSummaryBar extends StatelessWidget {
                                 ? const Color(0xFFA5B4FC)
                                 : const Color(0xFF4F46E5),
                             padding: const EdgeInsets.symmetric(
-                                horizontal: 10, vertical: 8),
+                                horizontal: 9, vertical: 5),
                             shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(6)),
                           ),
-                          icon: const Icon(Icons.access_time_rounded, size: 14),
+                          icon: const Icon(Icons.access_time_rounded, size: 13),
                           label: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
@@ -549,9 +564,10 @@ class PosSummaryBar extends StatelessWidget {
                                 PosLocalization.tr('Recent Sales',
                                     settings: settings),
                                 style: const TextStyle(
-                                    fontSize: 12, fontWeight: FontWeight.bold),
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.bold),
                               ),
-                              const SizedBox(width: 6),
+                              const SizedBox(width: 5),
                               _shortcutBadge(
                                 'F9',
                                 fgColor: isDark
@@ -567,7 +583,7 @@ class PosSummaryBar extends StatelessWidget {
                     ],
                   ),
                 ),
-                const SizedBox(height: 6),
+                const SizedBox(height: 5),
 
                 // Primary Checkout Buttons (Card, Multiple Pay, Cash)
                 Row(
@@ -577,14 +593,16 @@ class PosSummaryBar extends StatelessWidget {
                         flex: 2,
                         child: ElevatedButton.icon(
                           style: ElevatedButton.styleFrom(
+                            minimumSize: const Size(0, 38),
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                             backgroundColor: const Color(0xFF4F46E5),
                             foregroundColor: Colors.white,
-                            padding: const EdgeInsets.symmetric(vertical: 12),
+                            padding: const EdgeInsets.symmetric(vertical: 9),
                             shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(8)),
                             elevation: 2,
                           ),
-                          icon: const Icon(Icons.credit_card, size: 18),
+                          icon: const Icon(Icons.credit_card, size: 17),
                           label: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
@@ -594,11 +612,11 @@ class PosSummaryBar extends StatelessWidget {
                                       settings: settings),
                                   overflow: TextOverflow.ellipsis,
                                   style: const TextStyle(
-                                      fontSize: 13,
+                                      fontSize: 12.5,
                                       fontWeight: FontWeight.w900),
                                 ),
                               ),
-                              const SizedBox(width: 6),
+                              const SizedBox(width: 5),
                               _shortcutBadge('F8',
                                   onSolid: true, isDark: isDark),
                             ],
@@ -612,14 +630,16 @@ class PosSummaryBar extends StatelessWidget {
                       flex: settings.enableCardPayment ? 3 : 4,
                       child: ElevatedButton.icon(
                         style: ElevatedButton.styleFrom(
+                          minimumSize: const Size(0, 38),
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                           backgroundColor: const Color(0xFF0D9488),
                           foregroundColor: Colors.white,
-                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          padding: const EdgeInsets.symmetric(vertical: 9),
                           shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(8)),
                           elevation: 2,
                         ),
-                        icon: const Icon(Icons.payment, size: 18),
+                        icon: const Icon(Icons.payment, size: 17),
                         label: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
@@ -629,10 +649,11 @@ class PosSummaryBar extends StatelessWidget {
                                     settings: settings),
                                 overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(
-                                    fontSize: 13, fontWeight: FontWeight.w900),
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w900),
                               ),
                             ),
-                            const SizedBox(width: 6),
+                            const SizedBox(width: 5),
                             _shortcutBadge('F7', onSolid: true, isDark: isDark),
                           ],
                         ),
@@ -644,14 +665,16 @@ class PosSummaryBar extends StatelessWidget {
                       flex: settings.enableCardPayment ? 4 : 5,
                       child: ElevatedButton.icon(
                         style: ElevatedButton.styleFrom(
+                          minimumSize: const Size(0, 38),
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                           backgroundColor: const Color(0xFF16A34A),
                           foregroundColor: Colors.white,
-                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          padding: const EdgeInsets.symmetric(vertical: 9),
                           shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(8)),
                           elevation: 3,
                         ),
-                        icon: const Icon(Icons.flash_on_rounded, size: 20),
+                        icon: const Icon(Icons.flash_on_rounded, size: 18),
                         label: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
@@ -660,18 +683,20 @@ class PosSummaryBar extends StatelessWidget {
                                 PosLocalization.tr('Cash', settings: settings),
                                 overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(
-                                    fontSize: 14, fontWeight: FontWeight.w900),
+                                    fontSize: 13.5,
+                                    fontWeight: FontWeight.w900),
                               ),
                             ),
-                            const SizedBox(width: 6),
+                            const SizedBox(width: 5),
                             _shortcutBadge('F2', onSolid: true, isDark: isDark),
-                            const SizedBox(width: 6),
+                            const SizedBox(width: 5),
                             Flexible(
                               child: Text(
                                 '• ${CurrencyFormatter.exact(grandTotal, currency: '$currency ', settings: settings)}',
                                 overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(
-                                    fontSize: 14, fontWeight: FontWeight.w900),
+                                    fontSize: 13.5,
+                                    fontWeight: FontWeight.w900),
                               ),
                             ),
                           ],

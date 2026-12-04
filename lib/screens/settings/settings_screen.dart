@@ -83,6 +83,7 @@ class _SettingsScreenState extends State<SettingsScreen>
   bool _confirmBeforeCancelSale = true;
   bool _enableCounterTokenQueue = false;
   bool _enableBonusSystem = true;
+  bool _enableVoiceSearch = false;
   bool _allowOverselling = false;
   bool _autoPrintReceipt = false;
   bool _autoPrintKot = false;
@@ -163,6 +164,7 @@ class _SettingsScreenState extends State<SettingsScreen>
     _confirmBeforeCancelSale = s.confirmBeforeCancelSale;
     _enableCounterTokenQueue = s.enableCounterTokenQueue;
     _enableBonusSystem = s.enableBonusSystem;
+    _enableVoiceSearch = s.enableVoiceSearch;
     _allowOverselling = s.allowOverselling;
     _autoPrintReceipt = s.autoPrintReceipt;
     _autoPrintKot = s.autoPrintKot;
@@ -227,7 +229,7 @@ class _SettingsScreenState extends State<SettingsScreen>
       _confirmBeforeCancelSale = s.confirmBeforeCancelSale;
       _enableCounterTokenQueue = s.enableCounterTokenQueue;
       _enableBonusSystem = s.enableBonusSystem;
-      _enableBonusSystem = s.enableBonusSystem;
+      _enableVoiceSearch = s.enableVoiceSearch;
       _allowOverselling = s.allowOverselling;
       _autoPrintReceipt = s.autoPrintReceipt;
       _autoPrintKot = s.autoPrintKot;
@@ -488,6 +490,7 @@ class _SettingsScreenState extends State<SettingsScreen>
       confirmBeforeCancelSale: _confirmBeforeCancelSale,
       enableCounterTokenQueue: _enableCounterTokenQueue,
       enableBonusSystem: _enableBonusSystem,
+      enableVoiceSearch: _enableVoiceSearch,
       allowOverselling: _allowOverselling,
       autoPrintReceipt: _autoPrintReceipt,
       autoPrintKot: _autoPrintKot,
@@ -3151,6 +3154,18 @@ class _SettingsScreenState extends State<SettingsScreen>
               onChanged: (val) {
                 setState(() => _enableBonusSystem = val);
                 _applyPosToggle((s) => s.copyWith(enableBonusSystem: val));
+              },
+            ),
+            _posToggleRow(
+              isDark: isDark,
+              icon: Icons.mic_none_rounded,
+              title: 'Enable Offline Voice Product Search (Beta)',
+              subtitle:
+                  'Adds a microphone button [Ctrl+M] in POS search using built-in Windows Speech recognition.',
+              value: _enableVoiceSearch,
+              onChanged: (val) {
+                setState(() => _enableVoiceSearch = val);
+                _applyPosToggle((s) => s.copyWith(enableVoiceSearch: val));
               },
             ),
             _posToggleRow(

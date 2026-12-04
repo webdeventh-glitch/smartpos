@@ -2782,6 +2782,7 @@ class MySqlService {
       'confirm_before_cancel_sale': 'TINYINT(1) DEFAULT 1',
       'enable_counter_token_queue': 'TINYINT(1) DEFAULT 0',
       'enable_bonus_system': 'TINYINT(1) DEFAULT 1',
+      'enable_voice_search': 'TINYINT(1) DEFAULT 0',
       'fiscal_compliance_mode': "VARCHAR(30) DEFAULT 'none'",
       'fbr_pos_id': "VARCHAR(100) DEFAULT ''",
       'zatca_vat_number': "VARCHAR(100) DEFAULT ''",

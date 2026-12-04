@@ -95,6 +95,19 @@ class PosFooterBar extends StatelessWidget {
             ),
             const SizedBox(width: 10),
             PosShortcutPill(
+              keyLabel: '↑ / ↓',
+              actionLabel:
+                  PosLocalization.tr('Select Item', settings: settings),
+              isDark: isDark,
+            ),
+            const SizedBox(width: 10),
+            PosShortcutPill(
+              keyLabel: '+ / -',
+              actionLabel: PosLocalization.tr('Adjust Qty', settings: settings),
+              isDark: isDark,
+            ),
+            const SizedBox(width: 10),
+            PosShortcutPill(
               keyLabel: 'Esc',
               actionLabel:
                   PosLocalization.tr('Search Focus', settings: settings),

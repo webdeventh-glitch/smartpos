@@ -396,6 +396,19 @@ class DatabaseSchema {
         'toggleable_bonus_system_and_disable_counter_token_queue',
       );
     }
+    if (fromVersion < 31 && toVersion >= 31) {
+      await _addColumnIfMissing(
+        db,
+        'business_settings',
+        'enable_voice_search',
+        'INTEGER DEFAULT 0',
+      );
+      await _recordMigration(
+        db,
+        31,
+        'optional_voice_product_search_setting',
+      );
+    }
   }
 
   static Future<void> _applyV28UltimatePosPurchaseAccounting(
@@ -1329,6 +1342,8 @@ class DatabaseSchema {
         'enable_counter_token_queue', 'INTEGER DEFAULT 0');
     await _addColumnIfMissing(
         db, 'business_settings', 'enable_bonus_system', 'INTEGER DEFAULT 1');
+    await _addColumnIfMissing(
+        db, 'business_settings', 'enable_voice_search', 'INTEGER DEFAULT 0');
   }
 
   static Future<void> _applyV9AuditAndSuperstoreMigrations(
@@ -3898,6 +3913,7 @@ class DatabaseSchema {
         confirm_before_cancel_sale INTEGER DEFAULT 1,
         enable_counter_token_queue INTEGER DEFAULT 0,
         enable_bonus_system INTEGER DEFAULT 1,
+        enable_voice_search INTEGER DEFAULT 0,
         fiscal_compliance_mode TEXT DEFAULT 'none',
         fbr_pos_id TEXT DEFAULT '',
         zatca_vat_number TEXT DEFAULT '',

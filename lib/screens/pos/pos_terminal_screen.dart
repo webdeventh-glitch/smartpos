@@ -16,6 +16,7 @@ import '../../services/lan_realtime_service.dart';
 import '../../services/local_api_service.dart';
 import '../../services/theme_service.dart';
 import '../../services/pos_sound_service.dart';
+import '../../services/pos_voice_search_service.dart';
 import '../../widgets/smart_menu_dropdown.dart';
 import 'quick_customer_dialog.dart';
 import 'customer_search_dialog.dart';
@@ -147,6 +148,11 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
   final TextEditingController _customWalkInAddressCtrl =
       TextEditingController();
   final ScrollController _catalogScrollController = ScrollController();
+  final ScrollController _cartScrollController = ScrollController();
+  int? _selectedCartIndex;
+  int _searchHighlightIndex = 0;
+  bool _searchDropdownArrowUsed = false;
+  bool _isVoiceListening = false;
 
   // Searchable Dropdown Overlays (Customer & Product)
   final LayerLink _customerDropdownLink = LayerLink();
@@ -269,6 +275,7 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
     _catalogSearchDebounce?.cancel();
     _catalogScrollController.removeListener(_onCatalogScroll);
     _catalogScrollController.dispose();
+    _cartScrollController.dispose();
     _searchController.dispose();
     _searchFocusNode.dispose();
     _customWalkInNameCtrl.dispose();
@@ -1001,27 +1008,24 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
       builder: (ctx, snapshot) {
         final units = snapshot.data ?? const <Unit>[];
         if (units.length <= 1) {
-          // Single-unit product: show clean static unit badge (no misleading dropdown arrow)
+          // Single-unit product: subtle inline unit pill (low visual clutter)
           return Container(
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
             decoration: BoxDecoration(
-              color: isDark ? const Color(0xFF1E293B) : const Color(0xFFF1F5F9),
-              borderRadius: BorderRadius.circular(4),
-              border: Border.all(
-                color:
-                    isDark ? const Color(0xFF334155) : const Color(0xFFCBD5E1),
-                width: 0.8,
-              ),
+              color: isDark
+                  ? const Color(0xFF1E293B).withValues(alpha: 0.7)
+                  : const Color(0xFFF1F5F9),
+              borderRadius: BorderRadius.circular(3),
             ),
             child: Text(
               currentUnitLabel.isNotEmpty ? currentUnitLabel : 'Pc',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                fontSize: 10,
+                fontSize: 9.5,
                 fontWeight: FontWeight.w600,
                 color:
-                    isDark ? const Color(0xFF94A3B8) : const Color(0xFF475569),
+                    isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
               ),
             ),
           );
@@ -1384,6 +1388,7 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
     PosSoundService.playAddProduct(enabled: widget.settings.enablePosSounds);
     _evaluatePromotionalPricing(product);
     _refreshRestaurantServiceChargeIfDineIn();
+    _selectAddedCartLine(product, chosen);
     _refocusBarcodeIfEnabled();
   }
 
@@ -1852,6 +1857,95 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
     }
   }
 
+  int? get _effectiveSelectedCartIndex {
+    if (_cart.isEmpty) return null;
+    if (_selectedCartIndex != null &&
+        _selectedCartIndex! >= 0 &&
+        _selectedCartIndex! < _cart.length) {
+      return _selectedCartIndex!;
+    }
+    return _cart.length - 1;
+  }
+
+  void _selectCartIndex(int? index, {bool scroll = false}) {
+    if (!mounted) return;
+    final next = _cart.isEmpty
+        ? null
+        : (index == null ? _cart.length - 1 : index.clamp(0, _cart.length - 1));
+    if (_selectedCartIndex != next) {
+      setState(() => _selectedCartIndex = next);
+    }
+    if (scroll && next != null && _cartScrollController.hasClients) {
+      final targetOffset = (next * 64.0).clamp(
+        0.0,
+        _cartScrollController.position.maxScrollExtent,
+      );
+      _cartScrollController.animateTo(
+        targetOffset,
+        duration: const Duration(milliseconds: 120),
+        curve: Curves.easeOut,
+      );
+    }
+  }
+
+  void _selectAddedCartLine(Product product, ProductVariation? variation) {
+    final items = ref.read(cartProvider).items;
+    if (items.isEmpty) {
+      _selectCartIndex(null);
+      return;
+    }
+    final matchIdx = items.lastIndexWhere(
+      (it) => it.product.id == product.id && it.variationId == variation?.id,
+    );
+    _selectCartIndex(matchIdx >= 0 ? matchIdx : items.length - 1, scroll: true);
+  }
+
+  List<Product> _currentSearchDropdownDisplayList() {
+    final queryLower = _searchController.text.trim().toLowerCase();
+    final matches = _products.where((p) {
+      if (queryLower.isEmpty) return false;
+      return p.name.toLowerCase().contains(queryLower) ||
+          p.sku.toLowerCase().contains(queryLower) ||
+          p.barcode.toLowerCase().contains(queryLower);
+    }).toList();
+    return matches.isNotEmpty ? matches : _products;
+  }
+
+  Future<void> _startVoiceSearch() async {
+    if (!widget.settings.enableVoiceSearch || _isVoiceListening || !mounted) {
+      return;
+    }
+    setState(() => _isVoiceListening = true);
+    try {
+      final result = await PosVoiceSearchService.listenOnce(
+        productHints: _products.map((p) => p.name).toList(),
+      );
+      if (!mounted) return;
+      if (result.hasMatch) {
+        _searchController.text = result.text;
+        _searchController.selection = TextSelection.fromPosition(
+          TextPosition(offset: _searchController.text.length),
+        );
+        _searchHighlightIndex = 0;
+        _searchDropdownArrowUsed = false;
+        _applyProductFilter(immediate: true);
+        _showOrUpdateProductDropdown();
+        _searchFocusNode.requestFocus();
+      } else if (result.errorMessage != null) {
+        AppToast.of(context).showSnackBar(
+          SnackBar(
+            content: Text(result.errorMessage!),
+            duration: const Duration(seconds: 3),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isVoiceListening = false);
+      }
+    }
+  }
+
   void _toggleProductPanelVisibility() {
     setState(() {
       _showProductPanel = !_showProductPanel;
@@ -1917,6 +2011,7 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
       }
     }
     ref.read(cartProvider.notifier).incrementQuantity(index);
+    _selectCartIndex(index);
     _evaluatePromotionalPricing(item.product);
     _applyPromoDiscountIfApplicable(ref.read(cartProvider).items);
     _refreshRestaurantServiceChargeIfDineIn();
@@ -1927,6 +2022,7 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
     final product = _cart[index].product;
     ref.read(cartProvider.notifier).decrementQuantity(index);
     final updatedItems = ref.read(cartProvider).items;
+    _selectCartIndex(updatedItems.isEmpty ? null : index);
     if (updatedItems.any((it) => it.product.id == product.id)) {
       _evaluatePromotionalPricing(product);
     }
@@ -1937,7 +2033,9 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
   void _removeCartItem(int index) {
     if (index < 0 || index >= _cart.length) return;
     ref.read(cartProvider.notifier).removeAt(index);
-    _applyPromoDiscountIfApplicable(ref.read(cartProvider).items);
+    final updatedItems = ref.read(cartProvider).items;
+    _selectCartIndex(updatedItems.isEmpty ? null : index);
+    _applyPromoDiscountIfApplicable(updatedItems);
     _refreshRestaurantServiceChargeIfDineIn();
   }
 
@@ -2131,6 +2229,8 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
     PosSoundService.playAddProduct(enabled: widget.settings.enablePosSounds);
     _evaluatePromotionalPricing(product);
     _refreshRestaurantServiceChargeIfDineIn();
+    _selectAddedCartLine(product, chosen);
+    _refocusBarcodeIfEnabled();
   }
 
   void _onBarcodeSubmitted(String code) async {
@@ -4049,6 +4149,8 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
   void _closeProductDropdown() {
     _productDropdownOverlay?.remove();
     _productDropdownOverlay = null;
+    _searchHighlightIndex = 0;
+    _searchDropdownArrowUsed = false;
   }
 
   void _showOrUpdateProductDropdown() {
@@ -4140,6 +4242,10 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
                                 : (locStock <= p.alertQuantity
                                     ? const Color(0xFFD97706)
                                     : const Color(0xFF10B981));
+                            final isHighlighted = _searchDropdownArrowUsed &&
+                                idx ==
+                                    _searchHighlightIndex.clamp(
+                                        0, displayList.length - 1);
                             return InkWell(
                               onTap: () {
                                 _addToCart(p);
@@ -4148,7 +4254,13 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
                                 _applyProductFilter(immediate: true);
                                 _searchFocusNode.requestFocus();
                               },
-                              child: Padding(
+                              child: Container(
+                                color: isHighlighted
+                                    ? (isDark
+                                        ? const Color(0xFF312E81)
+                                            .withValues(alpha: 0.7)
+                                        : const Color(0xFFEEF2FF))
+                                    : Colors.transparent,
                                 padding: const EdgeInsets.symmetric(
                                     horizontal: 12, vertical: 9),
                                 child: Row(
@@ -4624,12 +4736,107 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
     final route = ModalRoute.of(context);
     if (route != null && !route.isCurrent) return false;
 
+    final key = event.logicalKey;
+    final ctrl = HardwareKeyboard.instance.isControlPressed;
+
     // Ctrl+F -> focus Product Search
-    if (event.logicalKey == LogicalKeyboardKey.keyF &&
-        HardwareKeyboard.instance.isControlPressed) {
+    if (key == LogicalKeyboardKey.keyF && ctrl) {
       _closeCustomerDropdown();
       _searchFocusNode.requestFocus();
       return true;
+    }
+
+    // Ctrl+M -> Voice Product Search (when enabled in Settings)
+    if (key == LogicalKeyboardKey.keyM &&
+        ctrl &&
+        widget.settings.enableVoiceSearch) {
+      _startVoiceSearch();
+      return true;
+    }
+
+    // Product Search Dropdown Keyboard Navigation (ArrowUp / ArrowDown)
+    if (_productDropdownOverlay != null && _searchFocusNode.hasFocus && !ctrl) {
+      final list = _currentSearchDropdownDisplayList();
+      if (list.isNotEmpty) {
+        if (key == LogicalKeyboardKey.arrowDown) {
+          _searchHighlightIndex = _searchDropdownArrowUsed
+              ? (_searchHighlightIndex + 1).clamp(0, list.length - 1)
+              : 0;
+          _searchDropdownArrowUsed = true;
+          _productDropdownOverlay?.markNeedsBuild();
+          return true;
+        }
+        if (key == LogicalKeyboardKey.arrowUp) {
+          _searchHighlightIndex =
+              (_searchHighlightIndex - 1).clamp(0, list.length - 1);
+          _searchDropdownArrowUsed = true;
+          _productDropdownOverlay?.markNeedsBuild();
+          return true;
+        }
+      }
+    }
+
+    // Fast Cart Navigation & Quantity Hotkeys:
+    // Active when no modal dropdown is open AND either not typing text OR search box is empty.
+    final bool allowEmptySearchCartNav = _productDropdownOverlay == null &&
+        _customerDropdownOverlay == null &&
+        (!_isEditingText ||
+            (_searchFocusNode.hasFocus && _searchController.text.isEmpty));
+
+    if (allowEmptySearchCartNav && _cart.isNotEmpty && !ctrl) {
+      if (key == LogicalKeyboardKey.arrowDown) {
+        final cur = _selectedCartIndex;
+        final next = cur == null ? 0 : (cur + 1).clamp(0, _cart.length - 1);
+        _selectCartIndex(next, scroll: true);
+        return true;
+      }
+      if (key == LogicalKeyboardKey.arrowUp) {
+        final cur = _selectedCartIndex;
+        final next = cur == null
+            ? _cart.length - 1
+            : (cur - 1).clamp(0, _cart.length - 1);
+        _selectCartIndex(next, scroll: true);
+        return true;
+      }
+      if (key == LogicalKeyboardKey.numpadAdd ||
+          key == LogicalKeyboardKey.add ||
+          key == LogicalKeyboardKey.equal) {
+        final target = _effectiveSelectedCartIndex;
+        if (target != null) {
+          _tryIncrementCartItem(target);
+          return true;
+        }
+      }
+      if (key == LogicalKeyboardKey.numpadSubtract ||
+          key == LogicalKeyboardKey.minus) {
+        final target = _effectiveSelectedCartIndex;
+        if (target != null) {
+          _decrementCartItem(target);
+          return true;
+        }
+      }
+      if (key == LogicalKeyboardKey.delete) {
+        final target = _effectiveSelectedCartIndex;
+        if (target != null) {
+          _removeCartItem(target);
+          return true;
+        }
+      }
+    }
+
+    // Selected-item fast edit hotkeys (Ctrl+Q = Qty popup, Ctrl+E = Price/Discount/Bonus popup)
+    if (allowEmptySearchCartNav && _cart.isNotEmpty && ctrl) {
+      final target = _effectiveSelectedCartIndex;
+      if (target != null) {
+        if (key == LogicalKeyboardKey.keyQ) {
+          _openQuantityDialog(_cart[target], target);
+          return true;
+        }
+        if (key == LogicalKeyboardKey.keyE) {
+          _showItemDiscountDialog(_cart[target], target);
+          return true;
+        }
+      }
     }
 
     final bindings = _buildDynamicShortcuts();
@@ -4651,9 +4858,18 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
       onToggleWholesaleMode: _toggleWholesaleMode,
       onUndo: () => ref.read(cartProvider.notifier).undo(),
       onRedo: () => ref.read(cartProvider.notifier).redo(),
-      onIncrementLastItem: () => _tryIncrementCartItem(_cart.length - 1),
-      onDecrementLastItem: () => _decrementCartItem(_cart.length - 1),
-      onRemoveLastItem: () => _removeCartItem(_cart.length - 1),
+      onIncrementLastItem: () {
+        final target = _effectiveSelectedCartIndex;
+        if (target != null) _tryIncrementCartItem(target);
+      },
+      onDecrementLastItem: () {
+        final target = _effectiveSelectedCartIndex;
+        if (target != null) _decrementCartItem(target);
+      },
+      onRemoveLastItem: () {
+        final target = _effectiveSelectedCartIndex;
+        if (target != null) _removeCartItem(target);
+      },
       onEscape: () {
         _closeCustomerDropdown();
         _closeProductDropdown();
@@ -5083,6 +5299,9 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
                         textPrimary: textPrimary,
                         textSecondary: textSecondary,
                         currency: currency,
+                        selectedCartIndex: _effectiveSelectedCartIndex,
+                        onSelectCartItem: (idx) => _selectCartIndex(idx),
+                        cartScrollController: _cartScrollController,
                       ),
                     ),
 
@@ -5182,7 +5401,7 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
               link: _productDropdownLink,
               child: Container(
                 key: _productBoxKey,
-                height: 40,
+                height: 36,
                 decoration: BoxDecoration(
                   color: isDark
                       ? const Color(0xFF0F172A)
@@ -5204,10 +5423,26 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
                   controller: _searchController,
                   focusNode: _searchFocusNode,
                   onSubmitted: (val) {
+                    if (_productDropdownOverlay != null &&
+                        _searchDropdownArrowUsed) {
+                      final list = _currentSearchDropdownDisplayList();
+                      if (list.isNotEmpty) {
+                        final idx =
+                            _searchHighlightIndex.clamp(0, list.length - 1);
+                        final picked = list[idx];
+                        _closeProductDropdown();
+                        _searchController.clear();
+                        _applyProductFilter(immediate: true);
+                        _addToCart(picked);
+                        return;
+                      }
+                    }
                     _closeProductDropdown();
                     _onBarcodeSubmitted(val);
                   },
                   onChanged: (val) {
+                    _searchHighlightIndex = 0;
+                    _searchDropdownArrowUsed = false;
                     _applyProductFilter();
                     if (val.trim().isEmpty) {
                       _closeProductDropdown();
@@ -5225,17 +5460,45 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
                         'Scan barcode / search item / 2*SKU',
                         settings: widget.settings),
                     hintStyle: TextStyle(
-                      fontSize: 13,
+                      fontSize: 12.5,
                       color: textSecondary,
                     ),
                     prefixIcon: const Icon(Icons.search_rounded,
-                        size: 20, color: Color(0xFF4F46E5)),
+                        size: 19, color: Color(0xFF4F46E5)),
                     suffixIcon: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
+                        if (widget.settings.enableVoiceSearch)
+                          Tooltip(
+                            message: _isVoiceListening
+                                ? 'Listening...'
+                                : 'Voice Search [Ctrl+M]',
+                            child: IconButton(
+                              icon: Icon(
+                                _isVoiceListening
+                                    ? Icons.graphic_eq_rounded
+                                    : Icons.mic_none_rounded,
+                                size: 17,
+                                color: _isVoiceListening
+                                    ? const Color(0xFFEF4444)
+                                    : const Color(0xFF4F46E5),
+                              ),
+                              padding: EdgeInsets.zero,
+                              constraints: const BoxConstraints(
+                                minWidth: 28,
+                                minHeight: 28,
+                              ),
+                              onPressed: _startVoiceSearch,
+                            ),
+                          ),
                         if (_searchController.text.isNotEmpty)
                           IconButton(
                             icon: const Icon(Icons.clear, size: 16),
+                            padding: EdgeInsets.zero,
+                            constraints: const BoxConstraints(
+                              minWidth: 28,
+                              minHeight: 28,
+                            ),
                             onPressed: () {
                               _searchController.clear();
                               _closeProductDropdown();
@@ -5244,7 +5507,7 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
                             tooltip: 'Clear',
                           ),
                         Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 8),
+                          padding: const EdgeInsets.symmetric(horizontal: 6),
                           child: _posShortcutBadge('Esc', isDark: isDark),
                         ),
                       ],
@@ -5253,7 +5516,7 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
                     filled: false,
                     enabledBorder: InputBorder.none,
                     focusedBorder: InputBorder.none,
-                    contentPadding: const EdgeInsets.symmetric(vertical: 11),
+                    contentPadding: const EdgeInsets.symmetric(vertical: 9),
                     isDense: true,
                   ),
                 ),
@@ -5261,21 +5524,21 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
             ),
           ),
         ),
-        const SizedBox(width: 8),
+        const SizedBox(width: 6),
         Tooltip(
           message: 'Fast Price & Stock Checker',
           child: InkWell(
             onTap: _openPriceCheckerDialog,
             borderRadius: BorderRadius.circular(8),
             child: Container(
-              width: 40,
-              height: 40,
+              width: 36,
+              height: 36,
               decoration: BoxDecoration(
                 color: const Color(0xFF0D9488),
                 borderRadius: BorderRadius.circular(8),
               ),
               child: const Icon(Icons.qr_code_2_rounded,
-                  color: Colors.white, size: 20),
+                  color: Colors.white, size: 18),
             ),
           ),
         ),
@@ -5287,13 +5550,13 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
             onTap: _openCustomProductDialog,
             borderRadius: BorderRadius.circular(8),
             child: Container(
-              width: 40,
-              height: 40,
+              width: 36,
+              height: 36,
               decoration: BoxDecoration(
                 color: const Color(0xFF4F46E5),
                 borderRadius: BorderRadius.circular(8),
               ),
-              child: const Icon(Icons.add, color: Colors.white, size: 20),
+              child: const Icon(Icons.add, color: Colors.white, size: 18),
             ),
           ),
         ),
