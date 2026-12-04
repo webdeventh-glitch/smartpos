@@ -674,20 +674,17 @@ class _AddProductDialogState extends State<AddProductDialog> {
                                 keyboardType:
                                     const TextInputType.numberWithOptions(
                                         decimal: true),
+                                inputFormatters:
+                                    InputValidators.decimalFormatters,
                                 onChanged: _onCostChanged,
                                 decoration: InputDecoration(
                                   labelText: PosLocalization.tr('Cost Price'),
                                   prefixText: '$currency ',
                                   isDense: true,
                                 ),
-                                validator: (v) {
-                                  if (v != null &&
-                                      v.trim().isNotEmpty &&
-                                      double.tryParse(v.trim()) == null) {
-                                    return 'Invalid cost';
-                                  }
-                                  return null;
-                                },
+                                validator: (v) =>
+                                    InputValidators.nonNegativeDecimal(v,
+                                        label: 'Cost Price'),
                               ),
                             ),
                             const SizedBox(width: 10),
@@ -698,6 +695,8 @@ class _AddProductDialogState extends State<AddProductDialog> {
                                 keyboardType:
                                     const TextInputType.numberWithOptions(
                                         decimal: true),
+                                inputFormatters:
+                                    InputValidators.decimalFormatters,
                                 onChanged: _onMarginChanged,
                                 style: const TextStyle(
                                     fontWeight: FontWeight.bold,
@@ -707,6 +706,9 @@ class _AddProductDialogState extends State<AddProductDialog> {
                                   suffixText: '%',
                                   isDense: true,
                                 ),
+                                validator: (v) =>
+                                    InputValidators.nonNegativeDecimal(v,
+                                        label: 'Margin %'),
                               ),
                             ),
                             const SizedBox(width: 10),
@@ -717,6 +719,8 @@ class _AddProductDialogState extends State<AddProductDialog> {
                                 keyboardType:
                                     const TextInputType.numberWithOptions(
                                         decimal: true),
+                                inputFormatters:
+                                    InputValidators.decimalFormatters,
                                 onChanged: _onSellingChanged,
                                 decoration: InputDecoration(
                                   labelText:
@@ -724,9 +728,9 @@ class _AddProductDialogState extends State<AddProductDialog> {
                                   prefixText: '$currency ',
                                   isDense: true,
                                 ),
-                                validator: (v) => v == null || v.trim().isEmpty
-                                    ? 'Selling price is required'
-                                    : null,
+                                validator: (v) =>
+                                    InputValidators.positiveDecimal(v,
+                                        label: 'Selling Price'),
                               ),
                             ),
                           ],
@@ -742,11 +746,16 @@ class _AddProductDialogState extends State<AddProductDialog> {
                                 keyboardType:
                                     const TextInputType.numberWithOptions(
                                         decimal: true),
+                                inputFormatters:
+                                    InputValidators.decimalFormatters,
                                 decoration: InputDecoration(
                                   labelText: PosLocalization.tr(
                                       'Opening Stock Quantity'),
                                   isDense: true,
                                 ),
+                                validator: (v) =>
+                                    InputValidators.nonNegativeDecimal(v,
+                                        label: 'Opening Stock'),
                               ),
                             ),
                             const SizedBox(width: 12),
@@ -756,11 +765,16 @@ class _AddProductDialogState extends State<AddProductDialog> {
                                 keyboardType:
                                     const TextInputType.numberWithOptions(
                                         decimal: true),
+                                inputFormatters:
+                                    InputValidators.decimalFormatters,
                                 decoration: InputDecoration(
                                   labelText: PosLocalization.tr(
                                       'Alert Quantity (Reorder Point)'),
                                   isDense: true,
                                 ),
+                                validator: (v) =>
+                                    InputValidators.nonNegativeDecimal(v,
+                                        label: 'Alert Quantity'),
                               ),
                             ),
                           ],

@@ -852,26 +852,30 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
     );
   }
 
-  Future<void> _openCustomProductDialog() =>
-      PosItemEntryDialogs.showCustomProduct(
-        context,
-        ref: ref,
-        settings: widget.settings,
-        dbFuture: _dbFuture,
-        isWholesaleMode: _isWholesaleMode,
-        wholesaleDiscountPercent: _wholesaleDiscountPercent,
-      );
+  Future<void> _openCustomProductDialog() {
+    _dismissActiveOverlays();
+    return PosItemEntryDialogs.showCustomProduct(
+      context,
+      ref: ref,
+      settings: widget.settings,
+      dbFuture: _dbFuture,
+      isWholesaleMode: _isWholesaleMode,
+      wholesaleDiscountPercent: _wholesaleDiscountPercent,
+    );
+  }
 
-  Future<void> _openQuantityDialog(CartItem item, int index) =>
-      PosItemEntryDialogs.showQuantityDialog(
-        context,
-        ref: ref,
-        item: item,
-        index: index,
-        settings: widget.settings,
-        getCachedConversionUnits: _getCachedConversionUnits,
-        checkCartBaseQtyError: _checkCartBaseQtyError,
-      );
+  Future<void> _openQuantityDialog(CartItem item, int index) {
+    _dismissActiveOverlays();
+    return PosItemEntryDialogs.showQuantityDialog(
+      context,
+      ref: ref,
+      item: item,
+      index: index,
+      settings: widget.settings,
+      getCachedConversionUnits: _getCachedConversionUnits,
+      checkCartBaseQtyError: _checkCartBaseQtyError,
+    );
+  }
 
   String _productUnitCacheKey(Product p) =>
       '${p.id ?? p.name}|${p.unit}|${p.subUnitIds ?? ''}|${p.secondaryUnit ?? ''}|${p.packSize}|${p.secondaryUnitsJson ?? ''}';
@@ -1910,25 +1914,41 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
     }).toList();
   }
 
+  void _dismissActiveOverlays() {
+    _closeProductDropdown();
+    _closeCustomerDropdown();
+  }
+
   Future<void> _openQuickCreateCatalogProductDialog({
     String initialQuery = '',
   }) async {
+    _dismissActiveOverlays();
     await PosItemEntryDialogs.showQuickCreateCatalogProduct(
       context,
       settings: widget.settings,
       dbFuture: _dbFuture,
+      selectedLocationId: _selectedLocationId,
       initialQuery: initialQuery,
-      onProductCreated: (created) async {
+      onProductCreated: (created, billQty) async {
         _searchController.clear();
-        _closeProductDropdown();
+        _dismissActiveOverlays();
+        if (!mounted) return;
+        if (created.id != null) {
+          _locationStocks[created.id!] = created.stockQuantity;
+          _locationActiveBatches[created.id!] = const [];
+          _locationSellingPrices.remove(created.id!);
+          _locationStocksCacheLocationId = _selectedLocationId;
+        }
+        if (billQty > 0) {
+          await _addToCartWithQuantity(created, billQty);
+        }
         await _reloadCatalogFromScratch();
         if (!mounted) return;
-        await _addToCart(created);
-        if (!mounted) return;
+        _refocusBarcodeIfEnabled();
         AppToast.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              'Added "${created.name}" to Products & Cart!',
+              'Added "${created.name}" (${created.unit}) to Products & Cart!',
             ),
             backgroundColor: const Color(0xFF059669),
             duration: const Duration(seconds: 2),
@@ -2376,6 +2396,7 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
 
   // Quick Price & Stock Lookup (Ctrl+L) without adding to active cart
   void _openPriceCheckDialog() {
+    _dismissActiveOverlays();
     PosPriceCheckDialogs.showQuickPriceCheck(
       context,
       initialProducts: _products,
@@ -3209,6 +3230,7 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
   }
 
   Future<void> _showCashSaleConfirmDialog() async {
+    _dismissActiveOverlays();
     final currency = widget.settings.currencySymbol;
     final total = _grandTotal;
     final initialText = total.toStringAsFixed(2);
@@ -4110,6 +4132,7 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
   }
 
   void _openParkedSales() {
+    _dismissActiveOverlays();
     showDialog(
       context: context,
       builder: (_) => ParkedSalesDialog(
@@ -4373,6 +4396,7 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
   }
 
   void _openQuickCustomerModal() {
+    _dismissActiveOverlays();
     showDialog(
       context: context,
       builder: (_) => QuickCustomerDialog(
@@ -4387,6 +4411,7 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
   }
 
   void _openRecentTransactionsModal({String initialStatus = 'all'}) async {
+    _dismissActiveOverlays();
     final saleToResume = await showDialog<Sale>(
       context: context,
       builder: (_) => RecentTransactionsDialog(
@@ -4413,6 +4438,11 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
 
   void _showOrUpdateProductDropdown() {
     if (!mounted) return;
+    final route = ModalRoute.of(context);
+    if (route != null && !route.isCurrent) {
+      _closeProductDropdown();
+      return;
+    }
     final q = _searchController.text.trim();
     if (q.isEmpty) {
       _closeProductDropdown();

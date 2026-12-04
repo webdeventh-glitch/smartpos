@@ -445,4 +445,105 @@ void main() {
     expect(a4SaleHtml, contains('data:image/png;base64,'));
     expect(quoteHtml, contains('data:image/png;base64,'));
   });
+
+  testWidgets(
+      'Quick Add Product closes search overlay, validates fields live, selects unit, and adds saved product to cart',
+      (tester) async {
+    tester.view.physicalSize = const Size(1440, 1000);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    late DatabaseService db;
+    await tester.runAsync(() async {
+      db = await openFreshDb('pos_quick_add_unit_overlay.db');
+    });
+
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          home: Scaffold(
+            body: PosTerminalScreen(
+              settings: BusinessSettings(
+                isConfigured: true,
+                autoFocusBarcodeSearch: true,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.runAsync(() async {
+      await Future<void>.delayed(const Duration(milliseconds: 700));
+    });
+    await tester.pump();
+
+    // Enter unmatched search query so empty-result overlay appears
+    final searchField = find.byType(TextField).first;
+    await tester.enterText(searchField, 'sdfl');
+    await tester.pump();
+    await tester.runAsync(() async {
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+    });
+    await tester.pump();
+    expect(find.text('No matching products found ("sdfl")'), findsOneWidget);
+    expect(find.text('Create & Add "sdfl" to Products'), findsOneWidget);
+
+    // Open Quick Add from the overlay action -> overlay must dismiss cleanly
+    await tester.tap(find.text('Create & Add "sdfl" to Products'));
+    await tester.runAsync(() async {
+      await Future<void>.delayed(const Duration(milliseconds: 250));
+    });
+    await tester.pumpAndSettle();
+    expect(find.text('Quick Add Product & Add to Bill'), findsOneWidget);
+    expect(find.text('No matching products found ("sdfl")'), findsNothing);
+
+    // Trigger submit with missing Selling Price -> inline error shows
+    await tester.tap(find.text('Save & Add to Bill [Enter]'));
+    await tester.pump();
+    expect(find.text('Selling price is required'), findsOneWidget);
+
+    // Select Unit -> Kilogram (Kg)
+    await tester.tap(find.text('Piece (Pc)'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Kilogram (Kg)').last);
+    await tester.pumpAndSettle();
+
+    // Fill Selling Price, Initial Stock, and Qty for Bill inside the dialog
+    final dialogFinder = find.byType(AlertDialog);
+    final dialogFields =
+        find.descendant(of: dialogFinder, matching: find.byType(TextField));
+    // Index 0: Product Name, 1: Selling Price, 2: Purchase Cost, 3: Barcode/SKU, 4: Initial Stock, 5: Qty for Bill
+    await tester.enterText(dialogFields.at(1), '240');
+    await tester.enterText(dialogFields.at(4), '25');
+    await tester.enterText(dialogFields.at(5), '2');
+    await tester.pump();
+
+    await tester.tap(find.text('Save & Add to Bill [Enter]'));
+    await tester.runAsync(() async {
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+    });
+    await tester.pumpAndSettle();
+
+    expect(find.text('Quick Add Product & Add to Bill'), findsNothing);
+
+    final container = ProviderScope.containerOf(
+        tester.element(find.byType(PosTerminalScreen)));
+    final cartItems = container.read(cartProvider).items;
+    expect(cartItems.length, 1);
+    expect(cartItems.single.product.name, 'sdfl');
+    expect(cartItems.single.product.unit, 'Kilogram (Kg)');
+    expect(cartItems.single.quantity, 2.0);
+    expect(cartItems.single.unitPrice, 240.0);
+
+    late List<Product> savedProducts;
+    await tester.runAsync(() async {
+      savedProducts = await db.getProducts(search: 'sdfl');
+    });
+    expect(savedProducts.any((p) => p.name == 'sdfl' && p.stockQuantity == 25),
+        isTrue);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 11));
+  });
 }

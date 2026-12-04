@@ -465,12 +465,21 @@ class PosOrderAdjustmentDialogs {
                   TextField(
                     controller: controller,
                     autofocus: true,
+                    inputFormatters: InputValidators.decimalFormatters,
                     keyboardType:
                         const TextInputType.numberWithOptions(decimal: true),
                     style: TextStyle(fontSize: 14, color: textPrimary),
                     decoration: InputDecoration(
                       filled: true,
                       fillColor: inputBg,
+                      errorText: inputVal < 0
+                          ? 'Discount cannot be negative'
+                          : (tempType == 'percentage' && inputVal > 100
+                              ? 'Must be between 0% and 100%'
+                              : (tempType == 'percentage' &&
+                                      inputVal > maxDiscPercent
+                                  ? 'Exceeds max limit (${maxDiscPercent.toStringAsFixed(0)}%)'
+                                  : null)),
                       prefixIcon: Icon(
                         tempType == 'percentage'
                             ? Icons.percent
@@ -939,6 +948,7 @@ class PosOrderAdjustmentDialogs {
                   TextField(
                     controller: priceCtrl,
                     readOnly: !canEditPrice,
+                    inputFormatters: InputValidators.decimalFormatters,
                     keyboardType:
                         const TextInputType.numberWithOptions(decimal: true),
                     style: TextStyle(
@@ -947,6 +957,10 @@ class PosOrderAdjustmentDialogs {
                             ? const Color(0xFF94A3B8)
                             : textPrimary),
                     decoration: InputDecoration(
+                      errorText:
+                          priceCtrl.text.trim().isNotEmpty && curUnitPrice <= 0
+                              ? 'Unit price must be greater than 0'
+                              : null,
                       filled: true,
                       fillColor: !canEditPrice
                           ? (isDark
@@ -1088,10 +1102,19 @@ class PosOrderAdjustmentDialogs {
                     const SizedBox(height: 6),
                     TextField(
                       controller: discCtrl,
+                      inputFormatters: InputValidators.decimalFormatters,
                       keyboardType:
                           const TextInputType.numberWithOptions(decimal: true),
                       style: TextStyle(fontSize: 14, color: textPrimary),
                       decoration: InputDecoration(
+                        errorText: curDiscVal < 0
+                            ? 'Discount cannot be negative'
+                            : (lineDiscType == 'percentage' && curDiscVal > 100
+                                ? 'Must be 0% - 100%'
+                                : (lineDiscType == 'percentage' &&
+                                        curDiscVal > maxDiscPercent
+                                    ? 'Exceeds max limit (${maxDiscPercent.toStringAsFixed(0)}%)'
+                                    : null)),
                         filled: true,
                         fillColor: inputBg,
                         contentPadding: const EdgeInsets.symmetric(
@@ -1159,6 +1182,7 @@ class PosOrderAdjustmentDialogs {
                           width: 110,
                           child: TextField(
                             controller: bonusCtrl,
+                            inputFormatters: InputValidators.decimalFormatters,
                             keyboardType: const TextInputType.numberWithOptions(
                                 decimal: true),
                             textAlign: TextAlign.center,
@@ -1588,6 +1612,7 @@ class PosOrderAdjustmentDialogs {
                   const SizedBox(height: 8),
                   TextField(
                     controller: controller,
+                    inputFormatters: InputValidators.decimalFormatters,
                     keyboardType:
                         const TextInputType.numberWithOptions(decimal: true),
                     style: TextStyle(fontSize: 14, color: textPrimary),
@@ -1686,6 +1711,7 @@ class PosOrderAdjustmentDialogs {
             const SizedBox(height: 8),
             TextField(
               controller: controller,
+              inputFormatters: InputValidators.decimalFormatters,
               keyboardType:
                   const TextInputType.numberWithOptions(decimal: true),
               style: TextStyle(fontSize: 14, color: textPrimary),
