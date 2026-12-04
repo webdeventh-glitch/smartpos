@@ -49,6 +49,40 @@ class PrintService {
     0, 0, 0, 1, 0, //
   ];
 
+  /// Returns an HTML `<img>` element embedding the uploaded business logo as a
+  /// data URI whenever [settings.logoPath] points to an existing local file.
+  static String _htmlLogoTag(
+    BusinessSettings settings, {
+    double size = 42,
+    bool centered = false,
+    bool respectReceiptToggle = false,
+  }) {
+    if (respectReceiptToggle && !settings.showLogoOnReceipt) return '';
+    final path = settings.logoPath.trim();
+    if (path.isEmpty) return '';
+    try {
+      final file = File(path);
+      if (!file.existsSync()) return '';
+      final bytes = file.readAsBytesSync();
+      if (bytes.isEmpty || bytes.length > 2 * 1024 * 1024) return '';
+      final lower = path.toLowerCase();
+      final mime = lower.endsWith('.jpg') || lower.endsWith('.jpeg')
+          ? 'image/jpeg'
+          : (lower.endsWith('.webp')
+              ? 'image/webp'
+              : (lower.endsWith('.gif') ? 'image/gif' : 'image/png'));
+      final b64 = base64Encode(bytes);
+      final sizePx = size.toStringAsFixed(0);
+      final marginStyle = centered
+          ? 'margin: 0 auto 6px auto; display: block;'
+          : 'margin-right: 10px; flex-shrink: 0;';
+      return '<img src="data:$mime;base64,$b64" alt="${_escape(settings.businessName)}" '
+          'style="width: ${sizePx}px; height: ${sizePx}px; object-fit: contain; border-radius: 6px; $marginStyle" />';
+    } catch (_) {
+      return '';
+    }
+  }
+
   static String? _findHeadlessBrowserExecutable() {
     if (!Platform.isWindows) return null;
     final pf86 =
@@ -783,6 +817,7 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
   <div class="ticket">
     <!-- Header -->
     <div class="text-center">
+      ${_htmlLogoTag(settings, size: isA4 ? 54 : 42, centered: true, respectReceiptToggle: true)}
       <div class="title">${_escape(settings.businessName.toUpperCase())}</div>
       ${settings.receiptHeaderTagline.isNotEmpty ? '<div class="subtitle">${_escape(settings.receiptHeaderTagline)}</div>' : ''}
       <div style="font-size: 11px;">${_escape(settings.branchName)} &bull; ${_escape(settings.address)}</div>
@@ -975,11 +1010,14 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
 </head>
 <body>
   <div style="display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #4f46e5; padding-bottom: 14px; margin-bottom: 16px;">
-    <div>
-      <h1 style="margin: 0; font-size: 24px; color: #4f46e5;">${_escape(settings.businessName.toUpperCase())}</h1>
-      <div style="font-size: 13px; color: #475569;">${_escape(settings.branchName)} &bull; ${_escape(settings.address)}</div>
-      <div style="font-size: 13px; color: #475569;">Contact: ${_escape(settings.phone)} | Email: ${_escape(settings.email)}</div>
-      ${settings.enableTax && settings.taxNumber.isNotEmpty ? '<div style="font-size: 12px; font-weight: bold;">NTN / Tax ID: ${_escape(settings.taxNumber)}</div>' : ''}
+    <div style="display: flex; align-items: center;">
+      ${_htmlLogoTag(settings, size: 52)}
+      <div>
+        <h1 style="margin: 0; font-size: 24px; color: #4f46e5;">${_escape(settings.businessName.toUpperCase())}</h1>
+        <div style="font-size: 13px; color: #475569;">${_escape(settings.branchName)} &bull; ${_escape(settings.address)}</div>
+        <div style="font-size: 13px; color: #475569;">Contact: ${_escape(settings.phone)} | Email: ${_escape(settings.email)}</div>
+        ${settings.enableTax && settings.taxNumber.isNotEmpty ? '<div style="font-size: 12px; font-weight: bold;">NTN / Tax ID: ${_escape(settings.taxNumber)}</div>' : ''}
+      </div>
     </div>
     <div style="text-align: right;">
       <div style="font-size: 22px; font-weight: 900; color: #0f172a; letter-spacing: 1px;">COMMERCIAL QUOTATION</div>
@@ -1100,9 +1138,12 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
 </head>
 <body>
   <div style="display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 2px solid #000; padding-bottom: 8px;">
-    <div>
-      <h2 style="margin: 0; font-size: 20px; color: #000;">${_escape(settings.businessName.toUpperCase())}</h2>
-      <div style="font-size: 11.5px; color: #222;">${_escape(settings.branchName)} &bull; Official Product Rate Card & Price Catalog</div>
+    <div style="display: flex; align-items: center;">
+      ${_htmlLogoTag(settings, size: 42)}
+      <div>
+        <h2 style="margin: 0; font-size: 20px; color: #000;">${_escape(settings.businessName.toUpperCase())}</h2>
+        <div style="font-size: 11.5px; color: #222;">${_escape(settings.branchName)} &bull; Official Product Rate Card & Price Catalog</div>
+      </div>
     </div>
     <div style="text-align: right; font-size: 11px; color: #000;">
       <div><strong>TOTAL ITEMS:</strong> ${products.length}</div>
@@ -1246,10 +1287,13 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
 </head>
 <body>
   <div style="display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 2px solid #000; padding-bottom: 8px;">
-    <div>
-      <h2 style="margin: 0; font-size: 19px; color: #000;">${_escape(settings.businessName.toUpperCase())}</h2>
-      <div style="font-size: 11.5px; color: #222;">${_escape(settings.branchName)} &bull; ${_escape(PosLocalization.tr('Official Inventory Reorder Demand Sheet', settings: settings))}</div>
-      ${(supplierName ?? '').trim().isNotEmpty ? '<div style="font-size: 11px; color: #000; margin-top: 2px;"><strong>SUPPLIER / VENDOR:</strong> ${_escape(supplierName!.trim())}</div>' : ''}
+    <div style="display: flex; align-items: center;">
+      ${_htmlLogoTag(settings, size: 42)}
+      <div>
+        <h2 style="margin: 0; font-size: 19px; color: #000;">${_escape(settings.businessName.toUpperCase())}</h2>
+        <div style="font-size: 11.5px; color: #222;">${_escape(settings.branchName)} &bull; ${_escape(PosLocalization.tr('Official Inventory Reorder Demand Sheet', settings: settings))}</div>
+        ${(supplierName ?? '').trim().isNotEmpty ? '<div style="font-size: 11px; color: #000; margin-top: 2px;"><strong>SUPPLIER / VENDOR:</strong> ${_escape(supplierName!.trim())}</div>' : ''}
+      </div>
     </div>
     <div style="text-align: right; font-size: 11px; color: #000;">
       <div><strong>ITEMS TO REORDER:</strong> $displayedRows</div>
@@ -1358,10 +1402,13 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
 </head>
 <body>
   <div style="display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 2px solid #000; padding-bottom: 8px;">
-    <div>
-      <h2 style="margin: 0; font-size: 20px; color: #000;">${_escape(settings.businessName.toUpperCase())}</h2>
-      <div style="font-size: 13px; font-weight: bold; color: #000;">CREDIT DEFAULTERS & OUTSTANDING RECEIVABLES RECOVERY SHEET</div>
-      <div style="font-size: 11px; color: #222;">Branch: ${_escape(settings.branchName)} &bull; Contact: ${_escape(settings.phone)}</div>
+    <div style="display: flex; align-items: center;">
+      ${_htmlLogoTag(settings, size: 42)}
+      <div>
+        <h2 style="margin: 0; font-size: 20px; color: #000;">${_escape(settings.businessName.toUpperCase())}</h2>
+        <div style="font-size: 13px; font-weight: bold; color: #000;">CREDIT DEFAULTERS & OUTSTANDING RECEIVABLES RECOVERY SHEET</div>
+        <div style="font-size: 11px; color: #222;">Branch: ${_escape(settings.branchName)} &bull; Contact: ${_escape(settings.phone)}</div>
+      </div>
     </div>
     <div style="text-align: right; color: #000;">
       <div style="font-size: 14px; font-weight: 900;">TOTAL OVERDUE: ${CurrencyFormatter.exact((grandTotalDues).toDouble(), currency: cur)}</div>
@@ -1452,10 +1499,13 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
 </head>
 <body>
   <div style="border-bottom: 2px solid #000; padding-bottom: 10px; display: flex; justify-content: space-between; align-items: flex-end;">
-    <div>
-      <h2 style="margin: 0; font-size: 21px; color: #000;">${_escape(settings.businessName.toUpperCase())}</h2>
-      <div style="font-size: 14px; font-weight: 900; color: #000; margin-top: 2px;">${_escape(effectiveTitle)}</div>
-      <div style="font-size: 11px; color: #222;">${_escape(settings.branchName)} &bull; Date Period: ${_escape(effectiveDateRange.isNotEmpty ? effectiveDateRange : 'All-Time Analytics')}</div>
+    <div style="display: flex; align-items: center;">
+      ${_htmlLogoTag(settings, size: 44)}
+      <div>
+        <h2 style="margin: 0; font-size: 21px; color: #000;">${_escape(settings.businessName.toUpperCase())}</h2>
+        <div style="font-size: 14px; font-weight: 900; color: #000; margin-top: 2px;">${_escape(effectiveTitle)}</div>
+        <div style="font-size: 11px; color: #222;">${_escape(settings.branchName)} &bull; Date Period: ${_escape(effectiveDateRange.isNotEmpty ? effectiveDateRange : 'All-Time Analytics')}</div>
+      </div>
     </div>
     <div style="text-align: right; font-size: 11px; color: #222;">
       <div>Generated: ${DateFormat('dd MMM yyyy, hh:mm a').format(DateTime.now())}</div>
@@ -1807,6 +1857,7 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
   <div class="a4-container">
     <!-- Header -->
     <div class="biz-header">
+      ${_htmlLogoTag(settings, size: 52, centered: true, respectReceiptToggle: true)}
       <div class="biz-title">${_escape(settings.businessName.toUpperCase())}</div>
       <div class="biz-sub">${_escape(settings.resolveInvoiceHeading().toUpperCase())} &bull; ${_escape(settings.branchName.toUpperCase())}</div>
       <div class="biz-meta">${_escape(settings.address)}</div>
@@ -2175,9 +2226,14 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
     <table class="header-table">
       <tr>
         <td style="vertical-align: top;">
-          <div class="biz-title">${_escape(settings.businessName)}</div>
-          <div class="biz-sub">${_escape(settings.businessType.toUpperCase())} &bull; ${_escape(settings.branchName.isNotEmpty ? settings.branchName.toUpperCase() : 'MAIN BRANCH')}</div>
-          <div class="biz-sub">${settings.phone.isNotEmpty ? 'Cell / WhatsApp: ${_escape(settings.phone)}' : ''}${settings.phone.isNotEmpty && settings.address.isNotEmpty ? ' &bull; ' : ''}${settings.address.isNotEmpty ? _escape(settings.address) : ''}</div>
+          <div style="display: flex; align-items: center;">
+            ${_htmlLogoTag(settings, size: 42)}
+            <div>
+              <div class="biz-title">${_escape(settings.businessName)}</div>
+              <div class="biz-sub">${_escape(settings.businessType.toUpperCase())} &bull; ${_escape(settings.branchName.isNotEmpty ? settings.branchName.toUpperCase() : 'MAIN BRANCH')}</div>
+              <div class="biz-sub">${settings.phone.isNotEmpty ? 'Cell / WhatsApp: ${_escape(settings.phone)}' : ''}${settings.phone.isNotEmpty && settings.address.isNotEmpty ? ' &bull; ' : ''}${settings.address.isNotEmpty ? _escape(settings.address) : ''}</div>
+            </div>
+          </div>
         </td>
         <td style="text-align: right; vertical-align: top;">
           <div class="doc-badge">OFFICIAL ACCOUNT STATEMENT</div>
@@ -2367,8 +2423,13 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
 </head>
 <body>
   <div class="header">
-    <div class="title">${_escape(settings.businessName)} - CASH REGISTER &amp; SHIFT REPORT</div>
-    <div class="subtitle">Location: ${_escape(settings.branchName)} &bull; Period: ${_escape(period.isNotEmpty ? period : 'All Shifts')} &bull; Generated: $now</div>
+    <div style="display: flex; align-items: center;">
+      ${_htmlLogoTag(settings, size: 38)}
+      <div>
+        <div class="title">${_escape(settings.businessName)} - CASH REGISTER &amp; SHIFT REPORT</div>
+        <div class="subtitle">Location: ${_escape(settings.branchName)} &bull; Period: ${_escape(period.isNotEmpty ? period : 'All Shifts')} &bull; Generated: $now</div>
+      </div>
+    </div>
   </div>
 
   <div class="kpi-row">
@@ -2520,8 +2581,13 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
 </head>
 <body>
   <div class="header">
-    <div class="title">${_escape(settings.businessName)} - STOCK EXPIRY &amp; BATCH REPORT</div>
-    <div class="subtitle">Location: ${_escape(settings.branchName)} &bull; Filter: ${_escape(filterLabel)} &bull; Generated: $now</div>
+    <div style="display: flex; align-items: center;">
+      ${_htmlLogoTag(settings, size: 38)}
+      <div>
+        <div class="title">${_escape(settings.businessName)} - STOCK EXPIRY &amp; BATCH REPORT</div>
+        <div class="subtitle">Location: ${_escape(settings.branchName)} &bull; Filter: ${_escape(filterLabel)} &bull; Generated: $now</div>
+      </div>
+    </div>
   </div>
 
   <div class="kpi-row">
@@ -2653,6 +2719,7 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
 </head>
 <body>
   <div class="center">
+    ${_htmlLogoTag(settings, size: 36, centered: true, respectReceiptToggle: true)}
     <div style="font-size:14px; font-weight:900;">${_escape(settings.businessName.toUpperCase())}</div>
     <div style="font-size:10px;">${_escape(settings.branchName)}</div>
     <div style="font-size:12px; font-weight:900; margin-top:4px;">DAILY SALES SUMMARY</div>
@@ -2782,9 +2849,12 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
 </head>
 <body>
   <div class="header">
-    <div>
-      <div class="title">${_escape(settings.businessName)}</div>
-      <div class="subtitle">${_escape(settings.branchName)} &bull; CASHIER DAILY SALES &amp; HANDOVER SHEET</div>
+    <div style="display: flex; align-items: center;">
+      ${_htmlLogoTag(settings, size: 40)}
+      <div>
+        <div class="title">${_escape(settings.businessName)}</div>
+        <div class="subtitle">${_escape(settings.branchName)} &bull; CASHIER DAILY SALES &amp; HANDOVER SHEET</div>
+      </div>
     </div>
     <div style="text-align:right; font-size:10.5px;">
       <div><strong>CASHIER:</strong> ${_escape(cashierLabel)}</div>
@@ -2950,9 +3020,12 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
 </head>
 <body>
   <div class="header">
-    <div>
-      <div class="title">${_escape(settings.businessName)}</div>
-      <div style="font-size:11px; color:#333;">${_escape(settings.branchName)} &bull; SALES &amp; PURCHASE SUMMARY REPORT</div>
+    <div style="display: flex; align-items: center;">
+      ${_htmlLogoTag(settings, size: 40)}
+      <div>
+        <div class="title">${_escape(settings.businessName)}</div>
+        <div style="font-size:11px; color:#333;">${_escape(settings.branchName)} &bull; SALES &amp; PURCHASE SUMMARY REPORT</div>
+      </div>
     </div>
     <div style="text-align:right; font-size:10.5px;">
       <div><strong>PERIOD:</strong> ${_escape(period)}</div>
@@ -3051,10 +3124,13 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
 </head>
 <body>
   <div class="header">
-    <div>
-      <div class="title">${_escape(settings.businessName)}</div>
-      <div style="font-size:11px; font-weight:bold;">${_escape(title)}</div>
-      <div style="font-size:10.5px; color:#333;">${_escape(settings.branchName)} &bull; ${_escape(subtitle)}</div>
+    <div style="display: flex; align-items: center;">
+      ${_htmlLogoTag(settings, size: 40)}
+      <div>
+        <div class="title">${_escape(settings.businessName)}</div>
+        <div style="font-size:11px; font-weight:bold;">${_escape(title)}</div>
+        <div style="font-size:10.5px; color:#333;">${_escape(settings.branchName)} &bull; ${_escape(subtitle)}</div>
+      </div>
     </div>
     <div style="font-size:10px; text-align:right;">GENERATED: $now</div>
   </div>
@@ -3121,9 +3197,12 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
 </head>
 <body>
   <div class="header">
-    <div>
-      <h1 class="title">${_escape(p.name)}</h1>
-      <div class="subtitle">${_escape(settings.businessName)} • Product Specification Sheet</div>
+    <div style="display: flex; align-items: center;">
+      ${_htmlLogoTag(settings, size: 42)}
+      <div>
+        <h1 class="title">${_escape(p.name)}</h1>
+        <div class="subtitle">${_escape(settings.businessName)} • Product Specification Sheet</div>
+      </div>
     </div>
     <div style="text-align: right; font-size: 11px; color: #64748b;">
       <div>Printed: ${DateFormat('dd/MM/yyyy hh:mm a').format(DateTime.now())}</div>

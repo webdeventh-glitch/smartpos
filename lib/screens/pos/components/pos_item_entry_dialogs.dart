@@ -1168,4 +1168,360 @@ class PosItemEntryDialogs {
       ),
     );
   }
+
+  /// Fast 1-step catalog product creation directly from POS terminal.
+  /// Saves permanently to SQLite `products` and invokes [onProductCreated].
+  static Future<void> showQuickCreateCatalogProduct(
+    BuildContext context, {
+    required BusinessSettings settings,
+    required Future<DatabaseService> dbFuture,
+    required Future<void> Function(Product createdProduct) onProductCreated,
+    String initialQuery = '',
+  }) async {
+    final trimmed = initialQuery.trim();
+    final looksLikeBarcode = trimmed.isNotEmpty &&
+        !trimmed.contains(' ') &&
+        RegExp(r'^\d{4,}$').hasMatch(trimmed);
+
+    final stamp = DateTime.now().millisecondsSinceEpoch % 1000000;
+    final nameCtrl = TextEditingController(
+      text: looksLikeBarcode ? '' : trimmed,
+    );
+    final skuCtrl = TextEditingController(
+      text: looksLikeBarcode ? trimmed : 'SKU-$stamp',
+    );
+    final barcodeCtrl = TextEditingController(
+      text: looksLikeBarcode ? trimmed : '$stamp',
+    );
+    final purchasePriceCtrl = TextEditingController(text: '0');
+    final sellingPriceCtrl = TextEditingController();
+    final stockCtrl = TextEditingController(text: '50');
+    String selectedUnit = 'Piece (Pc)';
+
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final cardBg = isDark ? const Color(0xFF1E293B) : Colors.white;
+    final textPrimary = isDark ? Colors.white : const Color(0xFF0F172A);
+    final textSecondary =
+        isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B);
+    final inputBg = isDark ? const Color(0xFF0F172A) : Colors.white;
+    final inputBorder =
+        isDark ? const Color(0xFF334155) : const Color(0xFFCBD5E1);
+    final currency = settings.currencySymbol;
+
+    String? nameErr;
+    String? priceErr;
+    String? generalErr;
+    bool saving = false;
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (context, setDlgState) {
+          Future<void> submit() async {
+            if (saving) return;
+            final name = nameCtrl.text.trim();
+            final sell = double.tryParse(sellingPriceCtrl.text.trim());
+            final cost = double.tryParse(purchasePriceCtrl.text.trim()) ?? 0.0;
+            final stock = double.tryParse(stockCtrl.text.trim()) ?? 50.0;
+            if (name.isEmpty) {
+              setDlgState(() => nameErr = 'Product name is required');
+              return;
+            }
+            if (sell == null || sell <= 0) {
+              setDlgState(() => priceErr = 'Enter valid selling price > 0');
+              return;
+            }
+
+            setDlgState(() {
+              saving = true;
+              generalErr = null;
+            });
+            try {
+              final db = await dbFuture;
+              final cleanSku = skuCtrl.text.trim().isEmpty
+                  ? 'SKU-${DateTime.now().millisecondsSinceEpoch % 1000000}'
+                  : skuCtrl.text.trim();
+              final cleanBarcode = barcodeCtrl.text.trim().isEmpty
+                  ? cleanSku
+                  : barcodeCtrl.text.trim();
+              final draft = Product(
+                name: name,
+                sku: cleanSku,
+                barcode: cleanBarcode,
+                unit: selectedUnit,
+                purchasePrice: cost > 0 ? cost : (sell * 0.8),
+                sellingPrice: sell,
+                stockQuantity: stock < 0 ? 0.0 : stock,
+                alertQuantity: 5.0,
+              );
+              final newId = await db.addProduct(draft);
+              final saved =
+                  (await db.getProductById(newId)) ?? draft.copyWith(id: newId);
+              if (ctx.mounted) Navigator.pop(ctx);
+              await onProductCreated(saved);
+            } catch (e) {
+              if (ctx.mounted) {
+                setDlgState(() {
+                  saving = false;
+                  generalErr = 'Could not save product: $e';
+                });
+              }
+            }
+          }
+
+          return AlertDialog(
+            backgroundColor: cardBg,
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+            title: Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF059669).withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: const Icon(Icons.add_business_rounded,
+                      color: Color(0xFF059669), size: 22),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Quick Add Product & Add to Bill',
+                        style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.bold,
+                            color: textPrimary),
+                      ),
+                      Text(
+                        'Saves permanently to catalog and adds immediately to cart [Ctrl+N]',
+                        style: TextStyle(fontSize: 11, color: textSecondary),
+                      ),
+                    ],
+                  ),
+                ),
+                IconButton(
+                  icon: Icon(Icons.close, size: 20, color: textSecondary),
+                  onPressed: () => Navigator.pop(ctx),
+                ),
+              ],
+            ),
+            content: SizedBox(
+              width: 450,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (generalErr != null)
+                    Container(
+                      width: double.infinity,
+                      margin: const EdgeInsets.only(bottom: 10),
+                      padding: const EdgeInsets.all(8),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFEF4444).withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Text(generalErr!,
+                          style: const TextStyle(
+                              fontSize: 12, color: Color(0xFFDC2626))),
+                    ),
+                  Text('Product Name *',
+                      style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.bold,
+                          color: textSecondary)),
+                  const SizedBox(height: 5),
+                  TextField(
+                    controller: nameCtrl,
+                    autofocus: nameCtrl.text.isEmpty,
+                    style: TextStyle(fontSize: 13.5, color: textPrimary),
+                    onChanged: (_) {
+                      if (nameErr != null) setDlgState(() => nameErr = null);
+                    },
+                    onSubmitted: (_) => submit(),
+                    decoration: InputDecoration(
+                      hintText: 'e.g. Tapal Danedar 190g',
+                      errorText: nameErr,
+                      isDense: true,
+                      filled: true,
+                      fillColor: inputBg,
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(8),
+                        borderSide: BorderSide(color: inputBorder),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text('Selling Price ($currency) *',
+                                style: TextStyle(
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.bold,
+                                    color: textSecondary)),
+                            const SizedBox(height: 5),
+                            TextField(
+                              controller: sellingPriceCtrl,
+                              autofocus: nameCtrl.text.isNotEmpty,
+                              keyboardType:
+                                  const TextInputType.numberWithOptions(
+                                      decimal: true),
+                              style:
+                                  TextStyle(fontSize: 13.5, color: textPrimary),
+                              onChanged: (_) {
+                                if (priceErr != null) {
+                                  setDlgState(() => priceErr = null);
+                                }
+                              },
+                              onSubmitted: (_) => submit(),
+                              decoration: InputDecoration(
+                                hintText: '0.00',
+                                errorText: priceErr,
+                                isDense: true,
+                                filled: true,
+                                fillColor: inputBg,
+                                border: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(8),
+                                  borderSide: BorderSide(color: inputBorder),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text('Purchase Cost',
+                                style: TextStyle(
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.bold,
+                                    color: textSecondary)),
+                            const SizedBox(height: 5),
+                            TextField(
+                              controller: purchasePriceCtrl,
+                              keyboardType:
+                                  const TextInputType.numberWithOptions(
+                                      decimal: true),
+                              style:
+                                  TextStyle(fontSize: 13.5, color: textPrimary),
+                              onSubmitted: (_) => submit(),
+                              decoration: InputDecoration(
+                                hintText: 'Auto 80%',
+                                isDense: true,
+                                filled: true,
+                                fillColor: inputBg,
+                                border: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(8),
+                                  borderSide: BorderSide(color: inputBorder),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        flex: 3,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text('Barcode / SKU',
+                                style: TextStyle(
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.bold,
+                                    color: textSecondary)),
+                            const SizedBox(height: 5),
+                            TextField(
+                              controller: barcodeCtrl,
+                              style:
+                                  TextStyle(fontSize: 12.5, color: textPrimary),
+                              onSubmitted: (_) => submit(),
+                              decoration: InputDecoration(
+                                isDense: true,
+                                filled: true,
+                                fillColor: inputBg,
+                                border: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(8),
+                                  borderSide: BorderSide(color: inputBorder),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        flex: 2,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text('Initial Stock',
+                                style: TextStyle(
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.bold,
+                                    color: textSecondary)),
+                            const SizedBox(height: 5),
+                            TextField(
+                              controller: stockCtrl,
+                              keyboardType:
+                                  const TextInputType.numberWithOptions(
+                                      decimal: true),
+                              style:
+                                  TextStyle(fontSize: 12.5, color: textPrimary),
+                              onSubmitted: (_) => submit(),
+                              decoration: InputDecoration(
+                                isDense: true,
+                                filled: true,
+                                fillColor: inputBg,
+                                border: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(8),
+                                  borderSide: BorderSide(color: inputBorder),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: saving ? null : () => Navigator.pop(ctx),
+                child: Text('Cancel', style: TextStyle(color: textSecondary)),
+              ),
+              ElevatedButton.icon(
+                onPressed: saving ? null : submit,
+                icon: const Icon(Icons.flash_on_rounded, size: 17),
+                label:
+                    Text(saving ? 'Saving...' : 'Save & Add to Bill [Enter]'),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFF059669),
+                  foregroundColor: Colors.white,
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
 }

@@ -102,7 +102,7 @@ class PosFooterBar extends StatelessWidget {
             ),
             const SizedBox(width: 10),
             PosShortcutPill(
-              keyLabel: '+ / -',
+              keyLabel: '→/+  ←/-',
               actionLabel: PosLocalization.tr('Adjust Qty', settings: settings),
               isDark: isDark,
             ),

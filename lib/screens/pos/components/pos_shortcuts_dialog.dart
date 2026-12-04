@@ -224,9 +224,15 @@ class PosShortcutsDialog {
                           isDark: isDark,
                         ),
                         PosShortcutRow(
-                          shortcutKey: '+ / -',
+                          shortcutKey: '→ / +  |  ← / -',
                           description:
                               'Increase / Decrease Selected (or Last) Item Qty',
+                          isDark: isDark,
+                        ),
+                        PosShortcutRow(
+                          shortcutKey: 'Ctrl+N',
+                          description:
+                              'Quick Create Product in Catalog & Add to Cart',
                           isDark: isDark,
                         ),
                         PosShortcutRow(

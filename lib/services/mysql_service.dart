@@ -2780,6 +2780,7 @@ class MySqlService {
       'compact_pos_product_list': 'TINYINT(1) DEFAULT 1',
       'auto_focus_barcode_search': 'TINYINT(1) DEFAULT 1',
       'confirm_before_cancel_sale': 'TINYINT(1) DEFAULT 1',
+      'confirm_before_cash_sale': 'TINYINT(1) DEFAULT 1',
       'enable_counter_token_queue': 'TINYINT(1) DEFAULT 0',
       'enable_bonus_system': 'TINYINT(1) DEFAULT 1',
       'enable_voice_search': 'TINYINT(1) DEFAULT 0',

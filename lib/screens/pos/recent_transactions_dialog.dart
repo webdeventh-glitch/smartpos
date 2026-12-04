@@ -11,8 +11,13 @@ import '../../utils/currency_formatter.dart';
 
 class RecentTransactionsDialog extends StatefulWidget {
   final BusinessSettings settings;
+  final String initialStatus;
 
-  const RecentTransactionsDialog({super.key, required this.settings});
+  const RecentTransactionsDialog({
+    super.key,
+    required this.settings,
+    this.initialStatus = 'all',
+  });
 
   @override
   State<RecentTransactionsDialog> createState() =>
@@ -24,13 +29,14 @@ class _RecentTransactionsDialogState extends State<RecentTransactionsDialog> {
   List<Sale> _allSales = [];
   List<Sale> _filteredSales = [];
   String _selectedMethod = 'all';
-  String _selectedStatus = 'all'; // 'all', 'final', 'draft', 'quotation'
+  late String _selectedStatus; // 'all', 'final', 'draft', 'quotation'
 
   final TextEditingController _searchCtrl = TextEditingController();
 
   @override
   void initState() {
     super.initState();
+    _selectedStatus = widget.initialStatus;
     _loadRecentSales();
   }
 

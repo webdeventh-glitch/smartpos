@@ -873,8 +873,7 @@ class PdfExportService {
     final rawCur = _safeText(
         settings.currencySymbol.isNotEmpty ? settings.currencySymbol : 'Rs.');
     final cur = rawCur.trim().isNotEmpty ? rawCur.trim() : 'Rs.';
-    final logoImg =
-        settings.showLogoOnReceipt ? _tryLoadImage(settings.logoPath) : null;
+    final logoImg = _tryLoadImage(settings.logoPath);
 
     doc.addPage(
       pw.MultiPage(
@@ -1062,8 +1061,7 @@ class PdfExportService {
         rows.any((r) => r.any(containsRtlScript)) ||
         const {'ar', 'ur', 'fa', 'ps'}
             .contains(settings.activePrimaryLanguage.toLowerCase());
-    final logoImg =
-        settings.showLogoOnReceipt ? _tryLoadImage(settings.logoPath) : null;
+    final logoImg = _tryLoadImage(settings.logoPath);
 
     doc.addPage(
       pw.MultiPage(

@@ -1902,13 +1902,40 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
 
   List<Product> _currentSearchDropdownDisplayList() {
     final queryLower = _searchController.text.trim().toLowerCase();
-    final matches = _products.where((p) {
-      if (queryLower.isEmpty) return false;
+    if (queryLower.isEmpty) return const [];
+    return _products.where((p) {
       return p.name.toLowerCase().contains(queryLower) ||
           p.sku.toLowerCase().contains(queryLower) ||
           p.barcode.toLowerCase().contains(queryLower);
     }).toList();
-    return matches.isNotEmpty ? matches : _products;
+  }
+
+  Future<void> _openQuickCreateCatalogProductDialog({
+    String initialQuery = '',
+  }) async {
+    await PosItemEntryDialogs.showQuickCreateCatalogProduct(
+      context,
+      settings: widget.settings,
+      dbFuture: _dbFuture,
+      initialQuery: initialQuery,
+      onProductCreated: (created) async {
+        _searchController.clear();
+        _closeProductDropdown();
+        await _reloadCatalogFromScratch();
+        if (!mounted) return;
+        await _addToCart(created);
+        if (!mounted) return;
+        AppToast.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Added "${created.name}" to Products & Cart!',
+            ),
+            backgroundColor: const Color(0xFF059669),
+            duration: const Duration(seconds: 2),
+          ),
+        );
+      },
+    );
   }
 
   Future<void> _startVoiceSearch() async {
@@ -2329,6 +2356,21 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
       _refocusBarcodeIfEnabled();
     } else {
       _applyProductFilter(immediate: true);
+      if (mounted) {
+        AppToast.of(context).hideCurrentSnackBar();
+        AppToast.of(context).showSnackBar(
+          SnackBar(
+            content: Text('"$cleanCode" not found in Products.'),
+            duration: const Duration(seconds: 4),
+            action: SnackBarAction(
+              label: 'Quick Create',
+              textColor: const Color(0xFF6EE7B7),
+              onPressed: () =>
+                  _openQuickCreateCatalogProductDialog(initialQuery: cleanCode),
+            ),
+          ),
+        );
+      }
     }
   }
 
@@ -3152,13 +3194,226 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
       return;
     }
 
-    _processCheckout(
-      paymentMethod: 'cash',
-      paidAmount: _grandTotal,
-      tendered: _grandTotal,
-      changeReturn: 0.0,
-      paymentStatus: 'paid',
+    if (!widget.settings.confirmBeforeCashSale) {
+      _processCheckout(
+        paymentMethod: 'cash',
+        paidAmount: _grandTotal,
+        tendered: _grandTotal,
+        changeReturn: 0.0,
+        paymentStatus: 'paid',
+      );
+      return;
+    }
+
+    _showCashSaleConfirmDialog();
+  }
+
+  Future<void> _showCashSaleConfirmDialog() async {
+    final currency = widget.settings.currencySymbol;
+    final total = _grandTotal;
+    final initialText = total.toStringAsFixed(2);
+    final tenderedCtrl = TextEditingController(text: initialText)
+      ..selection = TextSelection(
+        baseOffset: 0,
+        extentOffset: initialText.length,
+      );
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final cardBg = isDark ? const Color(0xFF1E293B) : Colors.white;
+    final textPrimary = isDark ? Colors.white : const Color(0xFF0F172A);
+    final textSecondary =
+        isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B);
+    final borderColor =
+        isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0);
+    String? errorMsg;
+
+    final confirmed = await showDialog<double>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (context, setDlgState) {
+          final parsed = double.tryParse(tenderedCtrl.text.trim()) ?? 0.0;
+          final changeDue = (parsed - total) > 0 ? (parsed - total) : 0.0;
+
+          void submitConfirm() {
+            final tendered = double.tryParse(tenderedCtrl.text.trim());
+            if (tendered == null || tendered < total - 0.005) {
+              setDlgState(() {
+                errorMsg =
+                    'Cash received must be at least ${CurrencyFormatter.exact(total, currency: '$currency ')}';
+              });
+              return;
+            }
+            Navigator.pop(ctx, tendered);
+          }
+
+          return AlertDialog(
+            backgroundColor: cardBg,
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+            title: Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF16A34A).withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: const Icon(Icons.verified_rounded,
+                      color: Color(0xFF16A34A), size: 22),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        PosLocalization.tr('Confirm Cash Sale',
+                            settings: widget.settings),
+                        style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w800,
+                            color: textPrimary),
+                      ),
+                      Text(
+                        '${_selectedCustomer?.name ?? 'Walk-in Customer'} • ${_cart.length} item(s)',
+                        style: TextStyle(fontSize: 11.5, color: textSecondary),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            content: SizedBox(
+              width: 390,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 14, vertical: 10),
+                    decoration: BoxDecoration(
+                      color: isDark
+                          ? const Color(0xFF064E3B).withValues(alpha: 0.45)
+                          : const Color(0xFFF0FDF4),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                        color: isDark
+                            ? const Color(0xFF059669)
+                            : const Color(0xFF86EFAC),
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text('NET PAYABLE',
+                            style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w800,
+                                color: isDark
+                                    ? const Color(0xFF6EE7B7)
+                                    : const Color(0xFF166534))),
+                        Text(
+                          CurrencyFormatter.exact(total,
+                              currency: '$currency '),
+                          style: TextStyle(
+                              fontSize: 22,
+                              fontWeight: FontWeight.w900,
+                              color: isDark
+                                  ? Colors.white
+                                  : const Color(0xFF15803D)),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Text('Cash Received ($currency)',
+                      style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.bold,
+                          color: textSecondary)),
+                  const SizedBox(height: 6),
+                  TextField(
+                    controller: tenderedCtrl,
+                    autofocus: true,
+                    keyboardType:
+                        const TextInputType.numberWithOptions(decimal: true),
+                    style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w800,
+                        color: textPrimary),
+                    onChanged: (_) {
+                      setDlgState(() => errorMsg = null);
+                    },
+                    onSubmitted: (_) => submitConfirm(),
+                    decoration: InputDecoration(
+                      errorText: errorMsg,
+                      isDense: true,
+                      filled: true,
+                      fillColor:
+                          isDark ? const Color(0xFF0F172A) : Colors.white,
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(8),
+                        borderSide: BorderSide(color: borderColor),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text('Change Return:',
+                          style: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w600,
+                              color: textSecondary)),
+                      Text(
+                        CurrencyFormatter.exact(changeDue,
+                            currency: '$currency '),
+                        style: const TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w900,
+                          color: Color(0xFFD97706),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: Text('Cancel [Esc]',
+                    style: TextStyle(color: textSecondary)),
+              ),
+              ElevatedButton.icon(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFF16A34A),
+                  foregroundColor: Colors.white,
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+                ),
+                onPressed: submitConfirm,
+                icon: const Icon(Icons.check_circle_rounded, size: 18),
+                label: const Text('Confirm & Pay [Enter]'),
+              ),
+            ],
+          );
+        },
+      ),
     );
+
+    if (confirmed != null && mounted) {
+      final change = (confirmed - total) > 0 ? (confirmed - total) : 0.0;
+      _processCheckout(
+        paymentMethod: 'cash',
+        paidAmount: total,
+        tendered: confirmed,
+        changeReturn: change,
+        paymentStatus: 'paid',
+      );
+    }
   }
 
   void _quickCardCheckout() {
@@ -4131,10 +4386,13 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
     );
   }
 
-  void _openRecentTransactionsModal() async {
+  void _openRecentTransactionsModal({String initialStatus = 'all'}) async {
     final saleToResume = await showDialog<Sale>(
       context: context,
-      builder: (_) => RecentTransactionsDialog(settings: widget.settings),
+      builder: (_) => RecentTransactionsDialog(
+        settings: widget.settings,
+        initialStatus: initialStatus,
+      ),
     );
     if (saleToResume != null && mounted) {
       _loadResumedSale(saleToResume);
@@ -4179,21 +4437,15 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
         final textPrimary = isDark ? Colors.white : const Color(0xFF0F172A);
         final textSecondary =
             isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B);
-        final queryLower = _searchController.text.trim().toLowerCase();
-        final matches = _products.where((p) {
-          if (queryLower.isEmpty) return false;
-          return p.name.toLowerCase().contains(queryLower) ||
-              p.sku.toLowerCase().contains(queryLower) ||
-              p.barcode.toLowerCase().contains(queryLower);
-        }).toList();
-        final displayList = matches.isNotEmpty ? matches : _products;
+        final matches = _currentSearchDropdownDisplayList();
+        final displayList = matches;
 
         return Positioned(
           width: width,
           child: CompositedTransformFollower(
             link: _productDropdownLink,
             showWhenUnlinked: false,
-            offset: const Offset(0, 48),
+            offset: const Offset(0, 40),
             child: TapRegion(
               groupId: _productDropdownTapGroup,
               onTapOutside: (_) => _closeProductDropdown(),
@@ -4210,12 +4462,59 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
                   ),
                   child: displayList.isEmpty
                       ? Padding(
-                          padding: const EdgeInsets.all(16),
-                          child: Text(
-                            PosLocalization.tr('No matching products found',
-                                settings: widget.settings),
-                            style:
-                                TextStyle(fontSize: 13, color: textSecondary),
+                          padding: const EdgeInsets.all(14),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Text(
+                                '${PosLocalization.tr('No matching products found', settings: widget.settings)} ("${_searchController.text.trim()}")',
+                                style: TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w600,
+                                    color: textSecondary),
+                              ),
+                              const SizedBox(height: 10),
+                              Wrap(
+                                spacing: 8,
+                                runSpacing: 8,
+                                children: [
+                                  ElevatedButton.icon(
+                                    style: ElevatedButton.styleFrom(
+                                      backgroundColor: const Color(0xFF059669),
+                                      foregroundColor: Colors.white,
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 12, vertical: 8),
+                                    ),
+                                    icon: const Icon(Icons.add_business_rounded,
+                                        size: 16),
+                                    label: Text(
+                                      'Create & Add "${_searchController.text.trim()}" to Products',
+                                      style: const TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.bold),
+                                    ),
+                                    onPressed: () {
+                                      final typed =
+                                          _searchController.text.trim();
+                                      _closeProductDropdown();
+                                      _openQuickCreateCatalogProductDialog(
+                                          initialQuery: typed);
+                                    },
+                                  ),
+                                  OutlinedButton.icon(
+                                    onPressed: () {
+                                      _closeProductDropdown();
+                                      _openCustomProductDialog();
+                                    },
+                                    icon: const Icon(Icons.flash_on_rounded,
+                                        size: 15),
+                                    label: const Text('One-Time Custom Item',
+                                        style: TextStyle(fontSize: 12)),
+                                  ),
+                                ],
+                              ),
+                            ],
                           ),
                         )
                       : ListView.separated(
@@ -4746,6 +5045,16 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
       return true;
     }
 
+    // Ctrl+N -> Quick Add New Product to Catalog & Cart
+    if (key == LogicalKeyboardKey.keyN && ctrl) {
+      _closeCustomerDropdown();
+      _closeProductDropdown();
+      _openQuickCreateCatalogProductDialog(
+        initialQuery: _searchController.text.trim(),
+      );
+      return true;
+    }
+
     // Ctrl+M -> Voice Product Search (when enabled in Settings)
     if (key == LogicalKeyboardKey.keyM &&
         ctrl &&
@@ -4800,7 +5109,8 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
       }
       if (key == LogicalKeyboardKey.numpadAdd ||
           key == LogicalKeyboardKey.add ||
-          key == LogicalKeyboardKey.equal) {
+          key == LogicalKeyboardKey.equal ||
+          key == LogicalKeyboardKey.arrowRight) {
         final target = _effectiveSelectedCartIndex;
         if (target != null) {
           _tryIncrementCartItem(target);
@@ -4808,7 +5118,8 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
         }
       }
       if (key == LogicalKeyboardKey.numpadSubtract ||
-          key == LogicalKeyboardKey.minus) {
+          key == LogicalKeyboardKey.minus ||
+          key == LogicalKeyboardKey.arrowLeft) {
         final target = _effectiveSelectedCartIndex;
         if (target != null) {
           _decrementCartItem(target);
@@ -5272,6 +5583,8 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
                           onEditShipping: _showShippingDialog,
                           onCancel: _clearCart,
                           onSaveDraft: _saveDraft,
+                          onViewDrafts: () => _openRecentTransactionsModal(
+                              initialStatus: 'draft'),
                           onParkSale: _suspendSale,
                           onDraftQuote: _saveQuotation,
                           onSendToCashCounterToken: _sendToCashCounterToken,
@@ -5520,6 +5833,40 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
                     isDense: true,
                   ),
                 ),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(width: 6),
+        Tooltip(
+          message: 'Quick Add New Product to Catalog & Bill [Ctrl+N]',
+          child: InkWell(
+            onTap: () => _openQuickCreateCatalogProductDialog(
+              initialQuery: _searchController.text.trim(),
+            ),
+            borderRadius: BorderRadius.circular(8),
+            child: Container(
+              height: 36,
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              decoration: BoxDecoration(
+                color: const Color(0xFF059669),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: const Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.add_business_rounded,
+                      color: Colors.white, size: 16),
+                  SizedBox(width: 4),
+                  Text(
+                    'New Product',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ],
               ),
             ),
           ),

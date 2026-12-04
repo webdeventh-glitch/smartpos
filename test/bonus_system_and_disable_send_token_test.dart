@@ -11,6 +11,7 @@ import 'package:desktop_starter/screens/pos/pos_terminal_screen.dart';
 import 'package:desktop_starter/services/auth_service.dart';
 import 'package:desktop_starter/services/database_encryption_service.dart';
 import 'package:desktop_starter/services/database_service.dart';
+import 'package:desktop_starter/services/print_service.dart';
 import 'package:desktop_starter/services/windows_credential_store.dart';
 
 void main() {
@@ -310,6 +311,8 @@ void main() {
 
     // Voice search mic button should be visible when enableVoiceSearch is true
     expect(find.byIcon(Icons.mic_none_rounded), findsOneWidget);
+    // Drafts button for 1-click Draft bills access should be visible
+    expect(find.text('Drafts'), findsOneWidget);
 
     final container = ProviderScope.containerOf(
         tester.element(find.byType(PosTerminalScreen)));
@@ -325,6 +328,14 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.numpadAdd);
     await tester.pump();
     expect(container.read(cartProvider).items[0].quantity, 1.0);
+    expect(container.read(cartProvider).items[1].quantity, 2.0);
+
+    // ArrowRight increments and ArrowLeft decrements
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await tester.pump();
+    expect(container.read(cartProvider).items[1].quantity, 3.0);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+    await tester.pump();
     expect(container.read(cartProvider).items[1].quantity, 2.0);
 
     // Minus decrements Sugar Pack back to 1
@@ -348,7 +359,80 @@ void main() {
     expect(container.read(cartProvider).items.length, 1);
     expect(container.read(cartProvider).items.single.product.sku, 'NAV-TEA');
 
+    // F2 Cash opens Cash Sale Confirmation dialog instead of silent checkout
+    await tester.sendKeyEvent(LogicalKeyboardKey.f2);
+    await tester.pumpAndSettle();
+    expect(find.text('Confirm Cash Sale'), findsOneWidget);
+    expect(find.text('Confirm & Pay [Enter]'), findsOneWidget);
+    await tester.tap(find.text('Cancel [Esc]'));
+    await tester.pumpAndSettle();
+    expect(container.read(cartProvider).items.length, 1);
+
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(seconds: 11));
+  });
+
+  test(
+      'PrintService embeds uploaded business logo into HTML bills, quotations, and demand sheets',
+      () {
+    final logoFile = File(p.join(tempDir.path, 'biz_logo.png'));
+    logoFile.writeAsBytesSync(const <int>[
+      0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, //
+      0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52, //
+      0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, //
+      0x08, 0x06, 0x00, 0x00, 0x00, 0x1F, 0x15, 0xC4, //
+      0x89, 0x00, 0x00, 0x00, 0x0A, 0x49, 0x44, 0x41, //
+      0x54, 0x78, 0x9C, 0x63, 0x00, 0x01, 0x00, 0x00, //
+      0x05, 0x00, 0x01, 0x0D, 0x0A, 0x2D, 0xB4, 0x00, //
+      0x00, 0x00, 0x00, 0x49, 0x45, 0x4E, 0x44, 0xAE, //
+      0x42, 0x60, 0x82,
+    ]);
+    final settings = BusinessSettings(
+      businessName: 'Al-Noor Mart',
+      logoPath: logoFile.path,
+      showLogoOnReceipt: true,
+    );
+    final sampleSale = Sale(
+      invoiceNo: 'INV-LOGO-1',
+      customerName: 'Walk-in',
+      subtotal: 100,
+      totalAmount: 100,
+      paidAmount: 100,
+      paymentMethod: 'cash',
+      paymentStatus: 'paid',
+      createdAt: '2026-12-04T09:00:00',
+    );
+    final demandHtml = PrintService.generateDemandReorderSheetHtml(
+      products: [
+        Product(
+          name: 'Sugar 1kg',
+          sku: 'SUG-1',
+          barcode: 'SUG-1',
+          purchasePrice: 120,
+          sellingPrice: 140,
+          stockQuantity: 1,
+          alertQuantity: 5,
+        ),
+      ],
+      settings: settings,
+    );
+    final saleHtml = PrintService.generateSaleInvoiceHtml(
+      sale: sampleSale,
+      settings: settings,
+    );
+    final a4SaleHtml = PrintService.generateSaleInvoiceHtml(
+      sale: sampleSale,
+      settings: settings,
+      paperSizeOverride: 'a4',
+    );
+    final quoteHtml = PrintService.generateQuotationHtml(
+      quotation: sampleSale,
+      settings: settings,
+    );
+
+    expect(demandHtml, contains('data:image/png;base64,'));
+    expect(saleHtml, contains('data:image/png;base64,'));
+    expect(a4SaleHtml, contains('data:image/png;base64,'));
+    expect(quoteHtml, contains('data:image/png;base64,'));
   });
 }

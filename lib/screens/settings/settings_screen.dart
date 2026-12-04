@@ -81,6 +81,7 @@ class _SettingsScreenState extends State<SettingsScreen>
   bool _compactPosProductList = true;
   bool _autoFocusBarcodeSearch = true;
   bool _confirmBeforeCancelSale = true;
+  bool _confirmBeforeCashSale = true;
   bool _enableCounterTokenQueue = false;
   bool _enableBonusSystem = true;
   bool _enableVoiceSearch = false;
@@ -162,6 +163,7 @@ class _SettingsScreenState extends State<SettingsScreen>
     _compactPosProductList = s.compactPosProductList;
     _autoFocusBarcodeSearch = s.autoFocusBarcodeSearch;
     _confirmBeforeCancelSale = s.confirmBeforeCancelSale;
+    _confirmBeforeCashSale = s.confirmBeforeCashSale;
     _enableCounterTokenQueue = s.enableCounterTokenQueue;
     _enableBonusSystem = s.enableBonusSystem;
     _enableVoiceSearch = s.enableVoiceSearch;
@@ -227,6 +229,8 @@ class _SettingsScreenState extends State<SettingsScreen>
       _compactPosProductList = s.compactPosProductList;
       _autoFocusBarcodeSearch = s.autoFocusBarcodeSearch;
       _confirmBeforeCancelSale = s.confirmBeforeCancelSale;
+      _confirmBeforeCashSale = s.confirmBeforeCashSale;
+      _confirmBeforeCashSale = s.confirmBeforeCashSale;
       _enableCounterTokenQueue = s.enableCounterTokenQueue;
       _enableBonusSystem = s.enableBonusSystem;
       _enableVoiceSearch = s.enableVoiceSearch;
@@ -488,6 +492,7 @@ class _SettingsScreenState extends State<SettingsScreen>
       compactPosProductList: _compactPosProductList,
       autoFocusBarcodeSearch: _autoFocusBarcodeSearch,
       confirmBeforeCancelSale: _confirmBeforeCancelSale,
+      confirmBeforeCashSale: _confirmBeforeCashSale,
       enableCounterTokenQueue: _enableCounterTokenQueue,
       enableBonusSystem: _enableBonusSystem,
       enableVoiceSearch: _enableVoiceSearch,
@@ -3179,6 +3184,18 @@ class _SettingsScreenState extends State<SettingsScreen>
                 setState(() => _confirmBeforeCancelSale = val);
                 _applyPosToggle(
                     (s) => s.copyWith(confirmBeforeCancelSale: val));
+              },
+            ),
+            _posToggleRow(
+              isDark: isDark,
+              icon: Icons.verified_outlined,
+              title: 'Confirm Cash Sale Before Finalizing [F2]',
+              subtitle:
+                  'Opens a quick cash confirmation & change calculator before completing [F2] Cash checkout.',
+              value: _confirmBeforeCashSale,
+              onChanged: (val) {
+                setState(() => _confirmBeforeCashSale = val);
+                _applyPosToggle((s) => s.copyWith(confirmBeforeCashSale: val));
               },
             ),
             _posToggleRow(

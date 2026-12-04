@@ -532,13 +532,6 @@ class PosCartPane extends ConsumerWidget {
                         ],
                       ),
                     ),
-                    if (!isTabletCompact) ...[
-                      const SizedBox(width: 10),
-                      Expanded(
-                        flex: 6,
-                        child: barcodeSearchRow,
-                      ),
-                    ],
                   ],
                 ),
               ],
@@ -767,7 +760,7 @@ class PosCartPane extends ConsumerWidget {
                     ),
                     child: Text(
                       PosLocalization.tr(
-                          '↑↓ Select • +/- Qty • Del Remove • 2*SKU Fast Qty',
+                          '↑↓ Select • →/+ Inc • ←/- Dec • Del • Ctrl+N Quick Add',
                           settings: settings),
                       style: TextStyle(
                         fontSize: 10,
@@ -836,6 +829,31 @@ class PosCartPane extends ConsumerWidget {
                             fontWeight: FontWeight.bold,
                             color: textSecondary))),
                 const SizedBox(width: 68),
+              ],
+            ),
+          ),
+
+          // Spreadsheet Top-Most Empty Quick-Entry Row (Scan / Search / Quick Add Product)
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+            decoration: BoxDecoration(
+              color: isDark
+                  ? const Color(0xFF172554).withValues(alpha: 0.35)
+                  : const Color(0xFFF8FAFF),
+              border: Border(bottom: BorderSide(color: borderColor)),
+            ),
+            child: Row(
+              children: [
+                const SizedBox(
+                  width: 22,
+                  child: Icon(
+                    Icons.add_box_rounded,
+                    size: 16,
+                    color: Color(0xFF4F46E5),
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Expanded(child: barcodeSearchRow),
               ],
             ),
           ),

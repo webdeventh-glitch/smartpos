@@ -32,6 +32,7 @@ class PosSummaryBar extends StatelessWidget {
   final VoidCallback onParkSale;
   final VoidCallback onDraftQuote;
   final VoidCallback? onSaveDraft;
+  final VoidCallback? onViewDrafts;
   final VoidCallback? onRecentTransactions;
   final VoidCallback? onSendToCashCounterToken;
   final VoidCallback onQuickCredit;
@@ -64,6 +65,7 @@ class PosSummaryBar extends StatelessWidget {
     required this.onParkSale,
     required this.onDraftQuote,
     this.onSaveDraft,
+    this.onViewDrafts,
     this.onRecentTransactions,
     this.onSendToCashCounterToken,
     required this.onQuickCredit,
@@ -424,6 +426,28 @@ class PosSummaryBar extends StatelessWidget {
                                 fontSize: 11.5, fontWeight: FontWeight.bold),
                           ),
                           onPressed: onSaveDraft,
+                        ),
+                      ],
+                      if (onViewDrafts != null) ...[
+                        const SizedBox(width: 6),
+                        OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                            minimumSize: const Size(0, 30),
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            side: const BorderSide(color: Color(0xFF0EA5E9)),
+                            foregroundColor: const Color(0xFF0EA5E9),
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 9, vertical: 5),
+                            shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(6)),
+                          ),
+                          icon: const Icon(Icons.folder_open_rounded, size: 13),
+                          label: Text(
+                            PosLocalization.tr('Drafts', settings: settings),
+                            style: const TextStyle(
+                                fontSize: 11.5, fontWeight: FontWeight.bold),
+                          ),
+                          onPressed: onViewDrafts,
                         ),
                       ],
                       const SizedBox(width: 6),

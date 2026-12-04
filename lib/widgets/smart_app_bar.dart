@@ -654,10 +654,25 @@ class _SmartAppBarState extends State<SmartAppBar> {
                       ),
                       child: ClipRRect(
                         borderRadius: BorderRadius.circular(6),
-                        child: Image.asset(
-                          'assets/images/smartpos_icon.png',
-                          fit: BoxFit.contain,
-                        ),
+                        child: () {
+                          final customLogoPath =
+                              widget.settings.logoPath.trim();
+                          if (customLogoPath.isNotEmpty &&
+                              File(customLogoPath).existsSync()) {
+                            return Image.file(
+                              File(customLogoPath),
+                              fit: BoxFit.contain,
+                              errorBuilder: (_, __, ___) => Image.asset(
+                                'assets/images/smartpos_icon.png',
+                                fit: BoxFit.contain,
+                              ),
+                            );
+                          }
+                          return Image.asset(
+                            'assets/images/smartpos_icon.png',
+                            fit: BoxFit.contain,
+                          );
+                        }(),
                       ),
                     ),
                     const SizedBox(width: 10),

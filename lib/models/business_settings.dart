@@ -105,6 +105,7 @@ class BusinessSettings {
   final bool compactPosProductList;
   final bool autoFocusBarcodeSearch;
   final bool confirmBeforeCancelSale;
+  final bool confirmBeforeCashSale;
   final bool enableCounterTokenQueue;
   final bool enableBonusSystem;
   final bool enableVoiceSearch;
@@ -230,6 +231,7 @@ class BusinessSettings {
     this.compactPosProductList = true,
     this.autoFocusBarcodeSearch = true,
     this.confirmBeforeCancelSale = true,
+    this.confirmBeforeCashSale = true,
     this.enableCounterTokenQueue = false,
     this.enableBonusSystem = true,
     this.enableVoiceSearch = false,
@@ -970,6 +972,7 @@ class BusinessSettings {
     bool? compactPosProductList,
     bool? autoFocusBarcodeSearch,
     bool? confirmBeforeCancelSale,
+    bool? confirmBeforeCashSale,
     bool? enableCounterTokenQueue,
     bool? enableBonusSystem,
     bool? enableVoiceSearch,
@@ -1108,6 +1111,8 @@ class BusinessSettings {
           autoFocusBarcodeSearch ?? this.autoFocusBarcodeSearch,
       confirmBeforeCancelSale:
           confirmBeforeCancelSale ?? this.confirmBeforeCancelSale,
+      confirmBeforeCashSale:
+          confirmBeforeCashSale ?? this.confirmBeforeCashSale,
       enableCounterTokenQueue:
           enableCounterTokenQueue ?? this.enableCounterTokenQueue,
       enableBonusSystem: enableBonusSystem ?? this.enableBonusSystem,
@@ -1239,6 +1244,7 @@ class BusinessSettings {
         'compact_pos_product_list': compactPosProductList ? 1 : 0,
         'auto_focus_barcode_search': autoFocusBarcodeSearch ? 1 : 0,
         'confirm_before_cancel_sale': confirmBeforeCancelSale ? 1 : 0,
+        'confirm_before_cash_sale': confirmBeforeCashSale ? 1 : 0,
         'enable_counter_token_queue': enableCounterTokenQueue ? 1 : 0,
         'enable_bonus_system': enableBonusSystem ? 1 : 0,
         'enable_voice_search': enableVoiceSearch ? 1 : 0,
@@ -1386,6 +1392,8 @@ class BusinessSettings {
             modelAsBool(map['auto_focus_barcode_search'], true),
         confirmBeforeCancelSale:
             modelAsBool(map['confirm_before_cancel_sale'], true),
+        confirmBeforeCashSale:
+            modelAsBool(map['confirm_before_cash_sale'], true),
         enableCounterTokenQueue:
             modelAsBool(map['enable_counter_token_queue'], false),
         enableBonusSystem: modelAsBool(map['enable_bonus_system'], true),

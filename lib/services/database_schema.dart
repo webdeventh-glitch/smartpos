@@ -409,6 +409,19 @@ class DatabaseSchema {
         'optional_voice_product_search_setting',
       );
     }
+    if (fromVersion < 32 && toVersion >= 32) {
+      await _addColumnIfMissing(
+        db,
+        'business_settings',
+        'confirm_before_cash_sale',
+        'INTEGER DEFAULT 1',
+      );
+      await _recordMigration(
+        db,
+        32,
+        'confirm_before_cash_sale_setting',
+      );
+    }
   }
 
   static Future<void> _applyV28UltimatePosPurchaseAccounting(
@@ -1338,6 +1351,8 @@ class DatabaseSchema {
         'auto_focus_barcode_search', 'INTEGER DEFAULT 1');
     await _addColumnIfMissing(db, 'business_settings',
         'confirm_before_cancel_sale', 'INTEGER DEFAULT 1');
+    await _addColumnIfMissing(db, 'business_settings',
+        'confirm_before_cash_sale', 'INTEGER DEFAULT 1');
     await _addColumnIfMissing(db, 'business_settings',
         'enable_counter_token_queue', 'INTEGER DEFAULT 0');
     await _addColumnIfMissing(
@@ -3911,6 +3926,7 @@ class DatabaseSchema {
         compact_pos_product_list INTEGER DEFAULT 1,
         auto_focus_barcode_search INTEGER DEFAULT 1,
         confirm_before_cancel_sale INTEGER DEFAULT 1,
+        confirm_before_cash_sale INTEGER DEFAULT 1,
         enable_counter_token_queue INTEGER DEFAULT 0,
         enable_bonus_system INTEGER DEFAULT 1,
         enable_voice_search INTEGER DEFAULT 0,
