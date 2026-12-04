@@ -28,7 +28,8 @@ class _ModuleSettingsScreenState extends State<ModuleSettingsScreen> {
   @override
   void initState() {
     super.initState();
-    _activeModules = Set<String>.from(widget.settings.activeModules);
+    _activeModules = Set<String>.from(widget.settings.activeModules)
+      ..removeWhere(_isDisabledAtInstall);
     _activePresets = widget.settings.industryPresets.isNotEmpty
         ? widget.settings.industryPresets
             .split(',')
@@ -36,6 +37,22 @@ class _ModuleSettingsScreenState extends State<ModuleSettingsScreen> {
             .where((s) => s.isNotEmpty)
             .toSet()
         : {BusinessSettings.presetRetailSuperStore};
+    QulopService.qulopNotifier.addListener(_onLicenseStatusChanged);
+    if (QulopService.qulopNotifier.value == null &&
+        widget.settings.purchaseKey.trim().isNotEmpty) {
+      QulopService.checkCurrentQulop(widget.settings);
+    }
+  }
+
+  void _onLicenseStatusChanged() {
+    if (!mounted) return;
+    setState(() {});
+  }
+
+  @override
+  void dispose() {
+    QulopService.qulopNotifier.removeListener(_onLicenseStatusChanged);
+    super.dispose();
   }
 
   void _togglePreset(String presetKey, bool enabled) {
@@ -147,6 +164,11 @@ class _ModuleSettingsScreenState extends State<ModuleSettingsScreen> {
     return lic.isFeatureLicensed(key);
   }
 
+  bool _isDisabledAtInstall(String key) {
+    return widget.settings.isConfigured &&
+        widget.settings.isModuleDisabledAtInstallation(key);
+  }
+
   void _toggleModule(String key, bool enabled) {
     final lower = key.toLowerCase();
     if (widget.settings.isConfigured &&
@@ -165,8 +187,24 @@ class _ModuleSettingsScreenState extends State<ModuleSettingsScreen> {
       );
       return;
     }
-    if (enabled && !_isLicensedFeature(lower)) {
-      _showUpgradeLicenseDialog(featureName: lower);
+    if (_isDisabledAtInstall(lower)) {
+      AppToast.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            PosLocalization.tr(
+              'Disabled at installation: This module cannot be enabled from settings.',
+              settings: widget.settings,
+            ),
+          ),
+          backgroundColor: const Color(0xFFDC2626),
+        ),
+      );
+      return;
+    }
+    if (!_isLicensedFeature(lower)) {
+      if (enabled) {
+        _showUpgradeLicenseDialog(featureName: lower);
+      }
       return;
     }
     setState(() {
@@ -333,7 +371,7 @@ class _ModuleSettingsScreenState extends State<ModuleSettingsScreen> {
     setState(() {
       _activeModules = defaults
           .map((k) => k.toLowerCase())
-          .where(_isLicensedFeature)
+          .where((k) => _isLicensedFeature(k) && !_isDisabledAtInstall(k))
           .toSet();
       _activePresets = {widget.settings.lockedIndustryPreset};
     });
@@ -378,7 +416,8 @@ class _ModuleSettingsScreenState extends State<ModuleSettingsScreen> {
           .where((k) =>
               (!widget.settings.isConfigured ||
                   widget.settings.isModuleAllowedForInstalledBusiness(k)) &&
-              _isLicensedFeature(k))
+              _isLicensedFeature(k) &&
+              !_isDisabledAtInstall(k))
           .toSet();
     });
   }
@@ -388,7 +427,7 @@ class _ModuleSettingsScreenState extends State<ModuleSettingsScreen> {
       _activeModules = {
         BusinessSettings.moduleExpenses,
         BusinessSettings.moduleReturns,
-      }.where(_isLicensedFeature).toSet();
+      }.where((k) => _isLicensedFeature(k) && !_isDisabledAtInstall(k)).toSet();
     });
     AppToast.of(context).showSnackBar(
       SnackBar(
@@ -403,14 +442,17 @@ class _ModuleSettingsScreenState extends State<ModuleSettingsScreen> {
   Future<void> _saveConfiguration() async {
     setState(() => _isSaving = true);
     try {
+      final filteredModules = _activeModules
+          .where((k) => _isLicensedFeature(k) && !_isDisabledAtInstall(k))
+          .toSet();
       final taxModEnabled =
-          _activeModules.contains(BusinessSettings.moduleFiscalTax);
+          filteredModules.contains(BusinessSettings.moduleFiscalTax);
       final fxModEnabled =
-          _activeModules.contains(BusinessSettings.moduleMultiCurrency);
+          filteredModules.contains(BusinessSettings.moduleMultiCurrency);
       final multiLangEnabled =
-          _activeModules.contains(BusinessSettings.moduleMultiLanguage);
+          filteredModules.contains(BusinessSettings.moduleMultiLanguage);
       var updatedSettings = widget.settings.copyWith(
-        enabledModules: _activeModules.join(','),
+        enabledModules: filteredModules.join(','),
         industryPresets: _activePresets.join(','),
         enableTax: taxModEnabled ? widget.settings.enableTax : false,
         defaultTaxRate: taxModEnabled ? widget.settings.defaultTaxRate : 0.0,
@@ -500,17 +542,46 @@ class _ModuleSettingsScreenState extends State<ModuleSettingsScreen> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final isLockedByBusiness = widget.settings.isConfigured &&
         !widget.settings.isModuleAllowedForInstalledBusiness(key);
-    final isLockedByLicense = !_isLicensedFeature(key);
-    if (isLockedByBusiness || isLockedByLicense) {
+    if (isLockedByBusiness) {
       return const SizedBox.shrink();
     }
-    final isEnabled = _activeModules.contains(key.toLowerCase());
+    final isDisabledAtInstall = _isDisabledAtInstall(key);
+    final isLockedByLicense = !_isLicensedFeature(key);
+    final isPermanentlyLocked = isDisabledAtInstall || isLockedByLicense;
+    final isEnabled =
+        !isPermanentlyLocked && _activeModules.contains(key.toLowerCase());
+
+    final Color badgeBgColor;
+    final Color badgeTextColor;
+    final String badgeText;
+    if (isDisabledAtInstall) {
+      badgeBgColor = const Color(0xFFDC2626).withValues(alpha: 0.14);
+      badgeTextColor = const Color(0xFFDC2626);
+      badgeText =
+          PosLocalization.tr('DISABLED AT INSTALL', settings: widget.settings);
+    } else if (isLockedByLicense) {
+      badgeBgColor = const Color(0xFFD97706).withValues(alpha: 0.14);
+      badgeTextColor = const Color(0xFFD97706);
+      badgeText =
+          PosLocalization.tr('LICENSE LOCKED', settings: widget.settings);
+    } else if (isEnabled) {
+      badgeBgColor = const Color(0xFF10B981).withValues(alpha: 0.15);
+      badgeTextColor = const Color(0xFF10B981);
+      badgeText = PosLocalization.tr('ACTIVE', settings: widget.settings);
+    } else {
+      badgeBgColor = isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0);
+      badgeTextColor =
+          isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B);
+      badgeText = PosLocalization.tr('DISABLED', settings: widget.settings);
+    }
 
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF1E293B) : Colors.white,
+        color: isPermanentlyLocked
+            ? (isDark ? const Color(0xFF131B2E) : const Color(0xFFF8FAFC))
+            : (isDark ? const Color(0xFF1E293B) : Colors.white),
         borderRadius: BorderRadius.circular(12),
         border: Border.all(
           color: isEnabled
@@ -559,8 +630,13 @@ class _ModuleSettingsScreenState extends State<ModuleSettingsScreen> {
                         style: TextStyle(
                           fontSize: 14,
                           fontWeight: FontWeight.bold,
-                          color:
-                              isDark ? Colors.white : const Color(0xFF0F172A),
+                          color: isPermanentlyLocked
+                              ? (isDark
+                                  ? const Color(0xFF94A3B8)
+                                  : const Color(0xFF64748B))
+                              : (isDark
+                                  ? Colors.white
+                                  : const Color(0xFF0F172A)),
                         ),
                       ),
                     ),
@@ -569,27 +645,15 @@ class _ModuleSettingsScreenState extends State<ModuleSettingsScreen> {
                       padding: const EdgeInsets.symmetric(
                           horizontal: 6, vertical: 2),
                       decoration: BoxDecoration(
-                        color: isEnabled
-                            ? const Color(0xFF10B981).withValues(alpha: 0.15)
-                            : (isDark
-                                ? const Color(0xFF334155)
-                                : const Color(0xFFE2E8F0)),
+                        color: badgeBgColor,
                         borderRadius: BorderRadius.circular(4),
                       ),
                       child: Text(
-                        isEnabled
-                            ? PosLocalization.tr('ACTIVE',
-                                settings: widget.settings)
-                            : PosLocalization.tr('DISABLED',
-                                settings: widget.settings),
+                        badgeText,
                         style: TextStyle(
                           fontSize: 10,
                           fontWeight: FontWeight.bold,
-                          color: isEnabled
-                              ? const Color(0xFF10B981)
-                              : (isDark
-                                  ? const Color(0xFF94A3B8)
-                                  : const Color(0xFF64748B)),
+                          color: badgeTextColor,
                         ),
                       ),
                     ),
@@ -621,10 +685,46 @@ class _ModuleSettingsScreenState extends State<ModuleSettingsScreen> {
             ),
           ),
           const SizedBox(width: 12),
+          if (isLockedByLicense && !isDisabledAtInstall) ...[
+            Tooltip(
+              message: PosLocalization.tr(
+                'Not included in your current license. Click to upgrade.',
+                settings: widget.settings,
+              ),
+              child: TextButton.icon(
+                onPressed: () => _showUpgradeLicenseDialog(featureName: key),
+                icon: const Icon(Icons.lock_outline_rounded, size: 15),
+                label: Text(
+                  PosLocalization.tr('Upgrade', settings: widget.settings),
+                  style: const TextStyle(fontSize: 12),
+                ),
+                style: TextButton.styleFrom(
+                  foregroundColor: const Color(0xFFD97706),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                ),
+              ),
+            ),
+            const SizedBox(width: 4),
+          ] else if (isDisabledAtInstall) ...[
+            Tooltip(
+              message: PosLocalization.tr(
+                'Disabled at installation',
+                settings: widget.settings,
+              ),
+              child: const Icon(
+                Icons.block_rounded,
+                size: 16,
+                color: Color(0xFFDC2626),
+              ),
+            ),
+            const SizedBox(width: 8),
+          ],
           Switch(
             value: isEnabled,
             activeThumbColor: const Color(0xFF4F46E5),
-            onChanged: (val) => _toggleModule(key, val),
+            onChanged:
+                isPermanentlyLocked ? null : (val) => _toggleModule(key, val),
           ),
         ],
       ),

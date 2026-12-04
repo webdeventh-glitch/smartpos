@@ -847,6 +847,10 @@ class QulopService {
         final key = feat.trim().toLowerCase();
         if (!BusinessSettings.commercialFeatureKeys.contains(key)) continue;
         if (!status.isFeatureLicensed(key)) continue;
+        if (settings.isConfigured &&
+            settings.isModuleDisabledAtInstallation(key)) {
+          continue;
+        }
         final isNewlyGranted = unlockNewlyLicensedFeatures ||
             (previousStatus != null &&
                 (!previousStatus.isValid ||

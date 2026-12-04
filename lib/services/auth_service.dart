@@ -894,4 +894,102 @@ class AuthService {
 
     return (authorized: false, supervisorName: '');
   }
+
+  /// Verifies a Superadmin's password before opening password-protected
+  /// financial modules (Accounting & Ledgers, Reports, Cash & Bank Accounts).
+  static Future<
+          ({bool authorized, String superadminName, String? errorMessage})>
+      verifySuperadminPassword(
+    String credential, {
+    String sectionName = '',
+  }) async {
+    final cleanCred = credential.trim();
+    if (cleanCred.isEmpty) {
+      return (
+        authorized: false,
+        superadminName: '',
+        errorMessage: 'Please enter Superadmin password.',
+      );
+    }
+
+    final now = nowProvider();
+    const throttleKey = '__superadmin_section_lock__';
+    final state = _supervisorOverrideAttempts.putIfAbsent(
+      throttleKey,
+      () => _InMemoryAttemptState(),
+    );
+    if (state.lockedUntil != null && now.isBefore(state.lockedUntil!)) {
+      final minsLeft =
+          state.lockedUntil!.difference(now).inMinutes.clamp(1, 15);
+      return (
+        authorized: false,
+        superadminName: '',
+        errorMessage:
+            'Too many failed attempts. Try again in $minsLeft minute(s).',
+      );
+    } else if (state.lockedUntil != null && !now.isBefore(state.lockedUntil!)) {
+      state.attempts = 0;
+      state.lockedUntil = null;
+    }
+
+    final db = await DatabaseService.initialize();
+    final users = await db.getUsers();
+    for (final u in users) {
+      if (!u.isActive || !u.isSuperAdmin) continue;
+      if (u.lockedUntil != null && u.lockedUntil!.isNotEmpty) {
+        final lockedDt = DateTime.tryParse(u.lockedUntil!);
+        if (lockedDt != null && now.isBefore(lockedDt)) continue;
+      }
+
+      final isPassMatch = verifyPassword(cleanCred, u.password) ||
+          _verifyLegacySha256(cleanCred, u.password);
+      if (isPassMatch) {
+        state.attempts = 0;
+        state.lockedUntil = null;
+        try {
+          await db.logAuditAction(
+            action: 'superadmin_section_unlocked',
+            entityType: 'security',
+            userId: u.id,
+            userName: u.name.isNotEmpty ? u.name : u.username,
+            details: sectionName.isNotEmpty
+                ? 'Unlocked "$sectionName" with Superadmin password.'
+                : 'Unlocked Superadmin-protected section.',
+          );
+        } catch (e, st) {
+          AppLogger.warning(
+              'AuthService', 'Audit log failed on superadmin unlock', e, st);
+        }
+        return (
+          authorized: true,
+          superadminName: u.name.isNotEmpty ? u.name : u.username,
+          errorMessage: null,
+        );
+      }
+    }
+
+    state.attempts += 1;
+    if (state.attempts >= maxFailedAttempts) {
+      state.lockedUntil = now.add(lockoutDuration);
+    }
+    try {
+      await db.logAuditAction(
+        action: 'superadmin_section_unlock_failed',
+        entityType: 'security',
+        userName: currentUser?.username ?? 'Unknown',
+        details: sectionName.isNotEmpty
+            ? 'Failed Superadmin password attempt for "$sectionName" (${state.attempts}/$maxFailedAttempts)'
+            : 'Failed Superadmin password attempt (${state.attempts}/$maxFailedAttempts)',
+      );
+    } catch (e, st) {
+      AppLogger.warning(
+          'AuthService', 'Audit log failed on superadmin fail', e, st);
+    }
+
+    return (
+      authorized: false,
+      superadminName: '',
+      errorMessage: 'Invalid Superadmin password.',
+    );
+  }
 }

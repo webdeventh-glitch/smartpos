@@ -1882,6 +1882,7 @@ class MySqlService {
         `is_configured` TINYINT(1) DEFAULT 1,
         `sync_mode` VARCHAR(20) DEFAULT 'offline',
         `enabled_modules` TEXT NULL,
+        `setup_disabled_modules` TEXT NULL,
         `primary_db_type` VARCHAR(50) DEFAULT 'mysql',
         `db_host` VARCHAR(150) DEFAULT 'localhost',
         `db_port` INT DEFAULT 3306,

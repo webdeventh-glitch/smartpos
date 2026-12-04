@@ -2908,6 +2908,8 @@ class DatabaseSchema {
     await _addColumnIfMissing(
         db, 'business_settings', 'enabled_modules', 'TEXT');
     await _addColumnIfMissing(
+        db, 'business_settings', 'setup_disabled_modules', 'TEXT');
+    await _addColumnIfMissing(
         db, 'business_settings', 'trial_start_date', 'TEXT');
     await _addColumnIfMissing(
         db, 'business_settings', 'sync_enabled', 'INTEGER DEFAULT 0');
@@ -3857,6 +3859,7 @@ class DatabaseSchema {
         logo_path TEXT,
         trial_start_date TEXT,
         enabled_modules TEXT,
+        setup_disabled_modules TEXT,
         sync_mode TEXT DEFAULT 'offline',
         sync_server_url TEXT,
         sync_api_key TEXT,

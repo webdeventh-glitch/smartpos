@@ -6,6 +6,7 @@ import '../../services/auth_service.dart';
 import '../../services/database_service.dart';
 import '../../services/localization_service.dart';
 import '../../services/qulop_service.dart';
+import '../../widgets/superadmin_lock_dialog.dart';
 import 'restaurant_cafe_screen.dart';
 import 'repair_service_screen.dart';
 import 'hotel_management_screen.dart';
@@ -326,6 +327,47 @@ class _BusinessModulesHubScreenState extends State<BusinessModulesHubScreen> {
     }
 
     final isEnabled = widget.settings.isModuleEnabled(modId);
+    final isDisabledAtInstall = widget.settings.isConfigured &&
+        widget.settings.isModuleDisabledAtInstallation(modId);
+    if (isDisabledAtInstall) {
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Row(
+            children: [
+              const Icon(Icons.block_rounded,
+                  color: Color(0xFFDC2626), size: 24),
+              const SizedBox(width: 10),
+              Flexible(
+                child: Text(PosLocalization.trParams(
+                  '{title} Disabled at Installation',
+                  {
+                    'title': PosLocalization.tr(mod['title'] as String,
+                        settings: widget.settings)
+                  },
+                  settings: widget.settings,
+                )),
+              ),
+            ],
+          ),
+          content: Text(
+            PosLocalization.tr(
+              'This module was disabled during initial installation setup and cannot be enabled from settings.',
+              settings: widget.settings,
+            ),
+            style: const TextStyle(fontSize: 13, height: 1.4),
+          ),
+          actions: [
+            ElevatedButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: Text(PosLocalization.tr('OK', settings: widget.settings)),
+            ),
+          ],
+        ),
+      );
+      return;
+    }
+
     final isUtility =
         const {'hrm', 'accounting_crm', 'woocommerce'}.contains(modId);
 
@@ -412,6 +454,15 @@ class _BusinessModulesHubScreenState extends State<BusinessModulesHubScreen> {
     }
 
     if (!mounted) return;
+
+    if (modId == 'accounting_crm') {
+      final unlocked = await SuperadminLockDialog.show(
+        context,
+        settings: widget.settings,
+        sectionName: 'Accounting & Ledgers',
+      );
+      if (!unlocked || !mounted) return;
+    }
 
     if (mod['actionType'] == 'nav_tab') {
       widget.onNavigateToRoute(mod['route'] as AppRoute);

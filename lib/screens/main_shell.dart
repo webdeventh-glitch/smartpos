@@ -13,6 +13,7 @@ import '../services/qulop_service.dart';
 import '../widgets/smart_app_bar.dart';
 import '../widgets/smart_sidebar.dart';
 import '../widgets/quick_command_palette.dart';
+import '../widgets/superadmin_lock_dialog.dart';
 import 'pos/register_details_dialog.dart';
 import 'dashboard/dashboard_screen.dart';
 import 'pos/pos_terminal_screen.dart';
@@ -77,6 +78,26 @@ class _MainShellState extends ConsumerState<MainShell> {
   late BusinessSettings _settings;
   String _activeLocationName = 'Main Branch HQ';
   Timer? _sessionTimer;
+  AppRoute? _unlockedSuperadminRoute;
+
+  static const Set<AppRoute> _superadminLockedRoutes = {
+    AppRoute.accountingCrm,
+    AppRoute.reports,
+    AppRoute.paymentAccounts,
+  };
+
+  String _superadminSectionLabel(AppRoute route) {
+    switch (route) {
+      case AppRoute.accountingCrm:
+        return 'Accounting & Ledgers';
+      case AppRoute.reports:
+        return 'Reports';
+      case AppRoute.paymentAccounts:
+        return 'Cash & Bank Accounts';
+      default:
+        return 'Protected Section';
+    }
+  }
 
   @override
   void initState() {
@@ -99,6 +120,7 @@ class _MainShellState extends ConsumerState<MainShell> {
 
   void _onAuthUserChanged() {
     if (!mounted) return;
+    _unlockedSuperadminRoute = null;
     final user = AuthService.currentUser;
     if (user == null) {
       _productToEdit = null;
@@ -232,11 +254,37 @@ class _MainShellState extends ConsumerState<MainShell> {
     }
   }
 
-  void _navigateTo(AppRoute route, {bool collapseOnCompact = false}) {
+  Future<void> _navigateTo(AppRoute route,
+      {bool collapseOnCompact = false}) async {
+    if (_superadminLockedRoutes.contains(route) &&
+        _canAccessRoute(route) &&
+        _unlockedSuperadminRoute != route) {
+      final unlocked = await SuperadminLockDialog.show(
+        context,
+        settings: _settings,
+        sectionName: _superadminSectionLabel(route),
+      );
+      if (!unlocked || !mounted) return;
+      _unlockedSuperadminRoute = route;
+    } else if (!_superadminLockedRoutes.contains(route)) {
+      _unlockedSuperadminRoute = null;
+    }
+
+    if (!mounted) return;
     ref.read(navigationProvider.notifier).goTo(route);
     if (collapseOnCompact && MediaQuery.sizeOf(context).width < 1400) {
       setState(() => _sidebarCollapsed = true);
     }
+  }
+
+  Future<void> _promptUnlockRoute(AppRoute route) async {
+    final unlocked = await SuperadminLockDialog.show(
+      context,
+      settings: _settings,
+      sectionName: _superadminSectionLabel(route),
+    );
+    if (!unlocked || !mounted) return;
+    setState(() => _unlockedSuperadminRoute = route);
   }
 
   bool _canAccessRoute(AppRoute route) {
@@ -280,9 +328,69 @@ class _MainShellState extends ConsumerState<MainShell> {
     );
   }
 
+  Widget _buildSuperadminLockedView(AppRoute route) {
+    final sectionName = _superadminSectionLabel(route);
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(32),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.admin_panel_settings_rounded,
+                size: 56, color: Color(0xFF4F46E5)),
+            const SizedBox(height: 14),
+            Text(
+              PosLocalization.trParams(
+                '{section} Locked',
+                {'section': sectionName},
+                settings: _settings,
+              ),
+              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              PosLocalization.tr(
+                'Enter the Superadmin password to view this section.',
+                settings: _settings,
+              ),
+              style: const TextStyle(fontSize: 13, color: Color(0xFF64748B)),
+            ),
+            const SizedBox(height: 18),
+            Wrap(
+              spacing: 10,
+              runSpacing: 10,
+              alignment: WrapAlignment.center,
+              children: [
+                ElevatedButton.icon(
+                  onPressed: () => _promptUnlockRoute(route),
+                  icon: const Icon(Icons.lock_open_rounded, size: 18),
+                  label: Text(PosLocalization.tr(
+                    'Unlock with Superadmin Password',
+                    settings: _settings,
+                  )),
+                ),
+                OutlinedButton(
+                  onPressed: () => _navigateTo(AppRoute.dashboard),
+                  child: Text(PosLocalization.tr(
+                    'Return to Dashboard',
+                    settings: _settings,
+                  )),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _buildBody(AppRoute selectedRoute) {
     if (!_canAccessRoute(selectedRoute)) {
       return _buildAccessDeniedView();
+    }
+    if (_superadminLockedRoutes.contains(selectedRoute) &&
+        _unlockedSuperadminRoute != selectedRoute) {
+      return _buildSuperadminLockedView(selectedRoute);
     }
     switch (selectedRoute) {
       case AppRoute.dashboard:

@@ -34,6 +34,7 @@ class BusinessSettings {
   final String logoPath;
   final String trialStartDate;
   final String enabledModules;
+  final String setupDisabledModules;
   final String syncMode; // 'offline', 'hybrid', 'online'
   final String syncServerUrl;
   final String syncApiKey;
@@ -161,6 +162,7 @@ class BusinessSettings {
     this.logoPath = '',
     this.trialStartDate = '',
     this.enabledModules = '',
+    this.setupDisabledModules = '',
     this.syncMode = 'offline',
     this.syncServerUrl = '',
     this.syncApiKey = '',
@@ -734,12 +736,29 @@ class BusinessSettings {
     return modules;
   }
 
+  Set<String> get setupDisabledModuleSet {
+    if (setupDisabledModules.trim().isEmpty) return const {};
+    return setupDisabledModules
+        .split(',')
+        .map((s) => s.trim().toLowerCase())
+        .where((s) => s.isNotEmpty)
+        .toSet();
+  }
+
+  /// Returns true if the installer explicitly disabled this module during Setup Wizard.
+  bool isModuleDisabledAtInstallation(String moduleKey) =>
+      setupDisabledModuleSet.contains(moduleKey.trim().toLowerCase());
+
   /// Checks if a specific feature or industry module is enabled.
-  /// Once configured, competing vertical business modules cannot be enabled,
-  /// and unpaid commercial modules blocked by the active license remain disabled.
+  /// Once configured, competing vertical business modules and modules disabled
+  /// during installation cannot be enabled, and unpaid commercial modules blocked
+  /// by the active license remain disabled.
   bool isModuleEnabled(String moduleKey) {
     final key = moduleKey.trim().toLowerCase();
     if (isConfigured && !isModuleAllowedForInstalledBusiness(key)) {
+      return false;
+    }
+    if (isConfigured && isModuleDisabledAtInstallation(key)) {
       return false;
     }
     if (licenseFeatureGate != null && !licenseFeatureGate!(key)) {
@@ -843,6 +862,7 @@ class BusinessSettings {
         .map((s) => s.trim().toLowerCase())
         .where((s) => s.isNotEmpty)
         .where(isModuleAllowedForInstalledBusiness)
+        .where((m) => !isModuleDisabledAtInstallation(m))
         .toSet();
     // Ensure the installed business's own vertical module/preset remains active.
     final requiredDefaults = defaultModulesForBusinessType(businessType)
@@ -903,6 +923,7 @@ class BusinessSettings {
     String? logoPath,
     String? trialStartDate,
     String? enabledModules,
+    String? setupDisabledModules,
     String? syncMode,
     String? syncServerUrl,
     String? syncApiKey,
@@ -1029,6 +1050,7 @@ class BusinessSettings {
       logoPath: logoPath ?? this.logoPath,
       trialStartDate: trialStartDate ?? this.trialStartDate,
       enabledModules: enabledModules ?? this.enabledModules,
+      setupDisabledModules: setupDisabledModules ?? this.setupDisabledModules,
       syncMode: syncMode ?? this.syncMode,
       syncServerUrl: syncServerUrl ?? this.syncServerUrl,
       syncApiKey: syncApiKey ?? this.syncApiKey,
@@ -1174,6 +1196,7 @@ class BusinessSettings {
         'logo_path': logoPath,
         'trial_start_date': trialStartDate,
         'enabled_modules': enabledModules,
+        'setup_disabled_modules': setupDisabledModules,
         'sync_mode': syncMode,
         'sync_server_url': syncServerUrl,
         'sync_api_key': syncApiKey,
@@ -1305,6 +1328,7 @@ class BusinessSettings {
         logoPath: modelAsString(map['logo_path']),
         trialStartDate: modelAsString(map['trial_start_date']),
         enabledModules: modelAsString(map['enabled_modules']),
+        setupDisabledModules: modelAsString(map['setup_disabled_modules']),
         syncMode: modelAsString(map['sync_mode'], 'offline'),
         syncServerUrl: modelAsString(map['sync_server_url']),
         syncApiKey: modelAsString(map['sync_api_key']),

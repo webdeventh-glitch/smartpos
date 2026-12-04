@@ -816,6 +816,13 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
     try {
       final primaryType = _determinePrimaryBusinessType();
       final enabledModsList = _calculateEnabledModules();
+      final setupDisabledList = _optionalFeatureCatalog
+          .map((f) => f['id']!)
+          .where((id) =>
+              (_licenseStatus == null ||
+                  _licenseStatus!.isFeatureLicensed(id)) &&
+              !_selectedCommercialModules.contains(id))
+          .toList();
 
       // Normalize dbHost if localhost or empty on Windows
       final rawHost = _lanHostCtrl.text.trim();
@@ -861,6 +868,7 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
         businessType: primaryType,
         industryPresets: _selectedPresets.join(','),
         enabledModules: enabledModsList.join(','),
+        setupDisabledModules: setupDisabledList.join(','),
         deploymentMode: _deploymentMode,
         serverHost: _deploymentMode == 'lan_secondary'
             ? effectiveLanServerHost

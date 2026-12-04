@@ -3,7 +3,10 @@ import 'dart:io';
 import 'package:desktop_starter/models/models.dart';
 import 'package:desktop_starter/navigation/app_routes.dart';
 import 'package:desktop_starter/screens/dashboard/dashboard_screen.dart';
+import 'package:desktop_starter/screens/main_shell.dart';
+import 'package:desktop_starter/screens/settings/module_settings_screen.dart';
 import 'package:desktop_starter/screens/setup/setup_wizard_screen.dart';
+import 'package:desktop_starter/providers/providers.dart';
 import 'package:desktop_starter/services/auth_service.dart';
 import 'package:desktop_starter/services/backup_update_service.dart';
 import 'package:desktop_starter/services/database_service.dart';
@@ -760,6 +763,245 @@ void main() {
           QulopService.qulopNotifier.value!
               .isFeatureLicensed(BusinessSettings.moduleReturns),
           isTrue);
+    });
+
+    testWidgets(
+        '10. Superadmin password lock protects Reports, Cash & Bank Accounts, and Accounting & Ledgers in MainShell',
+        (tester) async {
+      AuthService.resetSecurityStateForTest();
+      await tester.runAsync(() async {
+        final db = await DatabaseService.initialize(
+          customPath: inMemoryDatabasePath,
+        );
+
+        final superadmin = User(
+          id: 1,
+          name: 'Root Owner',
+          username: 'rootadmin',
+          password: AuthService.hashPassword('SuperSecret99'),
+          role: 'superadmin',
+        );
+        AuthService.switchUser(superadmin);
+        await db.addUser(superadmin, replaceExisting: true);
+        await db.addUser(
+          User(
+            name: 'Cashier Bob',
+            username: 'bob',
+            password: AuthService.hashPassword('CashierPass1'),
+            role: 'cashier',
+          ),
+          replaceExisting: true,
+        );
+
+        final wrongRes = await AuthService.verifySuperadminPassword(
+          'CashierPass1',
+          sectionName: 'Reports',
+        );
+        expect(wrongRes.authorized, isFalse);
+
+        final okRes = await AuthService.verifySuperadminPassword(
+          'SuperSecret99',
+          sectionName: 'Reports',
+        );
+        expect(okRes.authorized, isTrue);
+        expect(okRes.superadminName, equals('Root Owner'));
+      });
+
+      tester.view.physicalSize = const Size(1600, 1000);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final settings = BusinessSettings(
+        businessName: 'Locked Vault Store',
+        businessType: 'general_store',
+        isConfigured: true,
+        enabledModules: [
+          BusinessSettings.moduleReporting,
+          BusinessSettings.moduleAccountingCrm,
+          BusinessSettings.moduleExpenses,
+        ].join(','),
+      );
+
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(
+            home: MainShell(initialSettings: settings),
+          ),
+        ),
+      );
+      await tester.runAsync(() async {
+        await Future<void>.delayed(const Duration(milliseconds: 250));
+      });
+      await tester.pump();
+
+      for (final lockedRoute in const [
+        AppRoute.reports,
+        AppRoute.paymentAccounts,
+        AppRoute.accountingCrm,
+      ]) {
+        container.read(navigationProvider.notifier).goTo(lockedRoute);
+        await tester.pump();
+        expect(
+          find.text('Unlock with Superadmin Password'),
+          findsOneWidget,
+          reason: '$lockedRoute must require Superadmin unlock before viewing',
+        );
+      }
+
+      // Unlock Accounting & Ledgers through SuperadminLockDialog.
+      await tester.tap(find.text('Unlock with Superadmin Password'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text('Superadmin Password Required'), findsOneWidget);
+
+      await tester.enterText(find.byType(TextField).last, 'SuperSecret99');
+      await tester.tap(find.text('Unlock'));
+      await tester.pump();
+      await tester.runAsync(() async {
+        await Future<void>.delayed(const Duration(milliseconds: 350));
+      });
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+
+      expect(find.text('Unlock with Superadmin Password'), findsNothing);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+    });
+
+    test(
+        '11. Setup-disabled modules stay permanently disabled even after license upgrade',
+        () async {
+      final mac = await QulopService.getDeviceMacAddress();
+      final fullKey = QulopService.generatePurchaseKey(
+        macAddress: mac,
+        clientName: 'Install Locked Client',
+        tierCode: 'LIF',
+        accessMode: 'offline',
+        packageTier: QulopService.pkgEnterprise,
+      );
+      final status = await QulopService.verifyQulopKey(fullKey);
+      QulopService.qulopNotifier.value = status;
+      QulopService.syncLicenseFeatureGate();
+
+      final rawSettings = BusinessSettings(
+        businessName: 'Install Locked Client',
+        businessType: 'general_store',
+        isConfigured: true,
+        purchaseKey: fullKey,
+        enabledModules: [
+          BusinessSettings.moduleExpenses,
+          BusinessSettings.moduleWooCommerce,
+        ].join(','),
+        setupDisabledModules: BusinessSettings.moduleWooCommerce,
+      );
+
+      expect(
+        rawSettings.isModuleDisabledAtInstallation(
+          BusinessSettings.moduleWooCommerce,
+        ),
+        isTrue,
+      );
+      expect(
+        rawSettings.isModuleEnabled(BusinessSettings.moduleWooCommerce),
+        isFalse,
+      );
+      expect(
+        rawSettings.isModuleEnabled(BusinessSettings.moduleExpenses),
+        isTrue,
+      );
+
+      final upgraded = QulopService.applyLicenseToSettings(
+        rawSettings,
+        status,
+        unlockNewlyLicensedFeatures: true,
+      );
+      expect(
+        upgraded.isModuleEnabled(BusinessSettings.moduleWooCommerce),
+        isFalse,
+      );
+      expect(
+        upgraded.isModuleEnabled(BusinessSettings.moduleHrm),
+        isTrue,
+      );
+    });
+
+    testWidgets(
+        '12. ModuleSettingsScreen shows locked non-toggleable switches for license-locked and install-disabled modules, while letting admin toggle licensed modules',
+        (tester) async {
+      final mac = await QulopService.getDeviceMacAddress();
+      final partialKey = QulopService.generatePurchaseKey(
+        macAddress: mac,
+        clientName: 'Module Settings Store',
+        tierCode: 'YRL',
+        accessMode: 'offline',
+        packageTier: QulopService.pkgCustom,
+        enabledFeatures: const [
+          BusinessSettings.moduleHrm,
+          BusinessSettings.moduleAccountingCrm,
+          BusinessSettings.moduleExpenses,
+          BusinessSettings.moduleReturns,
+        ],
+        primaryLanguage: 'en',
+      );
+      final status = await QulopService.verifyQulopKey(partialKey);
+      QulopService.qulopNotifier.value = status;
+      QulopService.syncLicenseFeatureGate();
+
+      final settings = BusinessSettings(
+        businessName: 'Module Settings Store',
+        businessType: 'general_store',
+        isConfigured: true,
+        purchaseKey: partialKey,
+        enabledModules: [
+          BusinessSettings.moduleHrm,
+          BusinessSettings.moduleExpenses,
+        ].join(','),
+        setupDisabledModules: BusinessSettings.moduleAccountingCrm,
+      );
+
+      tester.view.physicalSize = const Size(1400, 1000);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ModuleSettingsScreen(settings: settings),
+        ),
+      );
+      await tester.pump();
+
+      // License-locked module (WooCommerce) & install-disabled (Accounting) must be visible with non-toggleable Switches.
+      expect(find.text('LICENSE LOCKED'), findsWidgets);
+      expect(find.text('DISABLED AT INSTALL'), findsOneWidget);
+
+      final switches = tester.widgetList<Switch>(find.byType(Switch)).toList();
+      final disabledSwitches =
+          switches.where((s) => s.onChanged == null).length;
+      final enabledSwitches = switches.where((s) => s.onChanged != null).length;
+      expect(disabledSwitches, greaterThanOrEqualTo(2));
+      expect(enabledSwitches, greaterThanOrEqualTo(2));
+
+      // Admin can toggle licensed HR module OFF freely.
+      final hrTitle = find.text('HR & Employee Management');
+      await tester.ensureVisible(hrTitle);
+      final hrCard =
+          find.ancestor(of: hrTitle, matching: find.byType(Container)).first;
+      final hrSwitchFinder =
+          find.descendant(of: hrCard, matching: find.byType(Switch));
+      final hrSwitchBefore = tester.widget<Switch>(hrSwitchFinder);
+      expect(hrSwitchBefore.onChanged, isNotNull);
+      expect(hrSwitchBefore.value, isTrue);
+
+      await tester.tap(hrSwitchFinder);
+      await tester.pump();
+      expect(tester.widget<Switch>(hrSwitchFinder).value, isFalse);
     });
   });
 }
