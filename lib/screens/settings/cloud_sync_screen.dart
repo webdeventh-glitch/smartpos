@@ -509,7 +509,7 @@ class _CloudSyncScreenState extends State<CloudSyncScreen> {
             ),
             const SizedBox(height: 24),
 
-            // Section 1: Choose Operating Sync Mode
+            // Section 1: Choose Operating Sync Mode (Respects License Access Mode)
             Text(
               PosLocalization.tr('1. Deployment & Sync Mode',
                   settings: widget.settings),
@@ -525,24 +525,27 @@ class _CloudSyncScreenState extends State<CloudSyncScreen> {
               icon: Icons.computer_rounded,
               color: const Color(0xFF64748B),
             ),
-            _buildModeOption(
-              mode: 'hybrid',
-              title: PosLocalization.tr('Both Online & Offline - Hybrid Sync',
-                  settings: widget.settings),
-              subtitle:
-                  'Local SQLite guarantees instant billing without internet; automatically synchronizes with Laravel / MySQL server in the background.',
-              icon: Icons.sync_alt_rounded,
-              color: const Color(0xFF10B981),
-            ),
-            _buildModeOption(
-              mode: 'online',
-              title: PosLocalization.tr('Online Cloud Server',
-                  settings: widget.settings),
-              subtitle:
-                  'Connected directly to centralized Laravel REST API with local offline caching fallback.',
-              icon: Icons.cloud_rounded,
-              color: const Color(0xFF0EA5E9),
-            ),
+            if (QulopService.qulopNotifier.value?.allowsHybridSync ?? true) ...[
+              _buildModeOption(
+                mode: 'hybrid',
+                title: PosLocalization.tr('Both Online & Offline - Hybrid Sync',
+                    settings: widget.settings),
+                subtitle:
+                    'Local SQLite guarantees instant billing without internet; automatically synchronizes with Laravel / MySQL server in the background.',
+                icon: Icons.sync_alt_rounded,
+                color: const Color(0xFF10B981),
+              ),
+              if (QulopService.qulopNotifier.value?.allowsOnlineApi ?? true)
+                _buildModeOption(
+                  mode: 'online',
+                  title: PosLocalization.tr('Online Cloud Server',
+                      settings: widget.settings),
+                  subtitle:
+                      'Connected directly to centralized Laravel REST API with local offline caching fallback.',
+                  icon: Icons.cloud_rounded,
+                  color: const Color(0xFF0EA5E9),
+                ),
+            ],
 
             const SizedBox(height: 24),
 

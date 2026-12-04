@@ -374,6 +374,28 @@ class DatabaseSchema {
         'custom_backup_directory_preference',
       );
     }
+    if (fromVersion < 30 && toVersion >= 30) {
+      await _addColumnIfMissing(
+        db,
+        'business_settings',
+        'enable_bonus_system',
+        'INTEGER DEFAULT 1',
+      );
+      await _addColumnIfMissing(
+        db,
+        'products',
+        'bonus_min_qty',
+        'REAL DEFAULT 1.0',
+      );
+      await db.execute(
+        'UPDATE business_settings SET enable_counter_token_queue = 0',
+      );
+      await _recordMigration(
+        db,
+        30,
+        'toggleable_bonus_system_and_disable_counter_token_queue',
+      );
+    }
   }
 
   static Future<void> _applyV28UltimatePosPurchaseAccounting(
@@ -1304,7 +1326,9 @@ class DatabaseSchema {
     await _addColumnIfMissing(db, 'business_settings',
         'confirm_before_cancel_sale', 'INTEGER DEFAULT 1');
     await _addColumnIfMissing(db, 'business_settings',
-        'enable_counter_token_queue', 'INTEGER DEFAULT 1');
+        'enable_counter_token_queue', 'INTEGER DEFAULT 0');
+    await _addColumnIfMissing(
+        db, 'business_settings', 'enable_bonus_system', 'INTEGER DEFAULT 1');
   }
 
   static Future<void> _applyV9AuditAndSuperstoreMigrations(
@@ -2875,6 +2899,8 @@ class DatabaseSchema {
 
     await _addColumnIfMissing(db, 'products', 'batch_number', 'TEXT');
     await _addColumnIfMissing(db, 'products', 'expiry_date', 'TEXT');
+    await _addColumnIfMissing(
+        db, 'products', 'bonus_min_qty', 'REAL DEFAULT 1.0');
     await _addColumnIfMissing(db, 'products', 'bonus_qty', 'REAL DEFAULT 0.0');
     await _addColumnIfMissing(db, 'products', 'pack_size', 'REAL DEFAULT 1.0');
     await _addColumnIfMissing(db, 'products', 'rack_location', 'TEXT');
@@ -3870,7 +3896,8 @@ class DatabaseSchema {
         compact_pos_product_list INTEGER DEFAULT 1,
         auto_focus_barcode_search INTEGER DEFAULT 1,
         confirm_before_cancel_sale INTEGER DEFAULT 1,
-        enable_counter_token_queue INTEGER DEFAULT 1,
+        enable_counter_token_queue INTEGER DEFAULT 0,
+        enable_bonus_system INTEGER DEFAULT 1,
         fiscal_compliance_mode TEXT DEFAULT 'none',
         fbr_pos_id TEXT DEFAULT '',
         zatca_vat_number TEXT DEFAULT '',
@@ -3936,6 +3963,7 @@ class DatabaseSchema {
         warranty TEXT,
         batch_number TEXT,
         expiry_date TEXT,
+        bonus_min_qty REAL DEFAULT 1.0,
         bonus_qty REAL DEFAULT 0.0,
         pack_size REAL DEFAULT 1.0,
         rack_location TEXT,

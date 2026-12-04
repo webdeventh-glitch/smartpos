@@ -448,7 +448,11 @@ class _TaxRatesTabState extends State<TaxRatesTab>
   Widget build(BuildContext context) {
     super.build(context);
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final taxEnabled = widget.settings.isTaxEnabled;
+    final taxLicensed = BusinessSettings.isLicenseFeaturePermitted(
+        BusinessSettings.moduleFiscalTax);
+    final messagingLicensed = BusinessSettings.isLicenseFeaturePermitted(
+        BusinessSettings.moduleMessaging);
+    final taxEnabled = taxLicensed && widget.settings.isTaxEnabled;
     return Padding(
       padding: const EdgeInsets.all(24),
       child: Column(
@@ -472,22 +476,26 @@ class _TaxRatesTabState extends State<TaxRatesTab>
                   const Icon(Icons.info_outline_rounded,
                       color: Color(0xFFD97706), size: 20),
                   const SizedBox(width: 10),
-                  const Expanded(
+                  Expanded(
                     child: Text(
-                      'Tax / GST is currently disabled in Business Settings. Tax controls are hidden across POS, Purchases, and Bills.',
-                      style: TextStyle(
+                      !taxLicensed
+                          ? 'Fiscal Tax / GST module is disabled in your active license. Tax controls are turned off across POS, Purchases, and Bills.'
+                          : 'Tax / GST is currently disabled in Business Settings. Tax controls are hidden across POS, Purchases, and Bills.',
+                      style: const TextStyle(
                           fontSize: 12.5, fontWeight: FontWeight.w500),
                     ),
                   ),
-                  TextButton(
-                    onPressed: () async {
-                      final updated = widget.settings.copyWith(enableTax: true);
-                      await DatabaseService.instance
-                          .updateBusinessSettings(updated);
-                      widget.onSettingsUpdated(updated);
-                    },
-                    child: const Text('Enable Tax'),
-                  ),
+                  if (taxLicensed)
+                    TextButton(
+                      onPressed: () async {
+                        final updated =
+                            widget.settings.copyWith(enableTax: true);
+                        await DatabaseService.instance
+                            .updateBusinessSettings(updated);
+                        widget.onSettingsUpdated(updated);
+                      },
+                      child: const Text('Enable Tax'),
+                    ),
                 ],
               ),
             ),
@@ -535,181 +543,205 @@ class _TaxRatesTabState extends State<TaxRatesTab>
             ],
           ),
           const SizedBox(height: 16),
-          // Fiscal E-Invoicing & WhatsApp Cloud Card
-          Container(
-            margin: const EdgeInsets.only(bottom: 16),
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: isDark ? const Color(0xFF1E293B) : Colors.white,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(
-                color:
-                    isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0),
+          // Fiscal E-Invoicing & WhatsApp Cloud Card (Only when Tax or Messaging is licensed)
+          if (taxLicensed || messagingLicensed)
+            Container(
+              margin: const EdgeInsets.only(bottom: 16),
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: isDark ? const Color(0xFF1E293B) : Colors.white,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: isDark
+                      ? const Color(0xFF334155)
+                      : const Color(0xFFE2E8F0),
+                ),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (taxLicensed) ...[
+                    Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(8),
+                          decoration: BoxDecoration(
+                            color:
+                                const Color(0xFF0284C7).withValues(alpha: 0.15),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: const Icon(
+                            Icons.account_balance_rounded,
+                            color: Color(0xFF0284C7),
+                            size: 20,
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        const Expanded(
+                          child: Text(
+                            'Fiscal E-Invoicing Compliance (Saudi ZATCA / Pakistan FBR)',
+                            style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                        ElevatedButton.icon(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: const Color(0xFF0284C7),
+                            foregroundColor: Colors.white,
+                          ),
+                          icon: const Icon(Icons.save_rounded, size: 16),
+                          label: const Text('Save Fiscal Settings'),
+                          onPressed:
+                              _isSavingFiscal ? null : _saveFiscalSettings,
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 14),
+                    Row(
+                      children: [
+                        Expanded(
+                          flex: 2,
+                          child: SmartMenuDropdown<String>(
+                            value: _fiscalComplianceMode,
+                            items: const ['none', 'zatca', 'fbr'],
+                            decoration: const InputDecoration(
+                              labelText: 'Fiscal Compliance Mode',
+                              border: OutlineInputBorder(),
+                              isDense: true,
+                            ),
+                            labelBuilder: (val) => switch (val) {
+                              'zatca' =>
+                                'Saudi Arabia — ZATCA Fatoorah (Phase 1 & 2 TLV)',
+                              'fbr' =>
+                                'Pakistan — FBR Digital Invoicing (USIN & QR)',
+                              _ => 'Standard POS (No Fiscal Authority QR)',
+                            },
+                            onChanged: (val) =>
+                                setState(() => _fiscalComplianceMode = val),
+                          ),
+                        ),
+                        if (_fiscalComplianceMode == 'fbr') ...[
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: TextField(
+                              controller: _fbrPosIdCtrl,
+                              decoration: const InputDecoration(
+                                labelText: 'FBR Registered POS ID',
+                                hintText: 'e.g. 100001',
+                                border: OutlineInputBorder(),
+                                isDense: true,
+                              ),
+                            ),
+                          ),
+                        ],
+                        if (_fiscalComplianceMode == 'zatca') ...[
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: TextField(
+                              controller: _zatcaVatCtrl,
+                              decoration: const InputDecoration(
+                                labelText: 'ZATCA VAT Reg # (15 digits)',
+                                hintText: '300000000000003',
+                                border: OutlineInputBorder(),
+                                isDense: true,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                    if (messagingLicensed) ...[
+                      const SizedBox(height: 14),
+                      const Divider(height: 1),
+                      const SizedBox(height: 14),
+                    ],
+                  ],
+                  if (messagingLicensed) ...[
+                    Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(8),
+                          decoration: BoxDecoration(
+                            color:
+                                const Color(0xFF10B981).withValues(alpha: 0.15),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: const Icon(
+                            Icons.cloud_upload_rounded,
+                            color: Color(0xFF10B981),
+                            size: 20,
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        const Expanded(
+                          child: Text(
+                            'Meta WhatsApp Cloud API (Automated Background Receipts)',
+                            style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                        if (!taxLicensed)
+                          ElevatedButton.icon(
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: const Color(0xFF10B981),
+                              foregroundColor: Colors.white,
+                            ),
+                            icon: const Icon(Icons.save_rounded, size: 16),
+                            label: const Text('Save WhatsApp Settings'),
+                            onPressed:
+                                _isSavingFiscal ? null : _saveFiscalSettings,
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: _waPhoneIdCtrl,
+                            decoration: const InputDecoration(
+                              labelText: 'WhatsApp Phone Number ID',
+                              hintText: 'e.g. 104829103859182',
+                              border: OutlineInputBorder(),
+                              isDense: true,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          flex: 2,
+                          child: TextField(
+                            controller: _waCloudTokenCtrl,
+                            obscureText: true,
+                            decoration: const InputDecoration(
+                              labelText: 'Meta Graph Access Token (Bearer)',
+                              hintText: 'EAAG...',
+                              border: OutlineInputBorder(),
+                              isDense: true,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Checkbox(
+                          value: _autoSendWhatsAppReceipt,
+                          onChanged: (v) => setState(
+                            () => _autoSendWhatsAppReceipt = v ?? false,
+                          ),
+                        ),
+                        const Text(
+                          'Auto-Send Receipt',
+                          style: TextStyle(fontSize: 12.5),
+                        ),
+                      ],
+                    ),
+                  ],
+                ],
               ),
             ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(8),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF0284C7).withValues(alpha: 0.15),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: const Icon(
-                        Icons.account_balance_rounded,
-                        color: Color(0xFF0284C7),
-                        size: 20,
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    const Expanded(
-                      child: Text(
-                        'Fiscal E-Invoicing Compliance (Saudi ZATCA / Pakistan FBR)',
-                        style: TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ),
-                    ElevatedButton.icon(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFF0284C7),
-                        foregroundColor: Colors.white,
-                      ),
-                      icon: const Icon(Icons.save_rounded, size: 16),
-                      label: const Text('Save Fiscal Settings'),
-                      onPressed: _isSavingFiscal ? null : _saveFiscalSettings,
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 14),
-                Row(
-                  children: [
-                    Expanded(
-                      flex: 2,
-                      child: SmartMenuDropdown<String>(
-                        value: _fiscalComplianceMode,
-                        items: const ['none', 'zatca', 'fbr'],
-                        decoration: const InputDecoration(
-                          labelText: 'Fiscal Compliance Mode',
-                          border: OutlineInputBorder(),
-                          isDense: true,
-                        ),
-                        labelBuilder: (val) => switch (val) {
-                          'zatca' =>
-                            'Saudi Arabia — ZATCA Fatoorah (Phase 1 & 2 TLV)',
-                          'fbr' =>
-                            'Pakistan — FBR Digital Invoicing (USIN & QR)',
-                          _ => 'Standard POS (No Fiscal Authority QR)',
-                        },
-                        onChanged: (val) =>
-                            setState(() => _fiscalComplianceMode = val),
-                      ),
-                    ),
-                    if (_fiscalComplianceMode == 'fbr') ...[
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: TextField(
-                          controller: _fbrPosIdCtrl,
-                          decoration: const InputDecoration(
-                            labelText: 'FBR Registered POS ID',
-                            hintText: 'e.g. 100001',
-                            border: OutlineInputBorder(),
-                            isDense: true,
-                          ),
-                        ),
-                      ),
-                    ],
-                    if (_fiscalComplianceMode == 'zatca') ...[
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: TextField(
-                          controller: _zatcaVatCtrl,
-                          decoration: const InputDecoration(
-                            labelText: 'ZATCA VAT Reg # (15 digits)',
-                            hintText: '300000000000003',
-                            border: OutlineInputBorder(),
-                            isDense: true,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-                const SizedBox(height: 14),
-                const Divider(height: 1),
-                const SizedBox(height: 14),
-                Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(8),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF10B981).withValues(alpha: 0.15),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: const Icon(
-                        Icons.cloud_upload_rounded,
-                        color: Color(0xFF10B981),
-                        size: 20,
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    const Text(
-                      'Meta WhatsApp Cloud API (Automated Background Receipts)',
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        controller: _waPhoneIdCtrl,
-                        decoration: const InputDecoration(
-                          labelText: 'WhatsApp Phone Number ID',
-                          hintText: 'e.g. 104829103859182',
-                          border: OutlineInputBorder(),
-                          isDense: true,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      flex: 2,
-                      child: TextField(
-                        controller: _waCloudTokenCtrl,
-                        obscureText: true,
-                        decoration: const InputDecoration(
-                          labelText: 'Meta Graph Access Token (Bearer)',
-                          hintText: 'EAAG...',
-                          border: OutlineInputBorder(),
-                          isDense: true,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Checkbox(
-                      value: _autoSendWhatsAppReceipt,
-                      onChanged: (v) => setState(
-                        () => _autoSendWhatsAppReceipt = v ?? false,
-                      ),
-                    ),
-                    const Text(
-                      'Auto-Send Receipt',
-                      style: TextStyle(fontSize: 12.5),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
           Expanded(
             child: widget.isLoading
                 ? const Center(child: CircularProgressIndicator())

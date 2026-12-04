@@ -1044,11 +1044,11 @@ class MySqlService {
           INSERT INTO `products` (
             `sku`, `barcode`, `name`, `category_name`, `brand_name`, `unit`,
             `purchase_price`, `selling_price`, `stock_quantity`, `alert_quantity`,
-            `batch_number`, `expiry_date`, `pack_size`, `bonus_qty`
+            `batch_number`, `expiry_date`, `pack_size`, `bonus_min_qty`, `bonus_qty`
           ) VALUES (
             :sku, :barcode, :name, :category, :brand, :unit,
             :purchasePrice, :sellingPrice, :stockQty, :alertQty,
-            :batch, :expiry, :packSize, :bonusQty
+            :batch, :expiry, :packSize, :bonusMinQty, :bonusQty
           ) ON DUPLICATE KEY UPDATE
             `name` = VALUES(`name`),
             `purchase_price` = VALUES(`purchase_price`),
@@ -1058,6 +1058,8 @@ class MySqlService {
             `batch_number` = VALUES(`batch_number`),
             `expiry_date` = VALUES(`expiry_date`),
             `pack_size` = VALUES(`pack_size`),
+            `bonus_min_qty` = VALUES(`bonus_min_qty`),
+            `bonus_qty` = VALUES(`bonus_qty`),
             `updated_at` = NOW();
         ''', {
           'sku': sku,
@@ -1074,6 +1076,7 @@ class MySqlService {
           'batch': payload['batch_number'] ?? '',
           'expiry': payload['expiry_date'] ?? '',
           'packSize': (payload['pack_size'] as num?)?.toDouble() ?? 1.0,
+          'bonusMinQty': (payload['bonus_min_qty'] as num?)?.toDouble() ?? 1.0,
           'bonusQty': (payload['bonus_qty'] as num?)?.toDouble() ?? 0.0,
         });
         break;
@@ -1687,11 +1690,11 @@ class MySqlService {
                 INSERT INTO `products` (
                   `sku`, `barcode`, `name`, `category_name`, `brand_name`, `unit`,
                   `purchase_price`, `selling_price`, `stock_quantity`, `alert_quantity`,
-                  `batch_number`, `expiry_date`, `pack_size`, `bonus_qty`
+                  `batch_number`, `expiry_date`, `pack_size`, `bonus_min_qty`, `bonus_qty`
                 ) VALUES (
                   :sku, :barcode, :name, :category, :brand, :unit,
                   :purchasePrice, :sellingPrice, :stockQty, :alertQty,
-                  :batch, :expiry, :packSize, :bonusQty
+                  :batch, :expiry, :packSize, :bonusMinQty, :bonusQty
                 ) ON DUPLICATE KEY UPDATE
                   `name` = VALUES(`name`),
                   `category_name` = VALUES(`category_name`),
@@ -1704,6 +1707,7 @@ class MySqlService {
                   `batch_number` = VALUES(`batch_number`),
                   `expiry_date` = VALUES(`expiry_date`),
                   `pack_size` = VALUES(`pack_size`),
+                  `bonus_min_qty` = VALUES(`bonus_min_qty`),
                   `bonus_qty` = VALUES(`bonus_qty`),
                   `updated_at` = NOW()
               ''', {
@@ -1720,6 +1724,7 @@ class MySqlService {
                 'batch': p.batchNumber ?? '',
                 'expiry': p.expiryDate ?? '',
                 'packSize': p.packSize,
+                'bonusMinQty': p.bonusMinQty,
                 'bonusQty': p.bonusQty,
               });
             } catch (e) {
@@ -1962,6 +1967,7 @@ class MySqlService {
         `batch_number` VARCHAR(100) DEFAULT '',
         `expiry_date` VARCHAR(50) DEFAULT '',
         `pack_size` DECIMAL(10,2) DEFAULT 1.00,
+        `bonus_min_qty` DECIMAL(10,2) DEFAULT 1.00,
         `bonus_qty` DECIMAL(10,2) DEFAULT 0.00,
         `is_synced` TINYINT(1) DEFAULT 1,
         `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
@@ -2774,7 +2780,8 @@ class MySqlService {
       'compact_pos_product_list': 'TINYINT(1) DEFAULT 1',
       'auto_focus_barcode_search': 'TINYINT(1) DEFAULT 1',
       'confirm_before_cancel_sale': 'TINYINT(1) DEFAULT 1',
-      'enable_counter_token_queue': 'TINYINT(1) DEFAULT 1',
+      'enable_counter_token_queue': 'TINYINT(1) DEFAULT 0',
+      'enable_bonus_system': 'TINYINT(1) DEFAULT 1',
       'fiscal_compliance_mode': "VARCHAR(30) DEFAULT 'none'",
       'fbr_pos_id': "VARCHAR(100) DEFAULT ''",
       'zatca_vat_number': "VARCHAR(100) DEFAULT ''",

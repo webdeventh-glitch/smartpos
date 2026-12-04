@@ -3,6 +3,7 @@ import '../../../widgets/app_toast.dart';
 import 'package:flutter/services.dart';
 import '../../../models/models.dart';
 import '../../../services/database_service.dart';
+import '../../../services/localization_service.dart';
 import '../../../services/qulop_service.dart';
 import '../../../widgets/about_developer_dialog.dart';
 
@@ -105,36 +106,27 @@ class _LicenseManagementTabState extends State<LicenseManagementTab>
       return;
     }
 
+    final previousStatus = QulopService.qulopNotifier.value;
     QulopService.qulopNotifier.value = verification;
     QulopService.syncLicenseFeatureGate();
-    final currentMods = Set<String>.from(widget.settings.activeModules);
-    if (verification.isFullFeatured) {
-      currentMods.addAll(BusinessSettings.commercialFeatureKeys);
-    } else {
-      currentMods.addAll(verification.licensedFeatures);
-    }
-    final nextSyncMode =
-        verification.allowsOnlineApi && widget.settings.isHybridPrimary
-            ? 'online'
-            : (verification.allowsHybridSync && widget.settings.isHybridPrimary
-                ? 'hybrid'
-                : (verification.allowsHybridSync
-                    ? widget.settings.syncMode
-                    : 'offline'));
 
-    final updated = widget.buildSettingsSnapshot().copyWith(
-          purchaseKey: key,
-          enabledModules: widget.settings
-              .enforceSingleBusinessModules(currentMods.join(',')),
-          syncMode: nextSyncMode,
-          hardwareId: _hostHwId.startsWith('HWID-')
-              ? _hostHwId
-              : widget.settings.hardwareId,
-          isConfigured: true,
-        );
+    final updated = QulopService.applyLicenseToSettings(
+      widget.buildSettingsSnapshot().copyWith(
+            purchaseKey: key,
+            hardwareId: _hostHwId.startsWith('HWID-')
+                ? _hostHwId
+                : widget.settings.hardwareId,
+            isConfigured: true,
+          ),
+      verification,
+      previousStatus: previousStatus,
+      unlockNewlyLicensedFeatures:
+          previousStatus == null || !previousStatus.isValid,
+    );
 
     final db = await DatabaseService.initialize();
     await db.updateBusinessSettings(updated);
+    PosLocalization.setActiveSettings(updated);
     widget.onSettingsUpdated(updated);
 
     if (mounted) {

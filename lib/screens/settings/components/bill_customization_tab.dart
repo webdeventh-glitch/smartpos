@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../../models/models.dart';
 import '../../../services/localization_service.dart';
 import '../../../services/number_to_words_service.dart';
+import '../../../services/qulop_service.dart';
 import '../../../widgets/smart_menu_dropdown.dart';
 import '../printer_management_section.dart';
 import 'receipt_preview_panel.dart';
@@ -340,231 +341,150 @@ class InvoiceLayoutsSection extends StatelessWidget {
                     controller.update(() => controller.showTotalInWords = val),
                 isDark: isDark,
               ),
-              _buildCheckboxChip(
-                label: 'Show FBR / Digital QR Code',
-                value: controller.showQrOnReceipt,
-                icon: Icons.qr_code_2_rounded,
-                onChanged: (val) =>
-                    controller.update(() => controller.showQrOnReceipt = val),
-                isDark: isDark,
-              ),
-              _buildCheckboxChip(
-                label: 'Show Tax Breakdown (GST / NTN)',
-                value: controller.showTaxBreakdownOnReceipt,
-                icon: Icons.percent_rounded,
-                onChanged: (val) => controller
-                    .update(() => controller.showTaxBreakdownOnReceipt = val),
-                isDark: isDark,
-              ),
+              if (settings
+                  .isModuleEnabled(BusinessSettings.moduleFiscalTax)) ...[
+                _buildCheckboxChip(
+                  label: 'Show FBR / Digital QR Code',
+                  value: controller.showQrOnReceipt,
+                  icon: Icons.qr_code_2_rounded,
+                  onChanged: (val) =>
+                      controller.update(() => controller.showQrOnReceipt = val),
+                  isDark: isDark,
+                ),
+                _buildCheckboxChip(
+                  label: 'Show Tax Breakdown (GST / NTN)',
+                  value: controller.showTaxBreakdownOnReceipt,
+                  icon: Icons.percent_rounded,
+                  onChanged: (val) => controller
+                      .update(() => controller.showTaxBreakdownOnReceipt = val),
+                  isDark: isDark,
+                ),
+              ],
             ],
           ),
           const SizedBox(height: 12),
-          Container(
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: isDark ? const Color(0xFF1E293B) : const Color(0xFFF8FAFC),
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(
-                  color: isDark
-                      ? const Color(0xFF334155)
-                      : const Color(0xFFE2E8F0)),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // Row 1: Primary Language Selection
-                Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(8),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF10B981).withValues(alpha: 0.12),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: const Icon(Icons.language,
-                          size: 20, color: Color(0xFF10B981)),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            PosLocalization.tr(
-                              'Primary Language',
-                              primaryOverride: controller.primaryLanguage,
-                              secondaryOverride: controller.secondaryLanguage,
-                              enableSecondaryOverride:
-                                  controller.enableSecondaryLanguage,
-                            ),
-                            style: const TextStyle(
-                                fontWeight: FontWeight.bold, fontSize: 13),
-                          ),
-                          Text(
-                            controller.primaryLanguage == 'en'
-                                ? 'Default system language. Secondary language can optionally be enabled.'
-                                : 'Pure single-language mode: 100% of menus, screens, and receipts run in this language.',
-                            style: TextStyle(
-                                fontSize: 11,
-                                color:
-                                    isDark ? Colors.white60 : Colors.black54),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    SmartMenuDropdown<String>(
-                      value: controller.primaryLanguage,
-                      items: PosLocalization.supportedLanguages
-                          .map((l) => l.code)
-                          .toList(),
-                      compact: true,
-                      isExpanded: false,
-                      menuMinWidth: 210,
-                      textStyle: const TextStyle(
-                          fontSize: 13, fontWeight: FontWeight.w600),
-                      labelBuilder: (code) {
-                        final l = PosLocalization.supportedLanguages.firstWhere(
-                            (e) => e.code == code,
-                            orElse: () =>
-                                PosLocalization.supportedLanguages.first);
-                        return '${l.name} (${l.nativeName})';
-                      },
-                      onChanged: (val) {
-                        controller.update(() {
-                          controller.primaryLanguage = val;
-                          controller.totalInWordsLanguage = val;
-                          if (controller.primaryLanguage != 'en') {
-                            controller.enableSecondaryLanguage = false;
-                          }
-                        });
-                        controller.save(context,
-                            buildFullSnapshot: buildFullSnapshot,
-                            onSettingsUpdated: onSettingsUpdated,
-                            showSnackbar: true);
-                      },
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                const Divider(height: 1),
-                const SizedBox(height: 10),
-
-                // Row 2: Secondary Language (Only active when Primary is English)
-                if (controller.primaryLanguage != 'en') ...[
-                  Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                    decoration: BoxDecoration(
-                      color: isDark
-                          ? const Color(0xFF0F172A).withValues(alpha: 0.5)
-                          : const Color(0xFFF1F5F9),
-                      borderRadius: BorderRadius.circular(6),
-                      border: Border.all(
+          Builder(
+            builder: (context) {
+              final lic = QulopService.qulopNotifier.value;
+              final allowsMultiLang = lic?.allowsMultiLanguage ?? true;
+              final activeLang = PosLocalization.supportedLanguages.firstWhere(
+                (l) => l.code == controller.primaryLanguage,
+                orElse: () => PosLocalization.supportedLanguages.first,
+              );
+              if (!allowsMultiLang) {
+                return Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: isDark
+                        ? const Color(0xFF1E293B)
+                        : const Color(0xFFF8FAFC),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
                         color: isDark
                             ? const Color(0xFF334155)
-                            : const Color(0xFFE2E8F0),
-                      ),
-                    ),
-                    child: Row(
-                      children: [
-                        Icon(
-                          Icons.info_outline,
-                          size: 16,
-                          color: isDark
-                              ? const Color(0xFF94A3B8)
-                              : const Color(0xFF64748B),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            'Secondary language is not needed because Primary Language is set to ${controller.primaryLanguage.toUpperCase()}. The entire software runs purely in this language.',
-                            style: TextStyle(
-                              fontSize: 11,
-                              fontStyle: FontStyle.italic,
-                              color: isDark
-                                  ? const Color(0xFF94A3B8)
-                                  : const Color(0xFF64748B),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
+                            : const Color(0xFFE2E8F0)),
                   ),
-                ] else ...[
-                  Row(
+                  child: Row(
                     children: [
-                      Checkbox(
-                        value: controller.enableSecondaryLanguage,
-                        activeColor: const Color(0xFF4F46E5),
-                        shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(4)),
-                        onChanged: (val) {
-                          controller.update(() => controller
-                              .enableSecondaryLanguage = val ?? false);
-                          controller.save(context,
-                              buildFullSnapshot: buildFullSnapshot,
-                              onSettingsUpdated: onSettingsUpdated,
-                              showSnackbar: true);
-                        },
+                      Container(
+                        padding: const EdgeInsets.all(8),
+                        decoration: BoxDecoration(
+                          color:
+                              const Color(0xFF10B981).withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: const Icon(Icons.language,
+                            size: 20, color: Color(0xFF10B981)),
                       ),
+                      const SizedBox(width: 12),
                       Expanded(
-                        child: GestureDetector(
-                          onTap: () {
-                            controller.update(() =>
-                                controller.enableSecondaryLanguage =
-                                    !controller.enableSecondaryLanguage);
-                            controller.save(context,
-                                buildFullSnapshot: buildFullSnapshot,
-                                onSettingsUpdated: onSettingsUpdated,
-                                showSnackbar: true);
-                          },
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Software Language: ${activeLang.name} (${activeLang.nativeName})',
+                              style: const TextStyle(
+                                  fontWeight: FontWeight.bold, fontSize: 13),
+                            ),
+                            Text(
+                              'Single-language license active — Multi-Language & Secondary Language are disabled.',
+                              style: TextStyle(
+                                  fontSize: 11,
+                                  color:
+                                      isDark ? Colors.white60 : Colors.black54),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 8, vertical: 4),
+                        decoration: BoxDecoration(
+                          color:
+                              const Color(0xFF10B981).withValues(alpha: 0.14),
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: const Text(
+                          'LICENSED',
+                          style: TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.bold,
+                              color: Color(0xFF10B981)),
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              }
+              return Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: isDark
+                      ? const Color(0xFF1E293B)
+                      : const Color(0xFFF8FAFC),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                      color: isDark
+                          ? const Color(0xFF334155)
+                          : const Color(0xFFE2E8F0)),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    // Row 1: Primary Language Selection
+                    Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(8),
+                          decoration: BoxDecoration(
+                            color:
+                                const Color(0xFF10B981).withValues(alpha: 0.12),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: const Icon(Icons.language,
+                              size: 20, color: Color(0xFF10B981)),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Row(
-                                children: [
-                                  const Text(
-                                    'Enable Secondary Language (Optional)',
-                                    style: TextStyle(
-                                        fontWeight: FontWeight.bold,
-                                        fontSize: 13),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                        horizontal: 6, vertical: 1.5),
-                                    decoration: BoxDecoration(
-                                      color: controller.enableSecondaryLanguage
-                                          ? const Color(0xFF4F46E5)
-                                              .withValues(alpha: 0.12)
-                                          : (isDark
-                                              ? Colors.white10
-                                              : const Color(0xFFF1F5F9)),
-                                      borderRadius: BorderRadius.circular(4),
-                                    ),
-                                    child: Text(
-                                      controller.enableSecondaryLanguage
-                                          ? 'Active'
-                                          : 'Disabled (Clean UI)',
-                                      style: TextStyle(
-                                        fontSize: 10,
-                                        fontWeight: FontWeight.bold,
-                                        color:
-                                            controller.enableSecondaryLanguage
-                                                ? const Color(0xFF4F46E5)
-                                                : (isDark
-                                                    ? Colors.white54
-                                                    : Colors.black45),
-                                      ),
-                                    ),
-                                  ),
-                                ],
+                              Text(
+                                PosLocalization.tr(
+                                  'Primary Language',
+                                  primaryOverride: controller.primaryLanguage,
+                                  secondaryOverride:
+                                      controller.secondaryLanguage,
+                                  enableSecondaryOverride:
+                                      controller.enableSecondaryLanguage,
+                                ),
+                                style: const TextStyle(
+                                    fontWeight: FontWeight.bold, fontSize: 13),
                               ),
                               Text(
-                                controller.enableSecondaryLanguage
-                                    ? 'Show bilingual subtitles on navigation sidebar and secondary receipt translations'
-                                    : 'When disabled, only primary language is displayed across the entire app with zero clutter',
+                                controller.primaryLanguage == 'en'
+                                    ? 'Default system language. Secondary language can optionally be enabled.'
+                                    : 'Pure single-language mode: 100% of menus, screens, and receipts run in this language.',
                                 style: TextStyle(
                                     fontSize: 11,
                                     color: isDark
@@ -574,14 +494,10 @@ class InvoiceLayoutsSection extends StatelessWidget {
                             ],
                           ),
                         ),
-                      ),
-                      if (controller.enableSecondaryLanguage) ...[
                         const SizedBox(width: 12),
                         SmartMenuDropdown<String>(
-                          value: controller.secondaryLanguage != 'en'
-                              ? controller.secondaryLanguage
-                              : 'ur',
-                          items: PosLocalization.secondaryLanguageOptions
+                          value: controller.primaryLanguage,
+                          items: PosLocalization.supportedLanguages
                               .map((l) => l.code)
                               .toList(),
                           compact: true,
@@ -590,15 +506,20 @@ class InvoiceLayoutsSection extends StatelessWidget {
                           textStyle: const TextStyle(
                               fontSize: 13, fontWeight: FontWeight.w600),
                           labelBuilder: (code) {
-                            final l = PosLocalization.secondaryLanguageOptions
+                            final l = PosLocalization.supportedLanguages
                                 .firstWhere((e) => e.code == code,
                                     orElse: () => PosLocalization
-                                        .secondaryLanguageOptions.first);
+                                        .supportedLanguages.first);
                             return '${l.name} (${l.nativeName})';
                           },
                           onChanged: (val) {
-                            controller.update(
-                                () => controller.secondaryLanguage = val);
+                            controller.update(() {
+                              controller.primaryLanguage = val;
+                              controller.totalInWordsLanguage = val;
+                              if (controller.primaryLanguage != 'en') {
+                                controller.enableSecondaryLanguage = false;
+                              }
+                            });
                             controller.save(context,
                                 buildFullSnapshot: buildFullSnapshot,
                                 onSettingsUpdated: onSettingsUpdated,
@@ -606,103 +527,270 @@ class InvoiceLayoutsSection extends StatelessWidget {
                           },
                         ),
                       ],
-                    ],
-                  ),
-                ],
-
-                // Row 3: Live Preview Banner (when Show Amount in Words is enabled)
-                if (controller.showTotalInWords) ...[
-                  const SizedBox(height: 10),
-                  Container(
-                    width: double.infinity,
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                    decoration: BoxDecoration(
-                      color: isDark
-                          ? const Color(0xFF0F172A)
-                          : const Color(0xFFEFF6FF),
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(
-                          color: isDark
-                              ? const Color(0xFF1E3A8A)
-                              : const Color(0xFFBFDBFE)),
                     ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
+                    const SizedBox(height: 12),
+                    const Divider(height: 1),
+                    const SizedBox(height: 10),
+
+                    // Row 2: Secondary Language (Only active when Primary is English)
+                    if (controller.primaryLanguage != 'en') ...[
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 10, vertical: 8),
+                        decoration: BoxDecoration(
+                          color: isDark
+                              ? const Color(0xFF0F172A).withValues(alpha: 0.5)
+                              : const Color(0xFFF1F5F9),
+                          borderRadius: BorderRadius.circular(6),
+                          border: Border.all(
+                            color: isDark
+                                ? const Color(0xFF334155)
+                                : const Color(0xFFE2E8F0),
+                          ),
+                        ),
+                        child: Row(
                           children: [
-                            const Icon(Icons.preview_rounded,
-                                size: 14, color: Color(0xFF3B82F6)),
-                            const SizedBox(width: 6),
-                            Text(
-                              'Live Words Preview (${currencySymbol.isNotEmpty ? currencySymbol : "Rs"} 3,650.00):',
-                              style: const TextStyle(
+                            Icon(
+                              Icons.info_outline,
+                              size: 16,
+                              color: isDark
+                                  ? const Color(0xFF94A3B8)
+                                  : const Color(0xFF64748B),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                'Secondary language is not needed because Primary Language is set to ${controller.primaryLanguage.toUpperCase()}. The entire software runs purely in this language.',
+                                style: TextStyle(
                                   fontSize: 11,
-                                  fontWeight: FontWeight.bold,
-                                  color: Color(0xFF3B82F6)),
+                                  fontStyle: FontStyle.italic,
+                                  color: isDark
+                                      ? const Color(0xFF94A3B8)
+                                      : const Color(0xFF64748B),
+                                ),
+                              ),
                             ),
                           ],
                         ),
-                        const SizedBox(height: 3),
-                        Text(
-                          'Primary (${controller.primaryLanguage.toUpperCase()}): ${NumberToWordsService.convert(3650.0, language: controller.primaryLanguage, currencySymbol: currencySymbol, currencyCode: currencyCode)}',
-                          style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                              color: isDark
-                                  ? Colors.white70
-                                  : const Color(0xFF1E293B)),
-                        ),
-                        if (controller.enableSecondaryLanguage) ...[
-                          const SizedBox(height: 2),
-                          Text(
-                            'Secondary (${controller.secondaryLanguage.toUpperCase()}): ${NumberToWordsService.convert(3650.0, language: controller.secondaryLanguage, currencySymbol: currencySymbol, currencyCode: currencyCode)}',
-                            style: TextStyle(
-                                fontSize: 11.5,
-                                fontWeight: FontWeight.w600,
-                                color: isDark
-                                    ? const Color(0xFFA7F3D0)
-                                    : const Color(0xFF059669)),
+                      ),
+                    ] else ...[
+                      Row(
+                        children: [
+                          Checkbox(
+                            value: controller.enableSecondaryLanguage,
+                            activeColor: const Color(0xFF4F46E5),
+                            shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(4)),
+                            onChanged: (val) {
+                              controller.update(() => controller
+                                  .enableSecondaryLanguage = val ?? false);
+                              controller.save(context,
+                                  buildFullSnapshot: buildFullSnapshot,
+                                  onSettingsUpdated: onSettingsUpdated,
+                                  showSnackbar: true);
+                            },
                           ),
+                          Expanded(
+                            child: GestureDetector(
+                              onTap: () {
+                                controller.update(() =>
+                                    controller.enableSecondaryLanguage =
+                                        !controller.enableSecondaryLanguage);
+                                controller.save(context,
+                                    buildFullSnapshot: buildFullSnapshot,
+                                    onSettingsUpdated: onSettingsUpdated,
+                                    showSnackbar: true);
+                              },
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Row(
+                                    children: [
+                                      const Text(
+                                        'Enable Secondary Language (Optional)',
+                                        style: TextStyle(
+                                            fontWeight: FontWeight.bold,
+                                            fontSize: 13),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                            horizontal: 6, vertical: 1.5),
+                                        decoration: BoxDecoration(
+                                          color: controller
+                                                  .enableSecondaryLanguage
+                                              ? const Color(0xFF4F46E5)
+                                                  .withValues(alpha: 0.12)
+                                              : (isDark
+                                                  ? Colors.white10
+                                                  : const Color(0xFFF1F5F9)),
+                                          borderRadius:
+                                              BorderRadius.circular(4),
+                                        ),
+                                        child: Text(
+                                          controller.enableSecondaryLanguage
+                                              ? 'Active'
+                                              : 'Disabled (Clean UI)',
+                                          style: TextStyle(
+                                            fontSize: 10,
+                                            fontWeight: FontWeight.bold,
+                                            color: controller
+                                                    .enableSecondaryLanguage
+                                                ? const Color(0xFF4F46E5)
+                                                : (isDark
+                                                    ? Colors.white54
+                                                    : Colors.black45),
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  Text(
+                                    controller.enableSecondaryLanguage
+                                        ? 'Show bilingual subtitles on navigation sidebar and secondary receipt translations'
+                                        : 'When disabled, only primary language is displayed across the entire app with zero clutter',
+                                    style: TextStyle(
+                                        fontSize: 11,
+                                        color: isDark
+                                            ? Colors.white60
+                                            : Colors.black54),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                          if (controller.enableSecondaryLanguage) ...[
+                            const SizedBox(width: 12),
+                            SmartMenuDropdown<String>(
+                              value: controller.secondaryLanguage != 'en'
+                                  ? controller.secondaryLanguage
+                                  : 'ur',
+                              items: PosLocalization.secondaryLanguageOptions
+                                  .map((l) => l.code)
+                                  .toList(),
+                              compact: true,
+                              isExpanded: false,
+                              menuMinWidth: 210,
+                              textStyle: const TextStyle(
+                                  fontSize: 13, fontWeight: FontWeight.w600),
+                              labelBuilder: (code) {
+                                final l = PosLocalization
+                                    .secondaryLanguageOptions
+                                    .firstWhere((e) => e.code == code,
+                                        orElse: () => PosLocalization
+                                            .secondaryLanguageOptions.first);
+                                return '${l.name} (${l.nativeName})';
+                              },
+                              onChanged: (val) {
+                                controller.update(
+                                    () => controller.secondaryLanguage = val);
+                                controller.save(context,
+                                    buildFullSnapshot: buildFullSnapshot,
+                                    onSettingsUpdated: onSettingsUpdated,
+                                    showSnackbar: true);
+                              },
+                            ),
+                          ],
                         ],
-                      ],
-                    ),
-                  ),
-                ],
-                const SizedBox(height: 12),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.end,
-                  children: [
-                    ElevatedButton.icon(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFF10B981),
-                        foregroundColor: Colors.white,
+                      ),
+                    ],
+
+                    // Row 3: Live Preview Banner (when Show Amount in Words is enabled)
+                    if (controller.showTotalInWords) ...[
+                      const SizedBox(height: 10),
+                      Container(
+                        width: double.infinity,
                         padding: const EdgeInsets.symmetric(
-                            horizontal: 18, vertical: 10),
-                        shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(8)),
-                        elevation: 0,
+                            horizontal: 12, vertical: 8),
+                        decoration: BoxDecoration(
+                          color: isDark
+                              ? const Color(0xFF0F172A)
+                              : const Color(0xFFEFF6FF),
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(
+                              color: isDark
+                                  ? const Color(0xFF1E3A8A)
+                                  : const Color(0xFFBFDBFE)),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                const Icon(Icons.preview_rounded,
+                                    size: 14, color: Color(0xFF3B82F6)),
+                                const SizedBox(width: 6),
+                                Text(
+                                  'Live Words Preview (${currencySymbol.isNotEmpty ? currencySymbol : "Rs"} 3,650.00):',
+                                  style: const TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.bold,
+                                      color: Color(0xFF3B82F6)),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 3),
+                            Text(
+                              'Primary (${controller.primaryLanguage.toUpperCase()}): ${NumberToWordsService.convert(3650.0, language: controller.primaryLanguage, currencySymbol: currencySymbol, currencyCode: currencyCode)}',
+                              style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  color: isDark
+                                      ? Colors.white70
+                                      : const Color(0xFF1E293B)),
+                            ),
+                            if (controller.enableSecondaryLanguage) ...[
+                              const SizedBox(height: 2),
+                              Text(
+                                'Secondary (${controller.secondaryLanguage.toUpperCase()}): ${NumberToWordsService.convert(3650.0, language: controller.secondaryLanguage, currencySymbol: currencySymbol, currencyCode: currencyCode)}',
+                                style: TextStyle(
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w600,
+                                    color: isDark
+                                        ? const Color(0xFFA7F3D0)
+                                        : const Color(0xFF059669)),
+                              ),
+                            ],
+                          ],
+                        ),
                       ),
-                      icon: const Icon(Icons.check_circle_rounded, size: 16),
-                      label: Text(
-                        controller.isSaving
-                            ? 'Saving...'
-                            : 'Save Language & Invoice Settings',
-                        style: const TextStyle(
-                            fontWeight: FontWeight.bold, fontSize: 12),
-                      ),
-                      onPressed: controller.isSaving
-                          ? null
-                          : () => controller.save(context,
-                              buildFullSnapshot: buildFullSnapshot,
-                              onSettingsUpdated: onSettingsUpdated,
-                              showSnackbar: true),
+                    ],
+                    const SizedBox(height: 12),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      children: [
+                        ElevatedButton.icon(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: const Color(0xFF10B981),
+                            foregroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 18, vertical: 10),
+                            shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(8)),
+                            elevation: 0,
+                          ),
+                          icon:
+                              const Icon(Icons.check_circle_rounded, size: 16),
+                          label: Text(
+                            controller.isSaving
+                                ? 'Saving...'
+                                : 'Save Language & Invoice Settings',
+                            style: const TextStyle(
+                                fontWeight: FontWeight.bold, fontSize: 12),
+                          ),
+                          onPressed: controller.isSaving
+                              ? null
+                              : () => controller.save(context,
+                                  buildFullSnapshot: buildFullSnapshot,
+                                  onSettingsUpdated: onSettingsUpdated,
+                                  showSnackbar: true),
+                        ),
+                      ],
                     ),
                   ],
                 ),
-              ],
-            ),
+              );
+            },
           ),
           const SizedBox(height: 20),
           const Divider(height: 1),

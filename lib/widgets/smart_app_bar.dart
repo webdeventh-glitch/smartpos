@@ -1181,143 +1181,147 @@ class _SmartAppBarState extends State<SmartAppBar> {
                               settings: widget.settings),
                         ),
 
-                        // Online / Offline & Pending Sync Queue Pill (Step 7.6)
-                        ValueListenableBuilder<SyncStatusInfo>(
-                          valueListenable: CloudSyncService.syncNotifier,
-                          builder: (context, syncInfo, _) {
-                            final isOffline = widget.settings.isOfflineOnly;
-                            final isSyncing =
-                                syncInfo.state == SyncState.syncing;
-                            final isError = syncInfo.state == SyncState.error;
+                        // Online / Offline & Pending Sync Queue Pill (Only when Cloud Sync module is enabled)
+                        if (widget.settings
+                            .isModuleEnabled(BusinessSettings.moduleCloudSync))
+                          ValueListenableBuilder<SyncStatusInfo>(
+                            valueListenable: CloudSyncService.syncNotifier,
+                            builder: (context, syncInfo, _) {
+                              final isOffline = widget.settings.isOfflineOnly;
+                              final isSyncing =
+                                  syncInfo.state == SyncState.syncing;
+                              final isError = syncInfo.state == SyncState.error;
 
-                            IconData iconData;
-                            Color statusColor;
-                            String statusLabel;
-                            String tooltipText;
+                              IconData iconData;
+                              Color statusColor;
+                              String statusLabel;
+                              String tooltipText;
 
-                            if (isOffline) {
-                              iconData = Icons.cloud_off_rounded;
-                              statusColor = const Color(0xFF64748B);
-                              statusLabel = PosLocalization.tr('Offline',
-                                  settings: widget.settings);
-                              tooltipText = PosLocalization.tr(
-                                  'Offline-First Mode: Local SQLite database active',
-                                  settings: widget.settings);
-                            } else if (isSyncing) {
-                              iconData = Icons.sync_rounded;
-                              statusColor = const Color(0xFF6366F1);
-                              statusLabel = PosLocalization.tr('Syncing',
-                                  settings: widget.settings);
-                              tooltipText = PosLocalization.tr(
-                                  'Synchronizing pending changes...',
-                                  settings: widget.settings);
-                            } else if (syncInfo.pendingCount > 0 || isError) {
-                              iconData = Icons.cloud_upload_rounded;
-                              statusColor = const Color(0xFFD97706);
-                              statusLabel = PosLocalization.trParams(
-                                '{count} Pending',
-                                {'count': '${syncInfo.pendingCount}'},
-                                settings: widget.settings,
-                              );
-                              tooltipText = isError
-                                  ? PosLocalization.trParams(
-                                      'Sync Offline/Error: {count} pending changes queued (Click to Retry)',
-                                      {'count': '${syncInfo.pendingCount}'},
-                                      settings: widget.settings,
-                                    )
-                                  : PosLocalization.trParams(
-                                      'Pending Sync Queue: {count} item(s) waiting (Click to Sync)',
-                                      {'count': '${syncInfo.pendingCount}'},
-                                      settings: widget.settings,
-                                    );
-                            } else {
-                              iconData = Icons.cloud_done_rounded;
-                              statusColor = const Color(0xFF10B981);
-                              statusLabel = PosLocalization.tr('Online',
-                                  settings: widget.settings);
-                              tooltipText = PosLocalization.tr(
-                                  'Online & Synchronized (Click to Verify)',
-                                  settings: widget.settings);
-                            }
-
-                            return Padding(
-                              padding: const EdgeInsets.only(right: 6),
-                              child: Tooltip(
-                                message: tooltipText,
-                                child: InkWell(
-                                  onTap: () async {
-                                    if (isOffline) {
-                                      AppToast.of(context).showSnackBar(
-                                        SnackBar(
-                                          content: Text(PosLocalization.tr(
-                                              'Offline SQLite Database active. All sales & stock changes are safely queued locally.',
-                                              settings: widget.settings)),
-                                          duration: const Duration(seconds: 2),
-                                          behavior: SnackBarBehavior.floating,
-                                        ),
+                              if (isOffline) {
+                                iconData = Icons.cloud_off_rounded;
+                                statusColor = const Color(0xFF64748B);
+                                statusLabel = PosLocalization.tr('Offline',
+                                    settings: widget.settings);
+                                tooltipText = PosLocalization.tr(
+                                    'Offline-First Mode: Local SQLite database active',
+                                    settings: widget.settings);
+                              } else if (isSyncing) {
+                                iconData = Icons.sync_rounded;
+                                statusColor = const Color(0xFF6366F1);
+                                statusLabel = PosLocalization.tr('Syncing',
+                                    settings: widget.settings);
+                                tooltipText = PosLocalization.tr(
+                                    'Synchronizing pending changes...',
+                                    settings: widget.settings);
+                              } else if (syncInfo.pendingCount > 0 || isError) {
+                                iconData = Icons.cloud_upload_rounded;
+                                statusColor = const Color(0xFFD97706);
+                                statusLabel = PosLocalization.trParams(
+                                  '{count} Pending',
+                                  {'count': '${syncInfo.pendingCount}'},
+                                  settings: widget.settings,
+                                );
+                                tooltipText = isError
+                                    ? PosLocalization.trParams(
+                                        'Sync Offline/Error: {count} pending changes queued (Click to Retry)',
+                                        {'count': '${syncInfo.pendingCount}'},
+                                        settings: widget.settings,
+                                      )
+                                    : PosLocalization.trParams(
+                                        'Pending Sync Queue: {count} item(s) waiting (Click to Sync)',
+                                        {'count': '${syncInfo.pendingCount}'},
+                                        settings: widget.settings,
                                       );
-                                    } else {
-                                      AppToast.of(context).showSnackBar(
-                                        SnackBar(
-                                          content: Text(PosLocalization.tr(
-                                              'Starting synchronization with Cloud/MySQL...',
-                                              settings: widget.settings)),
-                                          duration: const Duration(seconds: 1),
-                                          behavior: SnackBarBehavior.floating,
-                                        ),
-                                      );
-                                      await CloudSyncService.syncNow(
-                                          widget.settings);
-                                    }
-                                  },
-                                  borderRadius: BorderRadius.circular(8),
-                                  child: Container(
-                                    height: 36,
-                                    padding: EdgeInsets.symmetric(
-                                        horizontal: showSyncLabel ? 10 : 8),
-                                    decoration: BoxDecoration(
-                                      color:
-                                          statusColor.withValues(alpha: 0.12),
-                                      borderRadius: BorderRadius.circular(8),
-                                      border: Border.all(
-                                          color: statusColor.withValues(
-                                              alpha: 0.45)),
-                                    ),
-                                    child: Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Icon(iconData,
-                                            color: statusColor, size: 16),
-                                        if (showSyncLabel) ...[
-                                          const SizedBox(width: 6),
-                                          Text(
-                                            statusLabel,
-                                            style: TextStyle(
-                                              color: statusColor,
-                                              fontWeight: FontWeight.w800,
-                                              fontSize: 11.5,
-                                            ),
+                              } else {
+                                iconData = Icons.cloud_done_rounded;
+                                statusColor = const Color(0xFF10B981);
+                                statusLabel = PosLocalization.tr('Online',
+                                    settings: widget.settings);
+                                tooltipText = PosLocalization.tr(
+                                    'Online & Synchronized (Click to Verify)',
+                                    settings: widget.settings);
+                              }
+
+                              return Padding(
+                                padding: const EdgeInsets.only(right: 6),
+                                child: Tooltip(
+                                  message: tooltipText,
+                                  child: InkWell(
+                                    onTap: () async {
+                                      if (isOffline) {
+                                        AppToast.of(context).showSnackBar(
+                                          SnackBar(
+                                            content: Text(PosLocalization.tr(
+                                                'Offline SQLite Database active. All sales & stock changes are safely queued locally.',
+                                                settings: widget.settings)),
+                                            duration:
+                                                const Duration(seconds: 2),
+                                            behavior: SnackBarBehavior.floating,
                                           ),
-                                        ] else if (syncInfo.pendingCount >
-                                            0) ...[
-                                          const SizedBox(width: 4),
-                                          Text(
-                                            '${syncInfo.pendingCount}',
-                                            style: TextStyle(
-                                              color: statusColor,
-                                              fontWeight: FontWeight.w900,
-                                              fontSize: 10.5,
-                                            ),
+                                        );
+                                      } else {
+                                        AppToast.of(context).showSnackBar(
+                                          SnackBar(
+                                            content: Text(PosLocalization.tr(
+                                                'Starting synchronization with Cloud/MySQL...',
+                                                settings: widget.settings)),
+                                            duration:
+                                                const Duration(seconds: 1),
+                                            behavior: SnackBarBehavior.floating,
                                           ),
+                                        );
+                                        await CloudSyncService.syncNow(
+                                            widget.settings);
+                                      }
+                                    },
+                                    borderRadius: BorderRadius.circular(8),
+                                    child: Container(
+                                      height: 36,
+                                      padding: EdgeInsets.symmetric(
+                                          horizontal: showSyncLabel ? 10 : 8),
+                                      decoration: BoxDecoration(
+                                        color:
+                                            statusColor.withValues(alpha: 0.12),
+                                        borderRadius: BorderRadius.circular(8),
+                                        border: Border.all(
+                                            color: statusColor.withValues(
+                                                alpha: 0.45)),
+                                      ),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Icon(iconData,
+                                              color: statusColor, size: 16),
+                                          if (showSyncLabel) ...[
+                                            const SizedBox(width: 6),
+                                            Text(
+                                              statusLabel,
+                                              style: TextStyle(
+                                                color: statusColor,
+                                                fontWeight: FontWeight.w800,
+                                                fontSize: 11.5,
+                                              ),
+                                            ),
+                                          ] else if (syncInfo.pendingCount >
+                                              0) ...[
+                                            const SizedBox(width: 4),
+                                            Text(
+                                              '${syncInfo.pendingCount}',
+                                              style: TextStyle(
+                                                color: statusColor,
+                                                fontWeight: FontWeight.w900,
+                                                fontSize: 10.5,
+                                              ),
+                                            ),
+                                          ],
                                         ],
-                                      ],
+                                      ),
                                     ),
                                   ),
                                 ),
-                              ),
-                            );
-                          },
-                        ),
+                              );
+                            },
+                          ),
 
                         // Stock Shortage & Expiry Alert Notification Bell
                         Padding(

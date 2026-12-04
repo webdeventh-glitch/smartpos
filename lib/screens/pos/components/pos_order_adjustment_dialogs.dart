@@ -830,10 +830,12 @@ class PosOrderAdjustmentDialogs {
     final initialDisc = lineDiscType == 'percentage'
         ? (item.discountValue > 0 ? item.discountValue : item.packDiscount)
         : (item.discount > 0 ? item.discount : item.discountValue);
+    final bonusEnabled = settings.enableBonusSystem;
+    bool resetBonusToAuto = !item.manualBonusOverride;
     final priceCtrl =
         TextEditingController(text: item.unitPrice.toStringAsFixed(2));
     final bonusCtrl = TextEditingController(
-      text: item.bonusQuantity > 0
+      text: (bonusEnabled && item.bonusQuantity > 0)
           ? (item.bonusQuantity.truncateToDouble() == item.bonusQuantity
               ? item.bonusQuantity.toInt().toString()
               : item.bonusQuantity.toString())
@@ -1111,48 +1113,81 @@ class PosOrderAdjustmentDialogs {
                   ],
 
                   // Preview & Bonus Quantity
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          PosLocalization.tr('Bonus / Free Qty',
-                              settings: settings),
-                          style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.bold,
-                              color: textSecondary),
-                        ),
-                      ),
-                      SizedBox(
-                        width: 110,
-                        child: TextField(
-                          controller: bonusCtrl,
-                          keyboardType: const TextInputType.numberWithOptions(
-                              decimal: true),
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.bold,
-                              color: textPrimary),
-                          decoration: InputDecoration(
-                            filled: true,
-                            fillColor: inputBg,
-                            isDense: true,
-                            contentPadding: const EdgeInsets.symmetric(
-                                horizontal: 10, vertical: 8),
-                            border: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(8),
-                                borderSide: BorderSide(color: inputBorder)),
-                            enabledBorder: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(8),
-                                borderSide: BorderSide(color: inputBorder)),
+                  if (bonusEnabled) ...[
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                PosLocalization.tr('Bonus / Free Qty',
+                                    settings: settings),
+                                style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.bold,
+                                    color: textSecondary),
+                              ),
+                              if (item.product.bonusQty > 0)
+                                Text(
+                                  'Scheme: ${item.product.bonusQty.truncateToDouble() == item.product.bonusQty ? item.product.bonusQty.toInt() : item.product.bonusQty} free / ${item.product.bonusMinQty.truncateToDouble() == item.product.bonusMinQty ? item.product.bonusMinQty.toInt() : item.product.bonusMinQty} paid',
+                                  style: TextStyle(
+                                      fontSize: 10.5, color: textSecondary),
+                                ),
+                            ],
                           ),
-                          onChanged: (_) => setDlgState(() {}),
                         ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
+                        if (item.product.bonusQty > 0)
+                          TextButton(
+                            onPressed: () {
+                              final autoVal = item.quantity > 0
+                                  ? item.product
+                                      .calculateAutoBonus(item.quantity)
+                                  : 0.0;
+                              setDlgState(() {
+                                resetBonusToAuto = true;
+                                bonusCtrl.text =
+                                    autoVal.truncateToDouble() == autoVal
+                                        ? autoVal.toInt().toString()
+                                        : autoVal.toString();
+                              });
+                            },
+                            child: const Text('Auto',
+                                style: TextStyle(fontSize: 11)),
+                          ),
+                        SizedBox(
+                          width: 110,
+                          child: TextField(
+                            controller: bonusCtrl,
+                            keyboardType: const TextInputType.numberWithOptions(
+                                decimal: true),
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.bold,
+                                color: textPrimary),
+                            decoration: InputDecoration(
+                              filled: true,
+                              fillColor: inputBg,
+                              isDense: true,
+                              contentPadding: const EdgeInsets.symmetric(
+                                  horizontal: 10, vertical: 8),
+                              border: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(8),
+                                  borderSide: BorderSide(color: inputBorder)),
+                              enabledBorder: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(8),
+                                  borderSide: BorderSide(color: inputBorder)),
+                            ),
+                            onChanged: (_) => setDlgState(() {
+                              resetBonusToAuto = false;
+                            }),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                  ],
 
                   // Preview
                   Container(
@@ -1166,7 +1201,9 @@ class PosOrderAdjustmentDialogs {
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         Text(
-                            'Line Subtotal (${item.quantity.toInt()} + ${curBonus.toInt()} free):',
+                            bonusEnabled && curBonus > 0
+                                ? 'Line Subtotal (${item.quantity.toInt()} + ${curBonus.toInt()} free):'
+                                : 'Line Subtotal (${item.quantity.toInt()}):',
                             style:
                                 TextStyle(fontSize: 12, color: textSecondary)),
                         Text(
@@ -1271,8 +1308,10 @@ class PosOrderAdjustmentDialogs {
                     }
                   }
 
-                  final newBonus = InputValidators.parseAmount(bonusCtrl.text)
-                      .clamp(0.0, 99999.0);
+                  final newBonus = bonusEnabled
+                      ? InputValidators.parseAmount(bonusCtrl.text)
+                          .clamp(0.0, 99999.0)
+                      : 0.0;
                   double effectiveDiscAmt = 0.0;
                   if (lineDiscType == 'percentage') {
                     effectiveDiscAmt = (newPrice * (newDisc / 100.0));
@@ -1320,6 +1359,8 @@ class PosOrderAdjustmentDialogs {
                         discountType: lineDiscType,
                         discountValue: newDisc,
                         bonusQuantity: newBonus,
+                        manualBonusOverride:
+                            bonusEnabled ? !resetBonusToAuto : false,
                       );
                   Navigator.pop(ctx);
                 },

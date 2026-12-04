@@ -213,6 +213,9 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         ref.read(settingsProvider.notifier).setSettings(widget.settings);
+        ref
+            .read(cartProvider.notifier)
+            .setBonusSystemEnabled(widget.settings.enableBonusSystem);
       }
     });
     _catalogScrollController.addListener(_onCatalogScroll);
@@ -299,6 +302,16 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
   @override
   void didUpdateWidget(covariant PosTerminalScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.settings.enableBonusSystem !=
+        widget.settings.enableBonusSystem) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          ref
+              .read(cartProvider.notifier)
+              .setBonusSystemEnabled(widget.settings.enableBonusSystem);
+        }
+      });
+    }
     if (oldWidget.settings.showPosProductPanel !=
         widget.settings.showPosProductPanel) {
       setState(() {
@@ -3491,7 +3504,7 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
         customerCurrentBalance: _selectedCustomer?.balance ?? 0.0,
         customerLoyaltyPoints: _selectedCustomer?.loyaltyPoints ?? 0.0,
         currencyCode: widget.settings.currencyCode,
-        multiCurrencyEnabled: widget.settings.multiCurrencyEnabled,
+        multiCurrencyEnabled: widget.settings.isMultiCurrencyActive,
         availableRates: CurrencyRateService.parseRatesJson(
           widget.settings.exchangeRatesJson,
           widget.settings.currencyCode,

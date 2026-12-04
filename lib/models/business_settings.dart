@@ -106,6 +106,7 @@ class BusinessSettings {
   final bool autoFocusBarcodeSearch;
   final bool confirmBeforeCancelSale;
   final bool enableCounterTokenQueue;
+  final bool enableBonusSystem;
   final String fiscalComplianceMode; // 'none', 'zatca', 'fbr'
   final String fbrPosId;
   final String zatcaVatNumber;
@@ -228,7 +229,8 @@ class BusinessSettings {
     this.compactPosProductList = true,
     this.autoFocusBarcodeSearch = true,
     this.confirmBeforeCancelSale = true,
-    this.enableCounterTokenQueue = true,
+    this.enableCounterTokenQueue = false,
+    this.enableBonusSystem = true,
     this.fiscalComplianceMode = 'none',
     this.fbrPosId = '',
     this.zatcaVatNumber = '',
@@ -285,8 +287,10 @@ class BusinessSettings {
   }
 
   /// Secondary language is ONLY allowed when Primary Language is English ('en')
+  /// AND Multi-Language is permitted by the active license/module settings.
   bool get isSecondaryLanguageAllowed =>
-      primaryLanguage.toLowerCase().trim() == 'en';
+      (licenseAllowsMultiLanguageProvider?.call() ?? true) &&
+      activePrimaryLanguage == 'en';
 
   /// Effective secondary language check: strictly requires primary to be 'en' and secondary enabled
   bool get hasEffectiveSecondaryLanguage =>
@@ -296,14 +300,28 @@ class BusinessSettings {
       secondaryLanguage.toLowerCase().trim() != 'en';
 
   /// Active primary language code (e.g. 'en', 'ur', 'fa', 'ar', 'ps')
-  String get activePrimaryLanguage => primaryLanguage.trim().isNotEmpty
-      ? primaryLanguage.toLowerCase().trim()
-      : 'en';
+  /// When the license locks a single language, that licensed language takes precedence.
+  String get activePrimaryLanguage {
+    final allowsMulti = licenseAllowsMultiLanguageProvider?.call() ?? true;
+    if (!allowsMulti) {
+      final locked = licensedPrimaryLanguageProvider?.call()?.trim();
+      if (locked != null && locked.isNotEmpty) {
+        return locked.toLowerCase();
+      }
+    }
+    return primaryLanguage.trim().isNotEmpty
+        ? primaryLanguage.toLowerCase().trim()
+        : 'en';
+  }
 
   /// Effective secondary language code (null if primary is not 'en' or secondary disabled)
   String? get effectiveSecondaryLanguage => hasEffectiveSecondaryLanguage
       ? secondaryLanguage.toLowerCase().trim()
       : null;
+
+  /// Effective multi-currency check respecting both toggle and active license ceiling.
+  bool get isMultiCurrencyActive =>
+      multiCurrencyEnabled && isModuleEnabled(moduleMultiCurrency);
 
   bool get isHybridSync => syncMode == 'hybrid';
   bool get isOnlineOnly => syncMode == 'online';
@@ -513,6 +531,8 @@ class BusinessSettings {
       'fiscal_tax'; // FBR / ZATCA Tax Compliance
   static const String moduleMultiCurrency =
       'multi_currency'; // Multi-Currency FX
+  static const String moduleMultiLanguage =
+      'multi_language'; // Multi-Language & Bilingual Secondary UI
   static const String moduleWholesaleTools =
       'wholesale_tools'; // Orders, Price Groups, Discount Rules, Commission Agents
   static const String modulePrintLabels =
@@ -524,6 +544,18 @@ class BusinessSettings {
 
   /// Hook registered by [QulopService] so active license ceilings restrict unpaid commercial features.
   static bool Function(String moduleKey)? licenseFeatureGate;
+
+  /// Hook registered by [QulopService] to check whether the active license allows Multi-Language.
+  static bool Function()? licenseAllowsMultiLanguageProvider;
+
+  /// Hook registered by [QulopService] to resolve a license-locked primary language.
+  static String? Function()? licensedPrimaryLanguageProvider;
+
+  /// Returns true if [moduleKey] is permitted by the active license (or unrestricted when no gate is installed).
+  static bool isLicenseFeaturePermitted(String moduleKey) {
+    if (licenseFeatureGate == null) return true;
+    return licenseFeatureGate!(moduleKey.trim().toLowerCase());
+  }
 
   /// Canonical list of all commercial feature modules that can be dropped/upgraded per client package.
   static const List<String> commercialFeatureKeys = [
@@ -540,6 +572,7 @@ class BusinessSettings {
     moduleMessaging,
     moduleFiscalTax,
     moduleMultiCurrency,
+    moduleMultiLanguage,
     moduleLanMultiPc,
     moduleCloudSync,
     moduleCloudBackup,
@@ -560,6 +593,7 @@ class BusinessSettings {
       moduleReporting,
       moduleLanMultiPc,
       moduleMultiCurrency,
+      moduleMultiLanguage,
       moduleFiscalTax,
       moduleCloudSync,
       moduleCloudBackup,
@@ -935,6 +969,7 @@ class BusinessSettings {
     bool? autoFocusBarcodeSearch,
     bool? confirmBeforeCancelSale,
     bool? enableCounterTokenQueue,
+    bool? enableBonusSystem,
     String? fiscalComplianceMode,
     String? fbrPosId,
     String? zatcaVatNumber,
@@ -1072,6 +1107,7 @@ class BusinessSettings {
           confirmBeforeCancelSale ?? this.confirmBeforeCancelSale,
       enableCounterTokenQueue:
           enableCounterTokenQueue ?? this.enableCounterTokenQueue,
+      enableBonusSystem: enableBonusSystem ?? this.enableBonusSystem,
       fiscalComplianceMode: fiscalComplianceMode ?? this.fiscalComplianceMode,
       fbrPosId: fbrPosId ?? this.fbrPosId,
       zatcaVatNumber: zatcaVatNumber ?? this.zatcaVatNumber,
@@ -1200,6 +1236,7 @@ class BusinessSettings {
         'auto_focus_barcode_search': autoFocusBarcodeSearch ? 1 : 0,
         'confirm_before_cancel_sale': confirmBeforeCancelSale ? 1 : 0,
         'enable_counter_token_queue': enableCounterTokenQueue ? 1 : 0,
+        'enable_bonus_system': enableBonusSystem ? 1 : 0,
         'fiscal_compliance_mode': fiscalComplianceMode,
         'fbr_pos_id': fbrPosId,
         'zatca_vat_number': zatcaVatNumber,
@@ -1345,7 +1382,8 @@ class BusinessSettings {
         confirmBeforeCancelSale:
             modelAsBool(map['confirm_before_cancel_sale'], true),
         enableCounterTokenQueue:
-            modelAsBool(map['enable_counter_token_queue'], true),
+            modelAsBool(map['enable_counter_token_queue'], false),
+        enableBonusSystem: modelAsBool(map['enable_bonus_system'], true),
         fiscalComplianceMode:
             modelAsString(map['fiscal_compliance_mode'], 'none'),
         fbrPosId: modelAsString(map['fbr_pos_id']),
@@ -1478,6 +1516,7 @@ class ModuleRegistry {
   static const String cloudBackup = BusinessSettings.moduleCloudBackup;
   static const String fiscalTax = BusinessSettings.moduleFiscalTax;
   static const String multiCurrency = BusinessSettings.moduleMultiCurrency;
+  static const String multiLanguage = BusinessSettings.moduleMultiLanguage;
   static const String wholesaleTools = BusinessSettings.moduleWholesaleTools;
   static const String printLabels = BusinessSettings.modulePrintLabels;
   static const String advancedReports = BusinessSettings.moduleReporting;
@@ -1507,6 +1546,7 @@ class ModuleRegistry {
     cloudBackup,
     fiscalTax,
     multiCurrency,
+    multiLanguage,
     wholesaleTools,
     printLabels,
     advancedReports,

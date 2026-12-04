@@ -18,6 +18,40 @@ enum QulopTier {
   invalid,
 }
 
+/// Live license & feature authority retrieved by Secondary terminals from the Primary LAN Server.
+class PrimaryServerLicenseState {
+  final bool isReachable;
+  final bool primaryValid;
+  final bool primaryRevoked;
+  final bool allowLanTerminals;
+  final String licenseNumber;
+  final Set<String> activeLicensedFeatures;
+  final bool multiCurrencyEnabled;
+  final bool enableTax;
+  final String primaryLanguage;
+  final bool allowsMultiLanguage;
+  final String primaryHardwareId;
+  final String? errorMessage;
+
+  const PrimaryServerLicenseState({
+    required this.isReachable,
+    this.primaryValid = false,
+    this.primaryRevoked = false,
+    this.allowLanTerminals = false,
+    this.licenseNumber = '',
+    this.activeLicensedFeatures = const {},
+    this.multiCurrencyEnabled = false,
+    this.enableTax = false,
+    this.primaryLanguage = 'en',
+    this.allowsMultiLanguage = false,
+    this.primaryHardwareId = '',
+    this.errorMessage,
+  });
+
+  bool get isOperational =>
+      isReachable && primaryValid && !primaryRevoked && allowLanTerminals;
+}
+
 class QulopStatus {
   final bool isValid;
   final QulopTier tier;
@@ -26,10 +60,16 @@ class QulopStatus {
   final String? clientName;
   final String? targetMac;
   final String? businessType;
+  final String licenseNumber;
+  final String systemRole; // 'primary' | 'secondary'
+  final String parentLicenseNumber;
+  final int renewalCount;
   final String accessMode; // 'offline', 'hybrid', 'online'
   final String
       packageTier; // 'starter', 'standard', 'pro', 'enterprise', 'custom'
   final Set<String> licensedFeatures; // {'*'} means Full Featured
+  final String?
+      licensedPrimaryLanguage; // Locked primary language when multi-language is disabled
   final bool allowUpdates;
   final DateTime? issueDate;
   final DateTime? expiryDate;
@@ -44,9 +84,14 @@ class QulopStatus {
     this.clientName,
     this.targetMac,
     this.businessType,
+    this.licenseNumber = '',
+    this.systemRole = 'primary',
+    this.parentLicenseNumber = '',
+    this.renewalCount = 0,
     this.accessMode = 'offline',
     this.packageTier = 'enterprise',
     this.licensedFeatures = const {'*'},
+    this.licensedPrimaryLanguage,
     this.allowUpdates = true,
     this.issueDate,
     this.expiryDate,
@@ -57,17 +102,61 @@ class QulopStatus {
   bool get isTrial => tier == QulopTier.trial;
   bool get isLifetime => tier == QulopTier.lifetime;
   bool get isFullFeatured => licensedFeatures.contains('*');
+  bool get isSecondaryLicense => systemRole.trim().toLowerCase() == 'secondary';
+  bool get isPrimaryLicense => !isSecondaryLicense;
   bool get allowsHybridSync => accessMode == 'hybrid' || accessMode == 'online';
   bool get allowsOnlineApi => accessMode == 'online';
+  bool get allowsMultiLanguage {
+    if (isSecondaryLicense) {
+      final primary = QulopService.primaryAuthorityNotifier.value;
+      if (primary != null) {
+        if (!primary.isOperational || !primary.allowsMultiLanguage) {
+          return false;
+        }
+      }
+    }
+    return isFeatureLicensed(BusinessSettings.moduleMultiLanguage);
+  }
+
+  String? get lockedPrimaryLanguage {
+    if (isSecondaryLicense) {
+      final primary = QulopService.primaryAuthorityNotifier.value;
+      if (primary != null &&
+          !primary.allowsMultiLanguage &&
+          primary.primaryLanguage.trim().isNotEmpty) {
+        return primary.primaryLanguage.trim().toLowerCase();
+      }
+    }
+    return (licensedPrimaryLanguage != null &&
+            licensedPrimaryLanguage!.trim().isNotEmpty)
+        ? licensedPrimaryLanguage!.trim().toLowerCase()
+        : null;
+  }
+
+  bool get isPrimaryLanguageLocked => isValid && !allowsMultiLanguage;
   String get accessModeLabel => QulopService.getAccessModeLabel(accessMode);
   String get packageTierLabel => QulopService.getPackageTierLabel(packageTier);
   QulopTier get type => tier;
 
-  /// Returns true if [moduleKey] is permitted by the active commercial package.
+  /// Returns true if [moduleKey] is permitted by the active commercial package
+  /// and (for Secondary terminals) by the connected Primary Server authority.
   bool isFeatureLicensed(String moduleKey) {
     if (!isValid) return false;
-    if (isFullFeatured) return true;
     final key = moduleKey.trim().toLowerCase();
+    if (key == BusinessSettings.moduleCloudSync && !allowsHybridSync) {
+      return false;
+    }
+    if (isSecondaryLicense) {
+      final primary = QulopService.primaryAuthorityNotifier.value;
+      if (primary != null) {
+        if (!primary.isOperational) return false;
+        if (BusinessSettings.commercialFeatureKeys.contains(key) &&
+            !primary.activeLicensedFeatures.contains(key)) {
+          return false;
+        }
+      }
+    }
+    if (isFullFeatured) return true;
     if (!BusinessSettings.commercialFeatureKeys.contains(key)) {
       return true;
     }
@@ -158,6 +247,150 @@ class QulopService {
   /// Reactive Qulop notifier for real-time app lockout & banners
   static final ValueNotifier<QulopStatus?> qulopNotifier =
       ValueNotifier<QulopStatus?>(null);
+
+  /// Live Primary LAN Server license entitlement state (used on Secondary terminals).
+  static final ValueNotifier<PrimaryServerLicenseState?>
+      primaryAuthorityNotifier =
+      ValueNotifier<PrimaryServerLicenseState?>(null);
+
+  static final Map<String, Map<String, String>> _remoteLockMap = {};
+  static bool _remoteLocksLoaded = false;
+
+  @visibleForTesting
+  static String? lockStoragePathOverride;
+
+  @visibleForTesting
+  static void resetRemoteLocksForTest() {
+    _remoteLockMap.clear();
+    _remoteLocksLoaded = false;
+    primaryAuthorityNotifier.value = null;
+  }
+
+  static String computeKeyHash(String rawKey) {
+    final clean = sanitizeKeyInput(rawKey);
+    if (clean.isEmpty) return '';
+    return sha256.convert(utf8.encode(clean)).toString().toLowerCase();
+  }
+
+  static File? _resolveLockFile() {
+    try {
+      if (lockStoragePathOverride != null &&
+          lockStoragePathOverride!.isNotEmpty) {
+        return File(lockStoragePathOverride!);
+      }
+      if (Platform.environment.containsKey('FLUTTER_TEST')) {
+        return null;
+      }
+      final base = Platform.environment['LOCALAPPDATA'] ??
+          Platform.environment['APPDATA'] ??
+          Platform.environment['HOME'];
+      if (base == null || base.trim().isEmpty) return null;
+      final dir = Directory('$base${Platform.pathSeparator}SmartPOS');
+      if (!dir.existsSync()) dir.createSync(recursive: true);
+      return File('${dir.path}${Platform.pathSeparator}.qulop_locks.json');
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Map<String, Map<String, String>> _readLockMap() {
+    if (_remoteLocksLoaded) return _remoteLockMap;
+    _remoteLocksLoaded = true;
+    try {
+      final f = _resolveLockFile();
+      if (f != null && f.existsSync()) {
+        final decoded = jsonDecode(f.readAsStringSync());
+        if (decoded is Map) {
+          decoded.forEach((k, v) {
+            if (v is Map) {
+              _remoteLockMap[k.toString()] =
+                  v.map((ik, iv) => MapEntry(ik.toString(), iv.toString()));
+            }
+          });
+        }
+      }
+    } catch (e, st) {
+      AppLogger.warning('QulopService',
+          'Could not read persisted remote license locks', e, st);
+    }
+    return _remoteLockMap;
+  }
+
+  static void _saveLockMap() {
+    try {
+      final f = _resolveLockFile();
+      if (f != null) {
+        if (!f.parent.existsSync()) f.parent.createSync(recursive: true);
+        f.writeAsStringSync(jsonEncode(_remoteLockMap), flush: true);
+      }
+    } catch (e, st) {
+      AppLogger.warning(
+          'QulopService', 'Could not persist remote license lock state', e, st);
+    }
+  }
+
+  /// Checks whether [rawKey] or [licenseNumber] has been locally locked due to
+  /// vendor revocation or duplicate multi-system detection.
+  static Map<String, String>? findLockForLicense({
+    required String rawKey,
+    String licenseNumber = '',
+  }) {
+    final locks = _readLockMap();
+    final keyHash = computeKeyHash(rawKey);
+    if (keyHash.isNotEmpty && locks.containsKey(keyHash)) {
+      return locks[keyHash];
+    }
+    final cleanNo = licenseNumber.trim().toUpperCase();
+    if (cleanNo.isNotEmpty && locks.containsKey('NO:$cleanNo')) {
+      return locks['NO:$cleanNo'];
+    }
+    return null;
+  }
+
+  /// Persists a remote revocation or duplicate-license lockout and immediately flips
+  /// [qulopNotifier] to an invalid lockout status so MainShell locks out at once.
+  static Future<void> recordRemoteLockout({
+    required String licenseKey,
+    String licenseNumber = '',
+    required String reason,
+    String lockType = 'revoked', // 'revoked' | 'duplicate'
+  }) async {
+    _readLockMap();
+    final keyHash = computeKeyHash(licenseKey);
+    final cleanNo = licenseNumber.trim().toUpperCase();
+    final entry = <String, String>{
+      'lock_type': lockType,
+      'license_number': cleanNo,
+      'reason': reason,
+      'locked_at': DateTime.now().toUtc().toIso8601String(),
+    };
+    if (keyHash.isNotEmpty) {
+      _remoteLockMap[keyHash] = entry;
+    }
+    if (cleanNo.isNotEmpty) {
+      _remoteLockMap['NO:$cleanNo'] = entry;
+    }
+    _remoteLocksLoaded = true;
+    _saveLockMap();
+
+    final prev = qulopNotifier.value;
+    qulopNotifier.value = QulopStatus(
+      isValid: false,
+      tier: QulopTier.invalid,
+      tierLabel: lockType == 'duplicate'
+          ? 'Duplicate License Locked'
+          : 'License Revoked',
+      message: reason,
+      clientName: prev?.clientName,
+      targetMac: prev?.targetMac,
+      businessType: prev?.businessType,
+      licenseNumber: cleanNo.isNotEmpty ? cleanNo : (prev?.licenseNumber ?? ''),
+      systemRole: prev?.systemRole ?? 'primary',
+      parentLicenseNumber: prev?.parentLicenseNumber ?? '',
+      renewalCount: prev?.renewalCount ?? 0,
+    );
+    syncLicenseFeatureGate();
+  }
 
   /// Clock provider (overridable in tests for deterministic rollback verification).
   static DateTime Function() nowProvider = DateTime.now;
@@ -552,6 +785,7 @@ class QulopService {
           BusinessSettings.moduleMessaging,
           BusinessSettings.moduleAccountingCrm,
           BusinessSettings.moduleMultiCurrency,
+          BusinessSettings.moduleMultiLanguage,
           BusinessSettings.moduleFiscalTax,
           BusinessSettings.moduleCloudBackup,
         ];
@@ -561,7 +795,7 @@ class QulopService {
     }
   }
 
-  /// Ensures [BusinessSettings.isModuleEnabled] checks active license entitlements live.
+  /// Ensures [BusinessSettings.isModuleEnabled] and language rules check active license entitlements live.
   /// Fails closed when no verified license/trial status has been established.
   static void syncLicenseFeatureGate() {
     BusinessSettings.licenseFeatureGate = (moduleKey) {
@@ -569,6 +803,162 @@ class QulopService {
       if (status == null) return false;
       return status.isFeatureLicensed(moduleKey);
     };
+    BusinessSettings.licenseAllowsMultiLanguageProvider = () {
+      final status = qulopNotifier.value;
+      if (status == null) return true;
+      return status.allowsMultiLanguage;
+    };
+    BusinessSettings.licensedPrimaryLanguageProvider = () {
+      final status = qulopNotifier.value;
+      return status?.lockedPrimaryLanguage;
+    };
+  }
+
+  /// Enforces all license restrictions onto [settings], turning off unpaid modules,
+  /// multi-currency, hybrid cloud sync, fiscal tax, and locking primary language if
+  /// multi-language is disabled by the license.
+  /// When [previousStatus] or [unlockNewlyLicensedFeatures] is provided during a
+  /// license upgrade/renewal, newly entitled modules and controls are enabled automatically.
+  static BusinessSettings applyLicenseToSettings(
+    BusinessSettings settings,
+    QulopStatus status, {
+    QulopStatus? previousStatus,
+    bool unlockNewlyLicensedFeatures = false,
+  }) {
+    if (!status.isValid) return settings;
+
+    final filteredModules = Set<String>.from(settings.activeModules);
+    if (!status.isFullFeatured) {
+      filteredModules.removeWhere(
+        (m) =>
+            BusinessSettings.commercialFeatureKeys.contains(m) &&
+            !status.isFeatureLicensed(m),
+      );
+    }
+    if (!status.allowsHybridSync) {
+      filteredModules.remove(BusinessSettings.moduleCloudSync);
+    }
+
+    if (unlockNewlyLicensedFeatures || previousStatus != null) {
+      final candidateFeatures = status.isFullFeatured
+          ? BusinessSettings.commercialFeatureKeys
+          : status.licensedFeatures;
+      for (final feat in candidateFeatures) {
+        final key = feat.trim().toLowerCase();
+        if (!BusinessSettings.commercialFeatureKeys.contains(key)) continue;
+        if (!status.isFeatureLicensed(key)) continue;
+        final isNewlyGranted = unlockNewlyLicensedFeatures ||
+            (previousStatus != null &&
+                (!previousStatus.isValid ||
+                    !previousStatus.isFeatureLicensed(key)));
+        if (isNewlyGranted) {
+          filteredModules.add(key);
+        }
+      }
+    }
+
+    final primaryAuth =
+        status.isSecondaryLicense ? primaryAuthorityNotifier.value : null;
+    if (primaryAuth != null && primaryAuth.isOperational) {
+      filteredModules.removeWhere(
+        (m) =>
+            BusinessSettings.commercialFeatureKeys.contains(m) &&
+            !primaryAuth.activeLicensedFeatures.contains(m),
+      );
+    }
+
+    final allowCurrency =
+        status.isFeatureLicensed(BusinessSettings.moduleMultiCurrency);
+    final allowTax = status.isFeatureLicensed(BusinessSettings.moduleFiscalTax);
+    final allowHybrid = status.allowsHybridSync &&
+        status.isFeatureLicensed(BusinessSettings.moduleCloudSync);
+    final allowLan =
+        status.isFeatureLicensed(BusinessSettings.moduleLanMultiPc);
+    final allowMultiLang = status.allowsMultiLanguage;
+
+    final wasCurrencyAllowed = previousStatus != null &&
+        previousStatus.isValid &&
+        previousStatus.isFeatureLicensed(BusinessSettings.moduleMultiCurrency);
+    final nextMultiCurrency = allowCurrency
+        ? ((primaryAuth != null &&
+                primaryAuth.isOperational &&
+                !primaryAuth.multiCurrencyEnabled)
+            ? false
+            : (((previousStatus != null && !wasCurrencyAllowed) ||
+                    unlockNewlyLicensedFeatures)
+                ? true
+                : settings.multiCurrencyEnabled))
+        : false;
+
+    final wasTaxAllowed = previousStatus != null &&
+        previousStatus.isValid &&
+        previousStatus.isFeatureLicensed(BusinessSettings.moduleFiscalTax);
+    final nextEnableTax = allowTax
+        ? ((primaryAuth != null &&
+                primaryAuth.isOperational &&
+                !primaryAuth.enableTax)
+            ? false
+            : (((previousStatus != null && !wasTaxAllowed) ||
+                    unlockNewlyLicensedFeatures)
+                ? true
+                : settings.enableTax))
+        : false;
+
+    String nextDeploymentMode = settings.deploymentMode;
+    if (status.isSecondaryLicense) {
+      nextDeploymentMode = 'lan_secondary';
+    } else {
+      if (!allowHybrid && nextDeploymentMode == 'cloud_hybrid') {
+        nextDeploymentMode = 'offline_server';
+      }
+      if (!allowLan && nextDeploymentMode == 'lan_secondary') {
+        nextDeploymentMode = 'offline_server';
+      }
+    }
+
+    final nextSyncMode = allowHybrid
+        ? (status.allowsOnlineApi &&
+                (nextDeploymentMode == 'cloud_hybrid' ||
+                    settings.syncMode == 'online')
+            ? 'online'
+            : (nextDeploymentMode == 'cloud_hybrid' ||
+                    settings.syncMode == 'hybrid' ||
+                    settings.syncMode == 'online'
+                ? 'hybrid'
+                : settings.syncMode))
+        : 'offline';
+
+    final nextPrimaryLang = !allowMultiLang
+        ? (status.lockedPrimaryLanguage ??
+            (settings.primaryLanguage.trim().isNotEmpty
+                ? settings.primaryLanguage.trim().toLowerCase()
+                : 'en'))
+        : (settings.primaryLanguage.trim().isNotEmpty
+            ? settings.primaryLanguage.trim().toLowerCase()
+            : 'en');
+    final nextTotalWordsLang =
+        !allowMultiLang ? nextPrimaryLang : settings.totalInWordsLanguage;
+    final nextEnableSecondary = (!allowMultiLang || nextPrimaryLang != 'en')
+        ? false
+        : settings.enableSecondaryLanguage;
+
+    return settings.copyWith(
+      enabledModules: settings.isConfigured
+          ? settings.enforceSingleBusinessModules(filteredModules.join(','))
+          : filteredModules.join(','),
+      multiCurrencyEnabled: nextMultiCurrency,
+      enableTax: nextEnableTax,
+      defaultTaxRate: allowTax ? settings.defaultTaxRate : 0.0,
+      showTaxBreakdownOnReceipt:
+          allowTax ? settings.showTaxBreakdownOnReceipt : false,
+      taxInclusivePricing: allowTax ? settings.taxInclusivePricing : false,
+      fiscalComplianceMode: allowTax ? settings.fiscalComplianceMode : 'none',
+      deploymentMode: nextDeploymentMode,
+      syncMode: nextSyncMode,
+      primaryLanguage: nextPrimaryLang,
+      totalInWordsLanguage: nextTotalWordsLang,
+      enableSecondaryLanguage: nextEnableSecondary,
+    );
   }
 
   /// Map 3-letter tier code to human-readable label
@@ -597,9 +987,14 @@ class QulopService {
     required String macAddress,
     required String tierCode, // TRL, QTR, HLF, YRL, CST, LFT
     String businessType = '',
+    String licenseNumber = '',
+    String systemRole = 'primary', // 'primary' | 'secondary'
+    String parentLicenseNumber = '',
+    int renewalNumber = 0,
     String accessMode = 'offline', // 'offline', 'hybrid', 'online'
     String packageTier = pkgEnterprise,
     List<String> enabledFeatures = const ['*'],
+    String primaryLanguage = '',
     bool allowUpdates = true,
     DateTime? expiryDate,
     DateTime? customExpiryDate,
@@ -610,6 +1005,11 @@ class QulopService {
     issueDate ??= DateTime.now();
     final cleanMac = normalizeMac(macAddress);
     final normalizedMode = normalizeAccessMode(accessMode);
+    final normalizedRole = systemRole.trim().toLowerCase() == 'secondary'
+        ? 'secondary'
+        : 'primary';
+    final cleanLicenseNo = licenseNumber.trim().toUpperCase();
+    final cleanParentLicenseNo = parentLicenseNumber.trim().toUpperCase();
     final normalizedPkg = packageTier.trim().toLowerCase().isEmpty
         ? pkgEnterprise
         : packageTier.trim().toLowerCase();
@@ -618,6 +1018,7 @@ class QulopService {
         .where((f) => f.isNotEmpty)
         .toSet()
         .toList();
+    final cleanLang = primaryLanguage.trim().toLowerCase();
     final isFull = normalizedPkg == pkgEnterprise &&
         (cleanFeatures.isEmpty || cleanFeatures.contains('*'));
 
@@ -658,9 +1059,14 @@ class QulopService {
           ? '9999-12-31'
           : finalExpiry.toIso8601String().split('T').first,
       if (businessType.trim().isNotEmpty) 'b': businessType.trim(),
+      if (cleanLicenseNo.isNotEmpty) 'id': cleanLicenseNo,
+      if (normalizedRole == 'secondary') 'r': 'secondary',
+      if (cleanParentLicenseNo.isNotEmpty) 'pr': cleanParentLicenseNo,
+      if (renewalNumber > 0) 'rn': renewalNumber,
       if (normalizedMode != 'offline') 's': normalizedMode,
       if (!isFull) 'p': normalizedPkg,
       if (!isFull) 'f': cleanFeatures,
+      if (cleanLang.isNotEmpty) 'l': cleanLang,
       if (!allowUpdates) 'u': 0,
     };
 
@@ -695,9 +1101,14 @@ class QulopService {
     required String hardwareId,
     required String tierCode,
     String businessType = '',
+    String licenseNumber = '',
+    String systemRole = 'primary',
+    String parentLicenseNumber = '',
+    int renewalNumber = 0,
     String accessMode = 'offline',
     String packageTier = pkgEnterprise,
     List<String> enabledFeatures = const ['*'],
+    String primaryLanguage = '',
     bool allowUpdates = true,
     DateTime? expiryDate,
     DateTime? customExpiryDate,
@@ -710,9 +1121,14 @@ class QulopService {
       macAddress: hardwareId,
       tierCode: tierCode,
       businessType: businessType,
+      licenseNumber: licenseNumber,
+      systemRole: systemRole,
+      parentLicenseNumber: parentLicenseNumber,
+      renewalNumber: renewalNumber,
       accessMode: accessMode,
       packageTier: packageTier,
       enabledFeatures: enabledFeatures,
+      primaryLanguage: primaryLanguage,
       allowUpdates: allowUpdates,
       expiryDate: expiryDate,
       customExpiryDate: customExpiryDate,
@@ -842,6 +1258,45 @@ class QulopService {
     final expiryStr = data['e'] as String? ?? '';
     final issueStr = data['i'] as String? ?? '';
     final businessType = (data['b'] as String?)?.trim();
+    final licenseNumber = (data['id'] as String? ?? '').trim().toUpperCase();
+    final systemRole =
+        (data['r'] as String?)?.trim().toLowerCase() == 'secondary'
+            ? 'secondary'
+            : 'primary';
+    final parentLicenseNumber =
+        (data['pr'] as String? ?? '').trim().toUpperCase();
+    final renewalCount = (data['rn'] as num?)?.toInt() ?? 0;
+
+    if (!ignoreHardwareCheck) {
+      final remoteLock = findLockForLicense(
+        rawKey: key,
+        licenseNumber: licenseNumber,
+      );
+      if (remoteLock != null) {
+        final lockType = remoteLock['lock_type'] ?? 'revoked';
+        final reason = remoteLock['reason']?.trim().isNotEmpty == true
+            ? remoteLock['reason']!
+            : (lockType == 'duplicate'
+                ? 'This license was locked due to duplicate installation on multiple systems.'
+                : 'This software license has been revoked by the vendor.');
+        return QulopStatus(
+          isValid: false,
+          tier: QulopTier.invalid,
+          tierLabel: lockType == 'duplicate'
+              ? 'Duplicate License Locked'
+              : 'License Revoked',
+          message: reason,
+          clientName: clientName,
+          targetMac: targetMac,
+          businessType: businessType,
+          licenseNumber: licenseNumber,
+          systemRole: systemRole,
+          parentLicenseNumber: parentLicenseNumber,
+          renewalCount: renewalCount,
+        );
+      }
+    }
+
     final accessMode = normalizeAccessMode(data['s'] as String?);
     final packageTier =
         (data['p'] as String?)?.trim().toLowerCase() ?? pkgEnterprise;
@@ -859,6 +1314,11 @@ class QulopService {
           .map((e) => e.toLowerCase())
           .toSet();
     }
+    final rawPrimaryLang = (data['l'] as String?)?.trim().toLowerCase();
+    final licensedPrimaryLanguage =
+        (rawPrimaryLang != null && rawPrimaryLang.isNotEmpty)
+            ? rawPrimaryLang
+            : null;
     final allowUpdates = data['u'] != 0 && data['u'] != false;
 
     // Hardware Lock Check
@@ -1013,9 +1473,14 @@ class QulopService {
       clientName: clientName,
       targetMac: targetMac,
       businessType: businessType,
+      licenseNumber: licenseNumber,
+      systemRole: systemRole,
+      parentLicenseNumber: parentLicenseNumber,
+      renewalCount: renewalCount,
       accessMode: accessMode,
       packageTier: packageTier,
       licensedFeatures: licensedFeatures,
+      licensedPrimaryLanguage: licensedPrimaryLanguage,
       allowUpdates: allowUpdates,
       issueDate: DateTime.tryParse(issueStr),
       expiryDate: expiryDate,

@@ -428,6 +428,7 @@ class _BusinessModulesHubScreenState extends State<BusinessModulesHubScreen> {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final actor = AuthService.currentUser;
+    final licenseStatus = QulopService.qulopNotifier.value;
     final filtered = _modules.where((m) {
       final modId = (m['id'] as String).toLowerCase();
       if (modId == 'hrm' && actor != null && !actor.isSuperAdmin) {
@@ -435,6 +436,9 @@ class _BusinessModulesHubScreenState extends State<BusinessModulesHubScreen> {
       }
       if (widget.settings.isConfigured &&
           !widget.settings.isHubBusinessAllowed(modId)) {
+        return false;
+      }
+      if (licenseStatus != null && !licenseStatus.isFeatureLicensed(modId)) {
         return false;
       }
       if (_searchFilter.isEmpty) return true;

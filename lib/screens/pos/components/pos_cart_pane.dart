@@ -1052,29 +1052,66 @@ class PosCartPane extends ConsumerWidget {
                                             );
                                           },
                                         ),
-                                      if (item.bonusQuantity > 0)
-                                        Container(
-                                          padding: const EdgeInsets.symmetric(
-                                              horizontal: 5, vertical: 1),
-                                          decoration: BoxDecoration(
-                                            color: isDark
-                                                ? const Color(0xFF052E16)
-                                                : const Color(0xFFECFDF5),
-                                            borderRadius:
-                                                BorderRadius.circular(3),
-                                            border: Border.all(
-                                                color: isDark
-                                                    ? const Color(0xFF065F46)
-                                                    : const Color(0xFFA7F3D0)),
+                                      if (settings.enableBonusSystem &&
+                                          item.bonusQuantity > 0)
+                                        InkWell(
+                                          onTap: () => onShowItemDiscountDialog(
+                                              item, index),
+                                          borderRadius:
+                                              BorderRadius.circular(3),
+                                          child: Container(
+                                            padding: const EdgeInsets.symmetric(
+                                                horizontal: 5, vertical: 1),
+                                            decoration: BoxDecoration(
+                                              color: isDark
+                                                  ? const Color(0xFF052E16)
+                                                  : const Color(0xFFECFDF5),
+                                              borderRadius:
+                                                  BorderRadius.circular(3),
+                                              border: Border.all(
+                                                  color: isDark
+                                                      ? const Color(0xFF065F46)
+                                                      : const Color(
+                                                          0xFFA7F3D0)),
+                                            ),
+                                            child: Text(
+                                              '+Bonus: ${item.bonusQuantity.truncateToDouble() == item.bonusQuantity ? item.bonusQuantity.toInt() : item.bonusQuantity.toStringAsFixed(1)}',
+                                              style: TextStyle(
+                                                  fontSize: 10,
+                                                  fontWeight: FontWeight.bold,
+                                                  color: isDark
+                                                      ? const Color(0xFF6EE7B7)
+                                                      : const Color(
+                                                          0xFF059669)),
+                                            ),
                                           ),
-                                          child: Text(
-                                            '+Bonus: ${item.bonusQuantity.toInt()}',
-                                            style: TextStyle(
-                                                fontSize: 10,
-                                                fontWeight: FontWeight.bold,
-                                                color: isDark
-                                                    ? const Color(0xFF6EE7B7)
-                                                    : const Color(0xFF059669)),
+                                        )
+                                      else if (settings.enableBonusSystem &&
+                                          !item.isReturnItem)
+                                        InkWell(
+                                          onTap: () => onShowItemDiscountDialog(
+                                              item, index),
+                                          borderRadius:
+                                              BorderRadius.circular(3),
+                                          child: Container(
+                                            padding: const EdgeInsets.symmetric(
+                                                horizontal: 5, vertical: 1),
+                                            decoration: BoxDecoration(
+                                              color: isDark
+                                                  ? const Color(0xFF1E293B)
+                                                  : const Color(0xFFF8FAFC),
+                                              borderRadius:
+                                                  BorderRadius.circular(3),
+                                              border: Border.all(
+                                                  color: borderColor),
+                                            ),
+                                            child: Text(
+                                              '+ Bonus',
+                                              style: TextStyle(
+                                                  fontSize: 10,
+                                                  fontWeight: FontWeight.w600,
+                                                  color: textSecondary),
+                                            ),
                                           ),
                                         ),
                                       if (item.calculatedDiscount > 0)

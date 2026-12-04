@@ -1051,7 +1051,8 @@ class BackupUpdateService {
     return true;
   }
 
-  /// Checks license eligibility and fetches real `version.json` manifest from vendor's update URL.
+  /// Checks license eligibility, fetches `version.json` manifest, and enforces
+  /// vendor revocation & multi-system duplicate license lockouts during update checks.
   Future<Map<String, dynamic>> checkOnlineUpdate({
     BusinessSettings? settings,
     String? feedUrlOverride,
@@ -1075,22 +1076,22 @@ class BackupUpdateService {
             'Active license required for software updates (${licStatus.message}).',
       };
     }
-    if (!licStatus.allowUpdates) {
-      return {
-        'has_update': false,
-        'update_allowed': false,
-        'current_version': currentAppVersion,
-        'current_build': currentBuildNumber,
-        'blocked_reason':
-            'Online software updates are disabled on your current license plan. Please contact vendor to enable updates or renew.',
-      };
-    }
 
     // 2. Resolve Vendor Update Manifest URL
     final feedUrl = (feedUrlOverride ??
             await loadUpdateFeedUrl(baseDirOverride: baseDirOverride))
         .trim();
     if (feedUrl.isEmpty) {
+      if (!licStatus.allowUpdates) {
+        return {
+          'has_update': false,
+          'update_allowed': false,
+          'current_version': currentAppVersion,
+          'current_build': currentBuildNumber,
+          'blocked_reason':
+              'Online software updates are disabled on your current license plan. Please contact vendor to enable updates or renew.',
+        };
+      }
       return {
         'has_update': false,
         'update_allowed': true,
@@ -1107,6 +1108,16 @@ class BackupUpdateService {
         !uri.hasScheme ||
         !uri.hasAuthority ||
         !_isSecureUpdateUri(uri)) {
+      if (!licStatus.allowUpdates) {
+        return {
+          'has_update': false,
+          'update_allowed': false,
+          'current_version': currentAppVersion,
+          'current_build': currentBuildNumber,
+          'blocked_reason':
+              'Online software updates are disabled on your current license plan. Please contact vendor to enable updates or renew.',
+        };
+      }
       return {
         'has_update': false,
         'update_allowed': true,
@@ -1117,11 +1128,40 @@ class BackupUpdateService {
       };
     }
 
+    final currentLicNo = licStatus.licenseNumber.trim().toUpperCase();
+    final parentLicNo = licStatus.parentLicenseNumber.trim().toUpperCase();
+    final currentKeyHash =
+        QulopService.computeKeyHash(resolvedSettings.purchaseKey);
+
+    bool matchesTokenList(dynamic rawList) {
+      if (rawList is! List) return false;
+      for (final item in rawList) {
+        final token = item.toString().trim();
+        if (token.isEmpty) continue;
+        final upper = token.toUpperCase();
+        final lower = token.toLowerCase();
+        if (currentKeyHash.isNotEmpty && lower == currentKeyHash) return true;
+        if (currentLicNo.isNotEmpty && upper == currentLicNo) return true;
+        if (parentLicNo.isNotEmpty && upper == parentLicNo) return true;
+      }
+      return false;
+    }
+
     final client = httpClient ?? http.Client();
     final ownsClient = httpClient == null;
     try {
       final resp = await client.get(uri).timeout(const Duration(seconds: 12));
       if (resp.statusCode < 200 || resp.statusCode >= 300) {
+        if (!licStatus.allowUpdates) {
+          return {
+            'has_update': false,
+            'update_allowed': false,
+            'current_version': currentAppVersion,
+            'current_build': currentBuildNumber,
+            'blocked_reason':
+                'Online software updates are disabled on your current license plan. Please contact vendor to enable updates or renew.',
+          };
+        }
         return {
           'has_update': false,
           'update_allowed': true,
@@ -1135,10 +1175,52 @@ class BackupUpdateService {
       if (manifest is! Map) {
         return {
           'has_update': false,
-          'update_allowed': true,
+          'update_allowed': licStatus.allowUpdates,
           'error': 'Malformed update manifest JSON.',
           'current_version': currentAppVersion,
           'current_build': currentBuildNumber,
+        };
+      }
+
+      // 2a. Check static manifest revocation list (`revoked_licenses`)
+      if (matchesTokenList(manifest['revoked_licenses'])) {
+        final reason =
+            'License${currentLicNo.isNotEmpty ? ' ($currentLicNo)' : ''} has been revoked by the vendor. Software locked.';
+        await QulopService.recordRemoteLockout(
+          licenseKey: resolvedSettings.purchaseKey,
+          licenseNumber: currentLicNo,
+          reason: reason,
+          lockType: 'revoked',
+        );
+        return {
+          'has_update': false,
+          'update_allowed': false,
+          'software_locked': true,
+          'lock_type': 'revoked',
+          'current_version': currentAppVersion,
+          'current_build': currentBuildNumber,
+          'blocked_reason': reason,
+        };
+      }
+
+      // 2b. Check static manifest duplicate-license blacklist (`blocked_duplicate_licenses`)
+      if (matchesTokenList(manifest['blocked_duplicate_licenses'])) {
+        final reason =
+            'Duplicate license installation detected on multiple systems${currentLicNo.isNotEmpty ? ' ($currentLicNo)' : ''}. Software locked on all systems.';
+        await QulopService.recordRemoteLockout(
+          licenseKey: resolvedSettings.purchaseKey,
+          licenseNumber: currentLicNo,
+          reason: reason,
+          lockType: 'duplicate',
+        );
+        return {
+          'has_update': false,
+          'update_allowed': false,
+          'software_locked': true,
+          'lock_type': 'duplicate',
+          'current_version': currentAppVersion,
+          'current_build': currentBuildNumber,
+          'blocked_reason': reason,
         };
       }
 
@@ -1160,6 +1242,10 @@ class BackupUpdateService {
                   headers: const {'Content-Type': 'application/json'},
                   body: jsonEncode({
                     'license_key': resolvedSettings.purchaseKey,
+                    'license_key_hash': currentKeyHash,
+                    'license_number': currentLicNo,
+                    'system_role': licStatus.systemRole,
+                    'parent_license_number': parentLicNo,
                     'hardware_id': hwId,
                     'mac_address': mac,
                     'business_name': resolvedSettings.businessName,
@@ -1170,19 +1256,89 @@ class BackupUpdateService {
                 .timeout(const Duration(seconds: 10));
             if (verifyResp.statusCode >= 200 && verifyResp.statusCode < 300) {
               final body = jsonDecode(verifyResp.body);
-              if (body is Map && body['allow_update'] == false) {
+              if (body is Map) {
+                final isRevoked = body['revoked'] == true ||
+                    body['status']?.toString().toLowerCase() == 'revoked';
+                final activeCount =
+                    (body['active_machines'] as num?)?.toInt() ??
+                        (body['active_devices'] as num?)?.toInt() ??
+                        1;
+                final isDuplicate = body['duplicate_detected'] == true ||
+                    body['duplicate_license'] == true ||
+                    activeCount > 1;
+                final shouldLock =
+                    isRevoked || isDuplicate || body['lock_software'] == true;
+
+                if (shouldLock) {
+                  final reason = (body['message'] ??
+                          (isDuplicate
+                              ? 'Same license detected running on multiple computers ($activeCount devices). Software locked on all systems.'
+                              : 'License has been revoked on vendor server. Software locked.'))
+                      .toString();
+                  await QulopService.recordRemoteLockout(
+                    licenseKey: resolvedSettings.purchaseKey,
+                    licenseNumber: currentLicNo,
+                    reason: reason,
+                    lockType: isDuplicate ? 'duplicate' : 'revoked',
+                  );
+                  return {
+                    'has_update': false,
+                    'update_allowed': false,
+                    'software_locked': true,
+                    'lock_type': isDuplicate ? 'duplicate' : 'revoked',
+                    'current_version': currentAppVersion,
+                    'current_build': currentBuildNumber,
+                    'blocked_reason': reason,
+                  };
+                }
+
+                if (body['allow_update'] == false) {
+                  return {
+                    'has_update': false,
+                    'update_allowed': false,
+                    'current_version': currentAppVersion,
+                    'current_build': currentBuildNumber,
+                    'blocked_reason': (body['message'] ??
+                            'Server denied software update for this license.')
+                        .toString(),
+                  };
+                }
+              }
+            } else if (verifyResp.statusCode == 403 ||
+                verifyResp.statusCode == 401 ||
+                verifyResp.statusCode == 409) {
+              Map<String, dynamic>? errBody;
+              try {
+                final dec = jsonDecode(verifyResp.body);
+                if (dec is Map) errBody = Map<String, dynamic>.from(dec);
+              } catch (_) {}
+              final isDuplicate = verifyResp.statusCode == 409 ||
+                  errBody?['duplicate_detected'] == true ||
+                  errBody?['duplicate_license'] == true;
+              final isRevoked = errBody?['revoked'] == true ||
+                  errBody?['lock_software'] == true;
+              if (isDuplicate || isRevoked) {
+                final reason = (errBody?['message'] ??
+                        (isDuplicate
+                            ? 'Duplicate license detected on multiple systems. Software locked.'
+                            : 'License revoked by vendor server. Software locked.'))
+                    .toString();
+                await QulopService.recordRemoteLockout(
+                  licenseKey: resolvedSettings.purchaseKey,
+                  licenseNumber: currentLicNo,
+                  reason: reason,
+                  lockType: isDuplicate ? 'duplicate' : 'revoked',
+                );
                 return {
                   'has_update': false,
                   'update_allowed': false,
+                  'software_locked': true,
+                  'lock_type': isDuplicate ? 'duplicate' : 'revoked',
                   'current_version': currentAppVersion,
                   'current_build': currentBuildNumber,
-                  'blocked_reason': (body['message'] ??
-                          'Server denied software update for this license.')
-                      .toString(),
+                  'blocked_reason': reason,
                 };
               }
-            } else if (verifyResp.statusCode == 403 ||
-                verifyResp.statusCode == 401) {
               return {
                 'has_update': false,
                 'update_allowed': false,
@@ -1200,6 +1356,17 @@ class BackupUpdateService {
                 st);
           }
         }
+      }
+
+      if (!licStatus.allowUpdates) {
+        return {
+          'has_update': false,
+          'update_allowed': false,
+          'current_version': currentAppVersion,
+          'current_build': currentBuildNumber,
+          'blocked_reason':
+              'Online software updates are disabled on your current license plan. Please contact vendor to enable updates or renew.',
+        };
       }
 
       final latestVersion = (manifest['version'] ?? '').toString().trim();

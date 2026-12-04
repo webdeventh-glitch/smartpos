@@ -7,6 +7,7 @@ import '../../repositories/base_repository.dart';
 import '../../services/database_service.dart';
 import '../../services/auth_service.dart';
 import '../../services/qulop_service.dart';
+import '../../services/lan_realtime_service.dart';
 import '../../services/mysql_service.dart';
 import '../../services/embedded_database_service.dart';
 import '../../services/regional_data_service.dart';
@@ -94,6 +95,10 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
     {'id': BusinessSettings.moduleMessaging, 'label': 'SMS & WhatsApp Alerts'},
     {'id': BusinessSettings.moduleFiscalTax, 'label': 'FBR / ZATCA Tax'},
     {'id': BusinessSettings.moduleMultiCurrency, 'label': 'Multi-Currency FX'},
+    {
+      'id': BusinessSettings.moduleMultiLanguage,
+      'label': 'Multi-Language & Bilingual UI'
+    },
     {'id': BusinessSettings.moduleLanMultiPc, 'label': 'LAN Multi-Counter'},
     {'id': BusinessSettings.moduleCloudSync, 'label': 'Cloud Hybrid Sync'},
     {'id': BusinessSettings.moduleCloudBackup, 'label': 'Online Cloud Backup'},
@@ -390,14 +395,43 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
           if (!status.isValid) {
             _licenseError = status.message;
           } else {
+            QulopService.qulopNotifier.value = status;
+            QulopService.syncLicenseFeatureGate();
             // Intersect selectable commercial modules with the active license's entitlements
             _selectedCommercialModules = BusinessSettings.commercialFeatureKeys
                 .where(status.isFeatureLicensed)
                 .toSet();
-            if (!status.allowsHybridSync && _deploymentMode == 'cloud_hybrid') {
-              _deploymentMode = 'offline_server';
-            } else if (status.allowsHybridSync) {
-              _deploymentMode = 'cloud_hybrid';
+            if (!status.allowsMultiLanguage) {
+              _primaryLanguage = status.lockedPrimaryLanguage ?? 'en';
+              _totalInWordsLanguage = _primaryLanguage;
+              _enableSecondaryLanguage = false;
+            } else if (status.lockedPrimaryLanguage != null) {
+              _primaryLanguage = status.lockedPrimaryLanguage!;
+              _totalInWordsLanguage = _primaryLanguage;
+              if (_primaryLanguage != 'en') {
+                _enableSecondaryLanguage = false;
+              }
+            }
+            if (status.isSecondaryLicense) {
+              _deploymentMode = 'lan_secondary';
+            } else {
+              if (!status.allowsHybridSync &&
+                  _deploymentMode == 'cloud_hybrid') {
+                _deploymentMode = 'offline_server';
+              } else if (status.allowsHybridSync) {
+                _deploymentMode = 'cloud_hybrid';
+              }
+              if (!status
+                      .isFeatureLicensed(BusinessSettings.moduleLanMultiPc) &&
+                  _deploymentMode == 'lan_secondary') {
+                _deploymentMode = 'offline_server';
+              }
+            }
+            if (status.businessType != null &&
+                status.businessType!.isNotEmpty &&
+                allSupportedIndustries
+                    .any((i) => i.key == status.businessType)) {
+              _selectedPreset = status.businessType!;
             }
           }
         });
@@ -884,6 +918,22 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
         ),
       );
 
+      if (_licenseStatus != null && _licenseStatus!.isValid) {
+        if (_licenseStatus!.isSecondaryLicense) {
+          setState(() => _seedStatus =
+              'Verifying active Primary POS Server & inheriting license modules...');
+          final primaryState = await LanRealtimeService.instance
+              .fetchPrimaryLicenseEntitlements(settings: updated);
+          if (!primaryState.isOperational) {
+            throw StateError(
+              primaryState.errorMessage ??
+                  'Secondary terminal cannot complete setup without an active, licensed Primary POS Server.',
+            );
+          }
+        }
+        updated = QulopService.applyLicenseToSettings(updated, _licenseStatus!);
+      }
+
       setState(() =>
           _seedStatus = 'Writing system configuration and hardware profile...');
       final db = await DatabaseService.initialize();
@@ -1105,6 +1155,7 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
         }
 
         await db.updateBusinessSettings(finalCfg);
+        PosLocalization.setActiveSettings(finalCfg);
         return finalCfg;
       });
       if (db.dbFilePath != null) {
@@ -2043,21 +2094,25 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
                   const SizedBox(height: 12),
                   Row(
                     children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            _fieldLabel('NTN / Tax ID', isDark),
-                            TextFormField(
-                              controller: _taxNumberCtrl,
-                              decoration: const InputDecoration(
-                                  hintText: 'e.g. NTN: 948102-1',
-                                  isDense: true),
-                            ),
-                          ],
+                      if (_licenseStatus?.isFeatureLicensed(
+                              BusinessSettings.moduleFiscalTax) ??
+                          true) ...[
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              _fieldLabel('NTN / Tax ID', isDark),
+                              TextFormField(
+                                controller: _taxNumberCtrl,
+                                decoration: const InputDecoration(
+                                    hintText: 'e.g. NTN: 948102-1',
+                                    isDense: true),
+                              ),
+                            ],
+                          ),
                         ),
-                      ),
-                      const SizedBox(width: 14),
+                        const SizedBox(width: 14),
+                      ],
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -2197,37 +2252,46 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      _fieldLabel('Official Currency *', isDark),
-                      InkWell(
-                        onTap: () {
-                          showDialog(
-                            context: context,
-                            builder: (_) => CurrencySearchDialog(
-                              initialCode: _currencyCodeCtrl.text,
-                              onSelected: (info) {
-                                setState(() {
-                                  _selectedCurrency = info;
-                                  _currencySymCtrl.text = info.symbol;
-                                  _currencyCodeCtrl.text = info.code;
-                                });
-                              },
-                            ),
-                          );
-                        },
-                        child: Row(
-                          children: [
-                            const Icon(Icons.search,
-                                size: 14, color: Color(0xFF4F46E5)),
-                            const SizedBox(width: 4),
-                            Text(
-                              _translateLabel('Search 130+ Currencies'),
-                              style: const TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.bold,
-                                color: Color(0xFF4F46E5),
+                      Flexible(
+                        child: _fieldLabel('Official Currency *', isDark),
+                      ),
+                      const SizedBox(width: 8),
+                      Flexible(
+                        child: InkWell(
+                          onTap: () {
+                            showDialog(
+                              context: context,
+                              builder: (_) => CurrencySearchDialog(
+                                initialCode: _currencyCodeCtrl.text,
+                                onSelected: (info) {
+                                  setState(() {
+                                    _selectedCurrency = info;
+                                    _currencySymCtrl.text = info.symbol;
+                                    _currencyCodeCtrl.text = info.code;
+                                  });
+                                },
                               ),
-                            ),
-                          ],
+                            );
+                          },
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(Icons.search,
+                                  size: 14, color: Color(0xFF4F46E5)),
+                              const SizedBox(width: 4),
+                              Flexible(
+                                child: Text(
+                                  _translateLabel('Search 130+ Currencies'),
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.bold,
+                                    color: Color(0xFF4F46E5),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ],
@@ -2350,35 +2414,44 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      _fieldLabel('Regional Time Zone *', isDark),
-                      InkWell(
-                        onTap: () {
-                          showDialog(
-                            context: context,
-                            builder: (_) => TimeZoneSearchDialog(
-                              initialId: _timeZone,
-                              onSelected: (tz) {
-                                setState(() {
-                                  _timeZone = tz.id;
-                                });
-                              },
-                            ),
-                          );
-                        },
-                        child: Row(
-                          children: [
-                            const Icon(Icons.search,
-                                size: 14, color: Color(0xFF0284C7)),
-                            const SizedBox(width: 4),
-                            Text(
-                              _translateLabel('Search 80+ Timezones'),
-                              style: const TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.bold,
-                                color: Color(0xFF0284C7),
+                      Flexible(
+                        child: _fieldLabel('Regional Time Zone *', isDark),
+                      ),
+                      const SizedBox(width: 8),
+                      Flexible(
+                        child: InkWell(
+                          onTap: () {
+                            showDialog(
+                              context: context,
+                              builder: (_) => TimeZoneSearchDialog(
+                                initialId: _timeZone,
+                                onSelected: (tz) {
+                                  setState(() {
+                                    _timeZone = tz.id;
+                                  });
+                                },
                               ),
-                            ),
-                          ],
+                            );
+                          },
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(Icons.search,
+                                  size: 14, color: Color(0xFF0284C7)),
+                              const SizedBox(width: 4),
+                              Flexible(
+                                child: Text(
+                                  _translateLabel('Search 80+ Timezones'),
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.bold,
+                                    color: Color(0xFF0284C7),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ],
@@ -2498,231 +2571,319 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
         ),
         const SizedBox(height: 14),
 
-        // Primary Language & Secondary Language Configuration
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-          decoration: BoxDecoration(
-            color: isDark ? const Color(0xFF1E293B) : const Color(0xFFF8FAFC),
-            borderRadius: BorderRadius.circular(8),
-            border: Border.all(
-              color: isDark ? const Color(0xFF334155) : const Color(0xFFCBD5E1),
-            ),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // Row 1: Primary Language
-              Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(8),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF10B981).withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                    child: const Icon(Icons.language,
-                        color: Color(0xFF10B981), size: 18),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            _fieldLabel('Primary Language', isDark),
-                            const SizedBox(width: 6),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 5, vertical: 1),
-                              decoration: BoxDecoration(
-                                color: const Color(0xFF10B981)
-                                    .withValues(alpha: 0.12),
-                                borderRadius: BorderRadius.circular(4),
-                              ),
-                              child: const Text(
-                                'Main',
-                                style: TextStyle(
-                                  fontSize: 9,
-                                  fontWeight: FontWeight.bold,
-                                  color: Color(0xFF10B981),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          _primaryLanguage == 'en'
-                              ? 'Default system language. Secondary language can optionally be enabled.'
-                              : 'Pure single-language mode: 100% of menus, screens, and receipts will run in this language.',
-                          style: TextStyle(
-                            fontSize: 11,
-                            color: isDark
-                                ? const Color(0xFF94A3B8)
-                                : const Color(0xFF64748B),
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  SmartMenuDropdown<String>(
-                    value: _primaryLanguage,
-                    items: PosLocalization.supportedLanguages
-                        .map((l) => l.code)
-                        .toList(),
-                    compact: true,
-                    isExpanded: false,
-                    menuMinWidth: 210,
-                    textStyle: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                      color: isDark ? Colors.white : const Color(0xFF0F172A),
-                    ),
-                    labelBuilder: (code) {
-                      final lang =
-                          PosLocalization.supportedLanguages.firstWhere(
-                        (l) => l.code == code,
-                        orElse: () => PosLocalization.supportedLanguages.first,
-                      );
-                      return '${lang.name} (${lang.nativeName})';
-                    },
-                    onChanged: (val) {
-                      setState(() {
-                        _primaryLanguage = val;
-                        _totalInWordsLanguage = val;
-                        // If primary is NOT english, strictly disable secondary language!
-                        if (_primaryLanguage != 'en') {
-                          _enableSecondaryLanguage = false;
-                        }
-                      });
-                    },
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              const Divider(height: 1),
-              const SizedBox(height: 8),
+        // Primary Language & Secondary Language Configuration (Respects License Language Mode)
+        Builder(
+          builder: (context) {
+            final licenseAllowsMultiLang =
+                _licenseStatus?.allowsMultiLanguage ?? true;
+            final moduleMultiLangActive = licenseAllowsMultiLang &&
+                _selectedCommercialModules
+                    .contains(BusinessSettings.moduleMultiLanguage);
+            final activeLangOption =
+                PosLocalization.supportedLanguages.firstWhere(
+              (l) => l.code == _primaryLanguage,
+              orElse: () => PosLocalization.supportedLanguages.first,
+            );
 
-              // Row 2: Secondary Language Toggle & Dropdown (ONLY active if Primary is English)
-              if (_primaryLanguage == 'en') ...[
-                // Secondary Language Toggle (Optional, English removed from options)
-                Row(
+            if (!licenseAllowsMultiLang) {
+              return Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                decoration: BoxDecoration(
+                  color: isDark
+                      ? const Color(0xFF1E293B)
+                      : const Color(0xFFF8FAFC),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(
+                    color: isDark
+                        ? const Color(0xFF334155)
+                        : const Color(0xFFCBD5E1),
+                  ),
+                ),
+                child: Row(
                   children: [
-                    Checkbox(
-                      value: _enableSecondaryLanguage,
-                      activeColor: const Color(0xFF4F46E5),
-                      shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(4)),
-                      onChanged: (val) {
-                        setState(() => _enableSecondaryLanguage = val ?? false);
-                      },
+                    Container(
+                      padding: const EdgeInsets.all(8),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF10B981).withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: const Icon(Icons.language,
+                          color: Color(0xFF10B981), size: 18),
                     ),
+                    const SizedBox(width: 12),
                     Expanded(
-                      child: GestureDetector(
-                        onTap: () {
-                          setState(() => _enableSecondaryLanguage =
-                              !_enableSecondaryLanguage);
-                        },
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          _fieldLabel('Software Language', isDark),
+                          Text(
+                            '${activeLangOption.name} (${activeLangOption.nativeName}) — Single-language license',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: isDark
+                                  ? Colors.white
+                                  : const Color(0xFF0F172A),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 8, vertical: 3),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF10B981).withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: const Text(
+                        'LICENSED',
+                        style: TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.bold,
+                          color: Color(0xFF10B981),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            }
+
+            return Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              decoration: BoxDecoration(
+                color:
+                    isDark ? const Color(0xFF1E293B) : const Color(0xFFF8FAFC),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(
+                  color: isDark
+                      ? const Color(0xFF334155)
+                      : const Color(0xFFCBD5E1),
+                ),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // Row 1: Primary Language
+                  Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(8),
+                        decoration: BoxDecoration(
+                          color:
+                              const Color(0xFF10B981).withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: const Icon(Icons.language,
+                            color: Color(0xFF10B981), size: 18),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Row(
                               children: [
-                                Text(
-                                  'Enable Secondary Language (Optional)',
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.bold,
-                                    color: isDark
-                                        ? Colors.white
-                                        : const Color(0xFF0F172A),
-                                  ),
-                                ),
+                                _fieldLabel('Primary Language', isDark),
                                 const SizedBox(width: 6),
                                 Container(
                                   padding: const EdgeInsets.symmetric(
                                       horizontal: 5, vertical: 1),
                                   decoration: BoxDecoration(
-                                    color: _enableSecondaryLanguage
-                                        ? const Color(0xFF4F46E5)
-                                            .withValues(alpha: 0.12)
-                                        : (isDark
-                                            ? Colors.white10
-                                            : const Color(0xFFF1F5F9)),
+                                    color: const Color(0xFF10B981)
+                                        .withValues(alpha: 0.12),
                                     borderRadius: BorderRadius.circular(4),
                                   ),
-                                  child: Text(
-                                    _enableSecondaryLanguage
-                                        ? 'Active'
-                                        : 'Unchecked (Clean UI)',
+                                  child: const Text(
+                                    'Main',
                                     style: TextStyle(
-                                      fontSize: 9.5,
+                                      fontSize: 9,
                                       fontWeight: FontWeight.bold,
-                                      color: _enableSecondaryLanguage
-                                          ? const Color(0xFF4F46E5)
-                                          : (isDark
-                                              ? Colors.white54
-                                              : Colors.black45),
+                                      color: Color(0xFF10B981),
                                     ),
                                   ),
                                 ),
                               ],
                             ),
+                            const SizedBox(height: 2),
                             Text(
-                              _enableSecondaryLanguage
-                                  ? 'Display bilingual labels and secondary translations on receipts'
-                                  : 'When unchecked, only primary language is shown across the app',
+                              _primaryLanguage == 'en' && moduleMultiLangActive
+                                  ? 'Default system language. Secondary language can optionally be enabled.'
+                                  : 'Pure single-language mode: 100% of menus, screens, and receipts will run in this language.',
                               style: TextStyle(
-                                fontSize: 10.5,
+                                fontSize: 11,
                                 color: isDark
                                     ? const Color(0xFF94A3B8)
                                     : const Color(0xFF64748B),
                               ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                             ),
                           ],
                         ),
                       ),
-                    ),
-                    if (_enableSecondaryLanguage) ...[
-                      const SizedBox(width: 10),
+                      const SizedBox(width: 12),
                       SmartMenuDropdown<String>(
-                        value: _secondaryLanguage != 'en'
-                            ? _secondaryLanguage
-                            : 'ur',
-                        items: PosLocalization.secondaryLanguageOptions
+                        value: _primaryLanguage,
+                        items: PosLocalization.supportedLanguages
                             .map((l) => l.code)
                             .toList(),
                         compact: true,
                         isExpanded: false,
                         menuMinWidth: 210,
                         textStyle: TextStyle(
-                          fontSize: 12.5,
+                          fontSize: 13,
                           fontWeight: FontWeight.w600,
                           color:
                               isDark ? Colors.white : const Color(0xFF0F172A),
                         ),
                         labelBuilder: (code) {
-                          final lang = PosLocalization.secondaryLanguageOptions
-                              .firstWhere(
+                          final lang =
+                              PosLocalization.supportedLanguages.firstWhere(
                             (l) => l.code == code,
                             orElse: () =>
-                                PosLocalization.secondaryLanguageOptions.first,
+                                PosLocalization.supportedLanguages.first,
                           );
                           return '${lang.name} (${lang.nativeName})';
                         },
-                        onChanged: (val) =>
-                            setState(() => _secondaryLanguage = val),
+                        onChanged: (val) {
+                          setState(() {
+                            _primaryLanguage = val;
+                            _totalInWordsLanguage = val;
+                            // If primary is NOT english, strictly disable secondary language!
+                            if (_primaryLanguage != 'en') {
+                              _enableSecondaryLanguage = false;
+                            }
+                          });
+                        },
                       ),
                     ],
+                  ),
+                  if (_primaryLanguage == 'en' && moduleMultiLangActive) ...[
+                    const SizedBox(height: 8),
+                    const Divider(height: 1),
+                    const SizedBox(height: 8),
+                    // Secondary Language Toggle (Optional, English removed from options)
+                    Row(
+                      children: [
+                        Checkbox(
+                          value: _enableSecondaryLanguage,
+                          activeColor: const Color(0xFF4F46E5),
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(4)),
+                          onChanged: (val) {
+                            setState(
+                                () => _enableSecondaryLanguage = val ?? false);
+                          },
+                        ),
+                        Expanded(
+                          child: GestureDetector(
+                            onTap: () {
+                              setState(() => _enableSecondaryLanguage =
+                                  !_enableSecondaryLanguage);
+                            },
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    Text(
+                                      'Enable Secondary Language (Optional)',
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.bold,
+                                        color: isDark
+                                            ? Colors.white
+                                            : const Color(0xFF0F172A),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 5, vertical: 1),
+                                      decoration: BoxDecoration(
+                                        color: _enableSecondaryLanguage
+                                            ? const Color(0xFF4F46E5)
+                                                .withValues(alpha: 0.12)
+                                            : (isDark
+                                                ? Colors.white10
+                                                : const Color(0xFFF1F5F9)),
+                                        borderRadius: BorderRadius.circular(4),
+                                      ),
+                                      child: Text(
+                                        _enableSecondaryLanguage
+                                            ? 'Active'
+                                            : 'Unchecked (Clean UI)',
+                                        style: TextStyle(
+                                          fontSize: 9.5,
+                                          fontWeight: FontWeight.bold,
+                                          color: _enableSecondaryLanguage
+                                              ? const Color(0xFF4F46E5)
+                                              : (isDark
+                                                  ? Colors.white54
+                                                  : Colors.black45),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                Text(
+                                  _enableSecondaryLanguage
+                                      ? 'Display bilingual labels and secondary translations on receipts'
+                                      : 'When unchecked, only primary language is shown across the app',
+                                  style: TextStyle(
+                                    fontSize: 10.5,
+                                    color: isDark
+                                        ? const Color(0xFF94A3B8)
+                                        : const Color(0xFF64748B),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        if (_enableSecondaryLanguage) ...[
+                          const SizedBox(width: 10),
+                          SmartMenuDropdown<String>(
+                            value: _secondaryLanguage != 'en'
+                                ? _secondaryLanguage
+                                : 'ur',
+                            items: PosLocalization.secondaryLanguageOptions
+                                .map((l) => l.code)
+                                .toList(),
+                            compact: true,
+                            isExpanded: false,
+                            menuMinWidth: 210,
+                            textStyle: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w600,
+                              color: isDark
+                                  ? Colors.white
+                                  : const Color(0xFF0F172A),
+                            ),
+                            labelBuilder: (code) {
+                              final lang = PosLocalization
+                                  .secondaryLanguageOptions
+                                  .firstWhere(
+                                (l) => l.code == code,
+                                orElse: () => PosLocalization
+                                    .secondaryLanguageOptions.first,
+                              );
+                              return '${lang.name} (${lang.nativeName})';
+                            },
+                            onChanged: (val) =>
+                                setState(() => _secondaryLanguage = val),
+                          ),
+                        ],
+                      ],
+                    ),
                   ],
-                ),
-              ],
-            ],
-          ),
+                ],
+              ),
+            );
+          },
         ),
         SizedBox(height: _isCompact ? 10 : 14),
 
@@ -2778,15 +2939,17 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
             const Icon(Icons.business_center_rounded,
                 color: Color(0xFF4F46E5), size: 18),
             const SizedBox(width: 8),
-            Text(
-              _translateLabel(
-                  'Select Business Industry Model (16 Supported Industries):'),
-              style: TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.bold,
-                  color: isDark ? Colors.white : const Color(0xFF0F172A)),
+            Expanded(
+              child: Text(
+                _translateLabel(
+                    'Select Business Industry Model (16 Supported Industries):'),
+                style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.bold,
+                    color: isDark ? Colors.white : const Color(0xFF0F172A)),
+              ),
             ),
-            const Spacer(),
+            const SizedBox(width: 8),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
               decoration: BoxDecoration(
@@ -2932,107 +3095,121 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
         _buildSelectedIndustryPreviewCard(isDark),
         const SizedBox(height: 16),
 
-        // Optional Commercial Modules Customization (Drop unwanted / unlicensed features cleanly)
-        Container(
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            color: isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC),
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(
-                color:
-                    isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0)),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  const Icon(Icons.extension_rounded,
-                      color: Color(0xFF4F46E5), size: 18),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      _translateLabel(
-                          'Optional Feature Modules (Toggle Client Features)'),
-                      style: TextStyle(
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.bold,
-                          color:
-                              isDark ? Colors.white : const Color(0xFF0F172A)),
-                    ),
-                  ),
-                  Text(
-                    '${_selectedCommercialModules.length}/${_optionalFeatureCatalog.length} Active',
-                    style: const TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.bold,
-                        color: Color(0xFF10B981)),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 4),
-              Text(
-                _translateLabel(
-                    'Uncheck features this client does not need (like SMS/WhatsApp, Cloud Sync, HRM). Locked features unlock automatically upon license upgrade.'),
-                style: TextStyle(
-                    fontSize: 11,
+        // Optional Commercial Modules Customization (Strictly scoped to modules enabled in the license)
+        Builder(
+          builder: (context) {
+            final licensedCatalog = _optionalFeatureCatalog
+                .where((feat) =>
+                    _licenseStatus?.isFeatureLicensed(feat['id']!) ?? true)
+                .toList();
+            if (licensedCatalog.isEmpty) {
+              return const SizedBox.shrink();
+            }
+            return Column(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
                     color: isDark
-                        ? const Color(0xFF94A3B8)
-                        : const Color(0xFF64748B)),
-              ),
-              const SizedBox(height: 10),
-              Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: _optionalFeatureCatalog.map((feat) {
-                  final fId = feat['id']!;
-                  final fLabel = feat['label']!;
-                  final isLicensed =
-                      _licenseStatus?.isFeatureLicensed(fId) ?? true;
-                  final isSelected =
-                      isLicensed && _selectedCommercialModules.contains(fId);
-                  return FilterChip(
-                    selected: isSelected,
-                    avatar: !isLicensed
-                        ? const Icon(Icons.lock_outline_rounded,
-                            size: 13, color: Color(0xFFD97706))
-                        : null,
-                    label: Text(
-                      isLicensed ? fLabel : '$fLabel (Upgrade)',
-                      style: TextStyle(
-                        fontSize: 11,
-                        color: !isLicensed
-                            ? const Color(0xFFD97706)
-                            : (isSelected
-                                ? const Color(0xFF4F46E5)
-                                : (isDark
-                                    ? const Color(0xFFCBD5E1)
-                                    : const Color(0xFF475569))),
-                        fontWeight:
-                            isSelected ? FontWeight.bold : FontWeight.normal,
+                        ? const Color(0xFF0F172A)
+                        : const Color(0xFFF8FAFC),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                        color: isDark
+                            ? const Color(0xFF334155)
+                            : const Color(0xFFE2E8F0)),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          const Icon(Icons.extension_rounded,
+                              color: Color(0xFF4F46E5), size: 18),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              _translateLabel(
+                                  'Licensed Feature Modules (Toggle Active Modules)'),
+                              style: TextStyle(
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.bold,
+                                  color: isDark
+                                      ? Colors.white
+                                      : const Color(0xFF0F172A)),
+                            ),
+                          ),
+                          Text(
+                            '${_selectedCommercialModules.where((id) => licensedCatalog.any((f) => f['id'] == id)).length}/${licensedCatalog.length} Active',
+                            style: const TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.bold,
+                                color: Color(0xFF10B981)),
+                          ),
+                        ],
                       ),
-                    ),
-                    selectedColor:
-                        const Color(0xFF4F46E5).withValues(alpha: 0.14),
-                    checkmarkColor: const Color(0xFF4F46E5),
-                    onSelected: isLicensed
-                        ? (val) {
-                            setState(() {
-                              if (val) {
-                                _selectedCommercialModules.add(fId);
-                              } else {
-                                _selectedCommercialModules.remove(fId);
-                              }
-                            });
-                          }
-                        : null,
-                  );
-                }).toList(),
-              ),
-            ],
-          ),
+                      const SizedBox(height: 4),
+                      Text(
+                        _translateLabel(
+                            'Only modules included in your software license are shown below. Uncheck any licensed module you do not want active yet.'),
+                        style: TextStyle(
+                            fontSize: 11,
+                            color: isDark
+                                ? const Color(0xFF94A3B8)
+                                : const Color(0xFF64748B)),
+                      ),
+                      const SizedBox(height: 10),
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        children: licensedCatalog.map((feat) {
+                          final fId = feat['id']!;
+                          final fLabel = feat['label']!;
+                          final isSelected =
+                              _selectedCommercialModules.contains(fId);
+                          return FilterChip(
+                            selected: isSelected,
+                            label: Text(
+                              fLabel,
+                              style: TextStyle(
+                                fontSize: 11,
+                                color: isSelected
+                                    ? const Color(0xFF4F46E5)
+                                    : (isDark
+                                        ? const Color(0xFFCBD5E1)
+                                        : const Color(0xFF475569)),
+                                fontWeight: isSelected
+                                    ? FontWeight.bold
+                                    : FontWeight.normal,
+                              ),
+                            ),
+                            selectedColor:
+                                const Color(0xFF4F46E5).withValues(alpha: 0.14),
+                            checkmarkColor: const Color(0xFF4F46E5),
+                            onSelected: (val) {
+                              setState(() {
+                                if (val) {
+                                  _selectedCommercialModules.add(fId);
+                                } else {
+                                  _selectedCommercialModules.remove(fId);
+                                  if (fId ==
+                                      BusinessSettings.moduleMultiLanguage) {
+                                    _enableSecondaryLanguage = false;
+                                  }
+                                }
+                              });
+                            },
+                          );
+                        }).toList(),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 16),
+              ],
+            );
+          },
         ),
-        const SizedBox(height: 16),
 
         // Sample Data Seed Option
         Container(
@@ -3066,11 +3243,13 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
                   children: [
                     Row(
                       children: [
-                        Text(
-                          _translateLabel(
-                              'Pre-load Starter Products, Categories & Suppliers'),
-                          style: const TextStyle(
-                              fontWeight: FontWeight.bold, fontSize: 13),
+                        Flexible(
+                          child: Text(
+                            _translateLabel(
+                                'Pre-load Starter Products, Categories & Suppliers'),
+                            style: const TextStyle(
+                                fontWeight: FontWeight.bold, fontSize: 13),
+                          ),
                         ),
                         const SizedBox(width: 8),
                         Container(
@@ -3207,13 +3386,15 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
           children: [
             const Icon(Icons.hub_rounded, color: Color(0xFF4F46E5), size: 20),
             const SizedBox(width: 8),
-            Text(
-              _translateLabel(
-                  'Step 3: Network Topology & Hybrid Database Engine'),
-              style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.bold,
-                  color: isDark ? Colors.white : const Color(0xFF0F172A)),
+            Expanded(
+              child: Text(
+                _translateLabel(
+                    'Step 3: Network Topology & Hybrid Database Engine'),
+                style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                    color: isDark ? Colors.white : const Color(0xFF0F172A)),
+              ),
             ),
           ],
         ),
@@ -3228,57 +3409,82 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
         ),
         const SizedBox(height: 20),
 
-        // 3 Topology Mode Cards
-        Row(
-          children: [
-            Expanded(
-              child: _topologyModeCard(
-                mode: 'offline_server',
-                title: 'Mode 1: Offline Primary Server',
-                badge: 'Default / Recommended',
-                desc:
-                    'Runs locally on this PC using high-speed MySQL/SQLite. Hosts embedded REST/WebSocket API server for LAN terminals and Mobile Apps.',
-                icon: Icons.dns_rounded,
-                isDark: isDark,
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: _topologyModeCard(
-                mode: 'lan_secondary',
-                title: 'Mode 2: Offline LAN Secondary',
-                badge: 'Client Terminal',
-                desc:
-                    'Connects over local Wi-Fi / Ethernet to Primary Server PC. Instant shared stock & billing with zero internet required.',
-                icon: Icons.computer_rounded,
-                isDark: isDark,
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: _topologyModeCard(
-                mode: 'cloud_hybrid',
-                title: _licenseStatus?.allowsOnlineApi == true
-                    ? 'Mode 3: Full Online / Cloud API'
-                    : 'Mode 3: Online Cloud-Synced (Hybrid)',
-                badge: (_licenseStatus?.allowsHybridSync ?? false)
-                    ? (_licenseStatus?.allowsOnlineApi == true
-                        ? 'Full Online License'
-                        : 'Hybrid License Active')
-                    : 'Requires Hybrid / Online License',
-                desc:
-                    'Syncs with remote webpixels.net cloud backend & Android Owner App. Works offline with SQLite queue and auto-syncs when online.',
-                icon: Icons.cloud_sync_rounded,
-                isDark: isDark,
-                enabled: _licenseStatus?.allowsHybridSync ?? false,
-              ),
-            ),
-          ],
+        // Topology Mode Cards (Strictly filtered by active license)
+        Builder(
+          builder: (context) {
+            final isSecondaryOnly = _licenseStatus?.isSecondaryLicense == true;
+            final allowLan = isSecondaryOnly ||
+                (_licenseStatus?.isFeatureLicensed(
+                        BusinessSettings.moduleLanMultiPc) ??
+                    true);
+            final allowHybrid = !isSecondaryOnly &&
+                (_licenseStatus?.allowsHybridSync ?? false) &&
+                (_licenseStatus
+                        ?.isFeatureLicensed(BusinessSettings.moduleCloudSync) ??
+                    false);
+            return Row(
+              children: [
+                if (!isSecondaryOnly)
+                  Expanded(
+                    child: _topologyModeCard(
+                      mode: 'offline_server',
+                      title: 'Mode 1: Offline Primary Server',
+                      badge: 'Default / Recommended',
+                      desc: allowLan
+                          ? 'Runs locally on this PC using high-speed MySQL/SQLite. Hosts embedded REST/WebSocket API server for LAN terminals and Mobile Apps.'
+                          : 'Runs locally on this PC using high-speed MySQL/SQLite in standalone offline mode.',
+                      icon: Icons.dns_rounded,
+                      isDark: isDark,
+                    ),
+                  ),
+                if (allowLan) ...[
+                  if (!isSecondaryOnly) const SizedBox(width: 12),
+                  Expanded(
+                    child: _topologyModeCard(
+                      mode: 'lan_secondary',
+                      title: isSecondaryOnly
+                          ? 'Mode 2: Secondary LAN Terminal (Required)'
+                          : 'Mode 2: Offline LAN Secondary',
+                      badge: isSecondaryOnly
+                          ? 'Primary Server Required'
+                          : 'Client Terminal',
+                      desc:
+                          'Connects over local Wi-Fi / Ethernet to Primary Server PC and automatically inherits Primary Server license features & restrictions.',
+                      icon: Icons.computer_rounded,
+                      isDark: isDark,
+                    ),
+                  ),
+                ],
+                if (allowHybrid) ...[
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: _topologyModeCard(
+                      mode: 'cloud_hybrid',
+                      title: _licenseStatus?.allowsOnlineApi == true
+                          ? 'Mode 3: Full Online / Cloud API'
+                          : 'Mode 3: Online Cloud-Synced (Hybrid)',
+                      badge: _licenseStatus?.allowsOnlineApi == true
+                          ? 'Full Online License'
+                          : 'Hybrid License Active',
+                      desc:
+                          'Syncs with remote webpixels.net cloud backend & Android Owner App. Works offline with SQLite queue and auto-syncs when online.',
+                      icon: Icons.cloud_sync_rounded,
+                      isDark: isDark,
+                      enabled: true,
+                    ),
+                  ),
+                ],
+              ],
+            );
+          },
         ),
         const SizedBox(height: 20),
 
         // Mode-Specific Details
-        if (_deploymentMode == 'offline_server') ...[
+        if (_deploymentMode == 'offline_server' &&
+            (_licenseStatus
+                    ?.isFeatureLicensed(BusinessSettings.moduleLanMultiPc) ??
+                true)) ...[
           Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
@@ -3881,7 +4087,10 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
               ],
             ),
             const SizedBox(height: 4),
-            Row(
+            Wrap(
+              spacing: 6,
+              runSpacing: 4,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 Container(
                   padding:
@@ -3898,7 +4107,6 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
                         color: color),
                   ),
                 ),
-                const SizedBox(width: 6),
                 Text(
                   'Port: $port',
                   style: TextStyle(

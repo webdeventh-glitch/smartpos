@@ -8,6 +8,7 @@ import '../../../services/database_encryption_service.dart';
 import '../../../services/database_service.dart';
 import '../../../services/local_api_service.dart';
 import '../../../services/localization_service.dart';
+import '../../../services/qulop_service.dart';
 import '../../../services/regional_data_service.dart';
 import '../../../widgets/smart_menu_dropdown.dart';
 import '../../../widgets/system_logs_dialog.dart';
@@ -755,175 +756,181 @@ class _SoftwareUpdateBackupTabState extends State<SoftwareUpdateBackupTab>
             ),
           ),
 
-          // Section 1: Embedded Local REST API Server Monitor
-          Container(
-            padding: const EdgeInsets.all(24),
-            decoration: BoxDecoration(
-              color: isDark ? const Color(0xFF1E293B) : Colors.white,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(
-                  color: isDark
-                      ? const Color(0xFF334155)
-                      : const Color(0xFFE2E8F0)),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.04),
-                  blurRadius: 10,
-                  offset: const Offset(0, 4),
-                ),
-              ],
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(10),
-                      decoration: BoxDecoration(
-                        color: (serverRunning
-                                ? const Color(0xFF10B981)
-                                : const Color(0xFF64748B))
-                            .withValues(alpha: 0.15),
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Icon(
-                        Icons.wifi_tethering_rounded,
-                        color: serverRunning
-                            ? const Color(0xFF10B981)
-                            : const Color(0xFF64748B),
-                        size: 24,
-                      ),
-                    ),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              const Text(
-                                'Smart POS Embedded Local REST API Server',
-                                style: TextStyle(
-                                    fontSize: 16, fontWeight: FontWeight.bold),
-                              ),
-                              const SizedBox(width: 12),
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                    horizontal: 10, vertical: 4),
-                                decoration: BoxDecoration(
-                                  color: (serverRunning
-                                          ? const Color(0xFF10B981)
-                                          : Colors.grey)
-                                      .withValues(alpha: 0.2),
-                                  borderRadius: BorderRadius.circular(20),
-                                  border: Border.all(
-                                    color: serverRunning
-                                        ? const Color(0xFF10B981)
-                                        : Colors.grey,
-                                  ),
-                                ),
-                                child: Text(
-                                  serverRunning ? '● LIVE ACTIVE' : '○ STOPPED',
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.bold,
-                                    color: serverRunning
-                                        ? const Color(0xFF10B981)
-                                        : Colors.grey,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            serverRunning
-                                ? 'Companion Flutter Mobile Apps (Waiter KOT, Field Sales, Live Owner Dashboard) can connect to http://127.0.0.1:$serverPort'
-                                : 'Local REST Server is inactive. Start the server to accept connections from mobile terminals and LAN clients.',
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: isDark
-                                  ? const Color(0xFF94A3B8)
-                                  : const Color(0xFF64748B),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    ElevatedButton.icon(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: serverRunning
-                            ? const Color(0xFFEF4444)
-                            : const Color(0xFF10B981),
-                        foregroundColor: Colors.white,
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 18, vertical: 14),
-                        shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(10)),
-                      ),
-                      icon: _isStartingApi
-                          ? const SizedBox(
-                              width: 16,
-                              height: 16,
-                              child: CircularProgressIndicator(
-                                  strokeWidth: 2, color: Colors.white))
-                          : Icon(
-                              serverRunning
-                                  ? Icons.stop_circle_rounded
-                                  : Icons.play_circle_fill_rounded,
-                              size: 20),
-                      label: Text(_isStartingApi
-                          ? 'Switching...'
-                          : (serverRunning ? 'Stop Server' : 'Start Server')),
-                      onPressed: _isStartingApi ? null : _toggleLocalApi,
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 16),
-                const Divider(height: 1),
-                const SizedBox(height: 14),
-                Text(
-                  'Active REST Endpoints (Local Wi-Fi Network):',
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.bold,
+          // Section 1: Embedded Local REST API Server Monitor (Only when LAN Multi-Counter is enabled)
+          if (widget.settings
+              .isModuleEnabled(BusinessSettings.moduleLanMultiPc)) ...[
+            Container(
+              padding: const EdgeInsets.all(24),
+              decoration: BoxDecoration(
+                color: isDark ? const Color(0xFF1E293B) : Colors.white,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(
                     color: isDark
-                        ? const Color(0xFFCBD5E1)
-                        : const Color(0xFF475569),
+                        ? const Color(0xFF334155)
+                        : const Color(0xFFE2E8F0)),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.04),
+                    blurRadius: 10,
+                    offset: const Offset(0, 4),
                   ),
-                ),
-                const SizedBox(height: 8),
-                const Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    SettingsApiChip(
-                        title: 'GET /health',
-                        subtitle: 'System health & DB connectivity',
-                        color: Color(0xFF3B82F6)),
-                    SettingsApiChip(
-                        title: 'GET /products',
-                        subtitle: 'Real-time inventory & stock query',
-                        color: Color(0xFF10B981)),
-                    SettingsApiChip(
-                        title: 'GET /contacts',
-                        subtitle: 'Customer balances & credit ledgers',
-                        color: Color(0xFF8B5CF6)),
-                    SettingsApiChip(
-                        title: 'GET /reports/summary',
-                        subtitle: 'Owner shift & sales overview',
-                        color: Color(0xFFF59E0B)),
-                    SettingsApiChip(
-                        title: 'POST /orders',
-                        subtitle: 'Push orders from Waiter KOT/Mobile POS',
-                        color: Color(0xFFEC4899)),
-                  ],
-                ),
-              ],
+                ],
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: (serverRunning
+                                  ? const Color(0xFF10B981)
+                                  : const Color(0xFF64748B))
+                              .withValues(alpha: 0.15),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Icon(
+                          Icons.wifi_tethering_rounded,
+                          color: serverRunning
+                              ? const Color(0xFF10B981)
+                              : const Color(0xFF64748B),
+                          size: 24,
+                        ),
+                      ),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                const Text(
+                                  'Smart POS Embedded Local REST API Server',
+                                  style: TextStyle(
+                                      fontSize: 16,
+                                      fontWeight: FontWeight.bold),
+                                ),
+                                const SizedBox(width: 12),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 10, vertical: 4),
+                                  decoration: BoxDecoration(
+                                    color: (serverRunning
+                                            ? const Color(0xFF10B981)
+                                            : Colors.grey)
+                                        .withValues(alpha: 0.2),
+                                    borderRadius: BorderRadius.circular(20),
+                                    border: Border.all(
+                                      color: serverRunning
+                                          ? const Color(0xFF10B981)
+                                          : Colors.grey,
+                                    ),
+                                  ),
+                                  child: Text(
+                                    serverRunning
+                                        ? '● LIVE ACTIVE'
+                                        : '○ STOPPED',
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.bold,
+                                      color: serverRunning
+                                          ? const Color(0xFF10B981)
+                                          : Colors.grey,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              serverRunning
+                                  ? 'Companion Flutter Mobile Apps (Waiter KOT, Field Sales, Live Owner Dashboard) can connect to http://127.0.0.1:$serverPort'
+                                  : 'Local REST Server is inactive. Start the server to accept connections from mobile terminals and LAN clients.',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: isDark
+                                    ? const Color(0xFF94A3B8)
+                                    : const Color(0xFF64748B),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      ElevatedButton.icon(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: serverRunning
+                              ? const Color(0xFFEF4444)
+                              : const Color(0xFF10B981),
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 18, vertical: 14),
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(10)),
+                        ),
+                        icon: _isStartingApi
+                            ? const SizedBox(
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(
+                                    strokeWidth: 2, color: Colors.white))
+                            : Icon(
+                                serverRunning
+                                    ? Icons.stop_circle_rounded
+                                    : Icons.play_circle_fill_rounded,
+                                size: 20),
+                        label: Text(_isStartingApi
+                            ? 'Switching...'
+                            : (serverRunning ? 'Stop Server' : 'Start Server')),
+                        onPressed: _isStartingApi ? null : _toggleLocalApi,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  const Divider(height: 1),
+                  const SizedBox(height: 14),
+                  Text(
+                    'Active REST Endpoints (Local Wi-Fi Network):',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.bold,
+                      color: isDark
+                          ? const Color(0xFFCBD5E1)
+                          : const Color(0xFF475569),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  const Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      SettingsApiChip(
+                          title: 'GET /health',
+                          subtitle: 'System health & DB connectivity',
+                          color: Color(0xFF3B82F6)),
+                      SettingsApiChip(
+                          title: 'GET /products',
+                          subtitle: 'Real-time inventory & stock query',
+                          color: Color(0xFF10B981)),
+                      SettingsApiChip(
+                          title: 'GET /contacts',
+                          subtitle: 'Customer balances & credit ledgers',
+                          color: Color(0xFF8B5CF6)),
+                      SettingsApiChip(
+                          title: 'GET /reports/summary',
+                          subtitle: 'Owner shift & sales overview',
+                          color: Color(0xFFF59E0B)),
+                      SettingsApiChip(
+                          title: 'POST /orders',
+                          subtitle: 'Push orders from Waiter KOT/Mobile POS',
+                          color: Color(0xFFEC4899)),
+                    ],
+                  ),
+                ],
+              ),
             ),
-          ),
-          const SizedBox(height: 24),
+            const SizedBox(height: 24),
+          ],
 
           // Section 2: Online and Offline Updates Grid
           Row(
@@ -1016,9 +1023,9 @@ class _SoftwareUpdateBackupTabState extends State<SoftwareUpdateBackupTab>
                                     .withValues(alpha: 0.15),
                                 borderRadius: BorderRadius.circular(6),
                               ),
-                              child: const Text(
-                                'v${BackupUpdateService.currentAppVersion}+${BackupUpdateService.currentBuildNumber} Enterprise',
-                                style: TextStyle(
+                              child: Text(
+                                'v${BackupUpdateService.currentAppVersion}+${BackupUpdateService.currentBuildNumber} ${QulopService.qulopNotifier.value?.packageTierLabel ?? 'Standard'}',
+                                style: const TextStyle(
                                     fontWeight: FontWeight.bold,
                                     fontSize: 12,
                                     color: Color(0xFF0038B8)),

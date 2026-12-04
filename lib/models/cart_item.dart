@@ -13,6 +13,7 @@ class CartItem {
   String? batchNumber;
   String? expiryDate;
   double bonusQuantity;
+  bool manualBonusOverride;
   double packDiscount; // percentage or fixed
   String? selectedUnitName;
   double unitMultiplier;
@@ -36,6 +37,7 @@ class CartItem {
     this.batchNumber,
     this.expiryDate,
     this.bonusQuantity = 0.0,
+    this.manualBonusOverride = false,
     this.packDiscount = 0.0,
     this.selectedUnitName,
     this.unitMultiplier = 1.0,
@@ -152,6 +154,7 @@ class CartItem {
         'batch_number': batchNumber ?? '',
         'expiry_date': expiryDate ?? '',
         'bonus_quantity': bonusQuantity,
+        'manual_bonus_override': manualBonusOverride ? 1 : 0,
         'pack_discount': packDiscount,
         'selected_unit_name': selectedUnitName,
         'unit_multiplier': unitMultiplier,
@@ -180,6 +183,7 @@ class CartItem {
         batchNumber: _nonEmptyOrNull(map['batch_number']),
         expiryDate: _nonEmptyOrNull(map['expiry_date']),
         bonusQuantity: (map['bonus_quantity'] as num?)?.toDouble() ?? 0.0,
+        manualBonusOverride: (map['manual_bonus_override'] as int? ?? 0) == 1,
         packDiscount: (map['pack_discount'] as num?)?.toDouble() ?? 0.0,
         selectedUnitName: _nonEmptyOrNull(map['selected_unit_name']),
         unitMultiplier: (map['unit_multiplier'] as num?)?.toDouble() ?? 1.0,
@@ -205,6 +209,7 @@ class CartItem {
         batchNumber: batchNumber,
         expiryDate: expiryDate,
         bonusQuantity: bonusQuantity,
+        manualBonusOverride: manualBonusOverride,
         packDiscount: packDiscount,
         selectedUnitName: selectedUnitName,
         unitMultiplier: unitMultiplier,

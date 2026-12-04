@@ -59,14 +59,16 @@ void main() {
     expect(initial.compactPosProductList, isTrue);
     expect(initial.autoFocusBarcodeSearch, isTrue);
     expect(initial.confirmBeforeCancelSale, isTrue);
-    expect(initial.enableCounterTokenQueue, isTrue);
+    expect(initial.enableCounterTokenQueue, isFalse);
+    expect(initial.enableBonusSystem, isTrue);
 
     final updated = initial.copyWith(
       showPosProductPanel: false,
       compactPosProductList: false,
       autoFocusBarcodeSearch: false,
       confirmBeforeCancelSale: false,
-      enableCounterTokenQueue: false,
+      enableCounterTokenQueue: true,
+      enableBonusSystem: false,
       allowOverselling: true,
       autoPrintReceipt: true,
     );
@@ -77,7 +79,8 @@ void main() {
     expect(reloaded.compactPosProductList, isFalse);
     expect(reloaded.autoFocusBarcodeSearch, isFalse);
     expect(reloaded.confirmBeforeCancelSale, isFalse);
-    expect(reloaded.enableCounterTokenQueue, isFalse);
+    expect(reloaded.enableCounterTokenQueue, isTrue);
+    expect(reloaded.enableBonusSystem, isFalse);
     expect(reloaded.allowOverselling, isTrue);
     expect(reloaded.autoPrintReceipt, isTrue);
   });

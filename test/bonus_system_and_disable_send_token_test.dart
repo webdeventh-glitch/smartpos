@@ -1,0 +1,255 @@
+import 'dart:io';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:path/path.dart' as p;
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'package:desktop_starter/models/models.dart';
+import 'package:desktop_starter/providers/cart_provider.dart';
+import 'package:desktop_starter/screens/pos/pos_terminal_screen.dart';
+import 'package:desktop_starter/services/auth_service.dart';
+import 'package:desktop_starter/services/database_encryption_service.dart';
+import 'package:desktop_starter/services/database_service.dart';
+import 'package:desktop_starter/services/windows_credential_store.dart';
+
+void main() {
+  late Directory tempDir;
+  DatabaseService? activeDb;
+
+  setUpAll(() {
+    sqfliteFfiInit();
+    WindowsCredentialStore.useInMemoryForTest = true;
+  });
+
+  setUp(() {
+    AuthService.resetSecurityStateForTest();
+    WindowsCredentialStore.clearTestStore();
+    DatabaseEncryptionService.clearKeyCache();
+    tempDir = Directory.systemTemp.createTempSync('smartpos_bonus_token_');
+    activeDb = null;
+  });
+
+  tearDown(() async {
+    try {
+      await activeDb?.db.close();
+    } catch (_) {}
+    if (tempDir.existsSync()) {
+      try {
+        tempDir.deleteSync(recursive: true);
+      } catch (_) {}
+    }
+  });
+
+  Future<DatabaseService> openFreshDb(String name) async {
+    final dbPath = p.join(tempDir.path, name);
+    await DatabaseService.closeOpenInstanceIfPathMatches(dbPath);
+    final db = await DatabaseService.initialize(customPath: dbPath);
+    activeDb = db;
+    return db;
+  }
+
+  test('BusinessSettings defaults disable Send Token and enable Bonus System',
+      () async {
+    final db = await openFreshDb('defaults_v30.db');
+    final settings = await db.getBusinessSettings();
+    expect(settings.enableCounterTokenQueue, isFalse);
+    expect(settings.enableBonusSystem, isTrue);
+
+    final prodId = await db.insertProduct(Product(
+      name: 'Amoxicillin Strip',
+      sku: 'BONUS-AMX-01',
+      barcode: 'BONUS-AMX-01',
+      purchasePrice: 50,
+      sellingPrice: 80,
+      stockQuantity: 100,
+      bonusMinQty: 10,
+      bonusQty: 2,
+    ));
+    final loaded = await db.getProductById(prodId);
+    expect(loaded, isNotNull);
+    expect(loaded!.bonusMinQty, 10.0);
+    expect(loaded.bonusQty, 2.0);
+    expect(loaded.calculateAutoBonus(9), 0.0);
+    expect(loaded.calculateAutoBonus(10), 2.0);
+    expect(loaded.calculateAutoBonus(25), 4.0);
+
+    await db.updateBusinessSettings(
+      settings.copyWith(enableBonusSystem: false),
+    );
+    final updated = await db.getBusinessSettings();
+    expect(updated.enableBonusSystem, isFalse);
+    expect(updated.enableCounterTokenQueue, isFalse);
+  });
+
+  test(
+      'CartNotifier auto-applies product bonus, supports manual override, and respects global toggle',
+      () {
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+    final notifier = container.read(cartProvider.notifier);
+
+    final promoProduct = Product(
+      id: 42,
+      name: 'Tea Pack 500g',
+      sku: 'TEA-500-BONUS',
+      barcode: 'TEA-500-BONUS',
+      purchasePrice: 100,
+      sellingPrice: 200,
+      stockQuantity: 100,
+      bonusMinQty: 5,
+      bonusQty: 1,
+    );
+
+    notifier.addProduct(promoProduct, quantity: 3);
+    expect(container.read(cartProvider).items.single.bonusQuantity, 0.0);
+
+    notifier.addProduct(promoProduct, quantity: 2);
+    expect(container.read(cartProvider).items.single.quantity, 5.0);
+    expect(container.read(cartProvider).items.single.bonusQuantity, 1.0);
+
+    notifier.setQuantity(0, 12);
+    expect(container.read(cartProvider).items.single.bonusQuantity, 2.0);
+
+    // Manual override stays preserved on increment until reset
+    notifier.updateLineItem(0, unitPrice: 200, bonusQuantity: 4);
+    expect(
+        container.read(cartProvider).items.single.manualBonusOverride, isTrue);
+    expect(container.read(cartProvider).items.single.bonusQuantity, 4.0);
+
+    notifier.incrementQuantity(0);
+    expect(container.read(cartProvider).items.single.quantity, 13.0);
+    expect(container.read(cartProvider).items.single.bonusQuantity, 4.0);
+
+    // Reset back to product scheme
+    notifier.updateLineItem(0, unitPrice: 200, manualBonusOverride: false);
+    expect(
+        container.read(cartProvider).items.single.manualBonusOverride, isFalse);
+    expect(container.read(cartProvider).items.single.bonusQuantity, 2.0);
+
+    // Turning OFF global Bonus System zeros bonus and disables future auto-bonus
+    notifier.setBonusSystemEnabled(false);
+    expect(container.read(cartProvider).items.single.bonusQuantity, 0.0);
+
+    notifier.setQuantity(0, 15);
+    expect(container.read(cartProvider).items.single.bonusQuantity, 0.0);
+
+    // Turning ON re-evaluates bonus scheme for cart lines
+    notifier.setBonusSystemEnabled(true);
+    expect(container.read(cartProvider).items.single.bonusQuantity, 3.0);
+  });
+
+  testWidgets(
+      'PosTerminalScreen hides Send Token by default and shows +Bonus badge when enableBonusSystem is true',
+      (tester) async {
+    tester.view.physicalSize = const Size(1440, 1000);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    late DatabaseService db;
+    final prod = Product(
+      name: 'Bonus Biscuit Box',
+      sku: 'BIS-01',
+      barcode: '89600001',
+      purchasePrice: 50,
+      sellingPrice: 100,
+      stockQuantity: 60,
+      bonusMinQty: 2,
+      bonusQty: 1,
+    );
+    await tester.runAsync(() async {
+      db = await openFreshDb('pos_bonus_enabled_widget.db');
+      await db.addProduct(prod);
+    });
+
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          home: Scaffold(
+            body: PosTerminalScreen(
+              settings: BusinessSettings(
+                isConfigured: true,
+                enableBonusSystem: true,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.runAsync(() async {
+      await Future<void>.delayed(const Duration(milliseconds: 700));
+    });
+    await tester.pump();
+
+    expect(find.text('Send Token'), findsNothing);
+
+    final container = ProviderScope.containerOf(
+        tester.element(find.byType(PosTerminalScreen)));
+    container.read(cartProvider.notifier).addProduct(prod, quantity: 2);
+    await tester.pump();
+    await tester.runAsync(() async {
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+    });
+    await tester.pump();
+    expect(find.text('+Bonus: 1'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 11));
+  });
+
+  testWidgets(
+      'PosTerminalScreen hides Send Token and +Bonus badge when enableBonusSystem is false',
+      (tester) async {
+    tester.view.physicalSize = const Size(1440, 1000);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final prod = Product(
+      name: 'Bonus Biscuit Box',
+      sku: 'BIS-02',
+      barcode: '89600002',
+      purchasePrice: 50,
+      sellingPrice: 100,
+      stockQuantity: 60,
+      bonusMinQty: 2,
+      bonusQty: 1,
+    );
+    await tester.runAsync(() async {
+      final db = await openFreshDb('pos_bonus_disabled_widget.db');
+      await db.addProduct(prod);
+    });
+
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          home: Scaffold(
+            body: PosTerminalScreen(
+              settings: BusinessSettings(
+                isConfigured: true,
+                enableBonusSystem: false,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.runAsync(() async {
+      await Future<void>.delayed(const Duration(milliseconds: 700));
+    });
+    await tester.pump();
+
+    final container = ProviderScope.containerOf(
+        tester.element(find.byType(PosTerminalScreen)));
+    container.read(cartProvider.notifier).addProduct(prod, quantity: 2);
+    await tester.pump();
+    await tester.runAsync(() async {
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+    });
+    await tester.pump();
+    expect(find.text('Send Token'), findsNothing);
+    expect(find.text('+Bonus: 1'), findsNothing);
+    expect(find.text('+ Bonus'), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 11));
+  });
+}

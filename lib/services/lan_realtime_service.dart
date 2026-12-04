@@ -8,6 +8,7 @@ import '../models/models.dart';
 import 'app_logger.dart';
 import 'database_service.dart';
 import 'local_api_service.dart';
+import 'qulop_service.dart';
 
 /// Coordinates real-time LAN multi-counter synchronization between:
 /// - Salesman Counters (Secondary LAN Terminals generating bills/tokens & querying live stock)
@@ -278,6 +279,128 @@ class LanRealtimeService {
     }
     wsConnected.value = false;
     if (clearSettings) _settings = null;
+  }
+
+  /// Fetches the authoritative license & feature snapshot from the Primary LAN Server
+  /// and applies Primary restrictions onto [QulopService.primaryAuthorityNotifier].
+  Future<PrimaryServerLicenseState> fetchPrimaryLicenseEntitlements({
+    required BusinessSettings settings,
+    String? host,
+    int? port,
+    String? apiKey,
+    http.Client? httpClient,
+  }) async {
+    final resolvedHost = (host ?? settings.serverHost).trim();
+    final resolvedPort =
+        port ?? (settings.serverPort > 0 ? settings.serverPort : 8080);
+    final resolvedKey = (apiKey ?? settings.syncApiKey).trim();
+
+    if (resolvedHost.isEmpty) {
+      const missing = PrimaryServerLicenseState(
+        isReachable: false,
+        errorMessage: 'Primary Server IP/Host is not configured.',
+      );
+      QulopService.primaryAuthorityNotifier.value = missing;
+      QulopService.syncLicenseFeatureGate();
+      return missing;
+    }
+
+    final client = httpClient ?? http.Client();
+    final ownsClient = httpClient == null;
+    try {
+      final hwId = await QulopService.getHardwareId();
+      final lic = QulopService.qulopNotifier.value;
+      final uri = _buildUri(
+        '/api/v1/license/entitlements',
+        host: resolvedHost,
+        port: resolvedPort,
+      );
+      final resp = await client
+          .post(
+            uri,
+            headers: _headers(resolvedKey),
+            body: jsonEncode({
+              'hardware_id': hwId,
+              'license_key_hash':
+                  QulopService.computeKeyHash(settings.purchaseKey),
+              'license_number': lic?.licenseNumber ?? '',
+              'system_role': lic?.systemRole ?? 'secondary',
+              'parent_license_number': lic?.parentLicenseNumber ?? '',
+            }),
+          )
+          .timeout(const Duration(seconds: 4));
+
+      final decoded = jsonDecode(resp.body) as Map<String, dynamic>;
+      if (resp.statusCode == 409 && decoded['duplicate_detected'] == true) {
+        final msg = (decoded['error'] ??
+                'Duplicate license detected on LAN. Software locked.')
+            .toString();
+        await QulopService.recordRemoteLockout(
+          licenseKey: settings.purchaseKey,
+          licenseNumber: lic?.licenseNumber ?? '',
+          reason: msg,
+          lockType: 'duplicate',
+        );
+        final locked = PrimaryServerLicenseState(
+          isReachable: true,
+          primaryValid: false,
+          primaryRevoked: true,
+          errorMessage: msg,
+        );
+        QulopService.primaryAuthorityNotifier.value = locked;
+        QulopService.syncLicenseFeatureGate();
+        return locked;
+      }
+
+      if (resp.statusCode == 200 && decoded['success'] == true) {
+        final rawFeatures = decoded['active_licensed_features'];
+        final activeSet = rawFeatures is List
+            ? rawFeatures.map((e) => e.toString().trim().toLowerCase()).toSet()
+            : <String>{};
+        final state = PrimaryServerLicenseState(
+          isReachable: true,
+          primaryValid: decoded['primary_valid'] == true,
+          primaryRevoked: decoded['primary_revoked'] == true,
+          allowLanTerminals: decoded['allow_lan_terminals'] == true,
+          licenseNumber: (decoded['license_number'] ?? '').toString(),
+          activeLicensedFeatures: activeSet,
+          multiCurrencyEnabled: decoded['multi_currency_enabled'] == true,
+          enableTax: decoded['enable_tax'] == true,
+          primaryLanguage: (decoded['primary_language'] ?? 'en')
+              .toString()
+              .trim()
+              .toLowerCase(),
+          allowsMultiLanguage: decoded['allows_multi_language'] == true,
+          primaryHardwareId: (decoded['primary_hardware_id'] ?? '').toString(),
+        );
+        QulopService.primaryAuthorityNotifier.value = state;
+        QulopService.syncLicenseFeatureGate();
+        return state;
+      }
+
+      final errMsg = (decoded['error'] ??
+              'Primary server returned HTTP ${resp.statusCode}')
+          .toString();
+      final rejected = PrimaryServerLicenseState(
+        isReachable: true,
+        primaryValid: false,
+        errorMessage: errMsg,
+      );
+      QulopService.primaryAuthorityNotifier.value = rejected;
+      QulopService.syncLicenseFeatureGate();
+      return rejected;
+    } catch (e) {
+      final unreachable = PrimaryServerLicenseState(
+        isReachable: false,
+        errorMessage:
+            'Unable to reach Primary Server at $resolvedHost:$resolvedPort ($e)',
+      );
+      QulopService.primaryAuthorityNotifier.value = unreachable;
+      QulopService.syncLicenseFeatureGate();
+      return unreachable;
+    } finally {
+      if (ownsClient) client.close();
+    }
   }
 
   /// Queries live stock and variation match from Primary LAN Server by barcode/SKU.

@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 import 'package:desktop_starter/models/models.dart';
 import 'package:desktop_starter/services/license_service.dart';
+import 'package:desktop_starter/services/localization_service.dart';
 import 'package:desktop_starter/services/vendor_license_registry_service.dart';
 import 'qulop_vendor_keys.dart';
 
@@ -81,6 +82,9 @@ class _LicenseGeneratorScreenState extends State<LicenseGeneratorScreen> {
 
   final TextEditingController _clientNameCtrl = TextEditingController();
   final TextEditingController _contactCtrl = TextEditingController();
+  final TextEditingController _companyEmailCtrl = TextEditingController();
+  final TextEditingController _companyAddressCtrl = TextEditingController();
+  final TextEditingController _parentLicenseCtrl = TextEditingController();
   final TextEditingController _macCtrl = TextEditingController();
   final TextEditingController _customDaysCtrl =
       TextEditingController(text: '30');
@@ -112,6 +116,10 @@ class _LicenseGeneratorScreenState extends State<LicenseGeneratorScreen> {
     {'id': BusinessSettings.moduleMessaging, 'label': 'SMS & WhatsApp Alerts'},
     {'id': BusinessSettings.moduleFiscalTax, 'label': 'FBR / ZATCA Tax'},
     {'id': BusinessSettings.moduleMultiCurrency, 'label': 'Multi-Currency FX'},
+    {
+      'id': BusinessSettings.moduleMultiLanguage,
+      'label': 'Multi-Language & Bilingual UI'
+    },
     {'id': BusinessSettings.moduleLanMultiPc, 'label': 'LAN Multi-Counter'},
     {'id': BusinessSettings.moduleCloudSync, 'label': 'Cloud Hybrid Sync'},
     {'id': BusinessSettings.moduleCloudBackup, 'label': 'Online Cloud Backup'},
@@ -120,14 +128,20 @@ class _LicenseGeneratorScreenState extends State<LicenseGeneratorScreen> {
   ];
 
   String _selectedBusinessType = 'universal';
+  String _selectedSystemRole = 'primary'; // 'primary' | 'secondary'
   String _selectedAccessMode = 'offline'; // 'offline', 'hybrid', 'online'
   String _selectedPackageTier = LicenseService.pkgEnterprise;
   Set<String> _selectedFeatures =
-      Set<String>.from(BusinessSettings.commercialFeatureKeys);
+      Set<String>.from(BusinessSettings.commercialFeatureKeys)
+        ..remove(BusinessSettings.moduleCloudSync);
+  String _selectedPrimaryLanguage = 'en';
   String _selectedTier = 'YRL'; // TRL, QTR, HLF, YRL, CST, LFT
   bool _allowUpdates = true;
   DateTime? _customExpiryDate;
 
+  VendorLicenseRecord? _renewingAccount;
+  String _generatedLicenseNumber = '';
+  int _generatedRenewalSeq = 0;
   String _generatedKey = '';
   DateTime? _calcExpiry;
   String _hostHwId = 'Loading...';
@@ -150,6 +164,9 @@ class _LicenseGeneratorScreenState extends State<LicenseGeneratorScreen> {
   void dispose() {
     _clientNameCtrl.dispose();
     _contactCtrl.dispose();
+    _companyEmailCtrl.dispose();
+    _companyAddressCtrl.dispose();
+    _parentLicenseCtrl.dispose();
     _macCtrl.dispose();
     _customDaysCtrl.dispose();
     _searchRegistryCtrl.dispose();
@@ -183,6 +200,13 @@ class _LicenseGeneratorScreenState extends State<LicenseGeneratorScreen> {
   String _businessTypeLabel(String id) {
     for (final opt in _businessTypeOptions) {
       if (opt['id'] == id) return opt['label']!;
+    }
+    return id;
+  }
+
+  String _featureLabel(String id) {
+    for (final feat in _commercialFeatures) {
+      if (feat['id'] == id) return feat['label']!;
     }
     return id;
   }
@@ -252,22 +276,73 @@ class _LicenseGeneratorScreenState extends State<LicenseGeneratorScreen> {
       expiry = today.add(Duration(days: days));
     }
 
-    final isEnterprise = _selectedPackageTier == LicenseService.pkgEnterprise ||
-        _selectedFeatures.length >=
-            BusinessSettings.commercialFeatureKeys.length;
+    final requiredForEnterprise = _selectedAccessMode == 'offline'
+        ? (BusinessSettings.commercialFeatureKeys.length - 1)
+        : BusinessSettings.commercialFeatureKeys.length;
+    final hasAllNonCloud = _selectedFeatures
+            .where((f) => f != BusinessSettings.moduleCloudSync)
+            .length >=
+        BusinessSettings.commercialFeatureKeys.length - 1;
+    final isEnterprise = (_selectedPackageTier ==
+                LicenseService.pkgEnterprise &&
+            hasAllNonCloud &&
+            (_selectedAccessMode == 'offline' ||
+                _selectedFeatures
+                    .contains(BusinessSettings.moduleCloudSync))) ||
+        _selectedFeatures.length >= requiredForEnterprise &&
+            (_selectedAccessMode != 'offline'
+                ? _selectedFeatures.contains(BusinessSettings.moduleCloudSync)
+                : hasAllNonCloud);
     final effectivePkg =
         isEnterprise ? LicenseService.pkgEnterprise : _selectedPackageTier;
-    final effectiveFeatures =
-        isEnterprise ? const ['*'] : _selectedFeatures.toList();
+    final effectiveFeatures = isEnterprise
+        ? const ['*']
+        : _selectedFeatures
+            .where((f) =>
+                _selectedAccessMode != 'offline' ||
+                f != BusinessSettings.moduleCloudSync)
+            .toList();
+    final effectiveMultiLang = isEnterprise ||
+        _selectedFeatures.contains(BusinessSettings.moduleMultiLanguage);
+    final effectivePrimaryLang =
+        effectiveMultiLang ? '' : _selectedPrimaryLanguage;
+
+    final isSecondary = _selectedSystemRole == 'secondary';
+    final parentLicNo =
+        isSecondary ? _parentLicenseCtrl.text.trim().toUpperCase() : '';
+    if (isSecondary && parentLicNo.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+              'Secondary Terminal requires a Parent Primary License Number.'),
+          backgroundColor: Colors.orange,
+        ),
+      );
+      return;
+    }
+
+    final existingMatch = _renewingAccount;
+    final nextLicNo = VendorLicenseRegistryService.nextLicenseNumber(
+      existingAccount: existingMatch,
+      existingRecords: _registryRecords,
+      now: now,
+    );
+    final nextRenewalSeq =
+        existingMatch != null ? existingMatch.renewalCount + 1 : 0;
 
     final key = LicenseService.generatePurchaseKey(
       macAddress: mac,
       clientName: client,
       tierCode: _selectedTier,
       businessType: _selectedBusinessType,
-      accessMode: _selectedAccessMode,
+      licenseNumber: nextLicNo,
+      systemRole: _selectedSystemRole,
+      parentLicenseNumber: parentLicNo,
+      renewalNumber: nextRenewalSeq,
+      accessMode: isSecondary ? 'offline' : _selectedAccessMode,
       packageTier: effectivePkg,
       enabledFeatures: effectiveFeatures,
+      primaryLanguage: effectivePrimaryLang,
       allowUpdates: _allowUpdates,
       customDays: days,
       customExpiryDate: expiry,
@@ -278,15 +353,25 @@ class _LicenseGeneratorScreenState extends State<LicenseGeneratorScreen> {
     final generatedDateStr = now.toIso8601String().split('T').first;
     final renewalDateStr =
         expiry != null ? expiry.toIso8601String().split('T').first : 'Lifetime';
+    final accountId = existingMatch?.id.isNotEmpty == true
+        ? existingMatch!.id
+        : '${now.millisecondsSinceEpoch}_${normalizedTarget.isNotEmpty ? normalizedTarget : 'ANY'}';
 
-    final record = VendorLicenseRecord(
-      id: '${now.millisecondsSinceEpoch}_${normalizedTarget.isNotEmpty ? normalizedTarget : 'ANY'}',
+    final res = await _registry.issueOrRenewLicense(
+      existingAccount: existingMatch,
+      accountId: accountId,
+      licenseNumber: nextLicNo,
       clientName: client,
       businessType: _selectedBusinessType,
-      accessMode: _selectedAccessMode,
+      accessMode: isSecondary ? 'offline' : _selectedAccessMode,
       packageTier: effectivePkg,
       enabledFeatures: effectiveFeatures,
+      primaryLanguage: effectivePrimaryLang,
       contactInfo: _contactCtrl.text.trim(),
+      companyEmail: _companyEmailCtrl.text.trim(),
+      companyAddress: _companyAddressCtrl.text.trim(),
+      systemRole: _selectedSystemRole,
+      parentLicenseNumber: parentLicNo,
       machineId: mac.toUpperCase(),
       tierCode: _selectedTier,
       tierLabel: LicenseService.getTierLabel(_selectedTier),
@@ -296,20 +381,261 @@ class _LicenseGeneratorScreenState extends State<LicenseGeneratorScreen> {
       licenseKey: key,
     );
 
-    final updatedList = await _registry.upsertRecord(record);
-
     if (!mounted) return;
     setState(() {
+      _renewingAccount = res.record;
+      _generatedLicenseNumber = nextLicNo;
+      _generatedRenewalSeq = nextRenewalSeq;
       _generatedKey = key;
       _calcExpiry = expiry;
-      _registryRecords = updatedList;
+      _registryRecords = res.allRecords;
     });
 
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content:
-            Text('License Key Generated & Saved to Portable Vendor Registry!'),
-        backgroundColor: Color(0xFF10B981),
+      SnackBar(
+        content: Text(
+          existingMatch != null
+              ? 'Renewal #$nextRenewalSeq ($nextLicNo) saved to Vendor SQLite Database!'
+              : 'License $nextLicNo Generated & Saved to Vendor SQLite Database!',
+        ),
+        backgroundColor: const Color(0xFF10B981),
+      ),
+    );
+  }
+
+  void _resetToNewClient() {
+    setState(() {
+      _renewingAccount = null;
+      _generatedLicenseNumber = '';
+      _generatedRenewalSeq = 0;
+      _generatedKey = '';
+      _clientNameCtrl.clear();
+      _contactCtrl.clear();
+      _companyEmailCtrl.clear();
+      _companyAddressCtrl.clear();
+      _parentLicenseCtrl.clear();
+      _macCtrl.clear();
+      _selectedSystemRole = 'primary';
+      _selectedBusinessType = 'universal';
+      _selectedAccessMode = 'offline';
+      _selectedPackageTier = LicenseService.pkgEnterprise;
+      _selectedFeatures =
+          Set<String>.from(BusinessSettings.commercialFeatureKeys)
+            ..remove(BusinessSettings.moduleCloudSync);
+      _selectedPrimaryLanguage = 'en';
+      _selectedTier = 'YRL';
+      _allowUpdates = true;
+      _customExpiryDate = null;
+    });
+  }
+
+  void _applyPrimaryParentRecord(VendorLicenseRecord parent) {
+    setState(() {
+      _parentLicenseCtrl.text = parent.licenseNumber;
+      if (_clientNameCtrl.text.trim().isEmpty) {
+        _clientNameCtrl.text = parent.clientName;
+      }
+      if (_contactCtrl.text.trim().isEmpty) {
+        _contactCtrl.text = parent.contactInfo;
+      }
+      if (_companyEmailCtrl.text.trim().isEmpty) {
+        _companyEmailCtrl.text = parent.companyEmail;
+      }
+      if (_companyAddressCtrl.text.trim().isEmpty) {
+        _companyAddressCtrl.text = parent.companyAddress;
+      }
+      _selectedBusinessType =
+          _businessTypeOptions.any((opt) => opt['id'] == parent.businessType)
+              ? parent.businessType
+              : 'universal';
+      _selectedPackageTier = parent.packageTier;
+      _selectedFeatures = parent.enabledFeatures.contains('*') ||
+              parent.packageTier == LicenseService.pkgEnterprise
+          ? Set<String>.from(BusinessSettings.commercialFeatureKeys)
+          : parent.enabledFeatures.toSet();
+      _selectedPrimaryLanguage = parent.primaryLanguage.trim().isNotEmpty
+          ? parent.primaryLanguage.trim()
+          : 'en';
+    });
+  }
+
+  Future<void> _openRenewalHistoryDialog(VendorLicenseRecord rec) async {
+    final entries = rec.renewals.isNotEmpty
+        ? rec.renewals
+        : [
+            VendorLicenseRenewalEntry(
+              accountId: rec.id,
+              renewalSeq: rec.renewalCount,
+              licenseNumber: rec.licenseNumber,
+              tierCode: rec.tierCode,
+              tierLabel: rec.tierLabel,
+              packageTier: rec.packageTier,
+              accessMode: rec.accessMode,
+              systemRole: rec.systemRole,
+              parentLicenseNumber: rec.parentLicenseNumber,
+              enabledFeatures: rec.enabledFeatures,
+              primaryLanguage: rec.primaryLanguage,
+              clientName: rec.clientName,
+              contactInfo: rec.contactInfo,
+              companyEmail: rec.companyEmail,
+              companyAddress: rec.companyAddress,
+              businessType: rec.businessType,
+              machineId: rec.machineId,
+              issuedAt: rec.generatedAt,
+              expiryDate: rec.nextRenewalDate,
+              allowUpdates: rec.allowUpdates,
+              isRevoked: rec.isRevoked,
+              revokedAt: rec.revokedAt,
+              revokeReason: rec.revokeReason,
+              licenseKey: rec.licenseKey,
+            ),
+          ];
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF1E293B),
+        title: Row(
+          children: [
+            const Icon(Icons.history_rounded, color: Color(0xFF38BDF8)),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                '${rec.clientName} — License & Renewal History (${rec.renewalCount} renewal(s))',
+                style: const TextStyle(color: Colors.white, fontSize: 15),
+              ),
+            ),
+          ],
+        ),
+        content: SizedBox(
+          width: 680,
+          height: 460,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF0F172A),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: const Color(0xFF334155)),
+                ),
+                child: Text(
+                  'Company: ${rec.clientName} • Phone: ${rec.contactInfo.isNotEmpty ? rec.contactInfo : "-"} • Email: ${rec.companyEmail.isNotEmpty ? rec.companyEmail : "-"} • Address: ${rec.companyAddress.isNotEmpty ? rec.companyAddress : "-"}\nRole: ${rec.isSecondary ? "SECONDARY TERMINAL (Parent: ${rec.parentLicenseNumber})" : "PRIMARY SERVER"} • Business: ${_businessTypeLabel(rec.businessType)}',
+                  style:
+                      const TextStyle(color: Color(0xFFCBD5E1), fontSize: 11.5),
+                ),
+              ),
+              const SizedBox(height: 10),
+              Expanded(
+                child: ListView.separated(
+                  itemCount: entries.length,
+                  separatorBuilder: (_, __) => const SizedBox(height: 8),
+                  itemBuilder: (_, idx) {
+                    final e = entries[entries.length - 1 - idx];
+                    final seqLabel = e.renewalSeq == 0
+                        ? 'Initial Issue'
+                        : 'Renewal #${e.renewalSeq}';
+                    final featsSummary = e.enabledFeatures.contains('*') ||
+                            e.packageTier == LicenseService.pkgEnterprise
+                        ? 'Full Featured (All Modules)'
+                        : (e.enabledFeatures.isEmpty
+                            ? 'Core Only (0 Add-ons)'
+                            : e.enabledFeatures.map(_featureLabel).join(', '));
+                    return Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF0F172A),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(
+                          color: e.isRevoked
+                              ? const Color(0xFFEF4444)
+                              : const Color(0xFF334155),
+                        ),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Text(
+                                '${e.licenseNumber}  •  $seqLabel',
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 12.5,
+                                ),
+                              ),
+                              Row(
+                                children: [
+                                  if (e.isRevoked)
+                                    Container(
+                                      margin: const EdgeInsets.only(right: 8),
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 6, vertical: 2),
+                                      decoration: BoxDecoration(
+                                        color: const Color(0xFF7F1D1D),
+                                        borderRadius: BorderRadius.circular(4),
+                                      ),
+                                      child: const Text(
+                                        'REVOKED',
+                                        style: TextStyle(
+                                          color: Color(0xFFFCA5A5),
+                                          fontSize: 10,
+                                          fontWeight: FontWeight.bold,
+                                        ),
+                                      ),
+                                    ),
+                                  TextButton.icon(
+                                    style: TextButton.styleFrom(
+                                      visualDensity: VisualDensity.compact,
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 6),
+                                    ),
+                                    onPressed: () {
+                                      Clipboard.setData(
+                                          ClipboardData(text: e.licenseKey));
+                                    },
+                                    icon: const Icon(Icons.copy, size: 13),
+                                    label: const Text('Copy Key',
+                                        style: TextStyle(fontSize: 11)),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                          Text(
+                            'Type: ${e.tierLabel} (${e.tierCode}) • Package: ${LicenseService.getPackageTierLabel(e.packageTier)} • Mode: ${e.accessMode.toUpperCase()} • Role: ${e.systemRole.toUpperCase()}',
+                            style: const TextStyle(
+                                color: Color(0xFF38BDF8), fontSize: 11),
+                          ),
+                          Text(
+                            'Issued: ${e.issuedAt}  ->  Expiry: ${e.expiryDate} • Bound HWID/MAC: ${e.machineId}',
+                            style: const TextStyle(
+                                color: Color(0xFF94A3B8), fontSize: 11),
+                          ),
+                          const SizedBox(height: 3),
+                          Text(
+                            'Active Features: $featsSummary',
+                            style: const TextStyle(
+                                color: Color(0xFFCBD5E1), fontSize: 11),
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Close'),
+          ),
+        ],
       ),
     );
   }
@@ -393,6 +719,17 @@ class _LicenseGeneratorScreenState extends State<LicenseGeneratorScreen> {
                           Text('Client: ${result!.clientName}',
                               style: const TextStyle(
                                   color: Colors.white70, fontSize: 12)),
+                        if (result!.licenseNumber.isNotEmpty)
+                          Text(
+                              'License No: ${result!.licenseNumber} (Renewals: ${result!.renewalCount})',
+                              style: const TextStyle(
+                                  color: Color(0xFF38BDF8), fontSize: 12)),
+                        Text(
+                            result!.isSecondaryLicense
+                                ? 'System Role: SECONDARY TERMINAL (Parent Primary: ${result!.parentLicenseNumber.isNotEmpty ? result!.parentLicenseNumber : "Any Paired Primary"})'
+                                : 'System Role: PRIMARY SERVER (Main PC)',
+                            style: const TextStyle(
+                                color: Color(0xFF34D399), fontSize: 12)),
                         if (result!.businessType != null &&
                             result!.businessType!.isNotEmpty)
                           Text(
@@ -404,6 +741,22 @@ class _LicenseGeneratorScreenState extends State<LicenseGeneratorScreen> {
                                 color: Colors.white70, fontSize: 12)),
                         Text(
                             'Package: ${result!.packageTierLabel} (${result!.isFullFeatured ? 'All Features' : '${result!.licensedFeatures.length} modules'})',
+                            style: const TextStyle(
+                                color: Colors.white70, fontSize: 12)),
+                        if (!result!.isFullFeatured ||
+                            !result!.allowsHybridSync)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 2),
+                            child: Text(
+                              'Locked OFF: ${BusinessSettings.commercialFeatureKeys.where((k) => !result!.isFeatureLicensed(k)).map(_featureLabel).join(', ')}',
+                              style: const TextStyle(
+                                  color: Color(0xFFFCA5A5), fontSize: 11),
+                            ),
+                          ),
+                        Text(
+                            result!.allowsMultiLanguage
+                                ? 'Language: Multi-Language Enabled'
+                                : 'Language: Locked Single (${(result!.lockedPrimaryLanguage ?? 'en').toUpperCase()})',
                             style: const TextStyle(
                                 color: Colors.white70, fontSize: 12)),
                         if (result!.targetMac != null)
@@ -861,6 +1214,11 @@ class _LicenseGeneratorScreenState extends State<LicenseGeneratorScreen> {
             ElevatedButton.icon(
               onPressed: () async {
                 try {
+                  final revokedTokens =
+                      VendorLicenseRegistryService.collectRevokedTokens(
+                          _registryRecords);
+                  final dupTokens = VendorLicenseRegistryService
+                      .collectDuplicateBlockedTokens(_registryRecords);
                   final map = await VendorLicenseRegistryService
                       .buildUpdateManifestForFile(
                     installerFilePath: exeCtrl.text,
@@ -869,6 +1227,8 @@ class _LicenseGeneratorScreenState extends State<LicenseGeneratorScreen> {
                     downloadUrl: downloadUrlCtrl.text,
                     releaseNotes: notesCtrl.text,
                     licenseVerifyUrl: licenseCheckCtrl.text,
+                    revokedLicenses: revokedTokens,
+                    blockedDuplicateLicenses: dupTokens,
                   );
                   const encoder = JsonEncoder.withIndent('  ');
                   final jsonOut = encoder.convert(map);
@@ -901,8 +1261,16 @@ class _LicenseGeneratorScreenState extends State<LicenseGeneratorScreen> {
 
   void _loadRecordIntoForm(VendorLicenseRecord r) {
     setState(() {
+      _renewingAccount = r;
+      _generatedLicenseNumber = r.licenseNumber;
+      _generatedRenewalSeq = r.renewalCount;
       _clientNameCtrl.text = r.clientName;
       _contactCtrl.text = r.contactInfo;
+      _companyEmailCtrl.text = r.companyEmail;
+      _companyAddressCtrl.text = r.companyAddress;
+      _selectedSystemRole =
+          r.systemRole == 'secondary' ? 'secondary' : 'primary';
+      _parentLicenseCtrl.text = r.parentLicenseNumber;
       _macCtrl.text = r.machineId;
       _selectedBusinessType =
           _businessTypeOptions.any((opt) => opt['id'] == r.businessType)
@@ -914,6 +1282,11 @@ class _LicenseGeneratorScreenState extends State<LicenseGeneratorScreen> {
               r.packageTier == LicenseService.pkgEnterprise
           ? Set<String>.from(BusinessSettings.commercialFeatureKeys)
           : r.enabledFeatures.toSet();
+      if (_selectedAccessMode == 'offline') {
+        _selectedFeatures.remove(BusinessSettings.moduleCloudSync);
+      }
+      _selectedPrimaryLanguage =
+          r.primaryLanguage.trim().isNotEmpty ? r.primaryLanguage.trim() : 'en';
       _selectedTier = r.tierCode;
       _allowUpdates = r.allowUpdates;
       _generatedKey = r.licenseKey;
@@ -930,6 +1303,8 @@ class _LicenseGeneratorScreenState extends State<LicenseGeneratorScreen> {
         ? _registryRecords
         : _registryRecords.where((r) {
             return r.clientName.toLowerCase().contains(q) ||
+                r.licenseNumber.toLowerCase().contains(q) ||
+                r.contactInfo.toLowerCase().contains(q) ||
                 r.businessType.toLowerCase().contains(q) ||
                 r.machineId.toLowerCase().contains(q) ||
                 r.tierLabel.toLowerCase().contains(q);
@@ -1014,30 +1389,52 @@ class _LicenseGeneratorScreenState extends State<LicenseGeneratorScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Row(
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            Icon(Icons.auto_fix_high_rounded,
-                                color: Color(0xFF818CF8)),
-                            SizedBox(width: 10),
-                            Text(
-                              'Generate Client License Key',
-                              style: TextStyle(
-                                  fontSize: 18,
-                                  fontWeight: FontWeight.bold,
-                                  color: Colors.white),
+                            Row(
+                              children: [
+                                const Icon(Icons.auto_fix_high_rounded,
+                                    color: Color(0xFF818CF8)),
+                                const SizedBox(width: 10),
+                                Text(
+                                  _renewingAccount != null
+                                      ? 'Renew / Update License (${_renewingAccount!.licenseNumber})'
+                                      : 'Generate Client License Key',
+                                  style: const TextStyle(
+                                      fontSize: 17,
+                                      fontWeight: FontWeight.bold,
+                                      color: Colors.white),
+                                ),
+                              ],
                             ),
+                            if (_renewingAccount != null)
+                              TextButton.icon(
+                                onPressed: _resetToNewClient,
+                                icon: const Icon(Icons.add_circle_outline,
+                                    size: 15, color: Color(0xFF38BDF8)),
+                                label: const Text('New Client',
+                                    style: TextStyle(
+                                        fontSize: 12,
+                                        color: Color(0xFF38BDF8))),
+                              ),
                           ],
                         ),
                         const SizedBox(height: 6),
-                        const Text(
-                          'Generate cryptographically signed, machine-bound licenses for your SaaS clients.',
-                          style:
-                              TextStyle(color: Color(0xFF94A3B8), fontSize: 13),
+                        Text(
+                          _renewingAccount != null
+                              ? 'Renewal Mode: Renewals so far: ${_renewingAccount!.renewalCount} • Next will be Renewal #${_renewingAccount!.renewalCount + 1}.'
+                              : 'Generate cryptographically signed, machine-bound licenses stored in SQLite Vendor Database.',
+                          style: TextStyle(
+                              color: _renewingAccount != null
+                                  ? const Color(0xFF34D399)
+                                  : const Color(0xFF94A3B8),
+                              fontSize: 12.5),
                         ),
-                        const Divider(height: 32, color: Color(0xFF334155)),
+                        const Divider(height: 28, color: Color(0xFF334155)),
 
                         // Client Name
-                        const Text('1. Client Store / Business Name *',
+                        const Text('1. Client Company / Store Name *',
                             style: TextStyle(
                                 fontWeight: FontWeight.bold,
                                 fontSize: 13,
@@ -1142,6 +1539,236 @@ class _LicenseGeneratorScreenState extends State<LicenseGeneratorScreen> {
                             ),
                           ],
                         ),
+                        const SizedBox(height: 12),
+
+                        // Company Email & City/Address
+                        Row(
+                          children: [
+                            Expanded(
+                              child: TextFormField(
+                                controller: _companyEmailCtrl,
+                                style: const TextStyle(fontSize: 12.5),
+                                decoration: InputDecoration(
+                                  labelText: 'Company Email',
+                                  hintText: 'owner@company.com',
+                                  hintStyle:
+                                      const TextStyle(color: Color(0xFF64748B)),
+                                  filled: true,
+                                  fillColor: const Color(0xFF0F172A),
+                                  border: OutlineInputBorder(
+                                      borderRadius: BorderRadius.circular(8)),
+                                  contentPadding: const EdgeInsets.symmetric(
+                                      horizontal: 12, vertical: 12),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: TextFormField(
+                                controller: _companyAddressCtrl,
+                                style: const TextStyle(fontSize: 12.5),
+                                decoration: InputDecoration(
+                                  labelText: 'Company City / Address',
+                                  hintText: 'Main Market, Lahore',
+                                  hintStyle:
+                                      const TextStyle(color: Color(0xFF64748B)),
+                                  filled: true,
+                                  fillColor: const Color(0xFF0F172A),
+                                  border: OutlineInputBorder(
+                                      borderRadius: BorderRadius.circular(8)),
+                                  contentPadding: const EdgeInsets.symmetric(
+                                      horizontal: 12, vertical: 12),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 16),
+
+                        // System Role: Primary Server vs Secondary Terminal
+                        const Text(
+                            'System Role (Primary Main Server vs Secondary LAN Terminal) *',
+                            style: TextStyle(
+                                fontWeight: FontWeight.bold,
+                                fontSize: 13,
+                                color: Color(0xFFCBD5E1))),
+                        const SizedBox(height: 8),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: InkWell(
+                                onTap: () => setState(() {
+                                  _selectedSystemRole = 'primary';
+                                }),
+                                borderRadius: BorderRadius.circular(8),
+                                child: Container(
+                                  padding: const EdgeInsets.all(10),
+                                  decoration: BoxDecoration(
+                                    color: _selectedSystemRole == 'primary'
+                                        ? const Color(0xFF4F46E5)
+                                            .withValues(alpha: 0.22)
+                                        : const Color(0xFF0F172A),
+                                    borderRadius: BorderRadius.circular(8),
+                                    border: Border.all(
+                                      color: _selectedSystemRole == 'primary'
+                                          ? const Color(0xFF818CF8)
+                                          : const Color(0xFF334155),
+                                    ),
+                                  ),
+                                  child: const Row(
+                                    children: [
+                                      Icon(Icons.dns_rounded,
+                                          size: 16, color: Color(0xFF818CF8)),
+                                      SizedBox(width: 8),
+                                      Expanded(
+                                        child: Text(
+                                          'Primary Server (Main PC)',
+                                          style: TextStyle(
+                                            color: Colors.white,
+                                            fontWeight: FontWeight.bold,
+                                            fontSize: 12,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: InkWell(
+                                onTap: () => setState(() {
+                                  _selectedSystemRole = 'secondary';
+                                  _selectedAccessMode = 'offline';
+                                  _selectedFeatures
+                                      .remove(BusinessSettings.moduleCloudSync);
+                                  _selectedFeatures
+                                      .add(BusinessSettings.moduleLanMultiPc);
+                                }),
+                                borderRadius: BorderRadius.circular(8),
+                                child: Container(
+                                  padding: const EdgeInsets.all(10),
+                                  decoration: BoxDecoration(
+                                    color: _selectedSystemRole == 'secondary'
+                                        ? const Color(0xFF0EA5E9)
+                                            .withValues(alpha: 0.22)
+                                        : const Color(0xFF0F172A),
+                                    borderRadius: BorderRadius.circular(8),
+                                    border: Border.all(
+                                      color: _selectedSystemRole == 'secondary'
+                                          ? const Color(0xFF38BDF8)
+                                          : const Color(0xFF334155),
+                                    ),
+                                  ),
+                                  child: const Row(
+                                    children: [
+                                      Icon(Icons.computer_rounded,
+                                          size: 16, color: Color(0xFF38BDF8)),
+                                      SizedBox(width: 8),
+                                      Expanded(
+                                        child: Text(
+                                          'Secondary Terminal (LAN)',
+                                          style: TextStyle(
+                                            color: Colors.white,
+                                            fontWeight: FontWeight.bold,
+                                            fontSize: 12,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        if (_selectedSystemRole == 'secondary') ...[
+                          const SizedBox(height: 10),
+                          Container(
+                            padding: const EdgeInsets.all(12),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFF0F172A),
+                              borderRadius: BorderRadius.circular(8),
+                              border:
+                                  Border.all(color: const Color(0xFF0284C7)),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Text(
+                                  'Paired Primary Server License (Required — Secondary inherits Primary modules & locks):',
+                                  style: TextStyle(
+                                      color: Color(0xFF38BDF8),
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.bold),
+                                ),
+                                const SizedBox(height: 8),
+                                if (_registryRecords
+                                    .any((r) => r.isPrimary && !r.isRevoked))
+                                  Padding(
+                                    padding: const EdgeInsets.only(bottom: 8),
+                                    child: DropdownButtonFormField<String>(
+                                      dropdownColor: const Color(0xFF1E293B),
+                                      isExpanded: true,
+                                      decoration: InputDecoration(
+                                        isDense: true,
+                                        labelText:
+                                            'Quick-Select Primary License from Database',
+                                        filled: true,
+                                        fillColor: const Color(0xFF1E293B),
+                                        border: OutlineInputBorder(
+                                          borderRadius:
+                                              BorderRadius.circular(8),
+                                        ),
+                                      ),
+                                      items: _registryRecords
+                                          .where((r) =>
+                                              r.isPrimary && !r.isRevoked)
+                                          .map(
+                                            (p) => DropdownMenuItem<String>(
+                                              value: p.licenseNumber,
+                                              child: Text(
+                                                '${p.licenseNumber} — ${p.clientName} (${p.machineId})',
+                                                overflow: TextOverflow.ellipsis,
+                                                style: const TextStyle(
+                                                    color: Colors.white,
+                                                    fontSize: 12),
+                                              ),
+                                            ),
+                                          )
+                                          .toList(),
+                                      onChanged: (val) {
+                                        if (val == null) return;
+                                        final match = _registryRecords
+                                            .where(
+                                                (r) => r.licenseNumber == val)
+                                            .firstOrNull;
+                                        if (match != null) {
+                                          _applyPrimaryParentRecord(match);
+                                        }
+                                      },
+                                    ),
+                                  ),
+                                TextFormField(
+                                  controller: _parentLicenseCtrl,
+                                  style: const TextStyle(
+                                      fontFamily: 'Courier', fontSize: 12),
+                                  decoration: InputDecoration(
+                                    isDense: true,
+                                    labelText:
+                                        'Parent Primary License Number *',
+                                    hintText: 'e.g. LIC-20261204-0001',
+                                    filled: true,
+                                    fillColor: const Color(0xFF1E293B),
+                                    border: OutlineInputBorder(
+                                        borderRadius: BorderRadius.circular(8)),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
                         const SizedBox(height: 20),
 
                         // Machine ID / MAC Address
@@ -1383,17 +2010,45 @@ class _LicenseGeneratorScreenState extends State<LicenseGeneratorScreen> {
 
                         const SizedBox(height: 18),
 
-                        const Text(
-                            '5. Package Tier & Toggleable Modules (Charge by Features) *',
-                            style: TextStyle(
-                                fontWeight: FontWeight.bold,
-                                fontSize: 13,
-                                color: Color(0xFFCBD5E1))),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            const Flexible(
+                              child: Text(
+                                  '5. Package Tier & Toggleable Modules (Charge by Features) *',
+                                  style: TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 13,
+                                      color: Color(0xFFCBD5E1))),
+                            ),
+                            const SizedBox(width: 8),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 8, vertical: 3),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFF0F172A),
+                                borderRadius: BorderRadius.circular(6),
+                                border:
+                                    Border.all(color: const Color(0xFF334155)),
+                              ),
+                              child: Text(
+                                '${_selectedFeatures.length} ON • ${_commercialFeatures.length - _selectedFeatures.length} OFF',
+                                style: const TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.bold,
+                                  color: Color(0xFF38BDF8),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
                         const SizedBox(height: 10),
                         Wrap(
                           spacing: 8,
                           runSpacing: 8,
                           children: [
+                            _packageTierChip(LicenseService.pkgCustom,
+                                'Core Only (0 Add-ons)', Colors.blueGrey),
                             _packageTierChip(LicenseService.pkgStarter,
                                 'Starter (Basic)', Colors.amber),
                             _packageTierChip(LicenseService.pkgStandard,
@@ -1437,12 +2092,35 @@ class _LicenseGeneratorScreenState extends State<LicenseGeneratorScreen> {
                                   setState(() {
                                     if (val) {
                                       _selectedFeatures.add(fId);
+                                      if (fId ==
+                                              BusinessSettings
+                                                  .moduleCloudSync &&
+                                          _selectedAccessMode == 'offline') {
+                                        _selectedAccessMode = 'hybrid';
+                                      }
                                     } else {
                                       _selectedFeatures.remove(fId);
+                                      if (fId ==
+                                          BusinessSettings.moduleCloudSync) {
+                                        _selectedAccessMode = 'offline';
+                                      }
                                     }
-                                    if (_selectedFeatures.length >=
-                                        BusinessSettings
-                                            .commercialFeatureKeys.length) {
+                                    final allNonCloudSelected =
+                                        _selectedFeatures
+                                                .where((f) =>
+                                                    f !=
+                                                    BusinessSettings
+                                                        .moduleCloudSync)
+                                                .length >=
+                                            BusinessSettings
+                                                    .commercialFeatureKeys
+                                                    .length -
+                                                1;
+                                    if (allNonCloudSelected &&
+                                        (_selectedAccessMode == 'offline' ||
+                                            _selectedFeatures.contains(
+                                                BusinessSettings
+                                                    .moduleCloudSync))) {
                                       _selectedPackageTier =
                                           LicenseService.pkgEnterprise;
                                     } else {
@@ -1454,6 +2132,112 @@ class _LicenseGeneratorScreenState extends State<LicenseGeneratorScreen> {
                               );
                             }).toList(),
                           ),
+                        ),
+                        const SizedBox(height: 12),
+
+                        // Language Licensing Control
+                        Container(
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF0F172A),
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(
+                              color: _selectedFeatures.contains(
+                                      BusinessSettings.moduleMultiLanguage)
+                                  ? const Color(0xFF334155)
+                                  : const Color(0xFF10B981)
+                                      .withValues(alpha: 0.5),
+                            ),
+                          ),
+                          child: _selectedFeatures.contains(
+                                  BusinessSettings.moduleMultiLanguage)
+                              ? const Row(
+                                  children: [
+                                    Icon(Icons.translate_rounded,
+                                        size: 18, color: Color(0xFF38BDF8)),
+                                    SizedBox(width: 10),
+                                    Expanded(
+                                      child: Text(
+                                        'Multi-Language ON: Client can choose any Primary Language & optional Secondary Language in Setup Wizard and Settings.',
+                                        style: TextStyle(
+                                            color: Color(0xFF94A3B8),
+                                            fontSize: 11.5),
+                                      ),
+                                    ),
+                                  ],
+                                )
+                              : Row(
+                                  children: [
+                                    const Icon(Icons.lock_outline_rounded,
+                                        size: 18, color: Color(0xFF10B981)),
+                                    const SizedBox(width: 10),
+                                    const Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            'Locked Single Primary Language *',
+                                            style: TextStyle(
+                                              color: Colors.white,
+                                              fontWeight: FontWeight.bold,
+                                              fontSize: 12.5,
+                                            ),
+                                          ),
+                                          SizedBox(height: 2),
+                                          Text(
+                                            'Multi-Language is OFF — Setup Wizard & POS will run strictly in this single language.',
+                                            style: TextStyle(
+                                                color: Color(0xFF94A3B8),
+                                                fontSize: 11),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    const SizedBox(width: 12),
+                                    SizedBox(
+                                      width: 210,
+                                      child: DropdownButtonFormField<String>(
+                                        initialValue: _selectedPrimaryLanguage,
+                                        dropdownColor: const Color(0xFF1E293B),
+                                        isExpanded: true,
+                                        decoration: InputDecoration(
+                                          isDense: true,
+                                          filled: true,
+                                          fillColor: const Color(0xFF1E293B),
+                                          border: OutlineInputBorder(
+                                            borderRadius:
+                                                BorderRadius.circular(8),
+                                          ),
+                                          contentPadding:
+                                              const EdgeInsets.symmetric(
+                                                  horizontal: 10, vertical: 10),
+                                        ),
+                                        items: PosLocalization
+                                            .supportedLanguages
+                                            .map((lang) =>
+                                                DropdownMenuItem<String>(
+                                                  value: lang.code,
+                                                  child: Text(
+                                                    '${lang.name} (${lang.nativeName})',
+                                                    overflow:
+                                                        TextOverflow.ellipsis,
+                                                    style: const TextStyle(
+                                                        color: Colors.white,
+                                                        fontSize: 12),
+                                                  ),
+                                                ))
+                                            .toList(),
+                                        onChanged: (val) {
+                                          if (val != null) {
+                                            setState(() =>
+                                                _selectedPrimaryLanguage = val);
+                                          }
+                                        },
+                                      ),
+                                    ),
+                                  ],
+                                ),
                         ),
 
                         const SizedBox(height: 18),
@@ -1511,9 +2295,11 @@ class _LicenseGeneratorScreenState extends State<LicenseGeneratorScreen> {
                             ),
                             icon: const Icon(Icons.auto_awesome_rounded,
                                 size: 20),
-                            label: const Text(
-                              'Generate SaaS License Key',
-                              style: TextStyle(
+                            label: Text(
+                              _renewingAccount != null
+                                  ? 'Generate Renewal #${_renewingAccount!.renewalCount + 1} Key'
+                                  : 'Generate SaaS License Key',
+                              style: const TextStyle(
                                   fontWeight: FontWeight.bold, fontSize: 16),
                             ),
                             onPressed: _generateKey,
@@ -1608,7 +2394,24 @@ class _LicenseGeneratorScreenState extends State<LicenseGeneratorScreen> {
                                 ),
                               ),
                             ] else ...[
+                              if (_generatedLicenseNumber.isNotEmpty)
+                                _metaRow('License Number:',
+                                    '$_generatedLicenseNumber (Renewal #$_generatedRenewalSeq)'),
+                              _metaRow(
+                                'System Role:',
+                                _selectedSystemRole == 'secondary'
+                                    ? 'Secondary Terminal (Parent: ${_parentLicenseCtrl.text.trim().toUpperCase()})'
+                                    : 'Primary Server (Main PC)',
+                              ),
                               _metaRow('Client Store:', _clientNameCtrl.text),
+                              if (_contactCtrl.text.trim().isNotEmpty)
+                                _metaRow('Contact Phone:', _contactCtrl.text),
+                              if (_companyEmailCtrl.text.trim().isNotEmpty)
+                                _metaRow(
+                                    'Company Email:', _companyEmailCtrl.text),
+                              if (_companyAddressCtrl.text.trim().isNotEmpty)
+                                _metaRow('Company Address:',
+                                    _companyAddressCtrl.text),
                               _metaRow('Business Type:',
                                   _businessTypeLabel(_selectedBusinessType)),
                               _metaRow(
@@ -1618,12 +2421,30 @@ class _LicenseGeneratorScreenState extends State<LicenseGeneratorScreen> {
                               _metaRow(
                                   'Package & Modules:',
                                   _selectedPackageTier ==
-                                              LicenseService.pkgEnterprise ||
-                                          _selectedFeatures.length >=
-                                              BusinessSettings
-                                                  .commercialFeatureKeys.length
+                                          LicenseService.pkgEnterprise
                                       ? 'Enterprise (Full Featured)'
                                       : '${LicenseService.getPackageTierLabel(_selectedPackageTier)} (${_selectedFeatures.length} modules)'),
+                              if (_selectedPackageTier !=
+                                      LicenseService.pkgEnterprise ||
+                                  _selectedAccessMode == 'offline')
+                                _metaRow(
+                                  'Locked OFF Modules:',
+                                  BusinessSettings.commercialFeatureKeys
+                                      .where((k) =>
+                                          !_selectedFeatures.contains(k) ||
+                                          (_selectedAccessMode == 'offline' &&
+                                              k ==
+                                                  BusinessSettings
+                                                      .moduleCloudSync))
+                                      .map(_featureLabel)
+                                      .join(', '),
+                                ),
+                              _metaRow(
+                                  'Language Mode:',
+                                  _selectedFeatures.contains(
+                                          BusinessSettings.moduleMultiLanguage)
+                                      ? 'Multi-Language Enabled'
+                                      : 'Single Language (${_selectedPrimaryLanguage.toUpperCase()})'),
                               _metaRow('Bound Machine ID:', _macCtrl.text),
                               _metaRow('Subscription Plan:',
                                   LicenseService.getTierLabel(_selectedTier)),
@@ -1739,13 +2560,12 @@ class _LicenseGeneratorScreenState extends State<LicenseGeneratorScreen> {
                             Row(
                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
-                                const Text('Client License Registry (Saved)',
+                                const Text('Client License Database (SQLite)',
                                     style: TextStyle(
                                         fontWeight: FontWeight.bold,
                                         fontSize: 14,
                                         color: Colors.white)),
-                                Text(
-                                    '${_registryRecords.length} total client(s)',
+                                Text('${_registryRecords.length} account(s)',
                                     style: const TextStyle(
                                         color: Color(0xFF38BDF8),
                                         fontSize: 12,
@@ -1760,7 +2580,7 @@ class _LicenseGeneratorScreenState extends State<LicenseGeneratorScreen> {
                               decoration: InputDecoration(
                                 isDense: true,
                                 hintText:
-                                    'Search client, business type, MAC/HWID...',
+                                    'Search company, license #, phone, MAC/HWID...',
                                 hintStyle:
                                     const TextStyle(color: Color(0xFF64748B)),
                                 prefixIcon: const Icon(Icons.search,
@@ -1789,167 +2609,260 @@ class _LicenseGeneratorScreenState extends State<LicenseGeneratorScreen> {
                                 physics: const NeverScrollableScrollPhysics(),
                                 itemCount: filteredRecords.length.clamp(0, 12),
                                 separatorBuilder: (_, __) => const Divider(
-                                    height: 12, color: Color(0xFF334155)),
+                                    height: 14, color: Color(0xFF334155)),
                                 itemBuilder: (ctx, idx) {
                                   final rec = filteredRecords[idx];
-                                  return Row(
+                                  return Column(
                                     crossAxisAlignment:
-                                        CrossAxisAlignment.center,
+                                        CrossAxisAlignment.start,
                                     children: [
-                                      Expanded(
-                                        child: Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          children: [
-                                            Row(
-                                              children: [
-                                                Flexible(
-                                                  child: Text(
-                                                    rec.clientName,
-                                                    overflow:
-                                                        TextOverflow.ellipsis,
-                                                    style: const TextStyle(
-                                                        fontWeight:
-                                                            FontWeight.bold,
-                                                        fontSize: 12,
-                                                        color: Colors.white),
-                                                  ),
-                                                ),
-                                                const SizedBox(width: 6),
-                                                Container(
-                                                  padding: const EdgeInsets
-                                                      .symmetric(
-                                                      horizontal: 6,
-                                                      vertical: 1),
-                                                  decoration: BoxDecoration(
-                                                    color: rec.accessMode ==
-                                                            'online'
-                                                        ? const Color(
-                                                                0xFF38BDF8)
-                                                            .withValues(
-                                                                alpha: 0.2)
-                                                        : rec.accessMode ==
-                                                                'hybrid'
-                                                            ? const Color(
-                                                                    0xFF818CF8)
-                                                                .withValues(
-                                                                    alpha: 0.2)
-                                                            : const Color(
-                                                                    0xFF64748B)
-                                                                .withValues(
-                                                                    alpha: 0.2),
-                                                    borderRadius:
-                                                        BorderRadius.circular(
-                                                            4),
-                                                  ),
-                                                  child: Text(
-                                                    rec.accessMode
-                                                        .toUpperCase(),
-                                                    style: TextStyle(
-                                                      fontSize: 9,
-                                                      fontWeight:
-                                                          FontWeight.bold,
-                                                      color: rec.accessMode ==
-                                                              'online'
+                                      Wrap(
+                                        spacing: 5,
+                                        runSpacing: 4,
+                                        crossAxisAlignment:
+                                            WrapCrossAlignment.center,
+                                        children: [
+                                          Text(
+                                            rec.clientName,
+                                            style: const TextStyle(
+                                                fontWeight: FontWeight.bold,
+                                                fontSize: 12.5,
+                                                color: Colors.white),
+                                          ),
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(
+                                                horizontal: 6, vertical: 1),
+                                            decoration: BoxDecoration(
+                                              color: rec.isSecondary
+                                                  ? const Color(0xFF0EA5E9)
+                                                      .withValues(alpha: 0.2)
+                                                  : const Color(0xFF6366F1)
+                                                      .withValues(alpha: 0.2),
+                                              borderRadius:
+                                                  BorderRadius.circular(4),
+                                            ),
+                                            child: Text(
+                                              rec.isSecondary
+                                                  ? 'SECONDARY'
+                                                  : 'PRIMARY',
+                                              style: TextStyle(
+                                                fontSize: 9,
+                                                fontWeight: FontWeight.bold,
+                                                color: rec.isSecondary
+                                                    ? const Color(0xFF38BDF8)
+                                                    : const Color(0xFFA5B4FC),
+                                              ),
+                                            ),
+                                          ),
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(
+                                                horizontal: 6, vertical: 1),
+                                            decoration: BoxDecoration(
+                                              color: const Color(0xFF334155),
+                                              borderRadius:
+                                                  BorderRadius.circular(4),
+                                            ),
+                                            child: Text(
+                                              'R${rec.renewalCount}',
+                                              style: const TextStyle(
+                                                fontSize: 9,
+                                                fontWeight: FontWeight.bold,
+                                                color: Color(0xFFE2E8F0),
+                                              ),
+                                            ),
+                                          ),
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(
+                                                horizontal: 6, vertical: 1),
+                                            decoration: BoxDecoration(
+                                              color: rec.isRevoked
+                                                  ? const Color(0xFF7F1D1D)
+                                                  : (rec.isDuplicateFlagged
+                                                      ? const Color(0xFF78350F)
+                                                      : (rec.allowUpdates
                                                           ? const Color(
-                                                              0xFF38BDF8)
-                                                          : rec.accessMode ==
-                                                                  'hybrid'
-                                                              ? const Color(
-                                                                  0xFFA5B4FC)
-                                                              : const Color(
-                                                                  0xFFCBD5E1),
-                                                    ),
-                                                  ),
-                                                ),
-                                                const SizedBox(width: 5),
-                                                Container(
-                                                  padding: const EdgeInsets
-                                                      .symmetric(
-                                                      horizontal: 6,
-                                                      vertical: 1),
-                                                  decoration: BoxDecoration(
-                                                    color: rec.allowUpdates
-                                                        ? const Color(
-                                                                0xFF10B981)
-                                                            .withValues(
-                                                                alpha: 0.2)
-                                                        : const Color(
-                                                                0xFFEF4444)
-                                                            .withValues(
-                                                                alpha: 0.2),
-                                                    borderRadius:
-                                                        BorderRadius.circular(
-                                                            4),
-                                                  ),
-                                                  child: Text(
-                                                    rec.allowUpdates
-                                                        ? 'UPD ON'
-                                                        : 'UPD OFF',
-                                                    style: TextStyle(
-                                                      fontSize: 9,
-                                                      fontWeight:
-                                                          FontWeight.bold,
-                                                      color: rec.allowUpdates
-                                                          ? const Color(
-                                                              0xFF34D399)
+                                                                  0xFF10B981)
+                                                              .withValues(
+                                                                  alpha: 0.2)
                                                           : const Color(
-                                                              0xFFF87171),
-                                                    ),
+                                                                  0xFFEF4444)
+                                                              .withValues(
+                                                                  alpha: 0.2))),
+                                              borderRadius:
+                                                  BorderRadius.circular(4),
+                                            ),
+                                            child: Text(
+                                              rec.isRevoked
+                                                  ? 'REVOKED'
+                                                  : (rec.isDuplicateFlagged
+                                                      ? 'DUP LOCKED'
+                                                      : (rec.allowUpdates
+                                                          ? 'UPD ON'
+                                                          : 'UPD OFF')),
+                                              style: TextStyle(
+                                                fontSize: 9,
+                                                fontWeight: FontWeight.bold,
+                                                color: rec.isRevoked
+                                                    ? const Color(0xFFFCA5A5)
+                                                    : (rec.isDuplicateFlagged
+                                                        ? const Color(
+                                                            0xFFFDE68A)
+                                                        : (rec.allowUpdates
+                                                            ? const Color(
+                                                                0xFF34D399)
+                                                            : const Color(
+                                                                0xFFF87171))),
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                      const SizedBox(height: 3),
+                                      Text(
+                                        '${rec.licenseNumber} • ${_businessTypeLabel(rec.businessType)} • ${rec.machineId}'
+                                        '${rec.isSecondary && rec.parentLicenseNumber.isNotEmpty ? ' • Parent: ${rec.parentLicenseNumber}' : ''}',
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                            fontSize: 10.5,
+                                            color: Color(0xFF94A3B8)),
+                                      ),
+                                      Text(
+                                        'Gen: ${rec.generatedAt} • Exp: ${rec.nextRenewalDate} (${rec.statusLabel}) • Renewals: ${rec.renewalCount}',
+                                        style: const TextStyle(
+                                            fontSize: 10,
+                                            color: Color(0xFF64748B)),
+                                      ),
+                                      const SizedBox(height: 4),
+                                      Wrap(
+                                        spacing: 2,
+                                        children: [
+                                          IconButton(
+                                            tooltip:
+                                                'Renewal History (${rec.renewalCount} renewal(s))',
+                                            constraints: const BoxConstraints(),
+                                            padding: const EdgeInsets.all(6),
+                                            icon: const Icon(
+                                                Icons.history_rounded,
+                                                size: 16,
+                                                color: Color(0xFFFBBF24)),
+                                            onPressed: () =>
+                                                _openRenewalHistoryDialog(rec),
+                                          ),
+                                          IconButton(
+                                            tooltip: 'Load / Renew License',
+                                            constraints: const BoxConstraints(),
+                                            padding: const EdgeInsets.all(6),
+                                            icon: const Icon(
+                                                Icons.autorenew_rounded,
+                                                size: 16,
+                                                color: Color(0xFF38BDF8)),
+                                            onPressed: () =>
+                                                _loadRecordIntoForm(rec),
+                                          ),
+                                          IconButton(
+                                            tooltip: rec.isRevoked
+                                                ? 'Reinstate License'
+                                                : 'Revoke License (Locks Software on Update)',
+                                            constraints: const BoxConstraints(),
+                                            padding: const EdgeInsets.all(6),
+                                            icon: Icon(
+                                              rec.isRevoked
+                                                  ? Icons.verified_user_outlined
+                                                  : Icons.block_rounded,
+                                              size: 16,
+                                              color: rec.isRevoked
+                                                  ? const Color(0xFF34D399)
+                                                  : const Color(0xFFF87171),
+                                            ),
+                                            onPressed: () async {
+                                              final messenger =
+                                                  ScaffoldMessenger.of(context);
+                                              final nextRevoked =
+                                                  !rec.isRevoked;
+                                              final updated = await _registry
+                                                  .updateSecurityFlags(
+                                                rec.id,
+                                                isRevoked: nextRevoked,
+                                                revokeReason: nextRevoked
+                                                    ? 'Revoked by vendor'
+                                                    : '',
+                                              );
+                                              if (mounted) {
+                                                setState(() =>
+                                                    _registryRecords = updated);
+                                                messenger.showSnackBar(
+                                                  SnackBar(
+                                                    content: Text(nextRevoked
+                                                        ? '${rec.licenseNumber} REVOKED. Rebuild version.json / sync API to lock client POS.'
+                                                        : '${rec.licenseNumber} reinstated.'),
                                                   ),
-                                                ),
-                                              ],
+                                                );
+                                              }
+                                            },
+                                          ),
+                                          IconButton(
+                                            tooltip: rec.isDuplicateFlagged
+                                                ? 'Clear Duplicate Lock Flag'
+                                                : 'Flag Multi-PC Duplicate (Locks All PCs on Update)',
+                                            constraints: const BoxConstraints(),
+                                            padding: const EdgeInsets.all(6),
+                                            icon: Icon(
+                                              Icons.warning_amber_rounded,
+                                              size: 16,
+                                              color: rec.isDuplicateFlagged
+                                                  ? const Color(0xFFF59E0B)
+                                                  : const Color(0xFF94A3B8),
                                             ),
-                                            const SizedBox(height: 2),
-                                            Text(
-                                              '${_businessTypeLabel(rec.businessType)} • ${rec.machineId}',
-                                              overflow: TextOverflow.ellipsis,
-                                              style: const TextStyle(
-                                                  fontSize: 10,
-                                                  color: Color(0xFF94A3B8)),
-                                            ),
-                                            Text(
-                                              'Gen: ${rec.generatedAt} • Renew: ${rec.nextRenewalDate} (${rec.statusLabel})',
-                                              style: const TextStyle(
-                                                  fontSize: 10,
-                                                  color: Color(0xFF64748B)),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                      IconButton(
-                                        tooltip: 'Load / Renew',
-                                        icon: const Icon(Icons.edit_note,
-                                            size: 17, color: Color(0xFF38BDF8)),
-                                        onPressed: () =>
-                                            _loadRecordIntoForm(rec),
-                                      ),
-                                      IconButton(
-                                        tooltip: 'Copy Key',
-                                        icon: const Icon(Icons.copy,
-                                            size: 15, color: Color(0xFF818CF8)),
-                                        onPressed: () {
-                                          Clipboard.setData(ClipboardData(
-                                              text: rec.licenseKey));
-                                          ScaffoldMessenger.of(context)
-                                              .showSnackBar(
-                                            const SnackBar(
-                                                content: Text('Key copied!')),
-                                          );
-                                        },
-                                      ),
-                                      IconButton(
-                                        tooltip: 'Delete Record',
-                                        icon: const Icon(Icons.delete_outline,
-                                            size: 16, color: Color(0xFFEF4444)),
-                                        onPressed: () async {
-                                          final updated = await _registry
-                                              .deleteRecord(rec.id);
-                                          if (mounted) {
-                                            setState(() =>
-                                                _registryRecords = updated);
-                                          }
-                                        },
+                                            onPressed: () async {
+                                              final nextDup =
+                                                  !rec.isDuplicateFlagged;
+                                              final updated = await _registry
+                                                  .updateSecurityFlags(
+                                                rec.id,
+                                                isDuplicateFlagged: nextDup,
+                                              );
+                                              if (mounted) {
+                                                setState(() =>
+                                                    _registryRecords = updated);
+                                              }
+                                            },
+                                          ),
+                                          IconButton(
+                                            tooltip: 'Copy Key',
+                                            constraints: const BoxConstraints(),
+                                            padding: const EdgeInsets.all(6),
+                                            icon: const Icon(Icons.copy,
+                                                size: 15,
+                                                color: Color(0xFF818CF8)),
+                                            onPressed: () {
+                                              Clipboard.setData(ClipboardData(
+                                                  text: rec.licenseKey));
+                                              ScaffoldMessenger.of(context)
+                                                  .showSnackBar(
+                                                const SnackBar(
+                                                    content:
+                                                        Text('Key copied!')),
+                                              );
+                                            },
+                                          ),
+                                          IconButton(
+                                            tooltip: 'Delete Record',
+                                            constraints: const BoxConstraints(),
+                                            padding: const EdgeInsets.all(6),
+                                            icon: const Icon(
+                                                Icons.delete_outline,
+                                                size: 16,
+                                                color: Color(0xFFEF4444)),
+                                            onPressed: () async {
+                                              final updated = await _registry
+                                                  .deleteRecord(rec.id);
+                                              if (mounted) {
+                                                setState(() =>
+                                                    _registryRecords = updated);
+                                              }
+                                            },
+                                          ),
+                                        ],
                                       ),
                                     ],
                                   );
@@ -1973,15 +2886,20 @@ class _LicenseGeneratorScreenState extends State<LicenseGeneratorScreen> {
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           Text(label,
               style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 12)),
-          SelectableText(value,
-              style: const TextStyle(
-                  fontWeight: FontWeight.bold,
-                  color: Colors.white,
-                  fontSize: 12)),
+          const SizedBox(width: 12),
+          Flexible(
+            child: SelectableText(value,
+                textAlign: TextAlign.end,
+                style: const TextStyle(
+                    fontWeight: FontWeight.bold,
+                    color: Colors.white,
+                    fontSize: 12)),
+          ),
         ],
       ),
     );
@@ -1996,6 +2914,8 @@ class _LicenseGeneratorScreenState extends State<LicenseGeneratorScreen> {
           if (pkgCode == LicenseService.pkgEnterprise) {
             _selectedFeatures =
                 Set<String>.from(BusinessSettings.commercialFeatureKeys);
+          } else if (pkgCode == LicenseService.pkgCustom) {
+            _selectedFeatures = <String>{};
           } else {
             _selectedFeatures = Set<String>.from(
                 LicenseService.featuresForPackageTier(pkgCode));
@@ -2005,6 +2925,8 @@ class _LicenseGeneratorScreenState extends State<LicenseGeneratorScreen> {
             if (_selectedAccessMode == 'offline') {
               _selectedAccessMode = 'hybrid';
             }
+          } else {
+            _selectedAccessMode = 'offline';
           }
         });
       },
@@ -2037,7 +2959,14 @@ class _LicenseGeneratorScreenState extends State<LicenseGeneratorScreen> {
       String code, String label, IconData icon, Color color) {
     final isSelected = _selectedAccessMode == code;
     return InkWell(
-      onTap: () => setState(() => _selectedAccessMode = code),
+      onTap: () => setState(() {
+        _selectedAccessMode = code;
+        if (code == 'offline') {
+          _selectedFeatures.remove(BusinessSettings.moduleCloudSync);
+        } else {
+          _selectedFeatures.add(BusinessSettings.moduleCloudSync);
+        }
+      }),
       borderRadius: BorderRadius.circular(8),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),

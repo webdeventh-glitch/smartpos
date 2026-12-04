@@ -81,6 +81,7 @@ class _QulopLockoutScreenState extends State<QulopLockoutScreen> {
         return;
       }
 
+      final previousStatus = QulopService.qulopNotifier.value;
       final db = await DatabaseService.initialize();
       final nextHwId = _hardwareId.startsWith('HWID-')
           ? _hardwareId
@@ -89,14 +90,20 @@ class _QulopLockoutScreenState extends State<QulopLockoutScreen> {
         purchaseKey: key,
         hardwareId: nextHwId,
       );
-      final updated = widget.settings.copyWith(
-        purchaseKey: key,
-        hardwareId: nextHwId,
-        isConfigured: true,
-      );
-
-      QulopService.syncLicenseFeatureGate();
       QulopService.qulopNotifier.value = verification;
+      QulopService.syncLicenseFeatureGate();
+      final updated = QulopService.applyLicenseToSettings(
+        widget.settings.copyWith(
+          purchaseKey: key,
+          hardwareId: nextHwId,
+          isConfigured: true,
+        ),
+        verification,
+        previousStatus: previousStatus,
+        unlockNewlyLicensedFeatures:
+            previousStatus == null || !previousStatus.isValid,
+      );
+      PosLocalization.setActiveSettings(updated);
 
       if (mounted) {
         setState(() => _isVerifying = false);

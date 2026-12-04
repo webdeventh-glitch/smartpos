@@ -11,6 +11,7 @@ import '../../services/theme_service.dart';
 import '../../services/regional_data_service.dart';
 import '../../services/currency_rate_service.dart';
 import '../../services/pos_sound_service.dart';
+import '../../services/qulop_service.dart';
 import '../../services/localization_service.dart';
 import '../../utils/input_validators.dart';
 import '../../widgets/barcode_type_badge.dart';
@@ -80,7 +81,8 @@ class _SettingsScreenState extends State<SettingsScreen>
   bool _compactPosProductList = true;
   bool _autoFocusBarcodeSearch = true;
   bool _confirmBeforeCancelSale = true;
-  bool _enableCounterTokenQueue = true;
+  bool _enableCounterTokenQueue = false;
+  bool _enableBonusSystem = true;
   bool _allowOverselling = false;
   bool _autoPrintReceipt = false;
   bool _autoPrintKot = false;
@@ -160,6 +162,7 @@ class _SettingsScreenState extends State<SettingsScreen>
     _autoFocusBarcodeSearch = s.autoFocusBarcodeSearch;
     _confirmBeforeCancelSale = s.confirmBeforeCancelSale;
     _enableCounterTokenQueue = s.enableCounterTokenQueue;
+    _enableBonusSystem = s.enableBonusSystem;
     _allowOverselling = s.allowOverselling;
     _autoPrintReceipt = s.autoPrintReceipt;
     _autoPrintKot = s.autoPrintKot;
@@ -223,6 +226,8 @@ class _SettingsScreenState extends State<SettingsScreen>
       _autoFocusBarcodeSearch = s.autoFocusBarcodeSearch;
       _confirmBeforeCancelSale = s.confirmBeforeCancelSale;
       _enableCounterTokenQueue = s.enableCounterTokenQueue;
+      _enableBonusSystem = s.enableBonusSystem;
+      _enableBonusSystem = s.enableBonusSystem;
       _allowOverselling = s.allowOverselling;
       _autoPrintReceipt = s.autoPrintReceipt;
       _autoPrintKot = s.autoPrintKot;
@@ -239,6 +244,7 @@ class _SettingsScreenState extends State<SettingsScreen>
       _fiscalLockDateCtrl.text = s.fiscalLockDate;
       _taxInclusivePricing = s.taxInclusivePricing;
       _blindRegisterClosing = s.blindRegisterClosing;
+      _multiCurrencyEnabled = s.multiCurrencyEnabled;
     }
   }
 
@@ -399,33 +405,45 @@ class _SettingsScreenState extends State<SettingsScreen>
     );
   }
 
+  bool _isModuleLicensed(String moduleKey) {
+    final lic = QulopService.qulopNotifier.value;
+    if (lic == null) return true;
+    return lic.isFeatureLicensed(moduleKey);
+  }
+
   BusinessSettings _buildFullSettingsSnapshot() {
+    final allowTax = _isModuleLicensed(BusinessSettings.moduleFiscalTax);
+    final allowMultiCurrency =
+        _isModuleLicensed(BusinessSettings.moduleMultiCurrency);
+    final effectiveTax = allowTax && _enableTax;
+    final effectiveMultiCurrency = allowMultiCurrency && _multiCurrencyEnabled;
+
     final syncedModules = Set<String>.from(widget.settings.activeModules);
-    if (_enableTax) {
+    if (effectiveTax) {
       syncedModules.add(BusinessSettings.moduleFiscalTax);
     } else {
       syncedModules.remove(BusinessSettings.moduleFiscalTax);
     }
-    if (_multiCurrencyEnabled) {
+    if (effectiveMultiCurrency) {
       syncedModules.add(BusinessSettings.moduleMultiCurrency);
     } else {
       syncedModules.remove(BusinessSettings.moduleMultiCurrency);
     }
-    return _receiptCtrl.applyTo(widget.settings.copyWith(
+    final baseSnapshot = _receiptCtrl.applyTo(widget.settings.copyWith(
       enabledModules: syncedModules.join(','),
       businessName: InputValidators.toTitleCase(_bizNameCtrl.text),
       branchName: InputValidators.toTitleCase(_branchCtrl.text),
       currencySymbol: _currencySymCtrl.text.trim(),
       currencyCode: _currencyCodeCtrl.text.trim(),
-      enableTax: _enableTax,
-      defaultTaxRate: _enableTax
+      enableTax: effectiveTax,
+      defaultTaxRate: effectiveTax
           ? (double.tryParse(_taxCtrl.text.trim()) ?? 5.0)
               .clamp(0.0, 100.0)
               .toDouble()
           : 0.0,
       showTaxBreakdownOnReceipt:
-          _enableTax ? _receiptCtrl.showTaxBreakdownOnReceipt : false,
-      taxInclusivePricing: _enableTax ? _taxInclusivePricing : false,
+          effectiveTax ? _receiptCtrl.showTaxBreakdownOnReceipt : false,
+      taxInclusivePricing: effectiveTax ? _taxInclusivePricing : false,
       blindRegisterClosing: _blindRegisterClosing,
       taxNumber: _taxNumberCtrl.text.trim(),
       fiscalLockDate: _fiscalLockDateCtrl.text.trim(),
@@ -459,7 +477,7 @@ class _SettingsScreenState extends State<SettingsScreen>
       startDate: _startDateCtrl.text.trim(),
       logoPath: _logoPath ?? '',
       isConfigured: true,
-      multiCurrencyEnabled: _multiCurrencyEnabled,
+      multiCurrencyEnabled: effectiveMultiCurrency,
       exchangeRatesJson: CurrencyRateService.encodeRatesJson(_ratesList),
       lastRatesSync: _lastRatesSync,
       sessionTimeoutMinutes: _sessionTimeoutMinutes,
@@ -469,6 +487,7 @@ class _SettingsScreenState extends State<SettingsScreen>
       autoFocusBarcodeSearch: _autoFocusBarcodeSearch,
       confirmBeforeCancelSale: _confirmBeforeCancelSale,
       enableCounterTokenQueue: _enableCounterTokenQueue,
+      enableBonusSystem: _enableBonusSystem,
       allowOverselling: _allowOverselling,
       autoPrintReceipt: _autoPrintReceipt,
       autoPrintKot: _autoPrintKot,
@@ -482,6 +501,11 @@ class _SettingsScreenState extends State<SettingsScreen>
       enableCreditSale: _enableCreditSale,
       enableChequePayment: _enableChequePayment,
     ));
+    final lic = QulopService.qulopNotifier.value;
+    if (lic != null && lic.isValid) {
+      return QulopService.applyLicenseToSettings(baseSnapshot, lic);
+    }
+    return baseSnapshot;
   }
 
   Future<void> _saveGeneralSettings() async {
@@ -568,6 +592,7 @@ class _SettingsScreenState extends State<SettingsScreen>
       AuthService.configureSessionTimeout(_sessionTimeoutMinutes);
       final db = await DatabaseService.initialize();
       await db.updateBusinessSettings(updated);
+      PosLocalization.setActiveSettings(updated);
       widget.onSettingsUpdated(updated);
 
       if (mounted) {
@@ -1999,278 +2024,289 @@ class _SettingsScreenState extends State<SettingsScreen>
                                       ),
                                   ],
                                 ),
-                                const SizedBox(height: 14),
-                                SwitchListTile(
-                                  contentPadding: EdgeInsets.zero,
-                                  title: const Text(
-                                    'Enable Tax / GST',
-                                    style: TextStyle(
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.w600),
+                                if (_isModuleLicensed(
+                                    BusinessSettings.moduleFiscalTax)) ...[
+                                  const SizedBox(height: 14),
+                                  SwitchListTile(
+                                    contentPadding: EdgeInsets.zero,
+                                    title: const Text(
+                                      'Enable Tax / GST',
+                                      style: TextStyle(
+                                          fontSize: 13,
+                                          fontWeight: FontWeight.w600),
+                                    ),
+                                    subtitle: const Text(
+                                      'Turn off to disable tax controls across POS, Purchases, and Bills',
+                                      style: TextStyle(fontSize: 11.5),
+                                    ),
+                                    value: _enableTax,
+                                    onChanged: (val) {
+                                      setState(() {
+                                        _enableTax = val;
+                                        if (!val) {
+                                          _taxCtrl.text = '0.0';
+                                          _receiptCtrl
+                                                  .showTaxBreakdownOnReceipt =
+                                              false;
+                                        }
+                                      });
+                                    },
                                   ),
-                                  subtitle: const Text(
-                                    'Turn off to disable tax controls across POS, Purchases, and Bills',
-                                    style: TextStyle(fontSize: 11.5),
-                                  ),
-                                  value: _enableTax,
-                                  onChanged: (val) {
-                                    setState(() {
-                                      _enableTax = val;
-                                      if (!val) {
-                                        _taxCtrl.text = '0.0';
-                                        _receiptCtrl.showTaxBreakdownOnReceipt =
-                                            false;
-                                      }
-                                    });
-                                  },
-                                ),
-                                const SizedBox(height: 8),
-                                ConstrainedBox(
-                                  constraints:
-                                      const BoxConstraints(maxWidth: 320),
-                                  child: TextFormField(
-                                    controller: _taxCtrl,
-                                    enabled: _enableTax,
-                                    keyboardType:
-                                        const TextInputType.numberWithOptions(
-                                            decimal: true),
-                                    decoration: const InputDecoration(
-                                      labelText: 'Default Tax Rate (%)',
-                                      isDense: true,
-                                      prefixIcon:
-                                          Icon(Icons.percent_rounded, size: 18),
-                                      helperText:
-                                          'Default sales tax / GST applied at checkout',
+                                  const SizedBox(height: 8),
+                                  ConstrainedBox(
+                                    constraints:
+                                        const BoxConstraints(maxWidth: 320),
+                                    child: TextFormField(
+                                      controller: _taxCtrl,
+                                      enabled: _enableTax,
+                                      keyboardType:
+                                          const TextInputType.numberWithOptions(
+                                              decimal: true),
+                                      decoration: const InputDecoration(
+                                        labelText: 'Default Tax Rate (%)',
+                                        isDense: true,
+                                        prefixIcon: Icon(Icons.percent_rounded,
+                                            size: 18),
+                                        helperText:
+                                            'Default sales tax / GST applied at checkout',
+                                      ),
                                     ),
                                   ),
-                                ),
+                                ],
                               ],
                             ),
                           ),
                         ),
                         const SizedBox(height: 16),
 
-                        // 2. Multi-Currency Counter Sales & Free Live API Engine Section
-                        Container(
-                          padding: const EdgeInsets.all(16),
-                          decoration: BoxDecoration(
-                            color: isDark
-                                ? const Color(0xFF1E293B)
-                                : const Color(0xFFF0FDF4),
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(
-                                color: isDark
-                                    ? const Color(0xFF334155)
-                                    : const Color(0xFF86EFAC)),
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                mainAxisAlignment:
-                                    MainAxisAlignment.spaceBetween,
-                                children: [
-                                  Expanded(
-                                    child: Row(
-                                      children: [
-                                        Container(
-                                          padding: const EdgeInsets.all(8),
-                                          decoration: BoxDecoration(
-                                            color: const Color(0xFF16A34A)
-                                                .withValues(alpha: 0.15),
-                                            borderRadius:
-                                                BorderRadius.circular(8),
-                                          ),
-                                          child: const Icon(
-                                              Icons.currency_exchange_rounded,
-                                              color: Color(0xFF16A34A),
-                                              size: 22),
-                                        ),
-                                        const SizedBox(width: 12),
-                                        Expanded(
-                                          child: Column(
-                                            crossAxisAlignment:
-                                                CrossAxisAlignment.start,
-                                            children: [
-                                              Wrap(
-                                                spacing: 8,
-                                                runSpacing: 4,
-                                                crossAxisAlignment:
-                                                    WrapCrossAlignment.center,
-                                                children: [
-                                                  const Text(
-                                                    'Multi-Currency Sales & Live Exchange Rates',
-                                                    style: TextStyle(
-                                                        fontWeight:
-                                                            FontWeight.bold,
-                                                        fontSize: 14),
-                                                  ),
-                                                  Container(
-                                                    padding: const EdgeInsets
-                                                        .symmetric(
-                                                        horizontal: 6,
-                                                        vertical: 2),
-                                                    decoration: BoxDecoration(
-                                                      color: const Color(
-                                                              0xFF16A34A)
-                                                          .withValues(
-                                                              alpha: 0.2),
-                                                      borderRadius:
-                                                          BorderRadius.circular(
-                                                              4),
-                                                    ),
-                                                    child: const Text(
-                                                        'FREE API • 0 COST',
-                                                        style: TextStyle(
-                                                            fontSize: 9,
-                                                            fontWeight:
-                                                                FontWeight.bold,
-                                                            color: Color(
-                                                                0xFF16A34A))),
-                                                  ),
-                                                ],
-                                              ),
-                                              Text(
-                                                'Automatically convert sales if customers tender in foreign currencies (USD, SAR, AED)',
-                                                style: TextStyle(
-                                                  fontSize: 11,
-                                                  color: isDark
-                                                      ? const Color(0xFF94A3B8)
-                                                      : const Color(0xFF15803D),
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  Row(
-                                    children: [
-                                      Text(
-                                        _multiCurrencyEnabled
-                                            ? 'Active'
-                                            : 'Disabled',
-                                        style: TextStyle(
-                                          fontSize: 12,
-                                          fontWeight: FontWeight.bold,
-                                          color: _multiCurrencyEnabled
-                                              ? const Color(0xFF16A34A)
-                                              : Colors.grey,
-                                        ),
-                                      ),
-                                      Switch(
-                                        value: _multiCurrencyEnabled,
-                                        activeThumbColor:
-                                            const Color(0xFF16A34A),
-                                        onChanged: (val) => setState(
-                                            () => _multiCurrencyEnabled = val),
-                                      ),
-                                    ],
-                                  ),
-                                ],
-                              ),
-                              if (_multiCurrencyEnabled) ...[
-                                const SizedBox(height: 12),
-                                const Divider(height: 1),
-                                const SizedBox(height: 12),
+                        // 2. Multi-Currency Counter Sales & Free Live API Engine Section (Only when licensed)
+                        if (_isModuleLicensed(
+                            BusinessSettings.moduleMultiCurrency)) ...[
+                          Container(
+                            padding: const EdgeInsets.all(16),
+                            decoration: BoxDecoration(
+                              color: isDark
+                                  ? const Color(0xFF1E293B)
+                                  : const Color(0xFFF0FDF4),
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(
+                                  color: isDark
+                                      ? const Color(0xFF334155)
+                                      : const Color(0xFF86EFAC)),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
                                 Row(
                                   mainAxisAlignment:
                                       MainAxisAlignment.spaceBetween,
                                   children: [
-                                    Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
+                                    Expanded(
+                                      child: Row(
+                                        children: [
+                                          Container(
+                                            padding: const EdgeInsets.all(8),
+                                            decoration: BoxDecoration(
+                                              color: const Color(0xFF16A34A)
+                                                  .withValues(alpha: 0.15),
+                                              borderRadius:
+                                                  BorderRadius.circular(8),
+                                            ),
+                                            child: const Icon(
+                                                Icons.currency_exchange_rounded,
+                                                color: Color(0xFF16A34A),
+                                                size: 22),
+                                          ),
+                                          const SizedBox(width: 12),
+                                          Expanded(
+                                            child: Column(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.start,
+                                              children: [
+                                                Wrap(
+                                                  spacing: 8,
+                                                  runSpacing: 4,
+                                                  crossAxisAlignment:
+                                                      WrapCrossAlignment.center,
+                                                  children: [
+                                                    const Text(
+                                                      'Multi-Currency Sales & Live Exchange Rates',
+                                                      style: TextStyle(
+                                                          fontWeight:
+                                                              FontWeight.bold,
+                                                          fontSize: 14),
+                                                    ),
+                                                    Container(
+                                                      padding: const EdgeInsets
+                                                          .symmetric(
+                                                          horizontal: 6,
+                                                          vertical: 2),
+                                                      decoration: BoxDecoration(
+                                                        color: const Color(
+                                                                0xFF16A34A)
+                                                            .withValues(
+                                                                alpha: 0.2),
+                                                        borderRadius:
+                                                            BorderRadius
+                                                                .circular(4),
+                                                      ),
+                                                      child: const Text(
+                                                          'FREE API • 0 COST',
+                                                          style: TextStyle(
+                                                              fontSize: 9,
+                                                              fontWeight:
+                                                                  FontWeight
+                                                                      .bold,
+                                                              color: Color(
+                                                                  0xFF16A34A))),
+                                                    ),
+                                                  ],
+                                                ),
+                                                Text(
+                                                  'Automatically convert sales if customers tender in foreign currencies (USD, SAR, AED)',
+                                                  style: TextStyle(
+                                                    fontSize: 11,
+                                                    color: isDark
+                                                        ? const Color(
+                                                            0xFF94A3B8)
+                                                        : const Color(
+                                                            0xFF15803D),
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Row(
                                       children: [
-                                        const Text(
-                                            'Foreign Currency Exchange Rates Table',
-                                            style: TextStyle(
-                                                fontWeight: FontWeight.bold,
-                                                fontSize: 13)),
                                         Text(
-                                          _lastRatesSync.isNotEmpty
-                                              ? 'Last updated: ${_lastRatesSync.split("T").first}'
-                                              : 'Offline baseline rates active (Not yet synced online)',
+                                          _multiCurrencyEnabled
+                                              ? 'Active'
+                                              : 'Disabled',
                                           style: TextStyle(
-                                              fontSize: 10.5,
-                                              color: isDark
-                                                  ? const Color(0xFF94A3B8)
-                                                  : const Color(0xFF64748B)),
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.bold,
+                                            color: _multiCurrencyEnabled
+                                                ? const Color(0xFF16A34A)
+                                                : Colors.grey,
+                                          ),
+                                        ),
+                                        Switch(
+                                          value: _multiCurrencyEnabled,
+                                          activeThumbColor:
+                                              const Color(0xFF16A34A),
+                                          onChanged: (val) => setState(() =>
+                                              _multiCurrencyEnabled = val),
                                         ),
                                       ],
                                     ),
-                                    ElevatedButton.icon(
-                                      onPressed: _isSyncingRates
-                                          ? null
-                                          : _syncLiveRates,
-                                      icon: _isSyncingRates
-                                          ? const SizedBox(
-                                              width: 14,
-                                              height: 14,
-                                              child: CircularProgressIndicator(
-                                                  strokeWidth: 2,
-                                                  color: Colors.white))
-                                          : const Icon(Icons.sync_rounded,
-                                              size: 16),
-                                      label: Text(
-                                        _isSyncingRates
-                                            ? 'Syncing...'
-                                            : 'Sync Live Rates Now',
-                                        style: const TextStyle(
-                                            fontSize: 12,
-                                            fontWeight: FontWeight.bold),
-                                      ),
-                                      style: ElevatedButton.styleFrom(
-                                        backgroundColor:
-                                            const Color(0xFF16A34A),
-                                        foregroundColor: Colors.white,
-                                        padding: const EdgeInsets.symmetric(
-                                            horizontal: 14, vertical: 10),
-                                        shape: RoundedRectangleBorder(
-                                            borderRadius:
-                                                BorderRadius.circular(8)),
-                                      ),
-                                    ),
                                   ],
                                 ),
-                                const SizedBox(height: 12),
-                                // Rate rows
-                                ..._ratesList.map((rate) =>
-                                    _buildCurrencyRateRow(rate, isDark)),
-                                const SizedBox(height: 8),
-                                Container(
-                                  padding: const EdgeInsets.all(10),
-                                  decoration: BoxDecoration(
-                                    color: isDark
-                                        ? const Color(0xFF0F172A)
-                                        : const Color(0xFFF1F5F9),
-                                    borderRadius: BorderRadius.circular(8),
-                                  ),
-                                  child: Row(
+                                if (_multiCurrencyEnabled) ...[
+                                  const SizedBox(height: 12),
+                                  const Divider(height: 1),
+                                  const SizedBox(height: 12),
+                                  Row(
+                                    mainAxisAlignment:
+                                        MainAxisAlignment.spaceBetween,
                                     children: [
-                                      const Icon(Icons.info_outline,
-                                          size: 16, color: Color(0xFF4F46E5)),
-                                      const SizedBox(width: 8),
-                                      Expanded(
-                                        child: Text(
-                                          'All ledgers, inventory valuation, and profit & loss remain recorded in your base currency (${_currencyCodeCtrl.text}). When foreign currency is tendered at POS, automatic exchange rate conversion and local change calculations are applied.',
-                                          style: TextStyle(
-                                              fontSize: 11,
-                                              color: isDark
-                                                  ? const Color(0xFFCBD5E1)
-                                                  : const Color(0xFF334155),
-                                              height: 1.3),
+                                      Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          const Text(
+                                              'Foreign Currency Exchange Rates Table',
+                                              style: TextStyle(
+                                                  fontWeight: FontWeight.bold,
+                                                  fontSize: 13)),
+                                          Text(
+                                            _lastRatesSync.isNotEmpty
+                                                ? 'Last updated: ${_lastRatesSync.split("T").first}'
+                                                : 'Offline baseline rates active (Not yet synced online)',
+                                            style: TextStyle(
+                                                fontSize: 10.5,
+                                                color: isDark
+                                                    ? const Color(0xFF94A3B8)
+                                                    : const Color(0xFF64748B)),
+                                          ),
+                                        ],
+                                      ),
+                                      ElevatedButton.icon(
+                                        onPressed: _isSyncingRates
+                                            ? null
+                                            : _syncLiveRates,
+                                        icon: _isSyncingRates
+                                            ? const SizedBox(
+                                                width: 14,
+                                                height: 14,
+                                                child:
+                                                    CircularProgressIndicator(
+                                                        strokeWidth: 2,
+                                                        color: Colors.white))
+                                            : const Icon(Icons.sync_rounded,
+                                                size: 16),
+                                        label: Text(
+                                          _isSyncingRates
+                                              ? 'Syncing...'
+                                              : 'Sync Live Rates Now',
+                                          style: const TextStyle(
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.bold),
+                                        ),
+                                        style: ElevatedButton.styleFrom(
+                                          backgroundColor:
+                                              const Color(0xFF16A34A),
+                                          foregroundColor: Colors.white,
+                                          padding: const EdgeInsets.symmetric(
+                                              horizontal: 14, vertical: 10),
+                                          shape: RoundedRectangleBorder(
+                                              borderRadius:
+                                                  BorderRadius.circular(8)),
                                         ),
                                       ),
                                     ],
                                   ),
-                                ),
+                                  const SizedBox(height: 12),
+                                  // Rate rows
+                                  ..._ratesList.map((rate) =>
+                                      _buildCurrencyRateRow(rate, isDark)),
+                                  const SizedBox(height: 8),
+                                  Container(
+                                    padding: const EdgeInsets.all(10),
+                                    decoration: BoxDecoration(
+                                      color: isDark
+                                          ? const Color(0xFF0F172A)
+                                          : const Color(0xFFF1F5F9),
+                                      borderRadius: BorderRadius.circular(8),
+                                    ),
+                                    child: Row(
+                                      children: [
+                                        const Icon(Icons.info_outline,
+                                            size: 16, color: Color(0xFF4F46E5)),
+                                        const SizedBox(width: 8),
+                                        Expanded(
+                                          child: Text(
+                                            'All ledgers, inventory valuation, and profit & loss remain recorded in your base currency (${_currencyCodeCtrl.text}). When foreign currency is tendered at POS, automatic exchange rate conversion and local change calculations are applied.',
+                                            style: TextStyle(
+                                                fontSize: 11,
+                                                color: isDark
+                                                    ? const Color(0xFFCBD5E1)
+                                                    : const Color(0xFF334155),
+                                                height: 1.3),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
                               ],
-                            ],
+                            ),
                           ),
-                        ),
-                        const SizedBox(height: 16),
+                          const SizedBox(height: 16),
+                        ],
 
                         const Text('Business Parameters & Financial Year',
                             style: TextStyle(
@@ -2620,17 +2656,20 @@ class _SettingsScreenState extends State<SettingsScreen>
                         const SizedBox(height: 12),
                         Row(
                           children: [
-                            Expanded(
-                              child: TextFormField(
-                                controller: _taxNumberCtrl,
-                                decoration: const InputDecoration(
-                                  labelText: 'Tax Registration / NTN / STRN',
-                                  hintText: 'e.g. NTN-1234567-8',
-                                  isDense: true,
+                            if (_isModuleLicensed(
+                                BusinessSettings.moduleFiscalTax)) ...[
+                              Expanded(
+                                child: TextFormField(
+                                  controller: _taxNumberCtrl,
+                                  decoration: const InputDecoration(
+                                    labelText: 'Tax Registration / NTN / STRN',
+                                    hintText: 'e.g. NTN-1234567-8',
+                                    isDense: true,
+                                  ),
                                 ),
                               ),
-                            ),
-                            const SizedBox(width: 16),
+                              const SizedBox(width: 16),
+                            ],
                             Expanded(
                               child: TextFormField(
                                 controller: _fiscalLockDateCtrl,
@@ -2644,23 +2683,24 @@ class _SettingsScreenState extends State<SettingsScreen>
                           ],
                         ),
                         const SizedBox(height: 8),
-                        SwitchListTile(
-                          contentPadding: EdgeInsets.zero,
-                          value: _enableTax && _taxInclusivePricing,
-                          onChanged: _enableTax
-                              ? (val) =>
-                                  setState(() => _taxInclusivePricing = val)
-                              : null,
-                          title: const Text(
-                            'Tax-Inclusive Product Pricing',
-                            style: TextStyle(
-                                fontWeight: FontWeight.w600, fontSize: 13.5),
+                        if (_isModuleLicensed(BusinessSettings.moduleFiscalTax))
+                          SwitchListTile(
+                            contentPadding: EdgeInsets.zero,
+                            value: _enableTax && _taxInclusivePricing,
+                            onChanged: _enableTax
+                                ? (val) =>
+                                    setState(() => _taxInclusivePricing = val)
+                                : null,
+                            title: const Text(
+                              'Tax-Inclusive Product Pricing',
+                              style: TextStyle(
+                                  fontWeight: FontWeight.w600, fontSize: 13.5),
+                            ),
+                            subtitle: const Text(
+                              'Treat product selling prices as already including tax',
+                              style: TextStyle(fontSize: 11.5),
+                            ),
                           ),
-                          subtitle: const Text(
-                            'Treat product selling prices as already including tax',
-                            style: TextStyle(fontSize: 11.5),
-                          ),
-                        ),
                         SwitchListTile(
                           contentPadding: EdgeInsets.zero,
                           value: _blindRegisterClosing,
@@ -2972,6 +3012,7 @@ class _SettingsScreenState extends State<SettingsScreen>
     try {
       final db = await DatabaseService.initialize();
       await db.updateBusinessSettings(updated);
+      PosLocalization.setActiveSettings(updated);
       widget.onSettingsUpdated(updated);
     } catch (e, st) {
       AppLogger.warning(
@@ -3098,6 +3139,18 @@ class _SettingsScreenState extends State<SettingsScreen>
                 setState(() => _enableCounterTokenQueue = val);
                 _applyPosToggle(
                     (s) => s.copyWith(enableCounterTokenQueue: val));
+              },
+            ),
+            _posToggleRow(
+              isDark: isDark,
+              icon: Icons.card_giftcard_rounded,
+              title: 'Enable Product Bonus System (Free Qty)',
+              subtitle:
+                  'Enables per-product free bonus schemes and manual bonus quantity overrides in POS.',
+              value: _enableBonusSystem,
+              onChanged: (val) {
+                setState(() => _enableBonusSystem = val);
+                _applyPosToggle((s) => s.copyWith(enableBonusSystem: val));
               },
             ),
             _posToggleRow(

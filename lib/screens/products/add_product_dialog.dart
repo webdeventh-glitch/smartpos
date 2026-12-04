@@ -36,6 +36,7 @@ class _AddProductDialogState extends State<AddProductDialog> {
   late TextEditingController _alertController;
   late TextEditingController _batchController;
   late TextEditingController _expiryController;
+  late TextEditingController _bonusMinController;
   late TextEditingController _bonusController;
   late TextEditingController _packSizeController;
 
@@ -85,8 +86,18 @@ class _AddProductDialogState extends State<AddProductDialog> {
         text: p != null ? p.alertQuantity.toInt().toString() : '5');
     _batchController = TextEditingController(text: p?.batchNumber ?? '');
     _expiryController = TextEditingController(text: p?.expiryDate ?? '');
+    _bonusMinController = TextEditingController(
+        text: p != null
+            ? (p.bonusMinQty.truncateToDouble() == p.bonusMinQty
+                ? p.bonusMinQty.toInt().toString()
+                : p.bonusMinQty.toString())
+            : '1');
     _bonusController = TextEditingController(
-        text: p?.bonusQty != null ? p!.bonusQty.toString() : '0');
+        text: p != null
+            ? (p.bonusQty.truncateToDouble() == p.bonusQty
+                ? p.bonusQty.toInt().toString()
+                : p.bonusQty.toString())
+            : '0');
     _packSizeController = TextEditingController(
         text: p?.packSize != null ? p!.packSize.toString() : '1');
     if (p != null) {
@@ -308,6 +319,11 @@ class _AddProductDialogState extends State<AddProductDialog> {
         expiryDate: (_isExpirable && _expiryController.text.trim().isNotEmpty)
             ? _expiryController.text.trim()
             : null,
+        bonusMinQty: () {
+          final parsed =
+              double.tryParse(_bonusMinController.text.trim()) ?? 1.0;
+          return parsed <= 0 ? 1.0 : parsed;
+        }(),
         bonusQty: double.tryParse(_bonusController.text.trim()) ?? 0.0,
         packSize: _secondaryUnits.isNotEmpty
             ? _secondaryUnits.first.resolveBaseMultiplier(_secondaryUnits)
@@ -438,6 +454,7 @@ class _AddProductDialogState extends State<AddProductDialog> {
     _alertController.dispose();
     _batchController.dispose();
     _expiryController.dispose();
+    _bonusMinController.dispose();
     _bonusController.dispose();
     _packSizeController.dispose();
     super.dispose();
@@ -807,26 +824,46 @@ class _AddProductDialogState extends State<AddProductDialog> {
                                   ),
                                 ),
                               ],
-                              if (_settings?.isPharmacy == true) ...[
-                                const SizedBox(width: 12),
-                                SizedBox(
-                                  width: 110,
-                                  child: TextFormField(
-                                    controller: _bonusController,
-                                    keyboardType:
-                                        const TextInputType.numberWithOptions(
-                                            decimal: true),
-                                    inputFormatters:
-                                        InputValidators.decimalFormatters,
-                                    decoration: InputDecoration(
-                                      labelText:
-                                          PosLocalization.tr('Bonus Free'),
-                                      hintText: '0',
-                                      isDense: true,
-                                    ),
+                            ],
+                          ),
+                        ],
+                        if (_settings?.enableBonusSystem == true) ...[
+                          const SizedBox(height: 12),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: TextFormField(
+                                  controller: _bonusMinController,
+                                  keyboardType:
+                                      const TextInputType.numberWithOptions(
+                                          decimal: true),
+                                  inputFormatters:
+                                      InputValidators.decimalFormatters,
+                                  decoration: InputDecoration(
+                                    labelText: PosLocalization.tr(
+                                        'Bonus Min Paid Qty'),
+                                    hintText: '1',
+                                    isDense: true,
                                   ),
                                 ),
-                              ],
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: TextFormField(
+                                  controller: _bonusController,
+                                  keyboardType:
+                                      const TextInputType.numberWithOptions(
+                                          decimal: true),
+                                  inputFormatters:
+                                      InputValidators.decimalFormatters,
+                                  decoration: InputDecoration(
+                                    labelText:
+                                        PosLocalization.tr('Bonus Free Qty'),
+                                    hintText: '0',
+                                    isDense: true,
+                                  ),
+                                ),
+                              ),
                             ],
                           ),
                         ],

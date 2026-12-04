@@ -656,23 +656,25 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     ),
 
                     // 4. Total Sell Return
-                    _smartPosCard(
-                      icon: Icons.swap_horiz_rounded,
-                      iconColor: const Color(0xFFDC2626),
-                      iconBg: const Color(0xFFFEE2E2),
-                      title: PosLocalization.tr('Total Sell Return',
-                          settings: widget.settings),
-                      subtitle: totalSellReturn.abs() >= 1000
-                          ? CurrencyFormatter.inActiveWords(totalSellReturn,
-                              settings: widget.settings)
-                          : null,
-                      value: CurrencyFormatter.exact(totalSellReturn,
-                          currency: '$currency '),
-                      showInfo: true,
-                      tooltip: 'Total customer product sales returns',
-                      onTap: () =>
-                          widget.onNavigateToRoute(AppRoute.salesReturn),
-                    ),
+                    if (widget.settings
+                        .isModuleEnabled(BusinessSettings.moduleReturns))
+                      _smartPosCard(
+                        icon: Icons.swap_horiz_rounded,
+                        iconColor: const Color(0xFFDC2626),
+                        iconBg: const Color(0xFFFEE2E2),
+                        title: PosLocalization.tr('Total Sell Return',
+                            settings: widget.settings),
+                        subtitle: totalSellReturn.abs() >= 1000
+                            ? CurrencyFormatter.inActiveWords(totalSellReturn,
+                                settings: widget.settings)
+                            : null,
+                        value: CurrencyFormatter.exact(totalSellReturn,
+                            currency: '$currency '),
+                        showInfo: true,
+                        tooltip: 'Total customer product sales returns',
+                        onTap: () =>
+                            widget.onNavigateToRoute(AppRoute.salesReturn),
+                      ),
 
                     // 5. Total purchase
                     _smartPosCard(
@@ -709,39 +711,48 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     ),
 
                     // 7. Total Purchase Return
-                    _smartPosCard(
-                      icon: Icons.assignment_return_outlined,
-                      iconColor: const Color(0xFFDC2626),
-                      iconBg: const Color(0xFFFEE2E2),
-                      title: PosLocalization.tr('Total Purchase Return',
-                          settings: widget.settings),
-                      subtitle: totalPurchaseReturn.abs() >= 1000
-                          ? CurrencyFormatter.inActiveWords(totalPurchaseReturn,
-                              settings: widget.settings)
-                          : null,
-                      value: CurrencyFormatter.exact(totalPurchaseReturn,
-                          currency: '$currency '),
-                      showInfo: true,
-                      tooltip: 'Total supplier purchase returns',
-                      onTap: () =>
-                          widget.onNavigateToRoute(AppRoute.purchaseReturn),
-                    ),
+                    if (widget.settings
+                        .isModuleEnabled(BusinessSettings.moduleReturns))
+                      _smartPosCard(
+                        icon: Icons.assignment_return_outlined,
+                        iconColor: const Color(0xFFDC2626),
+                        iconBg: const Color(0xFFFEE2E2),
+                        title: PosLocalization.tr('Total Purchase Return',
+                            settings: widget.settings),
+                        subtitle: totalPurchaseReturn.abs() >= 1000
+                            ? CurrencyFormatter.inActiveWords(
+                                totalPurchaseReturn,
+                                settings: widget.settings)
+                            : null,
+                        value: CurrencyFormatter.exact(totalPurchaseReturn,
+                            currency: '$currency '),
+                        showInfo: true,
+                        tooltip: 'Total supplier purchase returns',
+                        onTap: () =>
+                            widget.onNavigateToRoute(AppRoute.purchaseReturn),
+                      ),
 
                     // 8. Expense
-                    _smartPosCard(
-                      icon: Icons.money_outlined,
-                      iconColor: const Color(0xFFDC2626),
-                      iconBg: const Color(0xFFFEE2E2),
-                      title: PosLocalization.tr('Expense',
-                          settings: widget.settings),
-                      subtitle: totalExpenses.abs() >= 1000
-                          ? CurrencyFormatter.inActiveWords(totalExpenses,
-                              settings: widget.settings)
-                          : null,
-                      value: CurrencyFormatter.exact(totalExpenses,
-                          currency: '$currency '),
-                      onTap: () => widget.onNavigateToRoute(AppRoute.expenses),
-                    ),
+                    if (RoutePermissions.canAccess(
+                      AuthService.currentUser,
+                      AppRoute.expenses,
+                      settings: widget.settings,
+                    ))
+                      _smartPosCard(
+                        icon: Icons.money_outlined,
+                        iconColor: const Color(0xFFDC2626),
+                        iconBg: const Color(0xFFFEE2E2),
+                        title: PosLocalization.tr('Expense',
+                            settings: widget.settings),
+                        subtitle: totalExpenses.abs() >= 1000
+                            ? CurrencyFormatter.inActiveWords(totalExpenses,
+                                settings: widget.settings)
+                            : null,
+                        value: CurrencyFormatter.exact(totalExpenses,
+                            currency: '$currency '),
+                        onTap: () =>
+                            widget.onNavigateToRoute(AppRoute.expenses),
+                      ),
                   ],
                 );
               },
@@ -790,13 +801,18 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   shortcut: 'F2',
                   onTap: _openRegisterDialog,
                 ),
-                _actionPill(
-                  icon: Icons.fact_check_outlined,
-                  label: PosLocalization.tr('Stock Audit',
-                      settings: widget.settings),
-                  onTap: () =>
-                      widget.onNavigateToRoute(AppRoute.inventoryAudit),
-                ),
+                if (RoutePermissions.canAccess(
+                  AuthService.currentUser,
+                  AppRoute.inventoryAudit,
+                  settings: widget.settings,
+                ))
+                  _actionPill(
+                    icon: Icons.fact_check_outlined,
+                    label: PosLocalization.tr('Stock Audit',
+                        settings: widget.settings),
+                    onTap: () =>
+                        widget.onNavigateToRoute(AppRoute.inventoryAudit),
+                  ),
                 if (RoutePermissions.canAccess(
                   AuthService.currentUser,
                   AppRoute.reports,
@@ -808,26 +824,39 @@ class _DashboardScreenState extends State<DashboardScreen> {
                         settings: widget.settings),
                     onTap: () => widget.onNavigateToRoute(AppRoute.reports),
                   ),
-                _actionPill(
-                  icon: Icons.assignment_turned_in_outlined,
-                  label: PosLocalization.tr('Sales Orders',
-                      settings: widget.settings),
-                  onTap: () => widget.onNavigateToRoute(AppRoute.salesOrders),
-                ),
-                _actionPill(
-                  icon: Icons.local_shipping_outlined,
-                  label: PosLocalization.tr('Purchase Orders',
-                      settings: widget.settings),
-                  onTap: () =>
-                      widget.onNavigateToRoute(AppRoute.purchaseOrders),
-                ),
+                if (RoutePermissions.canAccess(
+                  AuthService.currentUser,
+                  AppRoute.salesOrders,
+                  settings: widget.settings,
+                ))
+                  _actionPill(
+                    icon: Icons.assignment_turned_in_outlined,
+                    label: PosLocalization.tr('Sales Orders',
+                        settings: widget.settings),
+                    onTap: () => widget.onNavigateToRoute(AppRoute.salesOrders),
+                  ),
+                if (RoutePermissions.canAccess(
+                  AuthService.currentUser,
+                  AppRoute.purchaseOrders,
+                  settings: widget.settings,
+                ))
+                  _actionPill(
+                    icon: Icons.local_shipping_outlined,
+                    label: PosLocalization.tr('Purchase Orders',
+                        settings: widget.settings),
+                    onTap: () =>
+                        widget.onNavigateToRoute(AppRoute.purchaseOrders),
+                  ),
               ],
             ),
             const SizedBox(height: 20),
 
             // Step 6.1 & 6.2: Pending Sales & Purchase Orders Dashboard Widget
-            _buildPendingOrdersWidget(currency),
-            const SizedBox(height: 24),
+            if (widget.settings
+                .isModuleEnabled(BusinessSettings.moduleWholesaleTools)) ...[
+              _buildPendingOrdersWidget(currency),
+              const SizedBox(height: 24),
+            ],
 
             // ================= 5. ANALYTICS & CHARTS SECTION =================
             LayoutBuilder(

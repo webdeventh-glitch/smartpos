@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'models/models.dart';
 import 'repositories/base_repository.dart';
 import 'services/app_logger.dart';
+import 'services/backup_update_service.dart';
 import 'services/database_service.dart';
 import 'services/localization_service.dart';
 import 'services/pdf_export_service.dart';
@@ -296,9 +297,38 @@ class _DatabaseInitializerState extends State<_DatabaseInitializer> {
     }
 
     await QulopService.checkCurrentQulop(settings);
+    final activeLicense = QulopService.qulopNotifier.value;
+    if (activeLicense != null && activeLicense.isValid) {
+      if ((activeLicense.isSecondaryLicense ||
+              settings.isLanSecondaryTerminal) &&
+          settings.isConfigured &&
+          settings.serverHost.trim().isNotEmpty &&
+          !Platform.environment.containsKey('FLUTTER_TEST')) {
+        await LanRealtimeService.instance
+            .fetchPrimaryLicenseEntitlements(settings: settings);
+      }
+      settings = QulopService.applyLicenseToSettings(settings, activeLicense);
+      PosLocalization.setActiveSettings(settings);
+      if (!Platform.environment.containsKey('FLUTTER_TEST')) {
+        unawaited(() async {
+          try {
+            final feedUrl =
+                await BackupUpdateService.instance.loadUpdateFeedUrl();
+            if (feedUrl.isNotEmpty) {
+              await BackupUpdateService.instance.checkOnlineUpdate(
+                settings: settings,
+                feedUrlOverride: feedUrl,
+              );
+            }
+          } catch (_) {}
+        }());
+      }
+    }
     await CloudSyncService.initialize(settings);
     try {
-      if (settings.isPrimaryServer && !LocalApiService.instance.isRunning) {
+      if (settings.isPrimaryServer &&
+          settings.isModuleEnabled(BusinessSettings.moduleLanMultiPc) &&
+          !LocalApiService.instance.isRunning) {
         if (settings.syncApiKey.trim().isEmpty) {
           settings = settings.copyWith(
             syncApiKey: LocalApiService.generateSecureApiKey(),
@@ -484,7 +514,7 @@ class _DatabaseInitializerState extends State<_DatabaseInitializer> {
           );
         }
 
-        // Qulop SaaS Engine Gate (Enforces 30-day Trial & Paid Subscription)
+        // Qulop SaaS Engine Gate (Enforces 30-day Trial, Paid Subscription, & Primary-to-Secondary Lock)
         return ValueListenableBuilder<QulopStatus?>(
           valueListenable: QulopService.qulopNotifier,
           builder: (context, qulopStatus, _) {
@@ -499,30 +529,166 @@ class _DatabaseInitializerState extends State<_DatabaseInitializer> {
               );
             }
 
-            // Executive Authentication Session Gate
-            return ValueListenableBuilder<User?>(
-              valueListenable: AuthService.currentUserNotifier,
-              builder: (context, currentUser, _) {
-                if (currentUser == null) {
-                  return LoginScreen(
-                    settings: settings,
-                    onLoginSuccess: () {
-                      // AuthService updates currentUserNotifier automatically
-                    },
-                  );
-                }
-                if (currentUser.mustChangePassword) {
-                  return ForcePasswordChangeScreen(
-                    user: currentUser,
-                    settings: settings,
-                  );
-                }
-                return MainShell(initialSettings: settings);
-              },
-            );
+            if (qulopStatus != null &&
+                qulopStatus.isValid &&
+                qulopStatus.isSecondaryLicense) {
+              return ValueListenableBuilder<PrimaryServerLicenseState?>(
+                valueListenable: QulopService.primaryAuthorityNotifier,
+                builder: (context, primaryState, _) {
+                  if (primaryState == null || !primaryState.isOperational) {
+                    return _PrimaryServerRequiredScreen(
+                      settings: settings,
+                      primaryState: primaryState,
+                      onRetry: () {
+                        setState(() {
+                          _initFuture = _bootstrap();
+                        });
+                      },
+                      onLicenseSwitched: () {
+                        setState(() {
+                          _initFuture = _bootstrap();
+                        });
+                      },
+                    );
+                  }
+                  return _buildSessionGate(settings);
+                },
+              );
+            }
+
+            return _buildSessionGate(settings);
           },
         );
       },
+    );
+  }
+
+  Widget _buildSessionGate(BusinessSettings settings) {
+    return ValueListenableBuilder<User?>(
+      valueListenable: AuthService.currentUserNotifier,
+      builder: (context, currentUser, _) {
+        if (currentUser == null) {
+          return LoginScreen(
+            settings: settings,
+            onLoginSuccess: () {
+              // AuthService updates currentUserNotifier automatically
+            },
+          );
+        }
+        if (currentUser.mustChangePassword) {
+          return ForcePasswordChangeScreen(
+            user: currentUser,
+            settings: settings,
+          );
+        }
+        return MainShell(initialSettings: settings);
+      },
+    );
+  }
+}
+
+class _PrimaryServerRequiredScreen extends StatelessWidget {
+  final BusinessSettings settings;
+  final PrimaryServerLicenseState? primaryState;
+  final VoidCallback onRetry;
+  final VoidCallback onLicenseSwitched;
+
+  const _PrimaryServerRequiredScreen({
+    required this.settings,
+    required this.primaryState,
+    required this.onRetry,
+    required this.onLicenseSwitched,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final reason = primaryState?.errorMessage ??
+        (primaryState == null
+            ? 'Connecting to Primary POS Server (${settings.serverHost}:${settings.serverPort})...'
+            : (!primaryState!.isReachable
+                ? 'Primary POS Server (${settings.serverHost}:${settings.serverPort}) is offline or unreachable.'
+                : (primaryState!.primaryRevoked || !primaryState!.primaryValid
+                    ? 'Primary Server license is expired or revoked.'
+                    : 'Primary Server license does not allow Secondary LAN terminals.')));
+
+    return Scaffold(
+      backgroundColor: const Color(0xFF0F172A),
+      body: Center(
+        child: Container(
+          constraints: const BoxConstraints(maxWidth: 520),
+          padding: const EdgeInsets.all(32),
+          decoration: BoxDecoration(
+            color: const Color(0xFF1E293B),
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: const Color(0xFF334155)),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.lan_outlined,
+                  color: Color(0xFFF59E0B), size: 54),
+              const SizedBox(height: 16),
+              const Text(
+                'Primary POS Server Required',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 22,
+                  fontWeight: FontWeight.bold,
+                ),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 10),
+              Text(
+                'Secondary terminals cannot operate standalone without an active, licensed Primary POS Server.\n\n$reason',
+                style: const TextStyle(
+                    color: Color(0xFFCBD5E1), fontSize: 13, height: 1.5),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 24),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  ElevatedButton.icon(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFF4F46E5),
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 20, vertical: 12),
+                    ),
+                    onPressed: onRetry,
+                    icon: const Icon(Icons.refresh_rounded, size: 18),
+                    label: const Text('Retry Primary Server'),
+                  ),
+                  const SizedBox(width: 12),
+                  OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: const Color(0xFF94A3B8),
+                      side: const BorderSide(color: Color(0xFF475569)),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 16, vertical: 12),
+                    ),
+                    onPressed: () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => QulopLockoutScreen(
+                            settings: settings,
+                            onLicenseActivated: (_) {
+                              Navigator.of(context).pop();
+                              onLicenseSwitched();
+                            },
+                          ),
+                        ),
+                      );
+                    },
+                    icon: const Icon(Icons.vpn_key_rounded, size: 16),
+                    label: const Text('Change License Key'),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

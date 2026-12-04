@@ -274,21 +274,22 @@ class _ModuleSettingsScreenState extends State<ModuleSettingsScreen> {
                         return;
                       }
 
+                      final prevStatus = QulopService.qulopNotifier.value;
                       QulopService.qulopNotifier.value = verified;
                       QulopService.syncLicenseFeatureGate();
-                      final nextMods = Set<String>.from(_activeModules);
-                      if (verified.isFullFeatured) {
-                        nextMods.addAll(BusinessSettings.commercialFeatureKeys);
-                      } else {
-                        nextMods.addAll(verified.licensedFeatures);
-                      }
-                      final updated = widget.settings.copyWith(
-                        purchaseKey: key,
-                        enabledModules: widget.settings
-                            .enforceSingleBusinessModules(nextMods.join(',')),
+                      final updated = QulopService.applyLicenseToSettings(
+                        widget.settings.copyWith(
+                          purchaseKey: key,
+                          enabledModules: _activeModules.join(','),
+                        ),
+                        verified,
+                        previousStatus: prevStatus,
+                        unlockNewlyLicensedFeatures:
+                            prevStatus == null || !prevStatus.isValid,
                       );
                       final db = await DatabaseService.initialize();
                       await db.updateBusinessSettings(updated);
+                      PosLocalization.setActiveSettings(updated);
                       widget.onSettingsUpdated?.call();
 
                       if (mounted) {
@@ -330,7 +331,10 @@ class _ModuleSettingsScreenState extends State<ModuleSettingsScreen> {
     final defaults = BusinessSettings.defaultModulesForBusinessType(
         widget.settings.businessType);
     setState(() {
-      _activeModules = defaults.map((k) => k.toLowerCase()).toSet();
+      _activeModules = defaults
+          .map((k) => k.toLowerCase())
+          .where(_isLicensedFeature)
+          .toSet();
       _activePresets = {widget.settings.lockedIndustryPreset};
     });
     AppToast.of(context).showSnackBar(
@@ -384,7 +388,7 @@ class _ModuleSettingsScreenState extends State<ModuleSettingsScreen> {
       _activeModules = {
         BusinessSettings.moduleExpenses,
         BusinessSettings.moduleReturns,
-      };
+      }.where(_isLicensedFeature).toSet();
     });
     AppToast.of(context).showSnackBar(
       SnackBar(
@@ -403,7 +407,9 @@ class _ModuleSettingsScreenState extends State<ModuleSettingsScreen> {
           _activeModules.contains(BusinessSettings.moduleFiscalTax);
       final fxModEnabled =
           _activeModules.contains(BusinessSettings.moduleMultiCurrency);
-      final updatedSettings = widget.settings.copyWith(
+      final multiLangEnabled =
+          _activeModules.contains(BusinessSettings.moduleMultiLanguage);
+      var updatedSettings = widget.settings.copyWith(
         enabledModules: _activeModules.join(','),
         industryPresets: _activePresets.join(','),
         enableTax: taxModEnabled ? widget.settings.enableTax : false,
@@ -416,9 +422,17 @@ class _ModuleSettingsScreenState extends State<ModuleSettingsScreen> {
             taxModEnabled ? widget.settings.fiscalComplianceMode : 'none',
         multiCurrencyEnabled:
             fxModEnabled ? widget.settings.multiCurrencyEnabled : false,
+        enableSecondaryLanguage:
+            multiLangEnabled ? widget.settings.enableSecondaryLanguage : false,
       );
+      final lic = QulopService.qulopNotifier.value;
+      if (lic != null && lic.isValid) {
+        updatedSettings =
+            QulopService.applyLicenseToSettings(updatedSettings, lic);
+      }
       final db = await DatabaseService.initialize();
       await db.updateBusinessSettings(updatedSettings);
+      PosLocalization.setActiveSettings(updatedSettings);
       widget.onSettingsUpdated?.call();
 
       if (mounted) {
@@ -486,11 +500,11 @@ class _ModuleSettingsScreenState extends State<ModuleSettingsScreen> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final isLockedByBusiness = widget.settings.isConfigured &&
         !widget.settings.isModuleAllowedForInstalledBusiness(key);
-    if (isLockedByBusiness) return const SizedBox.shrink();
     final isLockedByLicense = !_isLicensedFeature(key);
-    final isLockedOther = isLockedByBusiness || isLockedByLicense;
-    final isEnabled =
-        !isLockedOther && _activeModules.contains(key.toLowerCase());
+    if (isLockedByBusiness || isLockedByLicense) {
+      return const SizedBox.shrink();
+    }
+    final isEnabled = _activeModules.contains(key.toLowerCase());
 
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
@@ -563,27 +577,19 @@ class _ModuleSettingsScreenState extends State<ModuleSettingsScreen> {
                         borderRadius: BorderRadius.circular(4),
                       ),
                       child: Text(
-                        isLockedByBusiness
-                            ? PosLocalization.tr('BUSINESS LOCKED',
+                        isEnabled
+                            ? PosLocalization.tr('ACTIVE',
                                 settings: widget.settings)
-                            : (isLockedByLicense
-                                ? PosLocalization.tr('UPGRADE LICENSE',
-                                    settings: widget.settings)
-                                : (isEnabled
-                                    ? PosLocalization.tr('ACTIVE',
-                                        settings: widget.settings)
-                                    : PosLocalization.tr('DISABLED',
-                                        settings: widget.settings))),
+                            : PosLocalization.tr('DISABLED',
+                                settings: widget.settings),
                         style: TextStyle(
                           fontSize: 10,
                           fontWeight: FontWeight.bold,
-                          color: isLockedOther
-                              ? const Color(0xFFD97706)
-                              : (isEnabled
-                                  ? const Color(0xFF10B981)
-                                  : (isDark
-                                      ? const Color(0xFF94A3B8)
-                                      : const Color(0xFF64748B))),
+                          color: isEnabled
+                              ? const Color(0xFF10B981)
+                              : (isDark
+                                  ? const Color(0xFF94A3B8)
+                                  : const Color(0xFF64748B)),
                         ),
                       ),
                     ),
@@ -615,25 +621,11 @@ class _ModuleSettingsScreenState extends State<ModuleSettingsScreen> {
             ),
           ),
           const SizedBox(width: 12),
-          if (isLockedByLicense && !isLockedByBusiness)
-            TextButton.icon(
-              onPressed: () => _showUpgradeLicenseDialog(featureName: title),
-              icon: const Icon(Icons.lock_open_rounded,
-                  size: 14, color: Color(0xFFD97706)),
-              label: Text(
-                  PosLocalization.tr('Upgrade', settings: widget.settings),
-                  style: const TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.bold,
-                      color: Color(0xFFD97706))),
-            )
-          else
-            Switch(
-              value: isEnabled,
-              activeThumbColor: const Color(0xFF4F46E5),
-              onChanged:
-                  isLockedOther ? null : (val) => _toggleModule(key, val),
-            ),
+          Switch(
+            value: isEnabled,
+            activeThumbColor: const Color(0xFF4F46E5),
+            onChanged: (val) => _toggleModule(key, val),
+          ),
         ],
       ),
     );
@@ -1468,6 +1460,15 @@ class _ModuleSettingsScreenState extends State<ModuleSettingsScreen> {
                   'Support multiple currencies with configurable FX rates on invoices.',
               icon: Icons.currency_exchange_rounded,
               iconColor: const Color(0xFF8B5CF6),
+              isIndustryModule: false,
+            ),
+            _buildModuleCard(
+              key: BusinessSettings.moduleMultiLanguage,
+              title: 'Multi-Language & Bilingual UI',
+              subtitle:
+                  'Switch system languages and display optional secondary language translations.',
+              icon: Icons.translate_rounded,
+              iconColor: const Color(0xFF10B981),
               isIndustryModule: false,
             ),
             _buildModuleCard(

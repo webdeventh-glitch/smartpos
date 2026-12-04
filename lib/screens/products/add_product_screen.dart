@@ -59,6 +59,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
   // Medication / Distribution Specific Controllers
   final _batchCtrl = TextEditingController();
   final _expiryCtrl = TextEditingController();
+  final _bonusMinQtyCtrl = TextEditingController(text: '1');
   final _bonusQtyCtrl = TextEditingController(text: '0');
   final _packSizeCtrl = TextEditingController(text: '1');
   final _rackLocationCtrl = TextEditingController();
@@ -127,6 +128,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
     _imageCtrl.dispose();
     _batchCtrl.dispose();
     _expiryCtrl.dispose();
+    _bonusMinQtyCtrl.dispose();
     _bonusQtyCtrl.dispose();
     _packSizeCtrl.dispose();
     _rackLocationCtrl.dispose();
@@ -229,7 +231,13 @@ class _AddProductScreenState extends State<AddProductScreen> {
           _expiryCtrl.text = p.expiryDate ?? '';
           _isExpirable = p.isExpirable ||
               (p.expiryDate != null && p.expiryDate!.trim().isNotEmpty);
-          _bonusQtyCtrl.text = p.bonusQty.toString();
+          _bonusMinQtyCtrl.text =
+              p.bonusMinQty.truncateToDouble() == p.bonusMinQty
+                  ? p.bonusMinQty.toInt().toString()
+                  : p.bonusMinQty.toString();
+          _bonusQtyCtrl.text = p.bonusQty.truncateToDouble() == p.bonusQty
+              ? p.bonusQty.toInt().toString()
+              : p.bonusQty.toString();
           _packSizeCtrl.text = p.packSize.toString();
           if (p.secondaryUnits.isNotEmpty) {
             _secondaryUnits = List<ProductSecondaryUnit>.from(p.secondaryUnits);
@@ -1635,6 +1643,9 @@ class _AddProductScreenState extends State<AddProductScreen> {
       final expVal = (_isExpirable && _expiryCtrl.text.trim().isNotEmpty)
           ? _expiryCtrl.text.trim()
           : null;
+      final parsedBonusMin =
+          double.tryParse(_bonusMinQtyCtrl.text.trim()) ?? 1.0;
+      final bonusMinVal = parsedBonusMin <= 0 ? 1.0 : parsedBonusMin;
       final bonusVal = double.tryParse(_bonusQtyCtrl.text.trim()) ?? 0.0;
       final packVal = double.tryParse(_packSizeCtrl.text.trim()) ?? 1.0;
 
@@ -1666,6 +1677,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
         warranty: _selectedWarranty?.name,
         batchNumber: batchVal,
         expiryDate: expVal,
+        bonusMinQty: bonusMinVal,
         bonusQty: bonusVal,
         packSize: _secondaryUnits.isNotEmpty
             ? _secondaryUnits.first.resolveBaseMultiplier(_secondaryUnits)
@@ -1723,6 +1735,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
           warranty: _selectedWarranty?.name,
           batchNumber: batchVal,
           expiryDate: expVal,
+          bonusMinQty: bonusMinVal,
           bonusQty: bonusVal,
           packSize: _secondaryUnits.isNotEmpty
               ? _secondaryUnits.first.resolveBaseMultiplier(_secondaryUnits)
@@ -2788,36 +2801,6 @@ class _AddProductScreenState extends State<AddProductScreen> {
                                         const SizedBox(width: 16),
                                       ],
 
-                                      // Bonus Quantity
-                                      Expanded(
-                                        flex: 3,
-                                        child: Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          children: [
-                                            _buildFieldLabel(
-                                                'Bonus Scheme / Free Qty',
-                                                hasInfo: true,
-                                                info:
-                                                    'Free units given per deal'),
-                                            TextFormField(
-                                              controller: _bonusQtyCtrl,
-                                              keyboardType: const TextInputType
-                                                  .numberWithOptions(
-                                                  decimal: true),
-                                              inputFormatters: InputValidators
-                                                  .decimalFormatters,
-                                              decoration: _inputDecor('0'),
-                                              validator: (val) =>
-                                                  InputValidators
-                                                      .nonNegativeDecimal(val,
-                                                          label: 'Bonus Qty'),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                      const SizedBox(width: 16),
-
                                       // Pack Size
                                       Expanded(
                                         flex: 3,
@@ -2909,33 +2892,6 @@ class _AddProductScreenState extends State<AddProductScreen> {
                                               crossAxisAlignment:
                                                   CrossAxisAlignment.start,
                                               children: [
-                                                _buildFieldLabel('Bonus Qty'),
-                                                TextFormField(
-                                                    controller: _bonusQtyCtrl,
-                                                    keyboardType:
-                                                        const TextInputType
-                                                            .numberWithOptions(
-                                                            decimal: true),
-                                                    inputFormatters:
-                                                        InputValidators
-                                                            .decimalFormatters,
-                                                    decoration:
-                                                        _inputDecor('0'),
-                                                    validator: (val) =>
-                                                        InputValidators
-                                                            .nonNegativeDecimal(
-                                                                val,
-                                                                label:
-                                                                    'Bonus Qty')),
-                                              ],
-                                            ),
-                                          ),
-                                          const SizedBox(width: 12),
-                                          Expanded(
-                                            child: Column(
-                                              crossAxisAlignment:
-                                                  CrossAxisAlignment.start,
-                                              children: [
                                                 _buildFieldLabel('Pack Size'),
                                                 TextFormField(
                                                     controller: _packSizeCtrl,
@@ -2986,6 +2942,101 @@ class _AddProductScreenState extends State<AddProductScreen> {
                                   );
                                 }
                               }),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 24),
+                      ],
+
+                      if (widget.settings.enableBonusSystem) ...[
+                        Container(
+                          padding: const EdgeInsets.all(16),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFF0FDF4),
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(color: const Color(0xFFBBF7D0)),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Row(
+                                children: [
+                                  Icon(Icons.card_giftcard_rounded,
+                                      size: 18, color: Color(0xFF16A34A)),
+                                  SizedBox(width: 8),
+                                  Expanded(
+                                    child: Text(
+                                      'Product Bonus System (Free Qty Offer)',
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 13,
+                                        color: Color(0xFF166534),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 12),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        _buildFieldLabel(
+                                          'Every Paid Qty (Min)',
+                                          hasInfo: true,
+                                          info:
+                                              'Customer must buy at least this paid quantity per bonus step (e.g. Buy 10)',
+                                        ),
+                                        TextFormField(
+                                          controller: _bonusMinQtyCtrl,
+                                          keyboardType: const TextInputType
+                                              .numberWithOptions(decimal: true),
+                                          inputFormatters:
+                                              InputValidators.decimalFormatters,
+                                          decoration: _inputDecor('1'),
+                                          validator: (val) {
+                                            final parsed = double.tryParse(
+                                                (val ?? '').trim());
+                                            if (parsed == null || parsed <= 0) {
+                                              return 'Enter Every Paid Qty > 0';
+                                            }
+                                            return null;
+                                          },
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  const SizedBox(width: 16),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        _buildFieldLabel(
+                                          'Free Bonus Qty',
+                                          hasInfo: true,
+                                          info:
+                                              'Free units added automatically for each step (set 0 for no bonus)',
+                                        ),
+                                        TextFormField(
+                                          controller: _bonusQtyCtrl,
+                                          keyboardType: const TextInputType
+                                              .numberWithOptions(decimal: true),
+                                          inputFormatters:
+                                              InputValidators.decimalFormatters,
+                                          decoration: _inputDecor('0'),
+                                          validator: (val) => InputValidators
+                                              .nonNegativeDecimal(val,
+                                                  label: 'Bonus Qty'),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ],
                           ),
                         ),

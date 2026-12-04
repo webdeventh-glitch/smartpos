@@ -24,6 +24,7 @@ class Product {
   final List<ProductVariation>? variations;
   final String? batchNumber;
   final String? expiryDate; // e.g. "04-2028" or "2028-04"
+  final double bonusMinQty; // Paid quantity threshold per bonus step
   final double bonusQty; // Medication/Distributor Bonus free quantity
   final double packSize; // Units per pack/box
   final int? taxRateId;
@@ -64,6 +65,7 @@ class Product {
     this.variations,
     this.batchNumber,
     this.expiryDate,
+    this.bonusMinQty = 1.0,
     this.bonusQty = 0.0,
     this.packSize = 1.0,
     this.taxRateId,
@@ -120,6 +122,7 @@ class Product {
         'warranty': warranty ?? '',
         'batch_number': batchNumber ?? '',
         'expiry_date': expiryDate ?? '',
+        'bonus_min_qty': bonusMinQty,
         'bonus_qty': bonusQty,
         'pack_size': packSize,
         'tax_rate_id': taxRateId,
@@ -161,6 +164,9 @@ class Product {
         variations: variations,
         batchNumber: map['batch_number'] as String?,
         expiryDate: map['expiry_date'] as String?,
+        bonusMinQty: ((map['bonus_min_qty'] as num?)?.toDouble() ?? 1.0) <= 0
+            ? 1.0
+            : ((map['bonus_min_qty'] as num?)?.toDouble() ?? 1.0),
         bonusQty: (map['bonus_qty'] as num?)?.toDouble() ?? 0.0,
         packSize: (map['pack_size'] as num?)?.toDouble() ?? 1.0,
         taxRateId: map['tax_rate_id'] as int?,
@@ -201,6 +207,7 @@ class Product {
     List<ProductVariation>? variations,
     String? batchNumber,
     String? expiryDate,
+    double? bonusMinQty,
     double? bonusQty,
     double? packSize,
     int? taxRateId,
@@ -238,6 +245,7 @@ class Product {
         variations: variations ?? this.variations,
         batchNumber: batchNumber ?? this.batchNumber,
         expiryDate: expiryDate ?? this.expiryDate,
+        bonusMinQty: bonusMinQty ?? this.bonusMinQty,
         bonusQty: bonusQty ?? this.bonusQty,
         packSize: packSize ?? this.packSize,
         taxRateId: taxRateId ?? this.taxRateId,
@@ -253,4 +261,14 @@ class Product {
         description: description ?? this.description,
         subCategory: subCategory ?? this.subCategory,
       );
+
+  /// Calculates automatic free bonus quantity for a given [paidQty] based on
+  /// the product's per-step bonus rule (`bonusQty` free per `bonusMinQty` paid).
+  double calculateAutoBonus(double paidQty) {
+    if (bonusQty <= 0 || paidQty <= 0) return 0.0;
+    final step = bonusMinQty <= 0 ? 1.0 : bonusMinQty;
+    final bundles = (paidQty + 1e-9) ~/ step;
+    if (bundles <= 0) return 0.0;
+    return bundles * bonusQty;
+  }
 }

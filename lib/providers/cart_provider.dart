@@ -23,6 +23,7 @@ class CartState {
   final TaxGroup? selectedTaxGroup;
   final TaxRate? selectedTaxRate;
   final Map<String, double> taxBreakdown;
+  final bool enableBonusSystem;
   final int undoDepth;
   final int redoDepth;
 
@@ -41,6 +42,7 @@ class CartState {
     this.selectedTaxGroup,
     this.selectedTaxRate,
     this.taxBreakdown = const {},
+    this.enableBonusSystem = true,
     this.undoDepth = 0,
     this.redoDepth = 0,
   });
@@ -106,6 +108,7 @@ class CartState {
         selectedTaxGroup: selectedTaxGroup,
         selectedTaxRate: selectedTaxRate,
         taxBreakdown: Map<String, double>.unmodifiable(taxBreakdown),
+        enableBonusSystem: enableBonusSystem,
         undoDepth: undoLen,
         redoDepth: redoLen,
       );
@@ -129,6 +132,7 @@ class CartState {
     TaxRate? selectedTaxRate,
     bool clearTaxRate = false,
     Map<String, double>? taxBreakdown,
+    bool? enableBonusSystem,
     int? undoDepth,
     int? redoDepth,
   }) {
@@ -156,6 +160,7 @@ class CartState {
       selectedTaxRate:
           clearTaxRate ? null : (selectedTaxRate ?? this.selectedTaxRate),
       taxBreakdown: taxBreakdown ?? this.taxBreakdown,
+      enableBonusSystem: enableBonusSystem ?? this.enableBonusSystem,
       undoDepth: undoDepth ?? this.undoDepth,
       redoDepth: redoDepth ?? this.redoDepth,
     );
@@ -333,6 +338,34 @@ class CartNotifier extends Notifier<CartState> {
     return true;
   }
 
+  void _syncAutoBonus(CartItem item, {bool? bonusEnabled}) {
+    final enabled = bonusEnabled ?? state.enableBonusSystem;
+    if (!enabled) {
+      item.bonusQuantity = 0.0;
+      item.manualBonusOverride = false;
+      return;
+    }
+    if (item.manualBonusOverride) return;
+    if (item.quantity <= 0) {
+      item.bonusQuantity = 0.0;
+    } else {
+      item.bonusQuantity = item.product.calculateAutoBonus(item.quantity);
+    }
+  }
+
+  /// Enables or disables the global bonus system on the active cart.
+  void setBonusSystemEnabled(bool enabled) {
+    if (state.enableBonusSystem == enabled) return;
+    final updated = state.items.map((e) => e.clone()).toList();
+    for (final item in updated) {
+      _syncAutoBonus(item, bonusEnabled: enabled);
+    }
+    _commit(state.copyWith(
+      items: updated,
+      enableBonusSystem: enabled,
+    ));
+  }
+
   void addProduct(
     Product product, {
     double quantity = 1.0,
@@ -378,8 +411,10 @@ class CartNotifier extends Notifier<CartState> {
           (item.unitMultiplier - effectiveMult).abs() < 0.0001 &&
           (!mergeByUnitPrice || item.unitPrice == tieredPrice),
     );
+
     if (idx >= 0) {
       updated[idx].quantity += quantity;
+      _syncAutoBonus(updated[idx]);
     } else {
       final lineProduct =
           (variation != null && variation.subSku.trim().isNotEmpty)
@@ -397,6 +432,9 @@ class CartNotifier extends Notifier<CartState> {
           unitPrice: tieredPrice,
           batchNumber: targetBatch,
           expiryDate: targetExpiry,
+          bonusQuantity: state.enableBonusSystem && quantity > 0
+              ? lineProduct.calculateAutoBonus(quantity)
+              : 0.0,
           selectedUnitName: targetUnitName,
           unitMultiplier: effectiveMult,
           packDiscount:
@@ -473,6 +511,7 @@ class CartNotifier extends Notifier<CartState> {
       item.quantity =
           (allowFrac && cur < 1 && cur >= 0.25) ? cur + 0.25 : cur + 1.0;
     }
+    _syncAutoBonus(item);
     _commit(state.copyWith(items: updated));
   }
 
@@ -482,6 +521,7 @@ class CartNotifier extends Notifier<CartState> {
     final item = updated[index];
     final cur = item.quantity;
     final allowFrac = _supportsFractionalStep(item);
+    var removed = false;
     if (cur < 0) {
       // For return lines (qty < 0), '-' reduces return magnitude (-2 -> -1 -> remove at 0)
       final absCur = cur.abs();
@@ -491,6 +531,7 @@ class CartNotifier extends Notifier<CartState> {
         item.quantity = -(absCur - 0.25);
       } else {
         updated.removeAt(index);
+        removed = true;
       }
     } else if (cur > 1) {
       item.quantity = cur - 1.0;
@@ -498,6 +539,10 @@ class CartNotifier extends Notifier<CartState> {
       item.quantity = cur - 0.25;
     } else {
       updated.removeAt(index);
+      removed = true;
+    }
+    if (!removed) {
+      _syncAutoBonus(item);
     }
     _commit(state.copyWith(items: updated));
   }
@@ -509,6 +554,7 @@ class CartNotifier extends Notifier<CartState> {
       updated.removeAt(index);
     } else {
       updated[index].quantity = quantity;
+      _syncAutoBonus(updated[index]);
     }
     _commit(state.copyWith(items: updated));
   }
@@ -522,6 +568,7 @@ class CartNotifier extends Notifier<CartState> {
     } else {
       item.quantity = item.quantity.abs();
     }
+    _syncAutoBonus(item);
     _commit(state.copyWith(items: updated));
   }
 
@@ -533,12 +580,22 @@ class CartNotifier extends Notifier<CartState> {
     String? discountType,
     double? discountValue,
     double? bonusQuantity,
+    bool? manualBonusOverride,
   }) {
     if (index < 0 || index >= state.items.length) return;
     final updated = state.items.map((e) => e.clone()).toList();
     updated[index].unitPrice = unitPrice < 0 ? 0.0 : unitPrice;
     if (bonusQuantity != null) {
-      updated[index].bonusQuantity = bonusQuantity < 0 ? 0.0 : bonusQuantity;
+      if (!state.enableBonusSystem) {
+        updated[index].bonusQuantity = 0.0;
+        updated[index].manualBonusOverride = false;
+      } else {
+        updated[index].bonusQuantity = bonusQuantity < 0 ? 0.0 : bonusQuantity;
+        updated[index].manualBonusOverride = manualBonusOverride ?? true;
+      }
+    } else if (manualBonusOverride == false) {
+      updated[index].manualBonusOverride = false;
+      _syncAutoBonus(updated[index]);
     }
     if (discountType != null && discountValue != null) {
       updated[index].setItemDiscount(discountType, discountValue);
@@ -775,6 +832,7 @@ class CartNotifier extends Notifier<CartState> {
         activeCustomerGroup: activeCustomerGroup,
         selectedTaxGroup: selectedTaxGroup,
         taxBreakdown: Map<String, double>.unmodifiable(taxBreakdown),
+        enableBonusSystem: state.enableBonusSystem,
       ),
       recomputeTax: selectedTaxGroup != null,
     );
@@ -785,6 +843,7 @@ class CartNotifier extends Notifier<CartState> {
       isWholesaleMode: state.isWholesaleMode,
       wholesaleDiscountPercent: state.wholesaleDiscountPercent,
       isTaxInclusive: state.isTaxInclusive,
+      enableBonusSystem: state.enableBonusSystem,
     );
     if (resetHistory) {
       _undoStack.clear();

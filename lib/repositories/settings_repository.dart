@@ -113,10 +113,42 @@ class SettingsRepository extends BaseRepository {
       );
     }
     final current = await getBusinessSettings();
+    QulopStatus? previousStatus;
+    if (current.purchaseKey.trim().isNotEmpty) {
+      previousStatus = await QulopService.verifyQulopKey(
+        current.purchaseKey,
+        ignoreHardwareCheck: true,
+      );
+    }
+    final enforced = QulopService.applyLicenseToSettings(
+      current.copyWith(
+        purchaseKey: cleanKey,
+        hardwareId:
+            cleanHwId.startsWith('HWID-') ? cleanHwId : current.hardwareId,
+        isConfigured: true,
+      ),
+      verification,
+      previousStatus: previousStatus,
+      unlockNewlyLicensedFeatures:
+          previousStatus == null || !previousStatus.isValid,
+    );
     final targetId = current.id != 0 ? current.id : 1;
     final updates = <String, dynamic>{
       'purchase_key': cleanKey,
       'is_configured': 1,
+      'enabled_modules': enforced.enabledModules,
+      'multi_currency_enabled': enforced.multiCurrencyEnabled ? 1 : 0,
+      'enable_tax': enforced.enableTax ? 1 : 0,
+      'default_tax_rate': enforced.defaultTaxRate,
+      'show_tax_breakdown_on_receipt':
+          enforced.showTaxBreakdownOnReceipt ? 1 : 0,
+      'tax_inclusive_pricing': enforced.taxInclusivePricing ? 1 : 0,
+      'fiscal_compliance_mode': enforced.fiscalComplianceMode,
+      'deployment_mode': enforced.deploymentMode,
+      'sync_mode': enforced.syncMode,
+      'primary_language': enforced.primaryLanguage,
+      'total_in_words_language': enforced.totalInWordsLanguage,
+      'enable_secondary_language': enforced.enableSecondaryLanguage ? 1 : 0,
       if (cleanHwId.startsWith('HWID-')) 'hardware_id': cleanHwId,
     };
     final count = await db.update(
@@ -126,15 +158,7 @@ class SettingsRepository extends BaseRepository {
       whereArgs: [targetId],
     );
     if (count == 0) {
-      final map = current
-          .copyWith(
-            id: targetId,
-            purchaseKey: purchaseKey.trim(),
-            hardwareId:
-                cleanHwId.startsWith('HWID-') ? cleanHwId : current.hardwareId,
-            isConfigured: true,
-          )
-          .toMap();
+      final map = enforced.copyWith(id: targetId).toMap();
       map['id'] = targetId;
       await db.insert(
         'business_settings',

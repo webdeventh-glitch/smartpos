@@ -7,6 +7,7 @@ import '../repositories/base_repository.dart';
 import 'app_logger.dart';
 import 'database_service.dart';
 import 'lan_realtime_service.dart';
+import 'qulop_service.dart';
 
 /// Lightweight embedded REST + WebSocket API service inside Smart POS Desktop.
 /// Enables Secondary LAN Counters (Salesman Counters -> Main Payment Counter)
@@ -19,6 +20,7 @@ class LocalApiService {
 
   HttpServer? _server;
   final Set<WebSocket> _wsClients = <WebSocket>{};
+  final Map<String, Set<String>> _lanLicensePeers = <String, Set<String>>{};
   int _port = 8080;
   bool _isRunning = false;
   DateTime? _startedAt;
@@ -393,6 +395,113 @@ class LocalApiService {
             'LocalApiService', 'Unauthorized API call to $normalizedPath');
         await _sendJson(response, HttpStatus.unauthorized,
             {'success': false, 'error': 'Unauthorized'});
+        return;
+      }
+
+      // Route: GET/POST /license/entitlements (Primary Server license authority & LAN duplicate check)
+      if ((method == 'GET' || method == 'POST') &&
+          normalizedPath == '/license/entitlements') {
+        Map<String, dynamic> reqBody = const {};
+        if (method == 'POST') {
+          final parsed = await _readJsonBody(request, response);
+          if (parsed == null) return;
+          reqBody = parsed;
+        }
+        final clientHwId =
+            (reqBody['hardware_id'] ?? '').toString().trim().toUpperCase();
+        final clientKeyHash =
+            (reqBody['license_key_hash'] ?? '').toString().trim().toLowerCase();
+        final callerParent = (reqBody['parent_license_number'] ?? '')
+            .toString()
+            .trim()
+            .toUpperCase();
+
+        final primaryLic = QulopService.qulopNotifier.value ??
+            await QulopService.checkCurrentQulop(settings);
+        final primaryHwId =
+            (await QulopService.getHardwareId()).trim().toUpperCase();
+        final primaryKeyHash =
+            QulopService.computeKeyHash(settings.purchaseKey);
+
+        // 1. Detect duplicate key usage across multiple machines on the LAN
+        if (clientKeyHash.isNotEmpty && clientHwId.isNotEmpty) {
+          if (primaryKeyHash.isNotEmpty &&
+              clientKeyHash == primaryKeyHash &&
+              clientHwId != primaryHwId) {
+            await QulopService.recordRemoteLockout(
+              licenseKey: settings.purchaseKey,
+              licenseNumber: primaryLic.licenseNumber,
+              reason:
+                  'Duplicate license detected on LAN ($clientHwId). Software locked on all computers using this license.',
+              lockType: 'duplicate',
+            );
+            await _sendJson(response, HttpStatus.conflict, {
+              'success': false,
+              'duplicate_detected': true,
+              'lock_software': true,
+              'error':
+                  'Duplicate license detected on LAN! Same key is running on multiple computers.',
+            });
+            return;
+          }
+          final peers =
+              _lanLicensePeers.putIfAbsent(clientKeyHash, () => <String>{});
+          peers.add(clientHwId);
+          if (peers.length > 1) {
+            await _sendJson(response, HttpStatus.conflict, {
+              'success': false,
+              'duplicate_detected': true,
+              'lock_software': true,
+              'error':
+                  'Duplicate Secondary license detected on LAN across ${peers.length} terminals.',
+            });
+            return;
+          }
+        }
+
+        // 2. Enforce Primary parent license pairing if specified
+        final primaryLicenseNo = primaryLic.licenseNumber.trim().toUpperCase();
+        if (callerParent.isNotEmpty &&
+            primaryLicenseNo.isNotEmpty &&
+            callerParent != primaryLicenseNo) {
+          await _sendJson(response, HttpStatus.forbidden, {
+            'success': false,
+            'primary_mismatch': true,
+            'error':
+                'This Secondary terminal belongs to Primary License $callerParent (connected server is $primaryLicenseNo).',
+          });
+          return;
+        }
+
+        final allowLan =
+            settings.isModuleEnabled(BusinessSettings.moduleLanMultiPc);
+        final activeCommercial = BusinessSettings.commercialFeatureKeys
+            .where((k) =>
+                settings.isModuleEnabled(k) && primaryLic.isFeatureLicensed(k))
+            .toList();
+        final isRevoked =
+            primaryLic.tierLabel.toLowerCase().contains('revoked') ||
+                primaryLic.tierLabel.toLowerCase().contains('duplicate');
+
+        await _sendJson(response, HttpStatus.ok, {
+          'success': true,
+          'primary_valid': primaryLic.isValid,
+          'primary_revoked': isRevoked,
+          'allow_lan_terminals': allowLan,
+          'license_number': primaryLicenseNo,
+          'package_tier': primaryLic.packageTier,
+          'access_mode': primaryLic.accessMode,
+          'is_full_featured': primaryLic.isFullFeatured,
+          'active_licensed_features': activeCommercial,
+          'multi_currency_enabled': settings.isMultiCurrencyActive,
+          'enable_tax': settings.enableTax &&
+              settings.isModuleEnabled(BusinessSettings.moduleFiscalTax),
+          'primary_language': settings.activePrimaryLanguage,
+          'allows_multi_language': primaryLic.allowsMultiLanguage &&
+              settings.isModuleEnabled(BusinessSettings.moduleMultiLanguage),
+          'primary_hardware_id': primaryHwId,
+          'server_time': DateTime.now().toIso8601String(),
+        });
         return;
       }
 
