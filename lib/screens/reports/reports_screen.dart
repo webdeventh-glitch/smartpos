@@ -1660,8 +1660,10 @@ class _ReportsScreenState extends State<ReportsScreen>
                         borderRadius: BorderRadius.circular(8)),
                   ),
                   icon: const Icon(Icons.print_rounded, size: 18),
-                  label: const Text('Print My Daily Sales (Own Counter)',
-                      style: TextStyle(fontWeight: FontWeight.bold)),
+                  label: Text(
+                      PosLocalization.tr('Print My Daily Sales (Own Counter)',
+                          settings: widget.settings),
+                      style: const TextStyle(fontWeight: FontWeight.bold)),
                   onPressed: () {
                     showDialog(
                       context: context,
@@ -1703,7 +1705,9 @@ class _ReportsScreenState extends State<ReportsScreen>
                         const SizedBox(width: 10),
                         Flexible(
                           child: Text(
-                            'Business Intelligence & Advanced ERP Reports',
+                            PosLocalization.tr(
+                                'Business Intelligence & Advanced ERP Reports',
+                                settings: widget.settings),
                             style: TextStyle(
                               fontSize: 22,
                               fontWeight: FontWeight.w900,
@@ -1717,7 +1721,9 @@ class _ReportsScreenState extends State<ReportsScreen>
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      'Multi-dimensional business analytics: Profit & Loss, Purchases, Sales, Taxes, Dues, and Stock Valuation.',
+                      PosLocalization.tr(
+                          'Multi-dimensional business analytics: Profit & Loss, Purchases, Sales, Taxes, Dues, and Stock Valuation.',
+                          settings: widget.settings),
                       style: TextStyle(
                           fontSize: 13,
                           color: isDark
@@ -1732,7 +1738,8 @@ class _ReportsScreenState extends State<ReportsScreen>
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     IconButton(
-                      tooltip: 'Refresh',
+                      tooltip: PosLocalization.tr('Refresh',
+                          settings: widget.settings),
                       icon: const Icon(Icons.refresh_rounded),
                       color: const Color(0xFF4F46E5),
                       onPressed: _load,
@@ -1747,8 +1754,10 @@ class _ReportsScreenState extends State<ReportsScreen>
                             borderRadius: BorderRadius.circular(8)),
                       ),
                       icon: const Icon(Icons.auto_awesome_rounded, size: 18),
-                      label: const Text('Ask AI Business Advisor',
-                          style: TextStyle(fontWeight: FontWeight.bold)),
+                      label: Text(
+                          PosLocalization.tr('Ask AI Business Advisor',
+                              settings: widget.settings),
+                          style: const TextStyle(fontWeight: FontWeight.bold)),
                       onPressed: _showAiReportAnalysisModal,
                     ),
                     ElevatedButton.icon(
@@ -1761,8 +1770,10 @@ class _ReportsScreenState extends State<ReportsScreen>
                             borderRadius: BorderRadius.circular(8)),
                       ),
                       icon: const Icon(Icons.print_rounded, size: 18),
-                      label: const Text('Print Active Report',
-                          style: TextStyle(fontWeight: FontWeight.bold)),
+                      label: Text(
+                          PosLocalization.tr('Print Active Report',
+                              settings: widget.settings),
+                          style: const TextStyle(fontWeight: FontWeight.bold)),
                       onPressed: _printActiveReport,
                     ),
                     ElevatedButton.icon(
@@ -1775,8 +1786,10 @@ class _ReportsScreenState extends State<ReportsScreen>
                             borderRadius: BorderRadius.circular(8)),
                       ),
                       icon: const Icon(Icons.picture_as_pdf_rounded, size: 18),
-                      label: const Text('Export PDF Report',
-                          style: TextStyle(fontWeight: FontWeight.bold)),
+                      label: Text(
+                          PosLocalization.tr('Export PDF Report',
+                              settings: widget.settings),
+                          style: const TextStyle(fontWeight: FontWeight.bold)),
                       onPressed: _exportActiveReportPdf,
                     ),
                     ElevatedButton.icon(
@@ -1789,8 +1802,10 @@ class _ReportsScreenState extends State<ReportsScreen>
                             borderRadius: BorderRadius.circular(8)),
                       ),
                       icon: const Icon(Icons.copy_all_rounded, size: 18),
-                      label: const Text('Export / Copy Report',
-                          style: TextStyle(fontWeight: FontWeight.bold)),
+                      label: Text(
+                          PosLocalization.tr('Export / Copy Report',
+                              settings: widget.settings),
+                          style: const TextStyle(fontWeight: FontWeight.bold)),
                       onPressed: _copyFullReportSummary,
                     ),
                   ],
@@ -1948,43 +1963,55 @@ class _ReportsScreenState extends State<ReportsScreen>
                   isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
               indicatorColor: const Color(0xFF4F46E5),
               indicatorWeight: 3,
-              tabs: const [
+              tabs: [
                 Tab(
-                    icon: Icon(Icons.account_balance_wallet_outlined),
-                    text: 'Profit & Loss Statement'),
+                    icon: const Icon(Icons.account_balance_wallet_outlined),
+                    text: PosLocalization.tr('Profit & Loss Statement',
+                        settings: widget.settings)),
                 Tab(
-                    icon: Icon(Icons.compare_arrows_rounded),
-                    text: 'Purchase & Sale Report'),
+                    icon: const Icon(Icons.compare_arrows_rounded),
+                    text: PosLocalization.tr('Purchase & Sale Report',
+                        settings: widget.settings)),
                 Tab(
-                    icon: Icon(Icons.point_of_sale_rounded),
-                    text: 'Cashier & Shifts'),
+                    icon: const Icon(Icons.point_of_sale_rounded),
+                    text: PosLocalization.tr('Cashier & Shifts',
+                        settings: widget.settings)),
                 Tab(
-                    icon: Icon(Icons.event_busy_rounded),
-                    text: 'Stock Expiry & Batches'),
+                    icon: const Icon(Icons.event_busy_rounded),
+                    text: PosLocalization.tr('Stock Expiry & Batches',
+                        settings: widget.settings)),
                 Tab(
-                    icon: Icon(Icons.star_rounded),
-                    text: 'Trending Top Products'),
+                    icon: const Icon(Icons.star_rounded),
+                    text: PosLocalization.tr('Trending Top Products',
+                        settings: widget.settings)),
                 Tab(
-                    icon: Icon(Icons.inventory_2_outlined),
-                    text: 'Stock Valuation & Audit'),
+                    icon: const Icon(Icons.inventory_2_outlined),
+                    text: PosLocalization.tr('Stock Valuation & Audit',
+                        settings: widget.settings)),
                 Tab(
-                    icon: Icon(Icons.pie_chart_outline_rounded),
-                    text: 'Expense Breakdown'),
+                    icon: const Icon(Icons.pie_chart_outline_rounded),
+                    text: PosLocalization.tr('Expense Breakdown',
+                        settings: widget.settings)),
                 Tab(
-                    icon: Icon(Icons.receipt_long_rounded),
-                    text: 'Tax / GST Report'),
+                    icon: const Icon(Icons.receipt_long_rounded),
+                    text: PosLocalization.tr('Tax / GST Report',
+                        settings: widget.settings)),
                 Tab(
-                    icon: Icon(Icons.people_alt_outlined),
-                    text: 'Customer & Supplier Dues'),
+                    icon: const Icon(Icons.people_alt_outlined),
+                    text: PosLocalization.tr('Customer & Supplier Dues',
+                        settings: widget.settings)),
                 Tab(
-                    icon: Icon(Icons.history_edu_rounded),
-                    text: 'Activity Log'),
+                    icon: const Icon(Icons.history_edu_rounded),
+                    text: PosLocalization.tr('Activity Log',
+                        settings: widget.settings)),
                 Tab(
-                    icon: Icon(Icons.account_balance_outlined),
-                    text: 'Cheque Reports'),
+                    icon: const Icon(Icons.account_balance_outlined),
+                    text: PosLocalization.tr('Cheque Reports',
+                        settings: widget.settings)),
                 Tab(
-                    icon: Icon(Icons.badge_outlined),
-                    text: 'Commission Agents'),
+                    icon: const Icon(Icons.badge_outlined),
+                    text: PosLocalization.tr('Commission Agents',
+                        settings: widget.settings)),
               ],
             ),
             const SizedBox(height: 16),
@@ -2198,7 +2225,7 @@ class _ReportsScreenState extends State<ReportsScreen>
               children: [
                 Expanded(
                   child: Text(
-                    'Comprehensive Profit & Loss Statement (${_formatPeriod()})',
+                    '${PosLocalization.tr('Comprehensive Profit & Loss Statement', settings: widget.settings)} (${_formatPeriod()})',
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
                         fontSize: 17, fontWeight: FontWeight.bold),
@@ -2211,8 +2238,10 @@ class _ReportsScreenState extends State<ReportsScreen>
                   decoration: BoxDecoration(
                       color: const Color(0xFF4F46E5).withValues(alpha: 0.1),
                       borderRadius: BorderRadius.circular(6)),
-                  child: const Text('Accrual & Cash Integrated',
-                      style: TextStyle(
+                  child: Text(
+                      PosLocalization.tr('Accrual & Cash Integrated',
+                          settings: widget.settings),
+                      style: const TextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.bold,
                           color: Color(0xFF4F46E5))),
@@ -2241,7 +2270,13 @@ class _ReportsScreenState extends State<ReportsScreen>
                 color: Colors.red),
             const Divider(),
             _reportRow(
-                'Net Stock Shrinkage Loss (After ${CurrencyFormatter.withCompactHint(recovered, currency: cur)} Recovered)',
+                PosLocalization.trParams(
+                    'Net Stock Shrinkage Loss (After {amount} Recovered)',
+                    {
+                      'amount': CurrencyFormatter.withCompactHint(recovered,
+                          currency: cur)
+                    },
+                    settings: widget.settings),
                 '(${CurrencyFormatter.withCompactHint(shrinkageLoss, currency: cur)})',
                 color:
                     shrinkageLoss > 0 ? Colors.red : const Color(0xFF0284C7)),
@@ -2274,7 +2309,10 @@ class _ReportsScreenState extends State<ReportsScreen>
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('NET BUSINESS PROFIT / OPERATING MARGIN:',
+                        Text(
+                            PosLocalization.tr(
+                                'NET BUSINESS PROFIT / OPERATING MARGIN:',
+                                settings: widget.settings),
                             style: TextStyle(
                                 fontWeight: FontWeight.bold,
                                 fontSize: 13,
@@ -2353,7 +2391,8 @@ class _ReportsScreenState extends State<ReportsScreen>
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text('Purchase & Sale Comparative Report (${_formatPeriod()})',
+                Text(
+                    '${PosLocalization.tr('Purchase & Sale Comparative Report', settings: widget.settings)} (${_formatPeriod()})',
                     style: const TextStyle(
                         fontSize: 17, fontWeight: FontWeight.bold)),
                 ElevatedButton.icon(
@@ -2364,9 +2403,11 @@ class _ReportsScreenState extends State<ReportsScreen>
                         horizontal: 14, vertical: 10),
                   ),
                   icon: const Icon(Icons.print_rounded, size: 16),
-                  label: const Text('Print Sales & Purchase',
-                      style:
-                          TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+                  label: Text(
+                      PosLocalization.tr('Print Sales & Purchase',
+                          settings: widget.settings),
+                      style: const TextStyle(
+                          fontWeight: FontWeight.bold, fontSize: 12)),
                   onPressed: () {
                     final invoices =
                         ((_cashierCollectionReport['invoices'] as List?) ??
@@ -2731,50 +2772,68 @@ class _ReportsScreenState extends State<ReportsScreen>
                 headingRowColor: WidgetStateProperty.all(
                   isDark ? const Color(0xFF0F172A) : const Color(0xFFF1F5F9),
                 ),
-                columns: const [
+                columns: [
                   DataColumn(
-                      label: Text('Cashier / User',
-                          style: TextStyle(
+                      label: Text(
+                          PosLocalization.tr('Cashier / User',
+                              settings: widget.settings),
+                          style: const TextStyle(
                               fontWeight: FontWeight.bold, fontSize: 12))),
                   DataColumn(
                       numeric: true,
-                      label: Text('Bills',
-                          style: TextStyle(
+                      label: Text(
+                          PosLocalization.tr('Bills',
+                              settings: widget.settings),
+                          style: const TextStyle(
                               fontWeight: FontWeight.bold, fontSize: 12))),
                   DataColumn(
                       numeric: true,
-                      label: Text('Gross Sales',
-                          style: TextStyle(
+                      label: Text(
+                          PosLocalization.tr('Gross Sales',
+                              settings: widget.settings),
+                          style: const TextStyle(
                               fontWeight: FontWeight.bold, fontSize: 12))),
                   DataColumn(
                       numeric: true,
-                      label: Text('Cash Sales',
-                          style: TextStyle(
+                      label: Text(
+                          PosLocalization.tr('Cash Sales',
+                              settings: widget.settings),
+                          style: const TextStyle(
                               fontWeight: FontWeight.bold, fontSize: 12))),
                   DataColumn(
                       numeric: true,
-                      label: Text('Card / Bank',
-                          style: TextStyle(
+                      label: Text(
+                          PosLocalization.tr('Card / Bank',
+                              settings: widget.settings),
+                          style: const TextStyle(
                               fontWeight: FontWeight.bold, fontSize: 12))),
                   DataColumn(
                       numeric: true,
-                      label: Text('Khata Rec.',
-                          style: TextStyle(
+                      label: Text(
+                          PosLocalization.tr('Khata Rec.',
+                              settings: widget.settings),
+                          style: const TextStyle(
                               fontWeight: FontWeight.bold, fontSize: 12))),
                   DataColumn(
                       numeric: true,
-                      label: Text('Credit Due',
-                          style: TextStyle(
+                      label: Text(
+                          PosLocalization.tr('Credit Due',
+                              settings: widget.settings),
+                          style: const TextStyle(
                               fontWeight: FontWeight.bold, fontSize: 12))),
                   DataColumn(
                       numeric: true,
-                      label: Text('Cash Ref/Exp',
-                          style: TextStyle(
+                      label: Text(
+                          PosLocalization.tr('Cash Ref/Exp',
+                              settings: widget.settings),
+                          style: const TextStyle(
                               fontWeight: FontWeight.bold, fontSize: 12))),
                   DataColumn(
                       numeric: true,
-                      label: Text('Net Cash Handover',
-                          style: TextStyle(
+                      label: Text(
+                          PosLocalization.tr('Net Cash Handover',
+                              settings: widget.settings),
+                          style: const TextStyle(
                               fontWeight: FontWeight.bold,
                               fontSize: 12,
                               color: Color(0xFF059669)))),
@@ -2868,48 +2927,64 @@ class _ReportsScreenState extends State<ReportsScreen>
                       headingRowHeight: 34,
                       dataRowMinHeight: 34,
                       dataRowMaxHeight: 42,
-                      columns: const [
+                      columns: [
                         DataColumn(
-                            label: Text('Invoice #',
-                                style: TextStyle(
+                            label: Text(
+                                PosLocalization.tr('Invoice #',
+                                    settings: widget.settings),
+                                style: const TextStyle(
                                     fontWeight: FontWeight.bold,
                                     fontSize: 11.5))),
                         DataColumn(
-                            label: Text('Date & Time',
-                                style: TextStyle(
+                            label: Text(
+                                PosLocalization.tr('Date & Time',
+                                    settings: widget.settings),
+                                style: const TextStyle(
                                     fontWeight: FontWeight.bold,
                                     fontSize: 11.5))),
                         DataColumn(
-                            label: Text('Customer',
-                                style: TextStyle(
+                            label: Text(
+                                PosLocalization.tr('Customer',
+                                    settings: widget.settings),
+                                style: const TextStyle(
                                     fontWeight: FontWeight.bold,
                                     fontSize: 11.5))),
                         DataColumn(
-                            label: Text('Cashier',
-                                style: TextStyle(
+                            label: Text(
+                                PosLocalization.tr('Cashier',
+                                    settings: widget.settings),
+                                style: const TextStyle(
                                     fontWeight: FontWeight.bold,
                                     fontSize: 11.5))),
                         DataColumn(
-                            label: Text('Method',
-                                style: TextStyle(
+                            label: Text(
+                                PosLocalization.tr('Method',
+                                    settings: widget.settings),
+                                style: const TextStyle(
                                     fontWeight: FontWeight.bold,
                                     fontSize: 11.5))),
                         DataColumn(
                             numeric: true,
-                            label: Text('Total',
-                                style: TextStyle(
+                            label: Text(
+                                PosLocalization.tr('Total',
+                                    settings: widget.settings),
+                                style: const TextStyle(
                                     fontWeight: FontWeight.bold,
                                     fontSize: 11.5))),
                         DataColumn(
                             numeric: true,
-                            label: Text('Paid',
-                                style: TextStyle(
+                            label: Text(
+                                PosLocalization.tr('Paid',
+                                    settings: widget.settings),
+                                style: const TextStyle(
                                     fontWeight: FontWeight.bold,
                                     fontSize: 11.5))),
                         DataColumn(
                             numeric: true,
-                            label: Text('Due',
-                                style: TextStyle(
+                            label: Text(
+                                PosLocalization.tr('Due',
+                                    settings: widget.settings),
+                                style: const TextStyle(
                                     fontWeight: FontWeight.bold,
                                     fontSize: 11.5))),
                       ],
@@ -3590,58 +3665,78 @@ class _ReportsScreenState extends State<ReportsScreen>
                             ? const Color(0xFF0F172A)
                             : const Color(0xFFF8FAFC)),
                         columnSpacing: 16,
-                        columns: const [
+                        columns: [
                           DataColumn(
-                              label: Text('SKU / BARCODE',
-                                  style: TextStyle(
+                              label: Text(
+                                  PosLocalization.tr('SKU / BARCODE',
+                                      settings: widget.settings),
+                                  style: const TextStyle(
                                       fontWeight: FontWeight.bold,
                                       fontSize: 11))),
                           DataColumn(
-                              label: Text('PRODUCT NAME',
-                                  style: TextStyle(
+                              label: Text(
+                                  PosLocalization.tr('PRODUCT NAME',
+                                      settings: widget.settings),
+                                  style: const TextStyle(
                                       fontWeight: FontWeight.bold,
                                       fontSize: 11))),
                           DataColumn(
-                              label: Text('CATEGORY',
-                                  style: TextStyle(
+                              label: Text(
+                                  PosLocalization.tr('CATEGORY',
+                                      settings: widget.settings),
+                                  style: const TextStyle(
                                       fontWeight: FontWeight.bold,
                                       fontSize: 11))),
                           DataColumn(
-                              label: Text('BATCH #',
-                                  style: TextStyle(
+                              label: Text(
+                                  PosLocalization.tr('BATCH #',
+                                      settings: widget.settings),
+                                  style: const TextStyle(
                                       fontWeight: FontWeight.bold,
                                       fontSize: 11))),
                           DataColumn(
-                              label: Text('EXPIRY DATE',
-                                  style: TextStyle(
+                              label: Text(
+                                  PosLocalization.tr('EXPIRY DATE',
+                                      settings: widget.settings),
+                                  style: const TextStyle(
                                       fontWeight: FontWeight.bold,
                                       fontSize: 11))),
                           DataColumn(
-                              label: Text('STATUS / DAYS',
-                                  style: TextStyle(
+                              label: Text(
+                                  PosLocalization.tr('STATUS / DAYS',
+                                      settings: widget.settings),
+                                  style: const TextStyle(
                                       fontWeight: FontWeight.bold,
                                       fontSize: 11))),
                           DataColumn(
                               numeric: true,
-                              label: Text('STOCK',
-                                  style: TextStyle(
+                              label: Text(
+                                  PosLocalization.tr('STOCK',
+                                      settings: widget.settings),
+                                  style: const TextStyle(
                                       fontWeight: FontWeight.bold,
                                       fontSize: 11))),
                           DataColumn(
                               numeric: true,
-                              label: Text('UNIT COST',
-                                  style: TextStyle(
+                              label: Text(
+                                  PosLocalization.tr('UNIT COST',
+                                      settings: widget.settings),
+                                  style: const TextStyle(
                                       fontWeight: FontWeight.bold,
                                       fontSize: 11))),
                           DataColumn(
                               numeric: true,
-                              label: Text('COST AT RISK',
-                                  style: TextStyle(
+                              label: Text(
+                                  PosLocalization.tr('COST AT RISK',
+                                      settings: widget.settings),
+                                  style: const TextStyle(
                                       fontWeight: FontWeight.bold,
                                       fontSize: 11))),
                           DataColumn(
-                              label: Text('ACTIONS',
-                                  style: TextStyle(
+                              label: Text(
+                                  PosLocalization.tr('ACTIONS',
+                                      settings: widget.settings),
+                                  style: const TextStyle(
                                       fontWeight: FontWeight.bold,
                                       fontSize: 11))),
                         ],
@@ -3841,8 +3936,11 @@ class _ReportsScreenState extends State<ReportsScreen>
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text('Top Selling & Trending Products Analysis',
-                        style: TextStyle(
+                    Text(
+                        PosLocalization.tr(
+                            'Top Selling & Trending Products Analysis',
+                            settings: widget.settings),
+                        style: const TextStyle(
                             fontSize: 17, fontWeight: FontWeight.bold)),
                     const SizedBox(height: 3),
                     Text('Ranked performance in ${_formatPeriod()}',
@@ -3894,37 +3992,49 @@ class _ReportsScreenState extends State<ReportsScreen>
                             ? const Color(0xFF0F172A)
                             : const Color(0xFFF8FAFC)),
                         columnSpacing: 20,
-                        columns: const [
+                        columns: [
                           DataColumn(
-                              label: Text('# RANK',
-                                  style: TextStyle(
+                              label: Text(
+                                  PosLocalization.tr('# RANK',
+                                      settings: widget.settings),
+                                  style: const TextStyle(
                                       fontWeight: FontWeight.bold,
                                       fontSize: 11))),
                           DataColumn(
-                              label: Text('PRODUCT NAME',
-                                  style: TextStyle(
+                              label: Text(
+                                  PosLocalization.tr('PRODUCT NAME',
+                                      settings: widget.settings),
+                                  style: const TextStyle(
                                       fontWeight: FontWeight.bold,
                                       fontSize: 11))),
                           DataColumn(
-                              label: Text('SKU / BARCODE',
-                                  style: TextStyle(
+                              label: Text(
+                                  PosLocalization.tr('SKU / BARCODE',
+                                      settings: widget.settings),
+                                  style: const TextStyle(
                                       fontWeight: FontWeight.bold,
                                       fontSize: 11))),
                           DataColumn(
-                              label: Text('MARKET SHARE',
-                                  style: TextStyle(
+                              label: Text(
+                                  PosLocalization.tr('MARKET SHARE',
+                                      settings: widget.settings),
+                                  style: const TextStyle(
                                       fontWeight: FontWeight.bold,
                                       fontSize: 11))),
                           DataColumn(
                               numeric: true,
-                              label: Text('QUANTITY SOLD',
-                                  style: TextStyle(
+                              label: Text(
+                                  PosLocalization.tr('QUANTITY SOLD',
+                                      settings: widget.settings),
+                                  style: const TextStyle(
                                       fontWeight: FontWeight.bold,
                                       fontSize: 11))),
                           DataColumn(
                               numeric: true,
-                              label: Text('TOTAL REVENUE',
-                                  style: TextStyle(
+                              label: Text(
+                                  PosLocalization.tr('TOTAL REVENUE',
+                                      settings: widget.settings),
+                                  style: const TextStyle(
                                       fontWeight: FontWeight.bold,
                                       fontSize: 11))),
                         ],
@@ -4267,11 +4377,13 @@ class _ReportsScreenState extends State<ReportsScreen>
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                const Expanded(
-                  child: Text('Operating Expenses by Category',
+                Expanded(
+                  child: Text(
+                      PosLocalization.tr('Operating Expenses by Category',
+                          settings: widget.settings),
                       overflow: TextOverflow.ellipsis,
-                      style:
-                          TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
+                      style: const TextStyle(
+                          fontSize: 17, fontWeight: FontWeight.bold)),
                 ),
                 const SizedBox(width: 12),
                 Text(
@@ -4367,8 +4479,11 @@ class _ReportsScreenState extends State<ReportsScreen>
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text('Tax / Sales Tax / VAT Summary',
-                style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
+            Text(
+                PosLocalization.tr('Tax / Sales Tax / VAT Summary',
+                    settings: widget.settings),
+                style:
+                    const TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
             const SizedBox(height: 16),
             _reportRow('Output Tax (Sales Tax Collected from Customers)',
                 CurrencyFormatter.withCompactHint(outputTax, currency: cur),
@@ -4443,8 +4558,10 @@ class _ReportsScreenState extends State<ReportsScreen>
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    const Text('Top Customer Debtors (Receivables)',
-                        style: TextStyle(
+                    Text(
+                        PosLocalization.tr('Top Customer Debtors (Receivables)',
+                            settings: widget.settings),
+                        style: const TextStyle(
                             fontSize: 14,
                             fontWeight: FontWeight.bold,
                             color: Color(0xFF4F46E5))),
@@ -4688,7 +4805,7 @@ class _ReportsScreenState extends State<ReportsScreen>
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           Expanded(
-            child: Text(title,
+            child: Text(PosLocalization.tr(title, settings: widget.settings),
                 style: TextStyle(
                     fontSize: 13,
                     fontWeight: isHeader || isBold
@@ -4717,7 +4834,7 @@ class _ReportsScreenState extends State<ReportsScreen>
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(label,
+          Text(PosLocalization.tr(label, settings: widget.settings),
               style: const TextStyle(fontSize: 12, color: Color(0xFF64748B))),
           Text(val,
               style: TextStyle(
@@ -4825,8 +4942,10 @@ class _ReportsScreenState extends State<ReportsScreen>
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text('System Activity & Audit Trail',
-                        style: TextStyle(
+                    Text(
+                        PosLocalization.tr('System Activity & Audit Trail',
+                            settings: widget.settings),
+                        style: const TextStyle(
                             fontSize: 17, fontWeight: FontWeight.bold)),
                     Text(
                       'Immutable CRUD history across sales, quotations, products, contacts, roles, and settings (${_activityLogs.length} records)',

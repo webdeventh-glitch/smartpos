@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 import '../../../models/models.dart';
 import '../../../services/localization_service.dart';
 import '../../../services/number_to_words_service.dart';
+import '../../../services/urdu_font_service.dart';
 
 /// Selectable paper-size card used in Bill Customization settings.
 class SettingsPaperSizeOption extends StatelessWidget {
@@ -169,6 +170,10 @@ class ReceiptPreviewPanel extends StatelessWidget {
   final bool showExpiryOnInvoice;
   final bool showTotalInWords;
   final bool showWarrantyOnInvoice;
+  final PrintableDocType docType;
+  final PrintDocumentConfig? printConfig;
+  final String? customDocHeading;
+  final String? customDocFooter;
 
   const ReceiptPreviewPanel({
     super.key,
@@ -191,7 +196,19 @@ class ReceiptPreviewPanel extends StatelessWidget {
     required this.showExpiryOnInvoice,
     required this.showTotalInWords,
     required this.showWarrantyOnInvoice,
+    this.docType = PrintableDocType.sale,
+    this.printConfig,
+    this.customDocHeading,
+    this.customDocFooter,
   });
+
+  Color _parseAccentColor() {
+    final hex =
+        (printConfig?.accentColorHex ?? '#0F172A').replaceFirst('#', '');
+    final parsed = int.tryParse(hex, radix: 16);
+    if (parsed == null) return const Color(0xFF0038B8);
+    return Color(0xFF000000 | parsed);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -204,6 +221,17 @@ class ReceiptPreviewPanel extends StatelessWidget {
     final address = settings.address.isNotEmpty
         ? settings.address
         : 'Commercial Plaza, Karachi';
+    final accentColor = _parseAccentColor();
+    final cfg = printConfig ?? settings.printConfig;
+    final activeHeading =
+        (customDocHeading != null && customDocHeading!.trim().isNotEmpty)
+            ? customDocHeading!.trim()
+            : cfg.headingFor(docType, settings);
+    final activeFooter =
+        (customDocFooter != null && customDocFooter!.trim().isNotEmpty)
+            ? customDocFooter!.trim()
+            : cfg.footerFor(docType, settings);
+    final isLargePage = paperSize == 'a4' || paperSize == 'a5';
 
     return Container(
       padding: const EdgeInsets.all(18),
@@ -219,35 +247,70 @@ class ReceiptPreviewPanel extends StatelessWidget {
         children: [
           Row(
             children: [
-              const Icon(Icons.remove_red_eye_rounded,
-                  size: 18, color: Color(0xFF0038B8)),
+              Icon(Icons.remove_red_eye_rounded, size: 18, color: accentColor),
               const SizedBox(width: 8),
-              Text(
-                paperSize == 'a4'
-                    ? 'Live A4 Invoice Preview'
-                    : 'Live Thermal Receipt Preview',
-                style:
-                    const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+              Expanded(
+                child: Text(
+                  PosLocalization.tr(docType.label, settings: settings),
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                      fontWeight: FontWeight.bold, fontSize: 13.5),
+                ),
               ),
-              const Spacer(),
+              const SizedBox(width: 6),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                 decoration: BoxDecoration(
-                  color: const Color(0xFF0038B8).withValues(alpha: 0.1),
+                  color: accentColor.withValues(alpha: 0.1),
                   borderRadius: BorderRadius.circular(6),
                 ),
                 child: Text(
                   paperSize == 'a4' ? 'A4 DETAILED' : paperSize.toUpperCase(),
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontWeight: FontWeight.bold,
-                    fontSize: 11,
-                    color: Color(0xFF0038B8),
+                    fontSize: 10.5,
+                    color: accentColor,
                   ),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 8),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            decoration: BoxDecoration(
+              color: accentColor.withValues(alpha: 0.08),
+              borderRadius: BorderRadius.circular(6),
+              border: Border.all(color: accentColor.withValues(alpha: 0.25)),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Flexible(
+                  child: Text(
+                    activeHeading,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w800,
+                      color: accentColor,
+                    ),
+                  ),
+                ),
+                Text(
+                  '${cfg.baseFontSize.toStringAsFixed(0)}pt • ${cfg.marginMm.toStringAsFixed(0)}mm • ${cfg.headerAlignment.toUpperCase()}',
+                  style: TextStyle(
+                    fontSize: 10,
+                    fontWeight: FontWeight.w600,
+                    color: isDark
+                        ? const Color(0xFF94A3B8)
+                        : const Color(0xFF475569),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
           Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
@@ -262,11 +325,56 @@ class ReceiptPreviewPanel extends StatelessWidget {
               ],
               border: Border.all(color: const Color(0xFFCBD5E1)),
             ),
-            child: paperSize == 'a4'
-                ? _buildA4PaperContent(
-                    bizName, tagline, phone, address, currency)
-                : _buildThermalPaperContent(bizName, phone, address, currency),
+            child: DefaultTextStyle.merge(
+              style: TextStyle(
+                fontFamilyFallback:
+                    UrduFontService.resolvedFallbackFamilies(settings),
+              ),
+              child: isLargePage
+                  ? _buildA4PaperContent(
+                      bizName, tagline, phone, address, currency)
+                  : _buildThermalPaperContent(
+                      bizName, phone, address, currency),
+            ),
           ),
+          if (activeFooter.isNotEmpty || cfg.showSignatureLine) ...[
+            const SizedBox(height: 8),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              decoration: BoxDecoration(
+                color:
+                    isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC),
+                borderRadius: BorderRadius.circular(6),
+                border: Border.all(
+                  color: isDark
+                      ? const Color(0xFF334155)
+                      : const Color(0xFFE2E8F0),
+                ),
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Flexible(
+                    child: Text(
+                      activeFooter,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 10.5),
+                    ),
+                  ),
+                  if (cfg.showSignatureLine)
+                    Text(
+                      cfg.signatureLabel,
+                      style: TextStyle(
+                        fontSize: 10,
+                        fontWeight: FontWeight.bold,
+                        color: accentColor,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ],
         ],
       ),
     );

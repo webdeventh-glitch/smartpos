@@ -3,6 +3,8 @@ import '../models/models.dart';
 import '../navigation/app_routes.dart';
 import '../services/auth_service.dart';
 import '../services/localization_service.dart';
+import '../services/urdu_font_service.dart';
+import '../services/urdu_keyboard_service.dart';
 import 'about_developer_dialog.dart';
 
 class SmartSidebar extends StatefulWidget {
@@ -366,7 +368,13 @@ class _SmartSidebarState extends State<SmartSidebar> {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                              fontSize: 10.5,
+                              fontSize: (13.0 *
+                                      (widget.settings?.secondaryFontScale ??
+                                          0.82))
+                                  .clamp(8.5, 11.5),
+                              fontFamilyFallback:
+                                  UrduFontService.resolvedFallbackFamilies(
+                                      widget.settings),
                               color: isSelected
                                   ? (isDark
                                       ? const Color(0xFF93C5FD)
@@ -498,16 +506,43 @@ class _SmartSidebarState extends State<SmartSidebar> {
                   ),
                   const SizedBox(width: 9),
                   Expanded(
-                    child: Text(
-                      displayTitle,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        fontWeight:
-                            isSelected ? FontWeight.w700 : FontWeight.w500,
-                        color: isSelected ? activeText : inactiveText,
-                      ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          displayTitle,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight:
+                                isSelected ? FontWeight.w700 : FontWeight.w500,
+                            color: isSelected ? activeText : inactiveText,
+                          ),
+                        ),
+                        if (activeSubtitle != null && activeSubtitle.isNotEmpty)
+                          Text(
+                            activeSubtitle,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: (12.5 *
+                                      (widget.settings?.secondaryFontScale ??
+                                          0.82))
+                                  .clamp(8.0, 11.0),
+                              fontFamilyFallback:
+                                  UrduFontService.resolvedFallbackFamilies(
+                                      widget.settings),
+                              color: isSelected
+                                  ? activeText.withValues(alpha: 0.85)
+                                  : (isDark
+                                      ? const Color(0xFF64748B)
+                                      : const Color(0xFF94A3B8)),
+                              fontWeight: FontWeight.normal,
+                            ),
+                          ),
+                      ],
                     ),
                   ),
                 ],
@@ -1114,6 +1149,10 @@ class _SmartSidebarState extends State<SmartSidebar> {
                       ),
                       child: TextField(
                         controller: _menuSearchCtrl,
+                        inputFormatters:
+                            UrduKeyboardService.textInputFormatters(
+                          widget.settings,
+                        ),
                         style: TextStyle(
                           fontSize: 12.5,
                           fontWeight: FontWeight.w500,

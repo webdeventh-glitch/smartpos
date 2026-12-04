@@ -1,5 +1,6 @@
 import 'package:intl/intl.dart';
 import 'model_helpers.dart';
+import 'print_document_config.dart';
 
 /// Business settings and store configuration
 class BusinessSettings {
@@ -130,6 +131,10 @@ class BusinessSettings {
   final bool taxInclusivePricing;
   final bool blindRegisterClosing;
   final String fiscalLockDate;
+  final String urduFontFamily;
+  final double secondaryFontScale;
+  final bool autoUrduKeyboard;
+  final String printConfigJson;
 
   BusinessSettings({
     this.id = 1,
@@ -256,6 +261,10 @@ class BusinessSettings {
     this.taxInclusivePricing = false,
     this.blindRegisterClosing = false,
     this.fiscalLockDate = '',
+    this.urduFontFamily = 'system',
+    this.secondaryFontScale = 0.82,
+    this.autoUrduKeyboard = false,
+    this.printConfigJson = '',
   }) : startDate = (startDate != null && startDate.isNotEmpty)
             ? startDate
             : '01/01/${DateTime.now().year}';
@@ -1016,6 +1025,10 @@ class BusinessSettings {
     bool? taxInclusivePricing,
     bool? blindRegisterClosing,
     String? fiscalLockDate,
+    String? urduFontFamily,
+    double? secondaryFontScale,
+    bool? autoUrduKeyboard,
+    String? printConfigJson,
   }) {
     return BusinessSettings(
       id: id ?? this.id,
@@ -1162,6 +1175,10 @@ class BusinessSettings {
       taxInclusivePricing: taxInclusivePricing ?? this.taxInclusivePricing,
       blindRegisterClosing: blindRegisterClosing ?? this.blindRegisterClosing,
       fiscalLockDate: fiscalLockDate ?? this.fiscalLockDate,
+      urduFontFamily: urduFontFamily ?? this.urduFontFamily,
+      secondaryFontScale: secondaryFontScale ?? this.secondaryFontScale,
+      autoUrduKeyboard: autoUrduKeyboard ?? this.autoUrduKeyboard,
+      printConfigJson: printConfigJson ?? this.printConfigJson,
     );
   }
 
@@ -1290,6 +1307,10 @@ class BusinessSettings {
         'tax_inclusive_pricing': taxInclusivePricing ? 1 : 0,
         'blind_register_closing': blindRegisterClosing ? 1 : 0,
         'fiscal_lock_date': fiscalLockDate,
+        'urdu_font_family': urduFontFamily,
+        'secondary_font_scale': secondaryFontScale,
+        'auto_urdu_keyboard': autoUrduKeyboard ? 1 : 0,
+        'print_config_json': printConfigJson,
       };
 
   factory BusinessSettings.fromMap(Map<String, dynamic> map) =>
@@ -1446,6 +1467,11 @@ class BusinessSettings {
         taxInclusivePricing: modelAsBool(map['tax_inclusive_pricing'], false),
         blindRegisterClosing: modelAsBool(map['blind_register_closing'], false),
         fiscalLockDate: modelAsString(map['fiscal_lock_date']),
+        urduFontFamily: modelAsString(map['urdu_font_family'], 'system'),
+        secondaryFontScale:
+            modelAsDouble(map['secondary_font_scale'], 0.82).clamp(0.65, 1.0),
+        autoUrduKeyboard: modelAsBool(map['auto_urdu_keyboard'], false),
+        printConfigJson: modelAsString(map['print_config_json']),
       );
 
   /// Formats [amount] honoring [currencyPrecision] (`0..4`) and [currencyPlacement] (`before`/`after`).
@@ -1690,6 +1716,11 @@ class ModuleRegistry {
     serviceRepairTier,
     enterpriseSuperstoreTier,
   ];
+}
+
+extension BusinessSettingsPrintConfigExt on BusinessSettings {
+  PrintDocumentConfig get printConfig =>
+      PrintDocumentConfig.fromJson(printConfigJson);
 }
 
 /// Dynamic SaaS Tier Preset definition for commercial monetization and modular feature packaging

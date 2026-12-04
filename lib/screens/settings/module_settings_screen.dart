@@ -625,8 +625,10 @@ class _ModuleSettingsScreenState extends State<ModuleSettingsScreen> {
                 Row(
                   children: [
                     Flexible(
-                      child: Text(
-                        PosLocalization.tr(title, settings: widget.settings),
+                      child: PosLocalization.richText(
+                        title,
+                        settings: widget.settings,
+                        maxLines: 2,
                         style: TextStyle(
                           fontSize: 14,
                           fontWeight: FontWeight.bold,
@@ -674,9 +676,13 @@ class _ModuleSettingsScreenState extends State<ModuleSettingsScreen> {
                   const SizedBox(height: 2),
                   Text(
                     secondarySubtitle,
-                    style: const TextStyle(
-                      fontSize: 11,
-                      color: Color(0xFF0EA5E9),
+                    style: TextStyle(
+                      fontSize:
+                          (12.0 * widget.settings.secondaryFontScale).clamp(
+                        8.5,
+                        11.5,
+                      ),
+                      color: const Color(0xFF0EA5E9),
                       fontWeight: FontWeight.w500,
                     ),
                   ),

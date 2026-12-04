@@ -2921,6 +2921,14 @@ class DatabaseSchema {
     await _addColumnIfMissing(
         db, 'business_settings', 'setup_disabled_modules', 'TEXT');
     await _addColumnIfMissing(
+        db, 'business_settings', 'urdu_font_family', "TEXT DEFAULT 'system'");
+    await _addColumnIfMissing(
+        db, 'business_settings', 'secondary_font_scale', 'REAL DEFAULT 0.82');
+    await _addColumnIfMissing(
+        db, 'business_settings', 'auto_urdu_keyboard', 'INTEGER DEFAULT 0');
+    await _addColumnIfMissing(
+        db, 'business_settings', 'print_config_json', "TEXT DEFAULT ''");
+    await _addColumnIfMissing(
         db, 'business_settings', 'trial_start_date', 'TEXT');
     await _addColumnIfMissing(
         db, 'business_settings', 'sync_enabled', 'INTEGER DEFAULT 0');
@@ -3921,6 +3929,10 @@ class DatabaseSchema {
         total_in_words_language TEXT DEFAULT 'ur',
         enable_secondary_language INTEGER DEFAULT 0,
         secondary_language TEXT DEFAULT 'ur',
+        urdu_font_family TEXT DEFAULT 'system',
+        secondary_font_scale REAL DEFAULT 0.82,
+        auto_urdu_keyboard INTEGER DEFAULT 0,
+        print_config_json TEXT DEFAULT '',
         invoice_heading TEXT DEFAULT 'TAX INVOICE',
         session_timeout_minutes INTEGER DEFAULT 480,
         auto_print_receipt INTEGER DEFAULT 0,

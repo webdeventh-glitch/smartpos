@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../models/models.dart';
 import '../../services/database_service.dart';
 import '../../services/localization_service.dart';
+import '../../utils/input_validators.dart';
 import '../../widgets/searchable_select_dialog.dart';
 import '../../widgets/smart_menu_dropdown.dart';
 
@@ -322,6 +323,8 @@ class _QuickAddProductDialogState extends State<QuickAddProductDialog> {
                                     const SizedBox(height: 5),
                                     TextFormField(
                                       controller: _nameCtrl,
+                                      inputFormatters:
+                                          InputValidators.titleCaseFormatters,
                                       style: TextStyle(
                                           fontSize: 13, color: textPrimary),
                                       decoration: inputDeco.copyWith(

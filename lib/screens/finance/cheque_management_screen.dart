@@ -192,7 +192,8 @@ class _ChequeManagementScreenState extends State<ChequeManagementScreen> {
                   ('bounced', 'Bounced'),
                 ])
                   ChoiceChip(
-                    label: Text(f.$2),
+                    label: Text(
+                        PosLocalization.tr(f.$2, settings: widget.settings)),
                     selected: _statusFilter == f.$1,
                     onSelected: (_) {
                       setState(() => _statusFilter = f.$1);
@@ -346,7 +347,7 @@ class _ChequeManagementScreenState extends State<ChequeManagementScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(title,
+            Text(PosLocalization.tr(title, settings: widget.settings),
                 style: const TextStyle(
                     fontSize: 11,
                     color: Colors.grey,
@@ -360,7 +361,9 @@ class _ChequeManagementScreenState extends State<ChequeManagementScreen> {
                         fontSize: 16,
                         fontWeight: FontWeight.w800,
                         color: color)),
-                Text('$count chq',
+                Text(
+                    PosLocalization.trParams('{count} chq', {'count': count},
+                        settings: widget.settings),
                     style: const TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.bold,

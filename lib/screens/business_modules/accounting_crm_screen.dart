@@ -536,7 +536,8 @@ class _AccountingCrmScreenState extends State<AccountingCrmScreen>
         ),
         actions: [
           IconButton(
-            tooltip: 'Refresh Ledger',
+            tooltip:
+                PosLocalization.tr('Refresh Ledger', settings: widget.settings),
             icon: const Icon(Icons.refresh_rounded),
             color: const Color(0xFF4338CA),
             onPressed: _loadData,
@@ -554,8 +555,10 @@ class _AccountingCrmScreenState extends State<AccountingCrmScreen>
               ),
               onPressed: _showAddJournalModal,
               icon: const Icon(Icons.add, size: 16),
-              label: const Text('New Journal Voucher',
-                  style: TextStyle(fontWeight: FontWeight.bold)),
+              label: Text(
+                  PosLocalization.tr('New Journal Voucher',
+                      settings: widget.settings),
+                  style: const TextStyle(fontWeight: FontWeight.bold)),
             ),
           ),
         ],
@@ -661,21 +664,27 @@ class _AccountingCrmScreenState extends State<AccountingCrmScreen>
                                   : const Color(0xFFF8FAFC)),
                               columns: [
                                 DataColumn(
-                                    label: Text('CODE',
+                                    label: Text(
+                                        PosLocalization.tr('CODE',
+                                            settings: widget.settings),
                                         style: TextStyle(
                                             fontWeight: FontWeight.bold,
                                             color: isDark
                                                 ? const Color(0xFF94A3B8)
                                                 : const Color(0xFF475569)))),
                                 DataColumn(
-                                    label: Text('ACCOUNT HEAD',
+                                    label: Text(
+                                        PosLocalization.tr('ACCOUNT HEAD',
+                                            settings: widget.settings),
                                         style: TextStyle(
                                             fontWeight: FontWeight.bold,
                                             color: isDark
                                                 ? const Color(0xFF94A3B8)
                                                 : const Color(0xFF475569)))),
                                 DataColumn(
-                                    label: Text('CLASSIFICATION',
+                                    label: Text(
+                                        PosLocalization.tr('CLASSIFICATION',
+                                            settings: widget.settings),
                                         style: TextStyle(
                                             fontWeight: FontWeight.bold,
                                             color: isDark
@@ -683,7 +692,9 @@ class _AccountingCrmScreenState extends State<AccountingCrmScreen>
                                                 : const Color(0xFF475569)))),
                                 DataColumn(
                                     numeric: true,
-                                    label: Text('NET BALANCE',
+                                    label: Text(
+                                        PosLocalization.tr('NET BALANCE',
+                                            settings: widget.settings),
                                         style: TextStyle(
                                             fontWeight: FontWeight.bold,
                                             color: isDark

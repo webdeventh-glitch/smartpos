@@ -257,7 +257,7 @@
 6. **Software Update & Backup:**
    - **Auto & Manual Backup:** اپنے ڈیٹا کا مقامی فولڈر یا آن لائن بیک اپ محفوظ کریں اور ضرورت پڑنے پر **Restore** کریں۔
    - **Software Updates:** آن لائن یا آف لائن اپڈیٹ پیکیج انسٹال کریں۔
-7. **Bill Customization & Printing:** لائیو **Receipt Preview** کے ساتھ بل کا ہیڈر، فوٹر، لوگو، اردو/انگریزی لیبلز اور تھرمل/A4 پرنٹر سیٹ کریں۔
+7. **Bill Customization & Printing Studio:** لائیو **Receipt Preview** کے ساتھ تمام **6 دستاویزات** (`Sales Invoice`، `Quotation`، `Purchase Voucher`، `Party Khata Ledger`، `Payment Receipt`، `Return Note`) کا کاغذ سائز (`58mm` / `80mm` / `A5` / `A4`)، عنوان، اختتامی پیغام، فونٹ سائز، حاشیہ (Margins)، رنگ (Accent Color)، لوگو سائز، سیلزمین/نمائندہ اور دستخط لائن کسٹمائز کریں۔ اسی سیکشن میں **Urdu Script Font** (`Jameel Noori Nastaleeq`، `Noto Nastaliq Urdu`، `Noto Naskh Arabic` وغیرہ)، **Automatic Urdu Typing Keyboard** (ٹائٹل خانوں میں خودکار اردو ٹائپنگ) اور **Secondary Font Size** بھی منتخب کر سکتے ہیں۔
 8. **AI Business Advisor:** کاروباری تجزیہ، فروخت کے رجحانات اور اسٹاک تجاویز کے لیے AI اسسٹنٹ سیٹ کریں۔
 9. **Database & Maintenance *(Superadmin)*:** ڈیٹا بیس کی دیکھ بھال اور محفوظ ری سیٹ ٹولز۔
 10. **Cloud Sync & LAN Multi-Counter:** سائیڈبار کے **Cloud Sync** آپشن سے Embedded LAN Server چلائیں، اضافی کاؤنٹر PCs جوڑیں، یا آن لائن سرور سنک ترتیب دیں۔

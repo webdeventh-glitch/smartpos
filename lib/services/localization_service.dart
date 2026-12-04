@@ -1,7 +1,10 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import '../models/business_settings.dart';
 import 'i18n/i18n_extra.dart';
+import 'urdu_font_service.dart';
+import 'urdu_keyboard_service.dart';
 
 /// Language descriptor for UI selection
 class LanguageOption {
@@ -40,6 +43,10 @@ class PosLocalization {
 
   static void setActiveSettings(BusinessSettings? settings) {
     currentSettings = settings;
+    if (settings != null) {
+      unawaited(UrduFontService.ensureFontLoaded(settings.urduFontFamily));
+      UrduKeyboardService.syncKeyboardForSettings(settings);
+    }
     if (settingsNotifier.value == settings) return;
     try {
       final phase = SchedulerBinding.instance.schedulerPhase;
@@ -196,6 +203,85 @@ class PosLocalization {
       return null;
     }
     return secText;
+  }
+
+  /// Splits [key] into primary and clean secondary text so UI/print renderers
+  /// can style the secondary language (Urdu, Farsi, Arabic, etc.) at a smaller font size.
+  static ({String primary, String? secondary}) trParts(
+    String key, {
+    BusinessSettings? settings,
+  }) {
+    final active = settings ?? currentSettings;
+    final primary =
+        (active?.activePrimaryLanguage ?? 'en').toLowerCase().trim();
+    final primaryText = _lookup(key, primary) ?? _lookup(key, 'en') ?? key;
+    if (primary != 'en' || !(active?.hasEffectiveSecondaryLanguage ?? false)) {
+      return (primary: primaryText, secondary: null);
+    }
+    final sec = active!.secondaryLanguage.toLowerCase().trim();
+    if (sec.isEmpty || sec == 'en') {
+      return (primary: primaryText, secondary: null);
+    }
+    final secRaw = _lookup(key, sec);
+    if (secRaw == null || secRaw.isEmpty || secRaw == primaryText) {
+      return (primary: primaryText, secondary: null);
+    }
+    final cleanSec = _stripSecondaryShortcutsAndSymbols(secRaw, primaryText);
+    if (cleanSec.isEmpty ||
+        cleanSec.toLowerCase() == primaryText.toLowerCase()) {
+      return (primary: primaryText, secondary: null);
+    }
+    return (primary: primaryText, secondary: cleanSec);
+  }
+
+  /// Renders [key] with primary text at [style.fontSize] and secondary text
+  /// (Urdu/Farsi/Arabic/etc.) at `fontSize * secondaryFontScale` (~82% size)
+  /// whenever Primary Language is English and Secondary Language is active.
+  static Widget richText(
+    String key, {
+    BusinessSettings? settings,
+    TextStyle? style,
+    int? maxLines,
+    TextOverflow overflow = TextOverflow.ellipsis,
+    TextAlign? textAlign,
+    Color? secondaryColor,
+  }) {
+    final active = settings ?? currentSettings;
+    final parts = trParts(key, settings: active);
+    if (parts.secondary == null) {
+      return Text(
+        parts.primary,
+        style: style,
+        maxLines: maxLines,
+        overflow: maxLines != null ? overflow : null,
+        textAlign: textAlign,
+      );
+    }
+    final baseFontSize = style?.fontSize ?? 13.0;
+    final scale = (active?.secondaryFontScale ?? 0.82).clamp(0.65, 1.0);
+    final secSize = (baseFontSize * scale).clamp(8.5, baseFontSize);
+    final secStyle = (style ?? const TextStyle()).copyWith(
+      fontSize: secSize,
+      fontWeight: FontWeight.w500,
+      fontFamilyFallback: UrduFontService.resolvedFallbackFamilies(active),
+      color: secondaryColor ?? style?.color?.withValues(alpha: 0.85),
+    );
+
+    return Text.rich(
+      TextSpan(
+        text: parts.primary,
+        style: style,
+        children: [
+          TextSpan(
+            text: ' (${parts.secondary})',
+            style: secStyle,
+          ),
+        ],
+      ),
+      maxLines: maxLines,
+      overflow: maxLines != null ? overflow : TextOverflow.clip,
+      textAlign: textAlign,
+    );
   }
 
   /// Translates [key] and substitutes `{placeholder}` parameters.
@@ -1115,7 +1201,7 @@ class PosLocalization {
       'Card Payment (Debit / Credit Card)': 'کارڈ سے ادائیگی (ڈیبٹ / کریڈٹ)',
       'System is running offline. Swipe card on external bank EDC terminal and enter authorization code below.':
           'سسٹم آف لائن موڈ میں ہے۔ بینک مشین سے کارڈ سوائپ کریں اور سلپ نمبر درج کریں۔',
-      'Bank Machine Slip # / Auth Code:*': 'بینک مشین سلپ نمبر / Auth کوڈ:*',
+      'Bank Machine Slip # / Auth Code:*': 'بینک مشین سلپ نمبر / آتھ کوڈ:*',
       'Card Network:': 'کارڈ نیٹ ورک:',
       'Complete Card Payment': 'کارڈ ادائیگی مکمل کریں',
       'Credit Sale Not Allowed for Walk-in Customer':
@@ -1159,7 +1245,7 @@ class PosLocalization {
       'Back': 'واپس',
       'Continue to Next Step': 'اگلا مرحلہ',
       'Complete Installation & Launch': 'انسٹالیشن مکمل کریں اور چلائیں',
-      'Primary Language': 'بنیادی زبان (Primary Language)',
+      'Primary Language': 'بنیادی زبان',
       'When unchecked, only primary language is shown across the app':
           'غیر فعال ہونے پر، پوری ایپ صرف بنیادی زبان میں دکھائی دے گی',
       'Secondary Language is only available when Primary Language is English':
@@ -1404,7 +1490,7 @@ class PosLocalization {
       'Primary Database Host / IP': 'پرائمری ڈیٹا بیس ہوسٹ / IP',
       'Port': 'پورٹ',
       'Database Name': 'ڈیٹا بیس کا نام',
-      'DB Username': 'ڈی بی صارف کا نام (Username)',
+      'DB Username': 'ڈی بی صارف نام',
       'DB Password': 'ڈی بی پاسورڈ',
       'Admin Full Name': 'ایڈمن کا مکمل نام',
       'Master Username': 'ماسٹر یوزر نیم',

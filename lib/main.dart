@@ -13,6 +13,7 @@ import 'services/database_service.dart';
 import 'services/localization_service.dart';
 import 'services/pdf_export_service.dart';
 import 'services/theme_service.dart';
+import 'services/urdu_font_service.dart';
 import 'services/auth_service.dart';
 import 'services/qulop_service.dart';
 import 'services/cloud_sync_service.dart';
@@ -73,41 +74,47 @@ class SmartPosApp extends StatelessWidget {
         return ValueListenableBuilder<bool>(
           valueListenable: ThemeService.touchFriendlyNotifier,
           builder: (context, _, __) {
-            return MaterialApp(
-              title: 'Smart POS System - Advanced ERP & Retail Terminal',
-              debugShowCheckedModeBanner: false,
-              localizationsDelegates: const [
-                GlobalMaterialLocalizations.delegate,
-                GlobalWidgetsLocalizations.delegate,
-                GlobalCupertinoLocalizations.delegate,
-              ],
-              supportedLocales: const [
-                Locale('en'),
-                Locale('ur'),
-                Locale('ar'),
-                Locale('fa'),
-                Locale('ps'),
-                Locale('es'),
-                Locale('nl'),
-              ],
-              themeMode: currentMode,
-              theme: ThemeService.lightTheme,
-              darkTheme: ThemeService.darkTheme,
-              scrollBehavior: ThemeService.scrollBehavior,
-              builder: (context, child) {
-                return ValueListenableBuilder<BusinessSettings?>(
-                  valueListenable: PosLocalization.settingsNotifier,
-                  builder: (context, activeSettings, _) {
-                    return Directionality(
-                      textDirection: PosLocalization.textDirection(
-                        activeSettings?.activePrimaryLanguage,
-                      ),
-                      child: child ?? const SizedBox.shrink(),
+            return ValueListenableBuilder<BusinessSettings?>(
+              valueListenable: PosLocalization.settingsNotifier,
+              builder: (context, activeSettings, _) {
+                return ValueListenableBuilder<String>(
+                  valueListenable: UrduFontService.fontChangeNotifier,
+                  builder: (context, _, __) {
+                    return MaterialApp(
+                      title:
+                          'Smart POS System - Advanced ERP & Retail Terminal',
+                      debugShowCheckedModeBanner: false,
+                      localizationsDelegates: const [
+                        GlobalMaterialLocalizations.delegate,
+                        GlobalWidgetsLocalizations.delegate,
+                        GlobalCupertinoLocalizations.delegate,
+                      ],
+                      supportedLocales: const [
+                        Locale('en'),
+                        Locale('ur'),
+                        Locale('ar'),
+                        Locale('fa'),
+                        Locale('ps'),
+                        Locale('es'),
+                        Locale('nl'),
+                      ],
+                      themeMode: currentMode,
+                      theme: ThemeService.buildLightTheme(activeSettings),
+                      darkTheme: ThemeService.buildDarkTheme(activeSettings),
+                      scrollBehavior: ThemeService.scrollBehavior,
+                      builder: (context, child) {
+                        return Directionality(
+                          textDirection: PosLocalization.textDirection(
+                            activeSettings?.activePrimaryLanguage,
+                          ),
+                          child: child ?? const SizedBox.shrink(),
+                        );
+                      },
+                      home: const _DatabaseInitializer(),
                     );
                   },
                 );
               },
-              home: const _DatabaseInitializer(),
             );
           },
         );

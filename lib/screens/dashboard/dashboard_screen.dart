@@ -6,6 +6,7 @@ import '../../services/app_logger.dart';
 import '../../services/auth_service.dart';
 import '../../services/database_service.dart';
 import '../../services/localization_service.dart';
+import '../../services/urdu_font_service.dart';
 import '../../widgets/skeleton_loader.dart';
 import '../../widgets/smart_menu_dropdown.dart';
 import '../../widgets/status_pill.dart';
@@ -172,6 +173,41 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   // ================= SMART POS STAT CARD =================
+  Widget _buildBilingualTitle(String text, TextStyle baseStyle) {
+    final idx = text.indexOf(' · ');
+    if (idx <= 0 || idx + 3 >= text.length) {
+      return Text(
+        text,
+        overflow: TextOverflow.ellipsis,
+        style: baseStyle,
+      );
+    }
+    final primary = text.substring(0, idx);
+    final secondary = text.substring(idx + 3);
+    final scale = widget.settings.secondaryFontScale.clamp(0.65, 1.0);
+    final baseSize = baseStyle.fontSize ?? 13.0;
+    return Text.rich(
+      TextSpan(
+        style: baseStyle,
+        children: [
+          TextSpan(text: primary),
+          const TextSpan(text: ' · '),
+          TextSpan(
+            text: secondary,
+            style: baseStyle.copyWith(
+              fontSize: (baseSize * scale).clamp(8.5, baseSize),
+              fontWeight: FontWeight.w500,
+              fontFamilyFallback:
+                  UrduFontService.resolvedFallbackFamilies(widget.settings),
+            ),
+          ),
+        ],
+      ),
+      overflow: TextOverflow.ellipsis,
+      maxLines: 2,
+    );
+  }
+
   Widget _smartPosCard({
     required IconData icon,
     required Color iconColor,
@@ -231,10 +267,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Flexible(
-                          child: Text(
+                          child: _buildBilingualTitle(
                             title,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
+                            TextStyle(
                               fontSize: 13,
                               fontWeight: FontWeight.w600,
                               color: isDark

@@ -837,7 +837,20 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
 
   Future<void> _receiveCustomerDuePayment() async {
     final customer = _selectedCustomer;
-    if (customer == null) return;
+    if (customer == null || customer.isWalkIn) {
+      AppToast.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            PosLocalization.tr(
+              'Walk-in customers do not have a Khata due payment account.',
+              settings: widget.settings,
+            ),
+          ),
+          backgroundColor: const Color(0xFFD97706),
+        ),
+      );
+      return;
+    }
     await RecordContactPaymentDialog.show(
       context,
       contact: customer,

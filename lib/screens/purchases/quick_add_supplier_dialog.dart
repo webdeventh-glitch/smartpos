@@ -191,6 +191,8 @@ class _QuickAddSupplierDialogState extends State<QuickAddSupplierDialog> {
                               const SizedBox(height: 5),
                               TextFormField(
                                 controller: _nameCtrl,
+                                inputFormatters:
+                                    InputValidators.titleCaseFormatters,
                                 style:
                                     TextStyle(fontSize: 13, color: textPrimary),
                                 decoration: inputDeco.copyWith(
@@ -218,6 +220,8 @@ class _QuickAddSupplierDialogState extends State<QuickAddSupplierDialog> {
                               const SizedBox(height: 5),
                               TextFormField(
                                 controller: _businessCtrl,
+                                inputFormatters:
+                                    InputValidators.titleCaseFormatters,
                                 style:
                                     TextStyle(fontSize: 13, color: textPrimary),
                                 decoration: inputDeco.copyWith(

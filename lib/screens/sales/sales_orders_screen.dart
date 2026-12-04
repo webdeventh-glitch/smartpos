@@ -871,7 +871,8 @@ class _SalesOrdersScreenState extends State<SalesOrdersScreen> {
                         ('completed', 'Completed'),
                       ])
                         ChoiceChip(
-                          label: Text(st.$2),
+                          label: Text(PosLocalization.tr(st.$2,
+                              settings: widget.settings)),
                           selected: _orderStatusFilter == st.$1,
                           onSelected: (_) {
                             setState(() {
@@ -1056,7 +1057,7 @@ class _SalesOrdersScreenState extends State<SalesOrdersScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(label,
+          Text(PosLocalization.tr(label, settings: widget.settings),
               style: const TextStyle(
                   fontSize: 11,
                   color: Colors.grey,

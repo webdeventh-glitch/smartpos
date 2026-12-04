@@ -7,6 +7,7 @@ import '../../../widgets/product_thumbnail.dart';
 import '../../../widgets/smart_menu_dropdown.dart';
 import 'pos_ui_widgets.dart';
 import '../../../utils/currency_formatter.dart';
+import '../../../utils/input_validators.dart';
 
 /// Left-hand order cart, customer header bar, wholesale/promo controls, and
 /// interactive cart table for PosTerminalScreen.
@@ -452,11 +453,9 @@ class PosCartPane extends ConsumerWidget {
                           ),
                           const SizedBox(width: 6),
 
-                          // Customer Balance Due & Loyalty Badges
+                          // Customer Balance Due & Khata Payment (Khata customers only — hidden for Walk-in)
                           if (selectedCustomer != null &&
-                              !selectedCustomer!.name
-                                  .toLowerCase()
-                                  .contains('walk-in')) ...[
+                              !selectedCustomer!.isWalkIn) ...[
                             if (selectedCustomer!.balance != 0)
                               Tooltip(
                                 message: PosLocalization.tr(
@@ -506,33 +505,37 @@ class PosCartPane extends ConsumerWidget {
                                     ),
                                   ),
                                 ),
-                              ),
-                          ] else ...[
-                            Tooltip(
-                              message: 'Receive Customer Due Payment',
-                              child: InkWell(
-                                onTap: onReceiveCustomerDuePayment,
-                                child: Container(
-                                  width: 38,
-                                  height: 40,
-                                  decoration: BoxDecoration(
-                                    color: isDark
-                                        ? const Color(0xFF312E81)
-                                        : const Color(0xFFEEF2FF),
-                                    borderRadius: BorderRadius.circular(6),
-                                    border: Border.all(
-                                        color: isDark
-                                            ? const Color(0xFF4338CA)
-                                            : const Color(0xFFC7D2FE)),
-                                  ),
-                                  child: Icon(Icons.payments_outlined,
+                              )
+                            else
+                              Tooltip(
+                                message: PosLocalization.tr(
+                                  'Record Khata Payment',
+                                  settings: settings,
+                                ),
+                                child: InkWell(
+                                  onTap: onReceiveCustomerDuePayment,
+                                  borderRadius: BorderRadius.circular(6),
+                                  child: Container(
+                                    width: 38,
+                                    height: 38,
+                                    decoration: BoxDecoration(
                                       color: isDark
-                                          ? const Color(0xFFA5B4FC)
-                                          : const Color(0xFF4F46E5),
-                                      size: 18),
+                                          ? const Color(0xFF312E81)
+                                          : const Color(0xFFEEF2FF),
+                                      borderRadius: BorderRadius.circular(6),
+                                      border: Border.all(
+                                          color: isDark
+                                              ? const Color(0xFF4338CA)
+                                              : const Color(0xFFC7D2FE)),
+                                    ),
+                                    child: Icon(Icons.payments_outlined,
+                                        color: isDark
+                                            ? const Color(0xFFA5B4FC)
+                                            : const Color(0xFF4F46E5),
+                                        size: 18),
+                                  ),
                                 ),
                               ),
-                            ),
                           ],
                         ],
                       ),
@@ -545,6 +548,7 @@ class PosCartPane extends ConsumerWidget {
                     height: 32,
                     child: TextField(
                       controller: representativeNameCtrl,
+                      inputFormatters: InputValidators.titleCaseFormatters,
                       style: TextStyle(fontSize: 12, color: textPrimary),
                       decoration: InputDecoration(
                         isDense: true,

@@ -38,6 +38,16 @@ class Contact {
 
   bool get isCustomer => type == 'customer';
   bool get isSupplier => type == 'supplier';
+  bool get isWalkIn => isDefaultWalkIn || isWalkInName(name);
+
+  static bool isWalkInName(String? rawName) {
+    final lower = (rawName ?? '').toLowerCase().trim();
+    return lower.isEmpty ||
+        lower.contains('walk-in') ||
+        lower.contains('walk in') ||
+        lower.contains('walkin') ||
+        lower == 'cash customer';
+  }
 
   Map<String, dynamic> toMap() => {
         if (id != null) 'id': id,

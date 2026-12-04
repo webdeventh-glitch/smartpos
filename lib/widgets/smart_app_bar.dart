@@ -10,6 +10,7 @@ import '../services/database_service.dart';
 import '../services/localization_service.dart';
 import '../services/theme_service.dart';
 import '../services/cloud_sync_service.dart';
+import '../services/urdu_keyboard_service.dart';
 import '../utils/currency_formatter.dart';
 import 'calculator_dialog.dart';
 import 'ai_assistant_chat_dialog.dart';
@@ -1414,6 +1415,88 @@ class _SmartAppBarState extends State<SmartAppBar> {
                           ),
                         ),
 
+                        // One-click Urdu/English Keyboard Toggle Pill (when Primary Urdu + Auto Urdu Keyboard active)
+                        if (widget.settings.activePrimaryLanguage == 'ur' &&
+                            widget.settings.autoUrduKeyboard)
+                          ValueListenableBuilder<bool>(
+                            valueListenable: UrduKeyboardService
+                                .phoneticModeOverrideNotifier,
+                            builder: (context, phoneticOn, _) {
+                              return Padding(
+                                padding: const EdgeInsets.only(right: 8),
+                                child: Tooltip(
+                                  message: PosLocalization.tr(
+                                    'Toggle Urdu / English Typing Mode',
+                                    settings: widget.settings,
+                                  ),
+                                  child: InkWell(
+                                    onTap: () {
+                                      final next = !phoneticOn;
+                                      UrduKeyboardService
+                                          .phoneticModeOverrideNotifier
+                                          .value = next;
+                                      if (next) {
+                                        UrduKeyboardService
+                                            .syncKeyboardForSettings(
+                                                widget.settings);
+                                      }
+                                    },
+                                    borderRadius: BorderRadius.circular(8),
+                                    child: Container(
+                                      height: 36,
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 10),
+                                      decoration: BoxDecoration(
+                                        color: phoneticOn
+                                            ? const Color(0xFF059669)
+                                                .withValues(alpha: 0.14)
+                                            : (isDark
+                                                ? const Color(0xFF1E293B)
+                                                : const Color(0xFFF8FAFC)),
+                                        borderRadius: BorderRadius.circular(8),
+                                        border: Border.all(
+                                          color: phoneticOn
+                                              ? const Color(0xFF10B981)
+                                              : (isDark
+                                                  ? const Color(0xFF334155)
+                                                  : const Color(0xFFE2E8F0)),
+                                        ),
+                                      ),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Icon(
+                                            Icons.keyboard_rounded,
+                                            size: 16,
+                                            color: phoneticOn
+                                                ? const Color(0xFF10B981)
+                                                : (isDark
+                                                    ? const Color(0xFF94A3B8)
+                                                    : const Color(0xFF64748B)),
+                                          ),
+                                          const SizedBox(width: 5),
+                                          Text(
+                                            phoneticOn ? 'اردو' : 'EN',
+                                            style: TextStyle(
+                                              fontSize: 11.5,
+                                              fontWeight: FontWeight.w800,
+                                              color: phoneticOn
+                                                  ? const Color(0xFF10B981)
+                                                  : (isDark
+                                                      ? Colors.white
+                                                      : const Color(
+                                                          0xFF334155)),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+
                         // Prominent POS Button
                         if (RoutePermissions.canAccess(
                           user,
@@ -1466,15 +1549,18 @@ class _SmartAppBarState extends State<SmartAppBar> {
                                       ),
                                       const SizedBox(width: 6),
                                       Text(
-                                        widget.settings.isRestaurant
-                                            ? 'Tables (POS)'
-                                            : widget.settings.isRepair
-                                                ? 'Jobs (POS)'
-                                                : widget.settings.isHotel
-                                                    ? 'Rooms (POS)'
-                                                    : widget.settings.isGym
-                                                        ? 'Gym (POS)'
-                                                        : 'POS',
+                                        PosLocalization.tr(
+                                          widget.settings.isRestaurant
+                                              ? 'Tables (POS)'
+                                              : widget.settings.isRepair
+                                                  ? 'Jobs (POS)'
+                                                  : widget.settings.isHotel
+                                                      ? 'Rooms (POS)'
+                                                      : widget.settings.isGym
+                                                          ? 'Gym (POS)'
+                                                          : 'POS',
+                                          settings: widget.settings,
+                                        ),
                                         style: const TextStyle(
                                           color: Colors.white,
                                           fontWeight: FontWeight.w700,

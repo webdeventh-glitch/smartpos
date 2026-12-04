@@ -402,6 +402,18 @@ class _CustomersScreenState extends State<CustomersScreen> {
   }
 
   Future<void> _openPayDueDialog(Contact customer) async {
+    if (customer.isWalkIn) {
+      AppToast.of(context).showSnackBar(
+        SnackBar(
+          content: Text(PosLocalization.tr(
+            'Walk-in customers do not have a Khata due payment account.',
+            settings: widget.settings,
+          )),
+          backgroundColor: const Color(0xFFD97706),
+        ),
+      );
+      return;
+    }
     if (!_canRecordKhataPayment) {
       _denyPermission(
           'Access Denied: You do not have permission to record khata payments.');
@@ -682,6 +694,7 @@ class _CustomersScreenState extends State<CustomersScreen> {
                   width: constraints.maxWidth < 750 ? double.infinity : 280,
                   child: TextField(
                     controller: _searchCtrl,
+                    inputFormatters: InputValidators.urduPhoneticFormatters,
                     style: TextStyle(
                         fontSize: 13,
                         color: isDark ? Colors.white : const Color(0xFF0F172A)),
@@ -1050,8 +1063,9 @@ class _CustomersScreenState extends State<CustomersScreen> {
                                                   crossAxisAlignment:
                                                       WrapCrossAlignment.center,
                                                   children: [
-                                                    // Pay Due
-                                                    if (c.balance > 0) ...[
+                                                    // Pay Due (Khata customers only)
+                                                    if (!c.isWalkIn &&
+                                                        c.balance > 0) ...[
                                                       if (_canRecordKhataPayment)
                                                         ElevatedButton.icon(
                                                           style: ElevatedButton

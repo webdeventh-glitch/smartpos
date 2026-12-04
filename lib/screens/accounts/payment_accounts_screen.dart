@@ -1649,9 +1649,10 @@ class _PaymentAccountsScreenState extends State<PaymentAccountsScreen>
                                                 style: const TextStyle(
                                                     fontWeight:
                                                         FontWeight.bold))),
-                                        const DataColumn(
-                                            label: Text('TYPE',
-                                                style: TextStyle(
+                                        DataColumn(
+                                            label: Text(
+                                                PosLocalization.tr('TYPE'),
+                                                style: const TextStyle(
                                                     fontWeight:
                                                         FontWeight.bold))),
                                         DataColumn(
@@ -2031,7 +2032,7 @@ class _PaymentAccountsScreenState extends State<PaymentAccountsScreen>
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(label,
+            Text(PosLocalization.tr(label),
                 style: TextStyle(
                     fontSize: 11,
                     color: isDark

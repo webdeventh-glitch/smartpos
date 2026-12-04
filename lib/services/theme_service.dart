@@ -2,7 +2,10 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:ui';
 import 'package:flutter/material.dart';
+import '../models/business_settings.dart';
 import '../theme/app_theme_tokens.dart';
+import 'localization_service.dart';
+import 'urdu_font_service.dart';
 
 class ThemeService {
   static final ValueNotifier<ThemeMode> themeModeNotifier =
@@ -161,7 +164,12 @@ class ThemeService {
   }
 
   // ================= LIGHT THEME =================
-  static ThemeData get lightTheme {
+  static ThemeData get lightTheme =>
+      buildLightTheme(PosLocalization.currentSettings);
+
+  static ThemeData buildLightTheme([BusinessSettings? settings]) {
+    final fontFamily = UrduFontService.resolvedUiFontFamily(settings);
+    final fontFallback = UrduFontService.resolvedFallbackFamilies(settings);
     final scheme = ColorScheme.fromSeed(
       seedColor: _brandSeed,
       brightness: Brightness.light,
@@ -185,8 +193,8 @@ class ThemeService {
       materialTapTargetSize: isTouchFriendly
           ? MaterialTapTargetSize.padded
           : MaterialTapTargetSize.shrinkWrap,
-      fontFamily: 'Segoe UI',
-      fontFamilyFallback: const ['NotoNaskhArabic', 'Tahoma', 'Arial'],
+      fontFamily: fontFamily,
+      fontFamilyFallback: fontFallback,
       scaffoldBackgroundColor: const Color(0xFFF8FAFC),
       colorScheme: scheme,
       textTheme: _buildTextTheme(
@@ -364,7 +372,12 @@ class ThemeService {
   }
 
   // ================= DARK THEME =================
-  static ThemeData get darkTheme {
+  static ThemeData get darkTheme =>
+      buildDarkTheme(PosLocalization.currentSettings);
+
+  static ThemeData buildDarkTheme([BusinessSettings? settings]) {
+    final fontFamily = UrduFontService.resolvedUiFontFamily(settings);
+    final fontFallback = UrduFontService.resolvedFallbackFamilies(settings);
     const darkBg = Color(0xFF0B0F19);
     const darkSurface = Color(0xFF1E293B);
     const darkBorder = Color(0xFF334155);
@@ -395,8 +408,8 @@ class ThemeService {
       materialTapTargetSize: isTouchFriendly
           ? MaterialTapTargetSize.padded
           : MaterialTapTargetSize.shrinkWrap,
-      fontFamily: 'Segoe UI',
-      fontFamilyFallback: const ['NotoNaskhArabic', 'Tahoma', 'Arial'],
+      fontFamily: fontFamily,
+      fontFamilyFallback: fontFallback,
       scaffoldBackgroundColor: darkBg,
       colorScheme: scheme,
       textTheme: _buildTextTheme(darkText, darkSubtext),

@@ -4,8 +4,10 @@ import 'package:intl/intl.dart';
 import '../../../models/models.dart';
 import '../../../services/auth_service.dart';
 import '../../../services/database_service.dart';
+import '../../../services/localization_service.dart';
 import '../../../services/print_service.dart';
 import '../../../services/theme_service.dart';
+import '../../../services/urdu_font_service.dart';
 import '../../../widgets/universal_print_preview_dialog.dart';
 
 /// Shared state & actions controller for Tab 3 (Invoice Layouts) and Tab 7
@@ -37,6 +39,15 @@ class ReceiptSettingsController extends ChangeNotifier {
   String totalInWordsLanguage = 'en';
   bool enableSecondaryLanguage = false;
   String secondaryLanguage = 'ur';
+  String urduFontFamily = 'system';
+  double secondaryFontScale = 0.82;
+  bool autoUrduKeyboard = false;
+
+  PrintDocumentConfig printConfig = const PrintDocumentConfig();
+  PrintableDocType selectedDocType = PrintableDocType.sale;
+  late TextEditingController docHeadingCtrl;
+  late TextEditingController docFooterCtrl;
+  late TextEditingController signatureLabelCtrl;
 
   bool isSaving = false;
 
@@ -58,6 +69,16 @@ class ReceiptSettingsController extends ChangeNotifier {
     );
     invoiceHeadingCtrl = TextEditingController(
       text: s.invoiceHeading.isNotEmpty ? s.invoiceHeading : 'TAX INVOICE',
+    );
+    final cfg = s.printConfig;
+    docHeadingCtrl = TextEditingController(
+      text: cfg.headingFor(PrintableDocType.sale, s),
+    );
+    docFooterCtrl = TextEditingController(
+      text: cfg.footerFor(PrintableDocType.sale, s),
+    );
+    signatureLabelCtrl = TextEditingController(
+      text: cfg.signatureLabel,
     );
     _assignFieldsFrom(s);
   }
@@ -91,6 +112,10 @@ class ReceiptSettingsController extends ChangeNotifier {
         (s.secondaryLanguage.isNotEmpty && s.secondaryLanguage != 'en')
             ? s.secondaryLanguage
             : 'ur';
+    urduFontFamily = s.urduFontFamily.isNotEmpty ? s.urduFontFamily : 'system';
+    secondaryFontScale = s.secondaryFontScale.clamp(0.68, 1.0);
+    autoUrduKeyboard = s.autoUrduKeyboard;
+    printConfig = s.printConfig;
   }
 
   void syncFrom(BusinessSettings s) {
@@ -99,6 +124,53 @@ class ReceiptSettingsController extends ChangeNotifier {
     noteCtrl.text = s.receiptHeaderNote;
     returnPolicyCtrl.text = s.receiptReturnPolicy;
     invoiceHeadingCtrl.text = s.invoiceHeading;
+    docHeadingCtrl.text = printConfig.headingFor(selectedDocType, s);
+    docFooterCtrl.text = printConfig.footerFor(selectedDocType, s);
+    signatureLabelCtrl.text = printConfig.signatureLabel;
+    notifyListeners();
+  }
+
+  void selectDocType(PrintableDocType nextType, BusinessSettings base) {
+    commitDocTextControllers(base);
+    selectedDocType = nextType;
+    docHeadingCtrl.text = printConfig.headingFor(nextType, base);
+    docFooterCtrl.text = printConfig.footerFor(nextType, base);
+    notifyListeners();
+  }
+
+  void commitDocTextControllers(BusinessSettings base) {
+    final headings = Map<String, String>.from(printConfig.headingsByType);
+    final footers = Map<String, String>.from(printConfig.footersByType);
+    final hText = docHeadingCtrl.text.trim();
+    final fText = docFooterCtrl.text.trim();
+    if (hText.isNotEmpty) {
+      headings[selectedDocType.id] = hText;
+    } else {
+      headings.remove(selectedDocType.id);
+    }
+    if (fText.isNotEmpty) {
+      footers[selectedDocType.id] = fText;
+    } else {
+      footers.remove(selectedDocType.id);
+    }
+    if (selectedDocType == PrintableDocType.sale && hText.isNotEmpty) {
+      invoiceHeadingCtrl.text = hText;
+    }
+    final sigLabel = signatureLabelCtrl.text.trim();
+    printConfig = printConfig.copyWith(
+      headingsByType: headings,
+      footersByType: footers,
+      signatureLabel: sigLabel.isNotEmpty ? sigLabel : 'Authorized Signature',
+    );
+  }
+
+  void updateDocPaperSize(String size, BusinessSettings base) {
+    final paperSizes = Map<String, String>.from(printConfig.paperSizeByType);
+    paperSizes[selectedDocType.id] = size;
+    printConfig = printConfig.copyWith(paperSizeByType: paperSizes);
+    if (selectedDocType == PrintableDocType.sale) {
+      paperSize = size;
+    }
     notifyListeners();
   }
 
@@ -108,11 +180,17 @@ class ReceiptSettingsController extends ChangeNotifier {
   }
 
   BusinessSettings applyTo(BusinessSettings base) {
+    commitDocTextControllers(base);
+    final effectiveFooter = docFooterCtrl.text.trim().isNotEmpty &&
+            selectedDocType == PrintableDocType.sale
+        ? docFooterCtrl.text.trim()
+        : base.receiptFooter;
     return base.copyWith(
       receiptPaperSize: paperSize,
       receiptHeaderTagline: taglineCtrl.text.trim(),
       receiptHeaderNote: noteCtrl.text.trim(),
       receiptReturnPolicy: returnPolicyCtrl.text.trim(),
+      receiptFooter: effectiveFooter,
       invoicePrintCopies: invoicePrintCopies,
       showLogoOnReceipt: showLogoOnReceipt,
       showBarcodeOnReceipt: showBarcodeOnReceipt,
@@ -133,6 +211,10 @@ class ReceiptSettingsController extends ChangeNotifier {
       enableSecondaryLanguage:
           primaryLanguage == 'en' ? enableSecondaryLanguage : false,
       secondaryLanguage: secondaryLanguage,
+      urduFontFamily: urduFontFamily,
+      secondaryFontScale: secondaryFontScale,
+      autoUrduKeyboard: primaryLanguage == 'ur' ? autoUrduKeyboard : false,
+      printConfigJson: printConfig.toJson(),
       invoiceHeading: invoiceHeadingCtrl.text.trim(),
     );
   }
@@ -151,6 +233,8 @@ class ReceiptSettingsController extends ChangeNotifier {
       AuthService.configureSessionTimeout(updated.sessionTimeoutMinutes);
       final db = await DatabaseService.initialize();
       await db.updateBusinessSettings(updated);
+      await UrduFontService.ensureFontLoaded(updated.urduFontFamily);
+      PosLocalization.setActiveSettings(updated);
       onSettingsUpdated(updated);
 
       if (context.mounted && showSnackbar) {
@@ -231,23 +315,131 @@ class ReceiptSettingsController extends ChangeNotifier {
     );
 
     final tempSettings = applyTo(base);
-    final html = PrintService.generateSaleInvoiceHtml(
-      settings: tempSettings,
-      sale: sampleSale,
-      paperSizeOverride: paperSize,
-      tenderedAmount: 2000.0,
-      changeReturn: 150.0,
-    );
+    final activePaper =
+        tempSettings.printConfig.paperSizeFor(selectedDocType, tempSettings);
+    final String html;
+    switch (selectedDocType) {
+      case PrintableDocType.quotation:
+        html = PrintService.generateQuotationHtml(
+          quotation: Sale(
+            id: 9999,
+            invoiceNo: 'QT-2026-042',
+            customerId: 1,
+            customerName: sampleSale.customerName,
+            subtotal: sampleSale.subtotal,
+            discount: sampleSale.discount,
+            taxAmount: sampleSale.taxAmount,
+            paidAmount: 0.0,
+            totalAmount: sampleSale.totalAmount,
+            paymentMethod: 'quotation',
+            paymentStatus: 'quotation',
+            saleStatus: 'quotation',
+            createdAt: sampleSale.createdAt,
+            cashierName: sampleSale.cashierName,
+            representativeName: 'Salman Ahmed',
+            items: sampleSale.items,
+          ),
+          settings: tempSettings,
+          paperSizeOverride: activePaper,
+        );
+      case PrintableDocType.purchase:
+        html = PrintService.generatePurchaseVoucherPreviewHtml(
+          settings: tempSettings,
+          paperSizeOverride: activePaper,
+        );
+      case PrintableDocType.ledger:
+        html = PrintService.generateOfficialLedgerHtml(
+          settings: tempSettings,
+          contact: Contact(
+            id: 1,
+            name: 'Al-Madina Pharmacy',
+            phone: '+92 300 1234567',
+            type: 'customer',
+            address: 'Main Market, Lahore',
+            balance: 14500.0,
+            openingBalance: 5000.0,
+          ),
+          contactType: 'customer',
+          openingBalance: 5000.0,
+          totalDebit: 14500.0,
+          totalCredit: 5000.0,
+          closingBalance: 14500.0,
+          periodText: 'Current Financial Period (Sample)',
+          entries: [
+            LedgerEntry(
+              date: DateFormat('yyyy-MM-dd HH:mm').format(DateTime.now()),
+              refNo: 'POS-8821',
+              transactionType: 'sale_invoice',
+              description: 'Credit Invoice • Cash/Khata (Salesman: Bilal)',
+              paymentMethod: 'Credit / Khata',
+              accountName: 'Accounts Receivable',
+              debit: 14500.0,
+              credit: 0.0,
+              runningBalance: 19500.0,
+            ),
+            LedgerEntry(
+              date: DateFormat('yyyy-MM-dd HH:mm').format(DateTime.now()),
+              refNo: 'PAY-1042',
+              transactionType: 'customer_payment',
+              description: 'Cash Recovery • Recv via: Tariq',
+              paymentMethod: 'Cash',
+              accountName: 'Main Cash Drawer',
+              debit: 0.0,
+              credit: 5000.0,
+              runningBalance: 14500.0,
+            ),
+          ],
+        );
+      case PrintableDocType.paymentReceipt:
+        html = PrintService.generatePaymentReceiptPreviewHtml(
+          settings: tempSettings,
+          paperSizeOverride: activePaper,
+        );
+      case PrintableDocType.returnNote:
+        html = PrintService.generateReturnNotePreviewHtml(
+          settings: tempSettings,
+          paperSizeOverride: activePaper,
+        );
+      case PrintableDocType.sale:
+        html = PrintService.generateSaleInvoiceHtml(
+          settings: tempSettings,
+          sale: Sale(
+            id: 9999,
+            invoiceNo: sampleSale.invoiceNo,
+            customerId: 1,
+            customerName: sampleSale.customerName,
+            subtotal: sampleSale.subtotal,
+            discount: sampleSale.discount,
+            taxAmount: sampleSale.taxAmount,
+            paidAmount: sampleSale.paidAmount,
+            totalAmount: sampleSale.totalAmount,
+            paymentMethod: sampleSale.paymentMethod,
+            paymentStatus: sampleSale.paymentStatus,
+            createdAt: sampleSale.createdAt,
+            cashierName: sampleSale.cashierName,
+            representativeName: 'Bilal Salesman',
+            items: sampleSale.items,
+          ),
+          paperSizeOverride: activePaper,
+          tenderedAmount: 2000.0,
+          changeReturn: 150.0,
+          customerPreviousBalance: 1200.0,
+        );
+    }
     return (settings: tempSettings, html: html);
   }
 
   void testPrintSampleReceipt(BuildContext context, BusinessSettings base) {
     final preview = _buildSamplePreview(base);
+    final activePaper = preview.settings.printConfig
+        .paperSizeFor(selectedDocType, preview.settings);
     PrintService.openPrintWindow(
       context: context,
       settings: preview.settings,
       htmlContent: preview.html,
-      title: paperSize == 'a4' ? 'Sample-A4-Invoice' : 'Sample-Thermal-Receipt',
+      title: activePaper == 'a4'
+          ? 'Sample-A4-${selectedDocType.id}'
+          : 'Sample-Thermal-${selectedDocType.id}',
     );
   }
 
@@ -256,12 +448,14 @@ class ReceiptSettingsController extends ChangeNotifier {
     BusinessSettings base,
   ) {
     final preview = _buildSamplePreview(base);
+    final activePaper = preview.settings.printConfig
+        .paperSizeFor(selectedDocType, preview.settings);
     showDialog(
       context: context,
       builder: (_) => UniversalPrintPreviewDialog(
-        title: 'Thermal Bill Live Preview & Customization',
+        title: '${selectedDocType.label} — Live Preview',
         htmlContent: preview.html,
-        defaultPaperSize: paperSize,
+        defaultPaperSize: activePaper,
         settings: preview.settings,
       ),
     );
@@ -273,6 +467,9 @@ class ReceiptSettingsController extends ChangeNotifier {
     noteCtrl.dispose();
     returnPolicyCtrl.dispose();
     invoiceHeadingCtrl.dispose();
+    docHeadingCtrl.dispose();
+    docFooterCtrl.dispose();
+    signatureLabelCtrl.dispose();
     super.dispose();
   }
 }

@@ -13,7 +13,11 @@ import 'package:desktop_starter/services/database_service.dart';
 import 'package:desktop_starter/services/lan_realtime_service.dart';
 import 'package:desktop_starter/services/localization_service.dart';
 import 'package:desktop_starter/services/qulop_service.dart';
+import 'package:desktop_starter/services/urdu_font_service.dart';
+import 'package:desktop_starter/services/urdu_keyboard_service.dart';
 import 'package:desktop_starter/services/vendor_license_registry_service.dart';
+import 'package:desktop_starter/utils/input_validators.dart';
+import 'package:desktop_starter/widgets/record_contact_payment_dialog.dart';
 import 'package:desktop_starter/widgets/smart_app_bar.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -1108,6 +1112,210 @@ void main() {
       final descs = entries.map((e) => e.description).join('\n');
       expect(descs, contains('Salesman / Handover: Bilal Salesman'));
       expect(descs, contains('Received from: Tariq Cashier'));
+    });
+  });
+
+  group('Walk-in Due Guard, Urdu Localization/Keyboard & Print Studio', () {
+    test('Walk-in contacts are detected and blocked from due payment modal',
+        () async {
+      expect(Contact.isWalkInName(null), isTrue);
+      expect(Contact.isWalkInName(''), isTrue);
+      expect(Contact.isWalkInName('Walk-in Customer'), isTrue);
+      expect(Contact.isWalkInName('walk in customer'), isTrue);
+      expect(Contact.isWalkInName('Al-Madina Pharmacy'), isFalse);
+
+      final walkIn = Contact(
+        id: 1,
+        name: 'Walk-in Customer',
+        type: 'customer',
+        balance: 0,
+      );
+      expect(walkIn.isWalkIn, isTrue);
+
+      final regular = Contact(
+        id: 2,
+        name: 'Tariq Electronics',
+        type: 'customer',
+        balance: 2500,
+      );
+      expect(regular.isWalkIn, isFalse);
+    });
+
+    testWidgets('RecordContactPaymentDialog.show blocks Walk-in customers',
+        (tester) async {
+      bool? dialogResult;
+      final walkIn = Contact(
+        id: 1,
+        name: 'Walk-in Customer',
+        type: 'customer',
+        balance: 0,
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Builder(
+              builder: (ctx) => ElevatedButton(
+                onPressed: () async {
+                  dialogResult = await RecordContactPaymentDialog.show(
+                    ctx,
+                    contact: walkIn,
+                    contactType: 'customer',
+                    settings: BusinessSettings(),
+                  );
+                },
+                child: const Text('Open'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Open'));
+      await tester.pumpAndSettle();
+      expect(dialogResult, isFalse);
+      expect(find.byType(Dialog), findsNothing);
+    });
+
+    test('Urdu phonetic input formatter types Urdu when autoUrduKeyboard is on',
+        () {
+      final urSettings = BusinessSettings(
+        primaryLanguage: 'ur',
+        autoUrduKeyboard: true,
+        urduFontFamily: UrduFontService.fontNotoNaskh,
+      );
+      PosLocalization.setActiveSettings(urSettings);
+      UrduKeyboardService.phoneticModeOverrideNotifier.value = true;
+
+      if (!UrduKeyboardService.isOsUrduLayoutActive) {
+        final formatted = InputValidators.titleCaseFormatter.formatEditUpdate(
+          const TextEditingValue(text: ''),
+          const TextEditingValue(
+            text: 'p',
+            selection: TextSelection.collapsed(offset: 1),
+          ),
+        );
+        expect(formatted.text, equals('پ'));
+      }
+
+      UrduKeyboardService.phoneticModeOverrideNotifier.value = false;
+      final latin = InputValidators.titleCaseFormatter.formatEditUpdate(
+        const TextEditingValue(text: ''),
+        const TextEditingValue(
+          text: 'p',
+          selection: TextSelection.collapsed(offset: 1),
+        ),
+      );
+      expect(latin.text, equals('P'));
+    });
+
+    test('Urdu translations are clean without mixed English fragments', () {
+      final urSettings = BusinessSettings(primaryLanguage: 'ur');
+      final checks = <String>[
+        'Payment Method',
+        'No cheque records found.',
+        'Paid on',
+        'Choose File',
+        'No file chosen',
+        'Save Payment & Update Khata',
+        'System Settings',
+        'Stock Transfers',
+        'Deposit',
+        'Transfer',
+        'Statement',
+        'Adjust',
+        'Pending Cheques',
+        'No sales orders found.',
+        'Total Customers',
+        'Total Products',
+      ];
+      for (final key in checks) {
+        final out = PosLocalization.tr(key, settings: urSettings);
+        expect(out, isNotEmpty, reason: 'Empty translation for "$key"');
+        expect(out, isNot(equals(key)), reason: 'Untranslated key "$key"');
+        expect(
+          RegExp(r'[A-Za-z]{3,}').hasMatch(out),
+          isFalse,
+          reason: 'Mixed English fragment in Urdu for "$key": "$out"',
+        );
+      }
+    });
+
+    testWidgets('Secondary language text renders smaller when bilingual is on',
+        (tester) async {
+      final biSettings = BusinessSettings(
+        primaryLanguage: 'en',
+        enableSecondaryLanguage: true,
+        secondaryLanguage: 'ur',
+        secondaryFontScale: 0.75,
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: PosLocalization.richText(
+              'Payment Method',
+              settings: biSettings,
+              style: const TextStyle(fontSize: 16),
+            ),
+          ),
+        ),
+      );
+
+      final rich = tester.widget<Text>(find.byType(Text));
+      final span = rich.textSpan as TextSpan;
+      final children = span.children!.cast<TextSpan>();
+      expect(span.text, equals('Payment Method'));
+      expect(children.length, equals(1));
+      expect(children.single.text, contains('ادائیگی کا طریقہ'));
+      expect(children.single.style?.fontSize, closeTo(12.0, 0.01));
+    });
+
+    test('PrintDocumentConfig round-trips per-doc customization cleanly', () {
+      const cfg = PrintDocumentConfig(
+        baseFontSize: 11.5,
+        marginMm: 10.0,
+        accentColorHex: '#4F46E5',
+        headerAlignment: 'left',
+        logoSize: 'large',
+        showRepresentativeName: false,
+        showSignatureLine: true,
+        signatureLabel: 'Checked By Manager',
+        headingsByType: {
+          'quotation': 'OFFICIAL SOLAR ESTIMATE',
+          'ledger': 'KHATA STATEMENT',
+        },
+        footersByType: {
+          'quotation': 'Valid for 10 days.',
+        },
+        paperSizeByType: {
+          'sale': '58mm',
+          'quotation': 'a5',
+        },
+      );
+      final parsed = PrintDocumentConfig.fromJson(cfg.toJson());
+      final baseSettings = BusinessSettings(receiptPaperSize: '80mm');
+      expect(parsed.baseFontSize, equals(11.5));
+      expect(parsed.marginMm, equals(10.0));
+      expect(parsed.accentColorHex, equals('#4F46E5'));
+      expect(parsed.headerAlignment, equals('left'));
+      expect(parsed.logoSize, equals('large'));
+      expect(parsed.showRepresentativeName, isFalse);
+      expect(parsed.signatureLabel, equals('Checked By Manager'));
+      expect(
+        parsed.headingFor(PrintableDocType.quotation, baseSettings),
+        equals('OFFICIAL SOLAR ESTIMATE'),
+      );
+      expect(
+        parsed.footerFor(PrintableDocType.quotation, baseSettings),
+        equals('Valid for 10 days.'),
+      );
+      expect(
+        parsed.paperSizeFor(PrintableDocType.sale, baseSettings),
+        equals('58mm'),
+      );
+      expect(
+        parsed.paperSizeFor(PrintableDocType.quotation, baseSettings),
+        equals('a5'),
+      );
     });
   });
 }

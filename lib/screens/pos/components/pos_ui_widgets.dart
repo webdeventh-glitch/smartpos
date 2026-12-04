@@ -1,5 +1,7 @@
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
+import '../../../services/localization_service.dart';
+import '../../../services/urdu_font_service.dart';
 
 /// Compact keyboard shortcut badge displayed inside POS buttons and inputs.
 class PosShortcutBadge extends StatelessWidget {
@@ -93,13 +95,49 @@ class PosShortcutPill extends StatelessWidget {
           ),
         ),
         const SizedBox(width: 4),
-        Text(
-          actionLabel,
-          style: TextStyle(
-            fontSize: 10,
-            color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
-            fontWeight: FontWeight.w600,
-          ),
+        Builder(
+          builder: (context) {
+            final baseColor =
+                isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B);
+            final idx = actionLabel.indexOf(' · ');
+            if (idx <= 0 || idx + 3 >= actionLabel.length) {
+              return Text(
+                actionLabel,
+                style: TextStyle(
+                  fontSize: 10,
+                  color: baseColor,
+                  fontWeight: FontWeight.w600,
+                ),
+              );
+            }
+            final scale =
+                PosLocalization.currentSettings?.secondaryFontScale ?? 0.82;
+            return Text.rich(
+              TextSpan(
+                style: TextStyle(
+                  fontSize: 10,
+                  color: baseColor,
+                  fontWeight: FontWeight.w600,
+                ),
+                children: [
+                  TextSpan(text: actionLabel.substring(0, idx)),
+                  const TextSpan(text: ' · '),
+                  TextSpan(
+                    text: actionLabel.substring(idx + 3),
+                    style: TextStyle(
+                      fontSize: (10.0 * scale).clamp(7.5, 10.0),
+                      color: baseColor,
+                      fontWeight: FontWeight.w500,
+                      fontFamilyFallback:
+                          UrduFontService.resolvedFallbackFamilies(
+                        PosLocalization.currentSettings,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            );
+          },
         ),
       ],
     );

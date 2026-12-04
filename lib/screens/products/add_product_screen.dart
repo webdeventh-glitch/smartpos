@@ -1843,6 +1843,10 @@ class _AddProductScreenState extends State<AddProductScreen> {
   Widget _buildFieldLabel(String label,
       {bool isRequired = false, bool hasInfo = false, String info = ''}) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final localizedLabel = PosLocalization.tr(label, settings: widget.settings);
+    final localizedInfo = info.isNotEmpty
+        ? PosLocalization.tr(info, settings: widget.settings)
+        : '';
     return Padding(
       padding: const EdgeInsets.only(bottom: 6),
       child: Row(
@@ -1850,7 +1854,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
         children: [
           Flexible(
             child: Text(
-              label,
+              localizedLabel,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
@@ -1872,7 +1876,8 @@ class _AddProductScreenState extends State<AddProductScreen> {
           if (hasInfo) ...[
             const SizedBox(width: 4),
             Tooltip(
-              message: info.isNotEmpty ? info : label,
+              message:
+                  localizedInfo.isNotEmpty ? localizedInfo : localizedLabel,
               child: const Icon(Icons.info, size: 14, color: Color(0xFF06B6D4)),
             ),
           ],
@@ -1962,11 +1967,14 @@ class _AddProductScreenState extends State<AddProductScreen> {
                   children: [
                     Expanded(
                       child: Text(
-                        widget.isDuplicate
-                            ? 'Duplicate product'
-                            : (widget.productToEdit != null
-                                ? 'Edit product'
-                                : 'Add new product'),
+                        PosLocalization.tr(
+                          widget.isDuplicate
+                              ? 'Duplicate product'
+                              : (widget.productToEdit != null
+                                  ? 'Edit product'
+                                  : 'Add new product'),
+                          settings: widget.settings,
+                        ),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
@@ -1989,7 +1997,8 @@ class _AddProductScreenState extends State<AddProductScreen> {
                           ),
                           onPressed: widget.onCancel,
                           icon: const Icon(Icons.close, size: 16),
-                          label: const Text('Cancel'),
+                          label: Text(PosLocalization.tr('Cancel',
+                              settings: widget.settings)),
                         ),
                         FilledButton.icon(
                           style: FilledButton.styleFrom(
@@ -2014,12 +2023,15 @@ class _AddProductScreenState extends State<AddProductScreen> {
                                       strokeWidth: 2, color: Colors.white),
                                 )
                               : const Icon(Icons.check, size: 16),
-                          label: Text(_isSaving
-                              ? 'Saving...'
-                              : ((!widget.isDuplicate &&
-                                      widget.productToEdit != null)
-                                  ? 'Update Product'
-                                  : 'Save Product')),
+                          label: Text(PosLocalization.tr(
+                            _isSaving
+                                ? 'Saving...'
+                                : ((!widget.isDuplicate &&
+                                        widget.productToEdit != null)
+                                    ? 'Update Product'
+                                    : 'Save Product'),
+                            settings: widget.settings,
+                          )),
                         ),
                       ],
                     ),
@@ -3638,8 +3650,10 @@ class _AddProductScreenState extends State<AddProductScreen> {
                         foregroundColor: const Color(0xFF475569),
                       ),
                       onPressed: widget.onCancel,
-                      child: const Text('Cancel',
-                          style: TextStyle(fontWeight: FontWeight.bold)),
+                      child: Text(
+                          PosLocalization.tr('Cancel',
+                              settings: widget.settings),
+                          style: const TextStyle(fontWeight: FontWeight.bold)),
                     ),
                     const SizedBox(width: 12),
                     OutlinedButton.icon(
@@ -3674,8 +3688,10 @@ class _AddProductScreenState extends State<AddProductScreen> {
                               }
                             },
                       icon: const Icon(Icons.add, size: 18),
-                      label: const Text('Save & Add Another',
-                          style: TextStyle(fontWeight: FontWeight.bold)),
+                      label: Text(
+                          PosLocalization.tr('Save & Add Another',
+                              settings: widget.settings),
+                          style: const TextStyle(fontWeight: FontWeight.bold)),
                     ),
                     const SizedBox(width: 12),
                     ElevatedButton.icon(
@@ -3703,12 +3719,15 @@ class _AddProductScreenState extends State<AddProductScreen> {
                             )
                           : const Icon(Icons.check, size: 18),
                       label: Text(
-                        _isSaving
-                            ? 'Saving Product...'
-                            : ((!widget.isDuplicate &&
-                                    widget.productToEdit != null)
-                                ? 'Update Product'
-                                : 'Save Product'),
+                        PosLocalization.tr(
+                          _isSaving
+                              ? 'Saving Product...'
+                              : ((!widget.isDuplicate &&
+                                      widget.productToEdit != null)
+                                  ? 'Update Product'
+                                  : 'Save Product'),
+                          settings: widget.settings,
+                        ),
                         style: const TextStyle(
                             fontSize: 14, fontWeight: FontWeight.bold),
                       ),
@@ -3743,13 +3762,15 @@ class _AddProductScreenState extends State<AddProductScreen> {
                       colors: [Color(0xFF6366F1), Color(0xFF8B5CF6)]),
                   borderRadius: BorderRadius.circular(20),
                 ),
-                child: const Row(
+                child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(Icons.auto_awesome, color: Colors.white, size: 13),
-                    SizedBox(width: 4),
-                    Text('Use AI',
-                        style: TextStyle(
+                    const Icon(Icons.auto_awesome,
+                        color: Colors.white, size: 13),
+                    const SizedBox(width: 4),
+                    Text(
+                        PosLocalization.tr('Use AI', settings: widget.settings),
+                        style: const TextStyle(
                             fontSize: 11,
                             fontWeight: FontWeight.bold,
                             color: Colors.white)),
@@ -3883,6 +3904,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
                 TextFormField(
                   controller: _descCtrl,
                   maxLines: 4,
+                  inputFormatters: InputValidators.urduPhoneticFormatters,
                   decoration: const InputDecoration(
                     hintText:
                         'Enter product description, key highlights, specifications...',
@@ -3919,13 +3941,15 @@ class _AddProductScreenState extends State<AddProductScreen> {
                       colors: [Color(0xFF6366F1), Color(0xFF8B5CF6)]),
                   borderRadius: BorderRadius.circular(20),
                 ),
-                child: const Row(
+                child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(Icons.auto_awesome, color: Colors.white, size: 13),
-                    SizedBox(width: 4),
-                    Text('Use AI',
-                        style: TextStyle(
+                    const Icon(Icons.auto_awesome,
+                        color: Colors.white, size: 13),
+                    const SizedBox(width: 4),
+                    Text(
+                        PosLocalization.tr('Use AI', settings: widget.settings),
+                        style: const TextStyle(
                             fontSize: 11,
                             fontWeight: FontWeight.bold,
                             color: Colors.white)),
@@ -3958,7 +3982,8 @@ class _AddProductScreenState extends State<AddProductScreen> {
                 alignment: Alignment.centerLeft,
                 child: Text(
                   _imageCtrl.text.isEmpty
-                      ? 'No file selected'
+                      ? PosLocalization.tr('No file selected',
+                          settings: widget.settings)
                       : _imageCtrl.text,
                   style:
                       const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
@@ -3988,8 +4013,10 @@ class _AddProductScreenState extends State<AddProductScreen> {
                             strokeWidth: 2, color: Colors.white),
                       ),
                       const SizedBox(width: 8),
-                      const Text('Selecting...',
-                          style: TextStyle(
+                      Text(
+                          PosLocalization.tr('Selecting...',
+                              settings: widget.settings),
+                          style: const TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.bold,
                               color: Colors.white)),
@@ -3997,8 +4024,10 @@ class _AddProductScreenState extends State<AddProductScreen> {
                       const Icon(Icons.folder_open,
                           size: 16, color: Colors.white),
                       const SizedBox(width: 6),
-                      const Text('Browse..',
-                          style: TextStyle(
+                      Text(
+                          PosLocalization.tr('Browse..',
+                              settings: widget.settings),
+                          style: const TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.bold,
                               color: Colors.white)),
@@ -4032,8 +4061,10 @@ class _AddProductScreenState extends State<AddProductScreen> {
                 onPressed: _removeProductImage,
                 icon: const Icon(Icons.delete_outline,
                     size: 16, color: Colors.red),
-                label: const Text('Remove Image',
-                    style: TextStyle(color: Colors.red, fontSize: 12)),
+                label: Text(
+                    PosLocalization.tr('Remove Image',
+                        settings: widget.settings),
+                    style: const TextStyle(color: Colors.red, fontSize: 12)),
                 style: OutlinedButton.styleFrom(
                   side: const BorderSide(color: Colors.redAccent),
                   padding:

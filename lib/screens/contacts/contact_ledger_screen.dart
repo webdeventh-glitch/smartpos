@@ -934,38 +934,39 @@ class _ContactLedgerScreenState extends State<ContactLedgerScreen> {
                 onPressed: _openLinkWalkInBillModal,
               ),
             ),
-          // Receive Payment / Pay Supplier (Responsive)
-          Padding(
-            padding:
-                const EdgeInsets.only(left: 4, right: 16, top: 8, bottom: 8),
-            child: ElevatedButton.icon(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF059669),
-                foregroundColor: Colors.white,
-                shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(8)),
-                padding: EdgeInsets.symmetric(
-                    horizontal: screenWidth < 1000 ? 10 : 14),
+          // Receive Payment / Pay Supplier (Responsive — hidden for Walk-in Customers)
+          if (!(isCustomer && contact.isWalkIn))
+            Padding(
+              padding:
+                  const EdgeInsets.only(left: 4, right: 16, top: 8, bottom: 8),
+              child: ElevatedButton.icon(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFF059669),
+                  foregroundColor: Colors.white,
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8)),
+                  padding: EdgeInsets.symmetric(
+                      horizontal: screenWidth < 1000 ? 10 : 14),
+                ),
+                icon: const Icon(Icons.payments_rounded, size: 17),
+                label: Text(
+                  screenWidth < 850
+                      ? (isCustomer
+                          ? PosLocalization.tr('+ Receive',
+                              settings: widget.settings)
+                          : PosLocalization.tr('+ Pay',
+                              settings: widget.settings))
+                      : (isCustomer
+                          ? PosLocalization.tr('+ Receive Payment',
+                              settings: widget.settings)
+                          : PosLocalization.tr('+ Pay Supplier',
+                              settings: widget.settings)),
+                  style: const TextStyle(
+                      fontWeight: FontWeight.bold, fontSize: 12),
+                ),
+                onPressed: _openQuickPaymentModal,
               ),
-              icon: const Icon(Icons.payments_rounded, size: 17),
-              label: Text(
-                screenWidth < 850
-                    ? (isCustomer
-                        ? PosLocalization.tr('+ Receive',
-                            settings: widget.settings)
-                        : PosLocalization.tr('+ Pay',
-                            settings: widget.settings))
-                    : (isCustomer
-                        ? PosLocalization.tr('+ Receive Payment',
-                            settings: widget.settings)
-                        : PosLocalization.tr('+ Pay Supplier',
-                            settings: widget.settings)),
-                style:
-                    const TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
-              ),
-              onPressed: _openQuickPaymentModal,
             ),
-          ),
         ],
       ),
       body: SingleChildScrollView(
@@ -1856,16 +1857,18 @@ class _ContactLedgerScreenState extends State<ContactLedgerScreen> {
                 style: TextStyle(fontSize: 12, color: textSecondary),
               ),
             ],
-            const SizedBox(height: 16),
-            ElevatedButton.icon(
-              style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF059669),
-                  foregroundColor: Colors.white),
-              icon: const Icon(Icons.add, size: 16),
-              label: Text(PosLocalization.tr('Record Payment',
-                  settings: widget.settings)),
-              onPressed: _openQuickPaymentModal,
-            ),
+            if (!(isCustomer && widget.contact.isWalkIn)) ...[
+              const SizedBox(height: 16),
+              ElevatedButton.icon(
+                style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF059669),
+                    foregroundColor: Colors.white),
+                icon: const Icon(Icons.add, size: 16),
+                label: Text(PosLocalization.tr('Record Payment',
+                    settings: widget.settings)),
+                onPressed: _openQuickPaymentModal,
+              ),
+            ],
           ],
         ),
       );

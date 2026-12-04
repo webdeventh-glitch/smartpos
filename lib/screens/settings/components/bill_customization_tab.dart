@@ -3,6 +3,7 @@ import '../../../models/models.dart';
 import '../../../services/localization_service.dart';
 import '../../../services/number_to_words_service.dart';
 import '../../../services/qulop_service.dart';
+import '../../../services/urdu_font_service.dart';
 import '../../../widgets/smart_menu_dropdown.dart';
 import '../printer_management_section.dart';
 import 'receipt_preview_panel.dart';
@@ -695,6 +696,194 @@ class InvoiceLayoutsSection extends StatelessWidget {
                       ),
                     ],
 
+                    // Row 2b: Urdu Font, Auto Urdu Keyboard & Secondary Font Size
+                    const SizedBox(height: 12),
+                    Wrap(
+                      spacing: 14,
+                      runSpacing: 12,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        SizedBox(
+                          width: 310,
+                          child: SmartMenuDropdown<String>(
+                            value: UrduFontService.options.any(
+                                    (o) => o.id == controller.urduFontFamily)
+                                ? controller.urduFontFamily
+                                : 'system',
+                            items: UrduFontService.options
+                                .map((o) => o.id)
+                                .toList(),
+                            decoration: InputDecoration(
+                              labelText: PosLocalization.tr(
+                                  'Urdu / Arabic Script Font Family',
+                                  settings: settings),
+                              prefixIcon: const Icon(
+                                  Icons.font_download_rounded,
+                                  size: 18,
+                                  color: Color(0xFF6366F1)),
+                              isDense: true,
+                            ),
+                            labelBuilder: (id) {
+                              final opt = UrduFontService.optionById(id);
+                              final installed =
+                                  UrduFontService.isFontAvailableOnDevice(id);
+                              final tag = id == 'system'
+                                  ? ''
+                                  : (installed
+                                      ? ' (${PosLocalization.tr('Installed', settings: settings)})'
+                                      : ' (${PosLocalization.tr('Not Found', settings: settings)})');
+                              return '${opt.label}$tag';
+                            },
+                            onChanged: (val) async {
+                              controller.update(
+                                  () => controller.urduFontFamily = val);
+                              await UrduFontService.ensureFontLoaded(val);
+                              if (!context.mounted) return;
+                              await controller.save(context,
+                                  buildFullSnapshot: buildFullSnapshot,
+                                  onSettingsUpdated: onSettingsUpdated,
+                                  showSnackbar: false);
+                            },
+                          ),
+                        ),
+                        if (controller.primaryLanguage == 'ur')
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 10, vertical: 4),
+                            decoration: BoxDecoration(
+                              color: isDark
+                                  ? const Color(0xFF0F172A)
+                                  : const Color(0xFFF8FAFC),
+                              borderRadius: BorderRadius.circular(8),
+                              border: Border.all(
+                                color: controller.autoUrduKeyboard
+                                    ? const Color(0xFF10B981)
+                                    : (isDark
+                                        ? const Color(0xFF334155)
+                                        : const Color(0xFFCBD5E1)),
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Checkbox(
+                                  value: controller.autoUrduKeyboard,
+                                  activeColor: const Color(0xFF10B981),
+                                  onChanged: (val) {
+                                    controller.update(() => controller
+                                        .autoUrduKeyboard = val ?? false);
+                                    controller.save(context,
+                                        buildFullSnapshot: buildFullSnapshot,
+                                        onSettingsUpdated: onSettingsUpdated,
+                                        showSnackbar: false);
+                                  },
+                                ),
+                                Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      PosLocalization.tr(
+                                          'Automatic Urdu Typing Keyboard',
+                                          settings: settings),
+                                      style: const TextStyle(
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 12),
+                                    ),
+                                    Text(
+                                      PosLocalization.tr(
+                                          'Auto-type Urdu in product & party title fields',
+                                          settings: settings),
+                                      style: const TextStyle(
+                                          fontSize: 10.5,
+                                          color: Color(0xFF64748B)),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          ),
+                        if (controller.primaryLanguage == 'en' &&
+                            controller.enableSecondaryLanguage)
+                          Wrap(
+                            spacing: 6,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              Text(
+                                '${PosLocalization.tr('Secondary Font Size', settings: settings)}:',
+                                style: const TextStyle(
+                                    fontSize: 12, fontWeight: FontWeight.w600),
+                              ),
+                              for (final opt in const [
+                                (0.75, '75%'),
+                                (0.82, '82%'),
+                                (0.90, '90%'),
+                              ])
+                                ChoiceChip(
+                                  label: Text(opt.$2),
+                                  selected:
+                                      (controller.secondaryFontScale - opt.$1)
+                                              .abs() <
+                                          0.03,
+                                  onSelected: (_) {
+                                    controller.update(() =>
+                                        controller.secondaryFontScale = opt.$1);
+                                    controller.save(context,
+                                        buildFullSnapshot: buildFullSnapshot,
+                                        onSettingsUpdated: onSettingsUpdated,
+                                        showSnackbar: false);
+                                  },
+                                ),
+                            ],
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 12, vertical: 8),
+                      decoration: BoxDecoration(
+                        color: isDark
+                            ? const Color(0xFF0F172A)
+                            : const Color(0xFFF8FAFC),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(
+                            color: isDark
+                                ? const Color(0xFF334155)
+                                : const Color(0xFFE2E8F0)),
+                      ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            PosLocalization.tr('Font Preview Sample',
+                                settings: settings),
+                            style: const TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.bold,
+                                color: Color(0xFF6366F1)),
+                          ),
+                          Text(
+                            'ٹیکس انوائس • کل رقم: 3,650.00 • خوش آمدید',
+                            textDirection: TextDirection.rtl,
+                            style: (UrduFontService.urduTextStyle(
+                                      settings.copyWith(
+                                          urduFontFamily:
+                                              controller.urduFontFamily),
+                                      fontSize: 14,
+                                    ) ??
+                                    const TextStyle(fontSize: 14))
+                                .copyWith(
+                              fontWeight: FontWeight.w600,
+                              fontFamilyFallback:
+                                  UrduFontService.resolvedFallbackFamilies(
+                                      settings),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+
                     // Row 3: Live Preview Banner (when Show Amount in Words is enabled)
                     if (controller.showTotalInWords) ...[
                       const SizedBox(height: 10),
@@ -744,7 +933,11 @@ class InvoiceLayoutsSection extends StatelessWidget {
                               Text(
                                 'Secondary (${controller.secondaryLanguage.toUpperCase()}): ${NumberToWordsService.convert(3650.0, language: controller.secondaryLanguage, currencySymbol: currencySymbol, currencyCode: currencyCode)}',
                                 style: TextStyle(
-                                    fontSize: 11.5,
+                                    fontSize:
+                                        (12.0 * controller.secondaryFontScale)
+                                            .clamp(8.5, 11.5),
+                                    fontFamilyFallback: UrduFontService
+                                        .resolvedFallbackFamilies(settings),
                                     fontWeight: FontWeight.w600,
                                     color: isDark
                                         ? const Color(0xFFA7F3D0)
@@ -979,8 +1172,9 @@ class BillCustomizationTab extends StatelessWidget {
                         borderRadius: BorderRadius.circular(8)),
                   ),
                   icon: const Icon(Icons.preview_rounded, size: 18),
-                  label: const Text('Live Preview',
-                      style: TextStyle(fontWeight: FontWeight.bold)),
+                  label: Text(
+                      PosLocalization.tr('Live Preview', settings: settings),
+                      style: const TextStyle(fontWeight: FontWeight.bold)),
                   onPressed: () =>
                       controller.openUniversalPreviewDialog(context, settings),
                 ),
@@ -995,8 +1189,9 @@ class BillCustomizationTab extends StatelessWidget {
                         borderRadius: BorderRadius.circular(8)),
                   ),
                   icon: const Icon(Icons.print_outlined, size: 18),
-                  label: const Text('Test Print',
-                      style: TextStyle(fontWeight: FontWeight.bold)),
+                  label: Text(
+                      PosLocalization.tr('Test Print', settings: settings),
+                      style: const TextStyle(fontWeight: FontWeight.bold)),
                   onPressed: () =>
                       controller.testPrintSampleReceipt(context, settings),
                 ),
@@ -1012,7 +1207,9 @@ class BillCustomizationTab extends StatelessWidget {
                   ),
                   icon: const Icon(Icons.save_rounded, size: 18),
                   label: Text(
-                      controller.isSaving ? 'Saving...' : 'Save Settings',
+                      PosLocalization.tr(
+                          controller.isSaving ? 'Saving...' : 'Save Settings',
+                          settings: settings),
                       style: const TextStyle(fontWeight: FontWeight.bold)),
                   onPressed: controller.isSaving
                       ? null
@@ -1074,20 +1271,81 @@ class BillCustomizationTab extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Paper Size Section
-          const Text(
-            'Receipt Paper Size / Printer Format',
-            style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
-          ),
-          const SizedBox(height: 6),
+          // Complete Printable Documents Customization Studio: Document Type Tabs
           Text(
-            'Select the default format supported by your counter POS printer (80mm standard, 58mm portable, or A4 agency invoice).',
+            PosLocalization.tr('Printable Documents Studio',
+                settings: settings),
+            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            PosLocalization.tr(
+                'Select any printable document below to customize its paper size, title, footer, typography, margins, and fields.',
+                settings: settings),
             style: TextStyle(
                 fontSize: 12,
                 color:
                     isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B)),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final doc in PrintableDocType.values)
+                ChoiceChip(
+                  label: Text(
+                    PosLocalization.tr(doc.label, settings: settings),
+                    style: const TextStyle(
+                        fontSize: 12, fontWeight: FontWeight.w600),
+                  ),
+                  selected: controller.selectedDocType == doc,
+                  onSelected: (_) => controller.selectDocType(doc, settings),
+                ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              Expanded(
+                child: TextFormField(
+                  controller: controller.docHeadingCtrl,
+                  onChanged: (_) => controller.update(
+                      () => controller.commitDocTextControllers(settings)),
+                  decoration: InputDecoration(
+                    labelText: PosLocalization.tr('Document Heading Title',
+                        settings: settings),
+                    hintText: controller.selectedDocType.defaultHeading,
+                    prefixIcon: const Icon(Icons.title_rounded, size: 18),
+                    isDense: true,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: TextFormField(
+                  controller: controller.docFooterCtrl,
+                  onChanged: (_) => controller.update(
+                      () => controller.commitDocTextControllers(settings)),
+                  decoration: InputDecoration(
+                    labelText: PosLocalization.tr('Document Footer Message',
+                        settings: settings),
+                    hintText: 'Thank you for your business!',
+                    prefixIcon: const Icon(Icons.short_text_rounded, size: 18),
+                    isDense: true,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          // Per-Document Paper Size
+          Text(
+            PosLocalization.tr('Paper Size for Selected Document',
+                settings: settings),
+            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
+          ),
+          const SizedBox(height: 8),
           Row(
             children: [
               _buildPaperSizeOption(
@@ -1097,7 +1355,7 @@ class BillCustomizationTab extends StatelessWidget {
                 value: '80mm',
                 isDark: isDark,
               ),
-              const SizedBox(width: 12),
+              const SizedBox(width: 10),
               _buildPaperSizeOption(
                 label: '58mm Mini',
                 desc: 'Mobile Bluetooth / USB',
@@ -1105,13 +1363,171 @@ class BillCustomizationTab extends StatelessWidget {
                 value: '58mm',
                 isDark: isDark,
               ),
-              const SizedBox(width: 12),
+              const SizedBox(width: 10),
+              _buildPaperSizeOption(
+                label: 'A5 Sheet',
+                desc: 'Half-Page Voucher',
+                icon: Icons.article_outlined,
+                value: 'a5',
+                isDark: isDark,
+              ),
+              const SizedBox(width: 10),
               _buildPaperSizeOption(
                 label: 'A4 Standard',
                 desc: 'Wholesale / Laser Page',
                 icon: Icons.description_rounded,
                 value: 'a4',
                 isDark: isDark,
+              ),
+            ],
+          ),
+          const SizedBox(height: 20),
+          const Divider(height: 1),
+          const SizedBox(height: 16),
+          Text(
+            PosLocalization.tr('Typography, Margins & Theme Style',
+                settings: settings),
+            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '${PosLocalization.tr('Font Size', settings: settings)}: ${controller.printConfig.baseFontSize.toStringAsFixed(0)} pt',
+                      style: const TextStyle(
+                          fontSize: 12, fontWeight: FontWeight.w600),
+                    ),
+                    Slider(
+                      value:
+                          controller.printConfig.baseFontSize.clamp(8.0, 14.0),
+                      min: 8.0,
+                      max: 14.0,
+                      divisions: 6,
+                      onChanged: (v) => controller.update(() =>
+                          controller.printConfig =
+                              controller.printConfig.copyWith(baseFontSize: v)),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '${PosLocalization.tr('Page Margins', settings: settings)}: ${controller.printConfig.marginMm.toStringAsFixed(0)} mm',
+                      style: const TextStyle(
+                          fontSize: 12, fontWeight: FontWeight.w600),
+                    ),
+                    Slider(
+                      value: controller.printConfig.marginMm.clamp(4.0, 18.0),
+                      min: 4.0,
+                      max: 18.0,
+                      divisions: 7,
+                      onChanged: (v) => controller.update(() =>
+                          controller.printConfig =
+                              controller.printConfig.copyWith(marginMm: v)),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          Wrap(
+            spacing: 16,
+            runSpacing: 12,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    '${PosLocalization.tr('Header Align', settings: settings)}: ',
+                    style: const TextStyle(
+                        fontSize: 12, fontWeight: FontWeight.w600),
+                  ),
+                  for (final align in const ['left', 'center', 'right'])
+                    Padding(
+                      padding: const EdgeInsets.only(right: 4),
+                      child: ChoiceChip(
+                        label: Text(PosLocalization.tr(align.toUpperCase(),
+                            settings: settings)),
+                        selected:
+                            controller.printConfig.headerAlignment == align,
+                        onSelected: (_) => controller.update(() =>
+                            controller.printConfig = controller.printConfig
+                                .copyWith(headerAlignment: align)),
+                      ),
+                    ),
+                ],
+              ),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    '${PosLocalization.tr('Logo Size', settings: settings)}: ',
+                    style: const TextStyle(
+                        fontSize: 12, fontWeight: FontWeight.w600),
+                  ),
+                  for (final sz in const ['small', 'medium', 'large'])
+                    Padding(
+                      padding: const EdgeInsets.only(right: 4),
+                      child: ChoiceChip(
+                        label: Text(PosLocalization.tr(sz.toUpperCase(),
+                            settings: settings)),
+                        selected: controller.printConfig.logoSize == sz,
+                        onSelected: (_) => controller.update(() =>
+                            controller.printConfig =
+                                controller.printConfig.copyWith(logoSize: sz)),
+                      ),
+                    ),
+                ],
+              ),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    '${PosLocalization.tr('Accent Color:', settings: settings)} ',
+                    style: const TextStyle(
+                        fontSize: 12, fontWeight: FontWeight.w600),
+                  ),
+                  for (final hex in const [
+                    '#0F172A',
+                    '#4F46E5',
+                    '#0284C7',
+                    '#059669',
+                    '#B91C1C',
+                    '#7C3AED',
+                  ])
+                    GestureDetector(
+                      onTap: () => controller.update(() => controller
+                              .printConfig =
+                          controller.printConfig.copyWith(accentColorHex: hex)),
+                      child: Container(
+                        width: 24,
+                        height: 24,
+                        margin: const EdgeInsets.only(right: 6),
+                        decoration: BoxDecoration(
+                          color: Color(0xFF000000 |
+                              int.parse(hex.substring(1), radix: 16)),
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: controller.printConfig.accentColorHex == hex
+                                ? Colors.amber
+                                : Colors.white,
+                            width: controller.printConfig.accentColorHex == hex
+                                ? 2.5
+                                : 1,
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
               ),
             ],
           ),
@@ -1253,6 +1669,66 @@ class BillCustomizationTab extends StatelessWidget {
                 .update(() => controller.showCashierNameOnReceipt = val),
             isDark: isDark,
           ),
+          _buildToggleRow(
+            title: PosLocalization.tr('Show Salesman / Handover Name',
+                settings: settings),
+            desc: PosLocalization.tr(
+                'Prints party representative or salesman on bills and vouchers',
+                settings: settings),
+            value: controller.printConfig.showRepresentativeName,
+            onChanged: (val) => controller.update(() => controller.printConfig =
+                controller.printConfig.copyWith(showRepresentativeName: val)),
+            isDark: isDark,
+          ),
+          _buildToggleRow(
+            title: PosLocalization.tr('Show Payment Method & Details',
+                settings: settings),
+            desc: PosLocalization.tr(
+                'Prints payment mode, tender and bank/cheque reference',
+                settings: settings),
+            value: controller.printConfig.showPaymentDetails,
+            onChanged: (val) => controller.update(() => controller.printConfig =
+                controller.printConfig.copyWith(showPaymentDetails: val)),
+            isDark: isDark,
+          ),
+          _buildToggleRow(
+            title: PosLocalization.tr('Show Store Phone & Email',
+                settings: settings),
+            desc: PosLocalization.tr(
+                'Prints contact phone and email address in document header',
+                settings: settings),
+            value: controller.printConfig.showStorePhone,
+            onChanged: (val) => controller.update(() => controller.printConfig =
+                controller.printConfig
+                    .copyWith(showStorePhone: val, showStoreEmail: val)),
+            isDark: isDark,
+          ),
+          _buildToggleRow(
+            title: PosLocalization.tr('Show Signature Stamp Block',
+                settings: settings),
+            desc: PosLocalization.tr(
+                'Adds customizable signature line at the bottom of documents',
+                settings: settings),
+            value: controller.printConfig.showSignatureLine,
+            onChanged: (val) => controller.update(() => controller.printConfig =
+                controller.printConfig.copyWith(showSignatureLine: val)),
+            isDark: isDark,
+          ),
+          if (controller.printConfig.showSignatureLine) ...[
+            const SizedBox(height: 8),
+            TextFormField(
+              controller: controller.signatureLabelCtrl,
+              onChanged: (_) => controller
+                  .update(() => controller.commitDocTextControllers(settings)),
+              decoration: InputDecoration(
+                labelText: PosLocalization.tr('Signature Line Label',
+                    settings: settings),
+                hintText: 'Authorized Signature',
+                prefixIcon: const Icon(Icons.draw_rounded, size: 18),
+                isDense: true,
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -1264,15 +1740,18 @@ class BillCustomizationTab extends StatelessWidget {
     required IconData icon,
     required String value,
     required bool isDark,
-  }) =>
-      SettingsPaperSizeOption(
-        label: label,
-        desc: desc,
-        icon: icon,
-        isSelected: controller.paperSize == value,
-        isDark: isDark,
-        onTap: () => controller.update(() => controller.paperSize = value),
-      );
+  }) {
+    final activePaper = controller.printConfig
+        .paperSizeFor(controller.selectedDocType, settings);
+    return SettingsPaperSizeOption(
+      label: label,
+      desc: desc,
+      icon: icon,
+      isSelected: activePaper == value,
+      isDark: isDark,
+      onTap: () => controller.updateDocPaperSize(value, settings),
+    );
+  }
 
   Widget _buildToggleRow({
     required String title,
@@ -1291,7 +1770,8 @@ class BillCustomizationTab extends StatelessWidget {
 
   Widget _buildLiveReceiptPreview(bool isDark) => ReceiptPreviewPanel(
         isDark: isDark,
-        paperSize: controller.paperSize,
+        paperSize: controller.printConfig
+            .paperSizeFor(controller.selectedDocType, settings),
         settings: settings,
         tagline: controller.taglineCtrl.text.trim(),
         note: controller.noteCtrl.text.trim(),
@@ -1309,5 +1789,9 @@ class BillCustomizationTab extends StatelessWidget {
         showExpiryOnInvoice: controller.showExpiryOnInvoice,
         showTotalInWords: controller.showTotalInWords,
         showWarrantyOnInvoice: controller.showWarrantyOnInvoice,
+        docType: controller.selectedDocType,
+        printConfig: controller.printConfig,
+        customDocHeading: controller.docHeadingCtrl.text.trim(),
+        customDocFooter: controller.docFooterCtrl.text.trim(),
       );
 }

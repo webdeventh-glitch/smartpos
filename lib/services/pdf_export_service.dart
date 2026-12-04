@@ -7,7 +7,9 @@ import 'package:pdf/widgets.dart' as pw;
 import '../models/models.dart';
 import 'app_logger.dart';
 import 'fiscal_einvoice_service.dart';
+import 'localization_service.dart';
 import 'number_to_words_service.dart';
+import 'urdu_font_service.dart';
 import '../utils/currency_formatter.dart';
 
 /// Generates vector PDF documents for Sales, Quotations, Purchases, and Reports,
@@ -17,6 +19,7 @@ class PdfExportService {
 
   static pw.Font? _cachedRegularFont;
   static pw.Font? _cachedBoldFont;
+  static String? _cachedFontKey;
   static bool _fontLoadAttempted = false;
 
   static final RegExp _rtlScriptRegex = RegExp(
@@ -44,20 +47,47 @@ class PdfExportService {
     } catch (_) {}
   }
 
-  static pw.ThemeData? resolveUnicodeTheme() => _resolveUnicodeTheme();
+  static pw.ThemeData? resolveUnicodeTheme([BusinessSettings? settings]) =>
+      _resolveUnicodeTheme(settings);
 
-  static pw.ThemeData? _resolveUnicodeTheme() {
-    if (!_fontLoadAttempted) {
+  static pw.ThemeData? _resolveUnicodeTheme([BusinessSettings? settings]) {
+    final desiredKey =
+        (settings ?? PosLocalization.currentSettings)?.urduFontFamily ??
+            UrduFontService.fontSystem;
+    if (!_fontLoadAttempted || _cachedFontKey != desiredKey) {
       _fontLoadAttempted = true;
+      _cachedFontKey = desiredKey;
+      _cachedRegularFont = null;
+      _cachedBoldFont = null;
+
+      final selectedReg =
+          UrduFontService.resolveFontFileOnDisk(desiredKey, bold: false);
+      final selectedBold =
+          UrduFontService.resolveFontFileOnDisk(desiredKey, bold: true);
+      if (selectedReg != null) {
+        try {
+          _cachedRegularFont =
+              pw.Font.ttf(ByteData.sublistView(selectedReg.readAsBytesSync()));
+        } catch (_) {}
+      }
+      if (selectedBold != null) {
+        try {
+          _cachedBoldFont =
+              pw.Font.ttf(ByteData.sublistView(selectedBold.readAsBytesSync()));
+        } catch (_) {}
+      }
+
       final winDir = Platform.environment['WINDIR'] ?? r'C:\Windows';
       final regularCandidates = <String>[
         'assets/fonts/NotoNaskhArabic-Regular.ttf',
+        '$winDir\\Fonts\\NotoNaskhArabic-Regular.ttf',
         '$winDir\\Fonts\\tahoma.ttf',
         '$winDir\\Fonts\\arial.ttf',
         '$winDir\\Fonts\\segoeui.ttf',
       ];
       final boldCandidates = <String>[
         'assets/fonts/NotoNaskhArabic-Bold.ttf',
+        '$winDir\\Fonts\\NotoNaskhArabic-Bold.ttf',
         '$winDir\\Fonts\\tahomabd.ttf',
         '$winDir\\Fonts\\arialbd.ttf',
         '$winDir\\Fonts\\segoeuib.ttf',

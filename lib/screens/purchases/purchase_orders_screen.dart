@@ -889,7 +889,8 @@ class _PurchaseOrdersScreenState extends State<PurchaseOrdersScreen> {
                         ('received', 'Received'),
                       ])
                         ChoiceChip(
-                          label: Text(st.$2),
+                          label: Text(PosLocalization.tr(st.$2,
+                              settings: widget.settings)),
                           selected: _statusFilter == st.$1,
                           onSelected: (_) {
                             setState(() {
@@ -1067,7 +1068,7 @@ class _PurchaseOrdersScreenState extends State<PurchaseOrdersScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(label,
+          Text(PosLocalization.tr(label, settings: widget.settings),
               style: const TextStyle(
                   fontSize: 11,
                   color: Colors.grey,

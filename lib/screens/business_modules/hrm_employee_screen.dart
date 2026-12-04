@@ -2256,25 +2256,32 @@ class _HrmEmployeeScreenState extends State<HrmEmployeeScreen>
     final actor = AuthService.currentUser;
     if (actor != null && !actor.isSuperAdmin) {
       return Scaffold(
-        appBar: AppBar(title: const Text('HR & Employee Management')),
-        body: const Center(
+        appBar: AppBar(
+            title: Text(PosLocalization.tr('HR & Employee Management',
+                settings: widget.settings))),
+        body: Center(
           child: Padding(
-            padding: EdgeInsets.all(32),
+            padding: const EdgeInsets.all(32),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(Icons.lock_person_rounded,
+                const Icon(Icons.lock_person_rounded,
                     size: 56, color: Color(0xFFDC2626)),
-                SizedBox(height: 14),
+                const SizedBox(height: 14),
                 Text(
-                  'Access Restricted (SuperAdmin Only)',
-                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+                  PosLocalization.tr('Access Restricted (SuperAdmin Only)',
+                      settings: widget.settings),
+                  style: const TextStyle(
+                      fontSize: 20, fontWeight: FontWeight.bold),
                 ),
-                SizedBox(height: 6),
+                const SizedBox(height: 6),
                 Text(
-                  'Only SuperAdmin / Owner can manage employees, salaries, payroll and login access.',
+                  PosLocalization.tr(
+                      'Only SuperAdmin / Owner can manage employees, salaries, payroll and login access.',
+                      settings: widget.settings),
                   textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 13, color: Color(0xFF64748B)),
+                  style:
+                      const TextStyle(fontSize: 13, color: Color(0xFF64748B)),
                 ),
               ],
             ),

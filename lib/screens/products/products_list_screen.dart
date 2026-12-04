@@ -1134,7 +1134,8 @@ class _ProductsListScreenState extends State<ProductsListScreen> {
                                 borderRadius: BorderRadius.circular(8)),
                           ),
                           icon: const Icon(Icons.qr_code_2_rounded, size: 18),
-                          label: const Text('Print Labels'),
+                          label: Text(PosLocalization.tr('Print Labels',
+                              settings: widget.settings)),
                           onPressed: () {
                             final prod =
                                 _products.isNotEmpty ? _products.first : null;
@@ -1162,8 +1163,11 @@ class _ProductsListScreenState extends State<ProductsListScreen> {
                               borderRadius: BorderRadius.circular(8)),
                         ),
                         icon: const Icon(Icons.print_rounded, size: 18),
-                        label: const Text('Print Price List',
-                            style: TextStyle(fontWeight: FontWeight.bold)),
+                        label: Text(
+                            PosLocalization.tr('Print Price List',
+                                settings: widget.settings),
+                            style:
+                                const TextStyle(fontWeight: FontWeight.bold)),
                         onPressed: () => _printPriceList(const []),
                       ),
                       if (_canEditProduct)
@@ -1178,8 +1182,11 @@ class _ProductsListScreenState extends State<ProductsListScreen> {
                           ),
                           icon:
                               const Icon(Icons.price_change_outlined, size: 18),
-                          label: const Text('Update Prices',
-                              style: TextStyle(fontWeight: FontWeight.bold)),
+                          label: Text(
+                              PosLocalization.tr('Update Prices',
+                                  settings: widget.settings),
+                              style:
+                                  const TextStyle(fontWeight: FontWeight.bold)),
                           onPressed: _openBulkPriceUpdateDialog,
                         ),
                       OutlinedButton.icon(
@@ -1195,8 +1202,9 @@ class _ProductsListScreenState extends State<ProductsListScreen> {
                             size: 18),
                         label: Text(
                           lowStockCount > 0
-                              ? 'Demand List ($lowStockCount)'
-                              : 'Demand List',
+                              ? '${PosLocalization.tr('Demand List', settings: widget.settings)} ($lowStockCount)'
+                              : PosLocalization.tr('Demand List',
+                                  settings: widget.settings),
                           style: const TextStyle(fontWeight: FontWeight.bold),
                         ),
                         onPressed: _printDemandList,
@@ -1242,8 +1250,11 @@ class _ProductsListScreenState extends State<ProductsListScreen> {
                                 borderRadius: BorderRadius.circular(8)),
                           ),
                           icon: const Icon(Icons.add_rounded, size: 19),
-                          label: const Text('Add Product',
-                              style: TextStyle(fontWeight: FontWeight.w700)),
+                          label: Text(
+                              PosLocalization.tr('Add Product',
+                                  settings: widget.settings),
+                              style:
+                                  const TextStyle(fontWeight: FontWeight.w700)),
                           onPressed: () => _openAddProduct(),
                         ),
                     ],
@@ -1371,7 +1382,9 @@ class _ProductsListScreenState extends State<ProductsListScreen> {
                             );
                           },
                           decoration: InputDecoration(
-                            hintText: 'Search product name, SKU, or barcode...',
+                            hintText: PosLocalization.tr(
+                                'Search product name, SKU, or barcode...',
+                                settings: widget.settings),
                             hintStyle: TextStyle(
                                 fontSize: 13,
                                 color: isDark
@@ -1502,7 +1515,8 @@ class _ProductsListScreenState extends State<ProductsListScreen> {
                           _stockFilter != 'all' ||
                           _search.isNotEmpty)
                         IconButton(
-                          tooltip: 'Clear Filters',
+                          tooltip: PosLocalization.tr('Clear Filters',
+                              settings: widget.settings),
                           icon: Icon(Icons.refresh_rounded,
                               color: isDark
                                   ? const Color(0xFF94A3B8)

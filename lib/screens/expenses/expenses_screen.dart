@@ -174,6 +174,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                   const SizedBox(height: 12),
                   TextField(
                     controller: noteCtrl,
+                    inputFormatters: InputValidators.urduPhoneticFormatters,
                     maxLines: 2,
                     decoration: const InputDecoration(
                       labelText: 'Payment Note',

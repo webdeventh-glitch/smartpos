@@ -466,13 +466,15 @@ class _PoultryBusinessScreenState extends State<PoultryBusinessScreen>
           indicatorColor: const Color(0xFFF59E0B),
           unselectedLabelColor:
               isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
-          tabs: const [
+          tabs: [
             Tab(
-                icon: Icon(Icons.grid_view_rounded, size: 18),
-                text: 'Active Flocks & Sheds'),
+                icon: const Icon(Icons.grid_view_rounded, size: 18),
+                text: PosLocalization.tr('Active Flocks & Sheds',
+                    settings: widget.settings)),
             Tab(
-                icon: Icon(Icons.local_shipping_rounded, size: 18),
-                text: 'Live Bird Dispatches & Market Sales'),
+                icon: const Icon(Icons.local_shipping_rounded, size: 18),
+                text: PosLocalization.tr('Live Bird Dispatches & Market Sales',
+                    settings: widget.settings)),
           ],
         ),
         actions: [

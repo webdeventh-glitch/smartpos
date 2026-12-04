@@ -10,6 +10,7 @@ import '../widgets/native_print_dialog.dart';
 import 'app_logger.dart';
 import 'number_to_words_service.dart';
 import 'localization_service.dart';
+import 'urdu_font_service.dart';
 import '../utils/currency_formatter.dart';
 
 class PrintDispatchResult {
@@ -125,8 +126,12 @@ class PrintService {
         '<html\$1 dir="rtl" lang="$lang">',
       );
     }
-    const rtlCss =
-        '<style data-smartpos-rtl="1">body{direction:rtl;text-align:right;font-family:"Noto Naskh Arabic",Tahoma,Arial,sans-serif;}table{direction:rtl;}</style>';
+    final cssFont = UrduFontService.cssFontFamilyFor(settings);
+    final secPct =
+        (((settings?.secondaryFontScale ?? 0.82).clamp(0.68, 1.0)) * 100)
+            .round();
+    final rtlCss =
+        '<style data-smartpos-rtl="1">body{direction:rtl;text-align:right;font-family:$cssFont;}table{direction:rtl;}.sec-lang{font-size:$secPct%;opacity:0.88;}</style>';
     if (!out.contains('data-smartpos-rtl')) {
       if (RegExp(r'</head>', caseSensitive: false).hasMatch(out)) {
         out = out.replaceFirst(
@@ -720,9 +725,12 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
     double? customerPreviousBalance,
   }) {
     final cur = settings.currencySymbol;
+    final cfg = settings.printConfig;
     final paperSize =
-        (paperSizeOverride ?? settings.receiptPaperSize).toLowerCase();
-    final isA4 = paperSize == 'a4' || paperSize == 'a4 agency';
+        (paperSizeOverride ?? cfg.paperSizeFor(PrintableDocType.sale, settings))
+            .toLowerCase();
+    final isA4 =
+        paperSize == 'a4' || paperSize == 'a4 agency' || paperSize == 'a5';
     if (isA4) {
       return generateA4AgencyInvoiceHtml(
         sale: sale,
@@ -736,7 +744,14 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
     final pageSizeCss =
         is58mm ? '58mm ${estimatedHeightMm}mm' : '80mm ${estimatedHeightMm}mm';
     final maxWidthCss = is58mm ? '52mm' : '74mm';
-    final fontSizeCss = is58mm ? '10px' : '12px';
+    final basePt = cfg.baseFontSize.clamp(8.0, 14.0);
+    final fontSizeCss =
+        '${(is58mm ? (basePt - 0.5).clamp(8.0, 13.0) : basePt).toStringAsFixed(1)}pt';
+    final cssFont = UrduFontService.cssFontFamilyFor(settings);
+    final docHeading = cfg.headingFor(PrintableDocType.sale, settings);
+    final docFooter = cfg.footerFor(PrintableDocType.sale, settings);
+    final accentHex = cfg.accentColorHex;
+    final alignCss = cfg.headerAlignment;
 
     final itemsHtml = StringBuffer();
     if (sale.items != null) {
@@ -772,10 +787,10 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
   <style>
     @page {
       size: $pageSizeCss;
-      margin: 2mm;
+      margin: ${cfg.marginMm.clamp(2.0, 12.0).toStringAsFixed(1)}mm;
     }
     body {
-      font-family: 'Segoe UI', Tahoma, Helvetica, Arial, sans-serif;
+      font-family: $cssFont;
       margin: 0;
       padding: 0;
       color: #000;
@@ -783,6 +798,7 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
       font-size: $fontSizeCss;
       line-height: 1.35;
     }
+    .sec-lang { font-size: ${(settings.secondaryFontScale * 100).round()}%; opacity: 0.85; }
     .ticket {
       max-width: $maxWidthCss;
       margin: 0 auto;
@@ -816,13 +832,15 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
 <body>
   <div class="ticket">
     <!-- Header -->
-    <div class="text-center">
-      ${_htmlLogoTag(settings, size: isA4 ? 54 : 42, centered: true, respectReceiptToggle: true)}
-      <div class="title">${_escape(settings.businessName.toUpperCase())}</div>
+    <div style="text-align: $alignCss;">
+      ${_htmlLogoTag(settings, size: cfg.logoHeightPx, centered: alignCss == 'center', respectReceiptToggle: true)}
+      <div class="title" style="color: $accentHex;">${_escape(settings.businessName.toUpperCase())}</div>
+      ${docHeading.isNotEmpty ? '<div style="font-size: 11px; font-weight: 800; letter-spacing: 0.6px; color: $accentHex; margin-top: 2px;">${_escape(docHeading.toUpperCase())}</div>' : ''}
       ${settings.receiptHeaderTagline.isNotEmpty ? '<div class="subtitle">${_escape(settings.receiptHeaderTagline)}</div>' : ''}
-      <div style="font-size: 11px;">${_escape(settings.branchName)} &bull; ${_escape(settings.address)}</div>
-      ${settings.phone.isNotEmpty ? '<div style="font-size: 11px;">Ph: ${_escape(settings.phone)}</div>' : ''}
-      ${settings.enableTax && settings.taxNumber.isNotEmpty ? '<div style="font-size: 11px; font-weight: bold;">NTN / GST: ${_escape(settings.taxNumber)}</div>' : ''}
+      ${cfg.showStoreAddress ? '<div style="font-size: 11px;">${_escape(settings.branchName)} &bull; ${_escape(settings.address)}</div>' : ''}
+      ${cfg.showStorePhone && settings.phone.isNotEmpty ? '<div style="font-size: 11px;">Ph: ${_escape(settings.phone)}</div>' : ''}
+      ${cfg.showStoreEmail && settings.email.isNotEmpty ? '<div style="font-size: 10.5px;">${_escape(settings.email)}</div>' : ''}
+      ${cfg.showTaxNumber && settings.enableTax && settings.taxNumber.isNotEmpty ? '<div style="font-size: 11px; font-weight: bold;">NTN / GST: ${_escape(settings.taxNumber)}</div>' : ''}
     </div>
 
     ${settings.receiptHeaderNote.isNotEmpty ? '<div class="text-center" style="font-size: 11px; font-style: italic; margin-top: 4px;">${_escape(settings.receiptHeaderNote)}</div>' : ''}
@@ -837,9 +855,9 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
       </tr>
       <tr>
         <td><strong>CUSTOMER:</strong> ${_escape(sale.customerName)}</td>
-        <td class="text-right"><strong>MODE:</strong> ${_escape(sale.paymentMethod.toUpperCase())}</td>
+        <td class="text-right">${cfg.showPaymentDetails ? '<strong>MODE:</strong> ${_escape(sale.paymentMethod.toUpperCase())}' : ''}</td>
       </tr>
-      ${sale.representativeName.trim().isNotEmpty ? '<tr><td colspan="2"><strong>SALESMAN / HANDOVER TO:</strong> ${_escape(sale.representativeName.trim())}</td></tr>' : ''}
+      ${cfg.showRepresentativeName && sale.representativeName.trim().isNotEmpty ? '<tr><td colspan="2"><strong>SALESMAN / HANDOVER TO:</strong> ${_escape(sale.representativeName.trim())}</td></tr>' : ''}
       ${settings.showCashierNameOnReceipt && sale.userName != null ? '<tr><td colspan="2"><strong>CASHIER:</strong> ${_escape(sale.userName!)}</td></tr>' : ''}
     </table>
 
@@ -945,7 +963,8 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
     <!-- Return Policy & Footer Notice -->
     <div class="footer-note">
       ${settings.receiptReturnPolicy.isNotEmpty ? '<div>${_escape(settings.receiptReturnPolicy)}</div>' : ''}
-      ${settings.receiptFooter.isNotEmpty ? '<div style="margin-top: 4px; font-weight: bold;">${_escape(settings.receiptFooter)}</div>' : ''}
+      ${docFooter.isNotEmpty ? '<div style="margin-top: 4px; font-weight: bold;">${_escape(docFooter)}</div>' : ''}
+      ${cfg.showSignatureLine ? '<div style="margin-top: 10px; border-top: 1px dashed #666; padding-top: 4px; font-size: 10px;">${_escape(cfg.signatureLabel)} ___________________</div>' : ''}
       <div style="margin-top: 4px; font-size: 9px; color: #888;">Generated by Smart POS Enterprise System</div>
     </div>
   </div>
@@ -965,6 +984,16 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
   }) {
     final effectiveQuotation = quotation ?? sale!;
     final cur = settings.currencySymbol;
+    final cfg = settings.printConfig;
+    final cssFont = UrduFontService.cssFontFamilyFor(settings);
+    final docHeading = cfg.headingFor(PrintableDocType.quotation, settings);
+    final docFooter = cfg.footerFor(PrintableDocType.quotation, settings);
+    final accentHex = cfg.accentColorHex;
+    final effectivePaper = (paperSizeOverride ??
+            paperSize ??
+            cfg.paperSizeFor(PrintableDocType.quotation, settings))
+        .toLowerCase();
+    final pageSpec = effectivePaper == 'a5' ? 'A5 portrait' : 'A4 portrait';
     final itemsHtml = StringBuffer();
     if (effectiveQuotation.items != null) {
       for (int i = 0; i < effectiveQuotation.items!.length; i++) {
@@ -995,8 +1024,8 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
   <meta charset="utf-8">
   <title>Quotation - ${_escape(effectiveQuotation.invoiceNo)}</title>
   <style>
-    @page { size: A4 portrait; margin: 12mm; }
-    body { font-family: 'Segoe UI', Tahoma, sans-serif; font-size: 13px; color: #1e293b; line-height: 1.4; }
+    @page { size: $pageSpec; margin: ${cfg.marginMm.clamp(4.0, 18.0).toStringAsFixed(1)}mm; }
+    body { font-family: $cssFont; font-size: ${(cfg.baseFontSize + 2.0).clamp(9.0, 15.0).toStringAsFixed(1)}px; color: #1e293b; line-height: 1.4; }
     .box { border: 1px solid #cbd5e1; border-radius: 8px; padding: 16px; margin-bottom: 16px; }
     table { width: 100%; border-collapse: collapse; }
     th { background: #f1f5f9; padding: 8px 6px; text-align: left; font-size: 12px; border-bottom: 2px solid #94a3b8; }
@@ -1010,18 +1039,18 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
   </script>
 </head>
 <body>
-  <div style="display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #4f46e5; padding-bottom: 14px; margin-bottom: 16px;">
+  <div style="display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid $accentHex; padding-bottom: 14px; margin-bottom: 16px;">
     <div style="display: flex; align-items: center;">
-      ${_htmlLogoTag(settings, size: 52)}
+      ${_htmlLogoTag(settings, size: cfg.logoHeightPx, respectReceiptToggle: true)}
       <div>
-        <h1 style="margin: 0; font-size: 24px; color: #4f46e5;">${_escape(settings.businessName.toUpperCase())}</h1>
-        <div style="font-size: 13px; color: #475569;">${_escape(settings.branchName)} &bull; ${_escape(settings.address)}</div>
-        <div style="font-size: 13px; color: #475569;">Contact: ${_escape(settings.phone)} | Email: ${_escape(settings.email)}</div>
-        ${settings.enableTax && settings.taxNumber.isNotEmpty ? '<div style="font-size: 12px; font-weight: bold;">NTN / Tax ID: ${_escape(settings.taxNumber)}</div>' : ''}
+        <h1 style="margin: 0; font-size: 24px; color: $accentHex;">${_escape(settings.businessName.toUpperCase())}</h1>
+        ${cfg.showStoreAddress ? '<div style="font-size: 13px; color: #475569;">${_escape(settings.branchName)} &bull; ${_escape(settings.address)}</div>' : ''}
+        <div style="font-size: 13px; color: #475569;">${cfg.showStorePhone && settings.phone.isNotEmpty ? 'Contact: ${_escape(settings.phone)}' : ''}${cfg.showStorePhone && cfg.showStoreEmail && settings.phone.isNotEmpty && settings.email.isNotEmpty ? ' | ' : ''}${cfg.showStoreEmail && settings.email.isNotEmpty ? 'Email: ${_escape(settings.email)}' : ''}</div>
+        ${cfg.showTaxNumber && settings.enableTax && settings.taxNumber.isNotEmpty ? '<div style="font-size: 12px; font-weight: bold;">NTN / Tax ID: ${_escape(settings.taxNumber)}</div>' : ''}
       </div>
     </div>
     <div style="text-align: right;">
-      <div style="font-size: 22px; font-weight: 900; color: #0f172a; letter-spacing: 1px;">COMMERCIAL QUOTATION</div>
+      <div style="font-size: 22px; font-weight: 900; color: $accentHex; letter-spacing: 1px;">${_escape(docHeading.toUpperCase())}</div>
       <div style="font-size: 14px; font-weight: bold; color: #4f46e5; margin-top: 4px;">REF: ${_escape(effectiveQuotation.invoiceNo)}</div>
       <div style="font-size: 12px; color: #64748b;">DATE: ${_formatDateTime(effectiveQuotation.createdAt)}</div>
       <div style="font-size: 12px; color: #b91c1c; font-weight: bold; margin-top: 2px;">VALIDITY: $validDays Days</div>
@@ -1065,21 +1094,21 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
     </table>
   </div>
 
-  <div style="margin-top: 36px; padding: 12px; border-left: 4px solid #4f46e5; background: #f8fafc; font-size: 11px; color: #475569;">
-    <strong>TERMS & CONDITIONS OF QUOTATION:</strong><br>
+  <div style="margin-top: 24px; padding: 12px; border-left: 4px solid $accentHex; background: #f8fafc; font-size: 11px; color: #475569;">
+    <strong>${_escape(docFooter)}</strong><br>
     1. The prices quoted above are valid for $validDays days from the date of issue.<br>
     2. Delivery schedule and stock allocation will be finalized upon formal purchase order confirmation.<br>
     3. Payment terms as agreed upon invoice generation. This document constitutes a formal price estimate and is not a tax invoice.
   </div>
 
-  <div style="margin-top: 60px; display: flex; justify-content: space-between;">
+  ${cfg.showSignatureLine ? '''<div style="margin-top: 50px; display: flex; justify-content: space-between;">
     <div style="text-align: center; width: 220px; border-top: 1px solid #000; padding-top: 6px; font-size: 12px; font-weight: bold;">
-      Client Acceptance & Stamp
+      Client Acceptance &amp; Stamp
     </div>
     <div style="text-align: center; width: 220px; border-top: 1px solid #000; padding-top: 6px; font-size: 12px; font-weight: bold;">
-      Authorized Signatory (${_escape(settings.businessName)})
+      ${_escape(cfg.signatureLabel)} (${_escape(settings.businessName)})
     </div>
-  </div>
+  </div>''' : ''}
 </body>
 </html>
 ''';
@@ -1618,6 +1647,14 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
     String? customerAddress,
   }) {
     final cur = settings.currencySymbol;
+    final cfg = settings.printConfig;
+    final cssFont = UrduFontService.cssFontFamilyFor(settings);
+    final accentHex = cfg.accentColorHex;
+    final docHeading = cfg.headingFor(PrintableDocType.sale, settings);
+    final docFooter = cfg.footerFor(PrintableDocType.sale, settings);
+    final activePaper =
+        cfg.paperSizeFor(PrintableDocType.sale, settings).toLowerCase();
+    final pageSpec = activePaper == 'a5' ? 'A5 portrait' : 'A4 portrait';
     final items = sale.items ?? [];
     final itemsHtml = StringBuffer();
     final showBatch = settings.showBatchOnInvoice;
@@ -1691,16 +1728,16 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
       box-sizing: border-box;
     }
     @page {
-      size: A4 portrait;
-      margin: 8mm 10mm;
+      size: $pageSpec;
+      margin: ${cfg.marginMm.clamp(4.0, 18.0).toStringAsFixed(1)}mm;
     }
     body {
-      font-family: 'Segoe UI', Tahoma, Arial, sans-serif;
+      font-family: $cssFont;
       margin: 0;
       padding: 0;
       color: #000;
       background: #fff;
-      font-size: 11px;
+      font-size: ${(cfg.baseFontSize + 1.0).clamp(9.0, 14.0).toStringAsFixed(1)}px;
       line-height: 1.3;
     }
     .a4-container {
@@ -1857,12 +1894,12 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
 <body>
   <div class="a4-container">
     <!-- Header -->
-    <div class="biz-header">
-      ${_htmlLogoTag(settings, size: 52, centered: true, respectReceiptToggle: true)}
-      <div class="biz-title">${_escape(settings.businessName.toUpperCase())}</div>
-      <div class="biz-sub">${_escape(settings.resolveInvoiceHeading().toUpperCase())} &bull; ${_escape(settings.branchName.toUpperCase())}</div>
-      <div class="biz-meta">${_escape(settings.address)}</div>
-      ${settings.phone.isNotEmpty ? '<div class="biz-cell">CELL NO: ${_escape(settings.phone)}${settings.isTaxEnabled && settings.showTaxBreakdownOnReceipt && settings.taxNumber.isNotEmpty ? ' &bull; NTN/GST: ${_escape(settings.taxNumber)}' : ''}</div>' : ''}
+    <div class="biz-header" style="text-align: ${cfg.headerAlignment};">
+      ${_htmlLogoTag(settings, size: cfg.logoHeightPx, centered: cfg.headerAlignment == 'center', respectReceiptToggle: true)}
+      <div class="biz-title" style="color: $accentHex;">${_escape(settings.businessName.toUpperCase())}</div>
+      <div class="biz-sub" style="color: $accentHex;">${_escape(docHeading.toUpperCase())} &bull; ${_escape(settings.branchName.toUpperCase())}</div>
+      ${cfg.showStoreAddress ? '<div class="biz-meta">${_escape(settings.address)}</div>' : ''}
+      ${cfg.showStorePhone && settings.phone.isNotEmpty ? '<div class="biz-cell">CELL NO: ${_escape(settings.phone)}${cfg.showTaxNumber && settings.isTaxEnabled && settings.showTaxBreakdownOnReceipt && settings.taxNumber.isNotEmpty ? ' &bull; NTN/GST: ${_escape(settings.taxNumber)}' : ''}</div>' : ''}
     </div>
 
     <!-- Boxed Party and Invoice Info -->
@@ -1871,8 +1908,8 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
         <div class="meta-row"><span class="meta-label">INVOICE NO:</span><span class="meta-val">${_escape(sale.invoiceNo)}</span></div>
         <div class="meta-row"><span class="meta-label">PARTY CODE:</span><span class="meta-val">${sale.customerId ?? 1}</span></div>
         <div class="meta-row"><span class="meta-label">PARTY NAME:</span><span class="meta-val bold">${_escape(sale.customerName)}</span></div>
-        ${sale.representativeName.trim().isNotEmpty ? '<div class="meta-row"><span class="meta-label">HANDOVER / REP:</span><span class="meta-val bold">${_escape(sale.representativeName.trim())}</span></div>' : ''}
-        <div class="meta-row"><span class="meta-label">ADDRESS:</span><span class="meta-val">${_escape((customerAddress != null && customerAddress.trim().isNotEmpty) ? customerAddress.trim() : (isWalkIn ? 'Walk-in Counter' : '-'))}</span></div>
+        ${cfg.showRepresentativeName && sale.representativeName.trim().isNotEmpty ? '<div class="meta-row"><span class="meta-label">HANDOVER / REP:</span><span class="meta-val bold">${_escape(sale.representativeName.trim())}</span></div>' : ''}
+        ${cfg.showPartyAddress ? '<div class="meta-row"><span class="meta-label">ADDRESS:</span><span class="meta-val">${_escape((customerAddress != null && customerAddress.trim().isNotEmpty) ? customerAddress.trim() : (isWalkIn ? 'Walk-in Counter' : '-'))}</span></div>' : ''}
       </div>
       <div class="meta-col">
         <div class="meta-row"><span class="meta-label">DATE:</span><span class="meta-val">${_escape(dateStr)}</span></div>
@@ -1957,8 +1994,8 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
 
     <!-- Signatures and Notice -->
     <div class="footer-bar">
-      <div>Checked By _______________________</div>
-      <div class="urdu-notice" style="direction: ${PosLocalization.isRtl(settings.activePrimaryLanguage) ? 'rtl' : 'ltr'}; font-size: 9px; font-weight: 600; color: #b91c1c;">${_escape(PosLocalization.tr('Note: Report expiries with original bill.', settings: settings))}</div>
+      ${cfg.showSignatureLine ? '<div>${_escape(cfg.signatureLabel)} _______________________</div>' : '<div></div>'}
+      <div class="urdu-notice" style="direction: ${PosLocalization.isRtl(settings.activePrimaryLanguage) ? 'rtl' : 'ltr'}; font-size: 9.5px; font-weight: 600; color: $accentHex;">${_escape(docFooter)}</div>
     </div>
   </div>
 </body>
@@ -1979,10 +2016,15 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
     required String periodText,
   }) {
     final cur = settings.currencySymbol;
+    final cfg = settings.printConfig;
+    final cssFont = UrduFontService.cssFontFamilyFor(settings);
+    final accentHex = cfg.accentColorHex;
+    final docFooter = cfg.footerFor(PrintableDocType.ledger, settings);
     final isCustomer = contactType.toLowerCase() == 'customer';
     final nowFormatted =
         DateFormat('dd/MM/yyyy hh:mm a').format(DateTime.now());
-    final enSec = settings.hasEffectiveSecondaryLanguage;
+    final enSec =
+        cfg.showBilingualOnPrint && settings.hasEffectiveSecondaryLanguage;
     final secL = settings.secondaryLanguage;
     final primL = settings.activePrimaryLanguage;
 
@@ -2072,11 +2114,11 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
   <style>
     @page {
       size: A4 portrait;
-      margin: 10mm 10mm 12mm 10mm;
+      margin: ${cfg.marginMm.clamp(4.0, 18.0).toStringAsFixed(1)}mm;
     }
     body {
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-      font-size: 11px;
+      font-family: $cssFont;
+      font-size: ${(cfg.baseFontSize + 1.0).clamp(9.0, 14.0).toStringAsFixed(1)}px;
       line-height: 1.35;
       color: #0f172a;
       margin: 0;
@@ -2089,7 +2131,7 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
     }
     .header-table {
       width: 100%;
-      border-bottom: 2px solid #0f172a;
+      border-bottom: 2px solid $accentHex;
       padding-bottom: 8px;
       margin-bottom: 10px;
     }
@@ -2107,7 +2149,7 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
     }
     .doc-badge {
       display: inline-block;
-      background: #0f172a;
+      background: $accentHex;
       color: #fff;
       padding: 4px 10px;
       font-weight: 800;
@@ -2308,16 +2350,16 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
 
     <!-- Notice -->
     <div class="notice-box">
-      <div>Note: This is an official computer-generated account statement. Any discrepancy must be reported within 7 days.</div>
-      ${enSec ? '<div style="direction: rtl; font-weight: bold;">نوٹ: یہ کمپیوٹر کا تیار کردہ سرکاری کھاتہ ہے۔ کسی بھی غلطی کی صورت میں 7 یوم کے اندر مطلع فرمائیں۔</div>' : ''}
+      <div>${_escape(docFooter)}</div>
+      ${enSec ? '<div style="direction: rtl; font-weight: bold; font-size: ${(settings.secondaryFontScale * 100).round()}%;">نوٹ: یہ کمپیوٹر کا تیار کردہ سرکاری کھاتہ ہے۔ کسی بھی غلطی کی صورت میں 7 یوم کے اندر مطلع فرمائیں۔</div>' : ''}
     </div>
 
-    <!-- Signatures -->
+    ${cfg.showSignatureLine ? '''<!-- Signatures -->
     <div class="sign-row">
       <div class="sign-box">${_localizedLedgerLabel("prepared_by", enableSecondary: enSec, secondaryLanguage: secL, primaryLanguage: primL)}</div>
       <div class="sign-box">${_localizedLedgerLabel("audited_by", enableSecondary: enSec, secondaryLanguage: secL, primaryLanguage: primL)}</div>
       <div class="sign-box">${_localizedLedgerLabel("party_sign", enableSecondary: enSec, secondaryLanguage: secL, primaryLanguage: primL)}</div>
-    </div>
+    </div>''' : ''}
   </div>
 </body>
 </html>
@@ -3845,5 +3887,158 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
       default:
         return key;
     }
+  }
+
+  /// Sample Purchase Voucher / PO HTML for the Document Customization Studio.
+  static String generatePurchaseVoucherPreviewHtml({
+    required BusinessSettings settings,
+    String? paperSizeOverride,
+  }) {
+    final cfg = settings.printConfig;
+    final cssFont = UrduFontService.cssFontFamilyFor(settings);
+    final cur = settings.currencySymbol;
+    final heading = cfg.headingFor(PrintableDocType.purchase, settings);
+    final footer = cfg.footerFor(PrintableDocType.purchase, settings);
+    final paper = (paperSizeOverride ??
+            cfg.paperSizeFor(PrintableDocType.purchase, settings))
+        .toLowerCase();
+    final pageSpec = paper == 'a5' ? 'A5 portrait' : 'A4 portrait';
+    return '''
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>${_escape(heading)}</title>
+  <style>
+    @page { size: $pageSpec; margin: ${cfg.marginMm.toStringAsFixed(1)}mm; }
+    body { font-family: $cssFont; font-size: ${cfg.baseFontSize.toStringAsFixed(1)}pt; color: #0f172a; margin: 0; }
+    table { width: 100%; border-collapse: collapse; margin-top: 12px; }
+    th { background: ${cfg.accentColorHex}; color: #fff; padding: 6px; font-size: 9.5pt; text-align: left; }
+    td { padding: 6px; border-bottom: 1px solid #cbd5e1; }
+  </style>
+</head>
+<body>
+  <div style="text-align: ${cfg.headerAlignment}; border-bottom: 2px solid ${cfg.accentColorHex}; padding-bottom: 10px;">
+    ${_htmlLogoTag(settings, size: cfg.logoHeightPx, centered: cfg.headerAlignment == 'center', respectReceiptToggle: true)}
+    <h2 style="margin: 4px 0; color: ${cfg.accentColorHex};">${_escape(settings.businessName)}</h2>
+    <div style="font-weight: 800; letter-spacing: 0.8px;">${_escape(heading)}</div>
+    ${cfg.showStoreAddress ? '<div style="font-size: 9pt; color: #475569;">${_escape(settings.branchName)} &bull; ${_escape(settings.address)}</div>' : ''}
+    ${cfg.showStorePhone && settings.phone.isNotEmpty ? '<div style="font-size: 9pt;">Ph: ${_escape(settings.phone)}</div>' : ''}
+  </div>
+  <div style="margin-top: 10px; padding: 8px; background: #f8fafc; border: 1px solid #cbd5e1;">
+    <strong>SUPPLIER:</strong> Apex Wholesale Traders &nbsp;|&nbsp; <strong>REF #:</strong> PO-2026-108
+    ${cfg.showRepresentativeName ? '<br><strong>DELIVERED BY:</strong> Imran (Driver / Supplier Rep)' : ''}
+  </div>
+  <table>
+    <thead><tr><th>#</th><th>Item Description</th><th>Qty</th><th style="text-align:right;">Unit Cost</th><th style="text-align:right;">Total</th></tr></thead>
+    <tbody>
+      <tr><td>1</td><td>Inverex Nitrox 5KW Hybrid Inverter</td><td>2</td><td style="text-align:right;">${CurrencyFormatter.exact(185000, currency: cur)}</td><td style="text-align:right;">${CurrencyFormatter.exact(370000, currency: cur)}</td></tr>
+      <tr><td>2</td><td>Longi Hi-MO6 580W Solar Panel</td><td>10</td><td style="text-align:right;">${CurrencyFormatter.exact(21500, currency: cur)}</td><td style="text-align:right;">${CurrencyFormatter.exact(215000, currency: cur)}</td></tr>
+    </tbody>
+  </table>
+  <div style="text-align:right; font-weight: 900; font-size: 12pt; margin-top: 10px;">NET PAYABLE: ${CurrencyFormatter.exact(585000, currency: cur)}</div>
+  <div style="margin-top: 18px; font-size: 9.5pt; color: #475569;">${_escape(footer)}</div>
+  ${cfg.showSignatureLine ? '<div style="margin-top: 28px; display:flex; justify-content:space-between;"><div style="border-top:1px solid #000; width:180px; text-align:center; padding-top:4px; font-size:9pt;">${_escape(cfg.signatureLabel)}</div><div style="border-top:1px solid #000; width:180px; text-align:center; padding-top:4px; font-size:9pt;">Store Officer</div></div>' : ''}
+</body>
+</html>
+''';
+  }
+
+  /// Sample Payment / Khata Recovery Receipt HTML for the Document Customization Studio.
+  static String generatePaymentReceiptPreviewHtml({
+    required BusinessSettings settings,
+    String? paperSizeOverride,
+  }) {
+    final cfg = settings.printConfig;
+    final cssFont = UrduFontService.cssFontFamilyFor(settings);
+    final cur = settings.currencySymbol;
+    final heading = cfg.headingFor(PrintableDocType.paymentReceipt, settings);
+    final footer = cfg.footerFor(PrintableDocType.paymentReceipt, settings);
+    final paper = (paperSizeOverride ??
+            cfg.paperSizeFor(PrintableDocType.paymentReceipt, settings))
+        .toLowerCase();
+    final isThermal = paper.contains('80') || paper.contains('58');
+    final maxW = paper.contains('58') ? '54mm' : (isThermal ? '76mm' : '180mm');
+    return '''
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>${_escape(heading)}</title>
+  <style>
+    body { font-family: $cssFont; font-size: ${cfg.baseFontSize.toStringAsFixed(1)}pt; color: #0f172a; margin: 0; }
+    .wrap { max-width: $maxW; margin: 0 auto; padding: 8px; border: 1px dashed #94a3b8; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div style="text-align: ${cfg.headerAlignment}; border-bottom: 1px dashed #64748b; padding-bottom: 6px;">
+      ${_htmlLogoTag(settings, size: cfg.logoHeightPx, centered: cfg.headerAlignment == 'center', respectReceiptToggle: true)}
+      <div style="font-weight: 900; font-size: 13pt; color: ${cfg.accentColorHex};">${_escape(settings.businessName)}</div>
+      <div style="font-weight: 800; color: ${cfg.accentColorHex};">${_escape(heading)}</div>
+      ${cfg.showStorePhone && settings.phone.isNotEmpty ? '<div style="font-size: 9pt;">Ph: ${_escape(settings.phone)}</div>' : ''}
+    </div>
+    <div style="margin-top: 8px; font-size: 9.5pt;">
+      <div><strong>Receipt #:</strong> PAY-2026-091</div>
+      <div><strong>Party:</strong> Al-Madina Traders</div>
+      ${cfg.showPartyPhone ? '<div><strong>Phone:</strong> 0300-1234567</div>' : ''}
+      ${cfg.showRepresentativeName ? '<div><strong>Salesman / Handover:</strong> Tariq Mehmood</div>' : ''}
+      ${cfg.showPaymentDetails ? '<div><strong>Method:</strong> Cash Drawer</div>' : ''}
+    </div>
+    <div style="margin: 10px 0; padding: 8px; background: #f8fafc; border: 1px solid ${cfg.accentColorHex}; text-align: center;">
+      <div style="font-size: 9pt; color: #475569;">AMOUNT RECEIVED</div>
+      <div style="font-size: 14pt; font-weight: 900; color: ${cfg.accentColorHex};">${CurrencyFormatter.exact(25000, currency: cur)}</div>
+      <div style="font-size: 9pt;">Remaining Khata Due: ${CurrencyFormatter.exact(14500, currency: cur)}</div>
+    </div>
+    <div style="text-align:center; font-size: 9pt; color: #475569;">${_escape(footer)}</div>
+    ${cfg.showSignatureLine ? '<div style="margin-top: 18px; border-top: 1px dashed #334155; padding-top: 4px; text-align: center; font-size: 9pt;">${_escape(cfg.signatureLabel)}</div>' : ''}
+  </div>
+</body>
+</html>
+''';
+  }
+
+  /// Sample Return / Credit-Debit Note HTML for the Document Customization Studio.
+  static String generateReturnNotePreviewHtml({
+    required BusinessSettings settings,
+    String? paperSizeOverride,
+  }) {
+    final cfg = settings.printConfig;
+    final cssFont = UrduFontService.cssFontFamilyFor(settings);
+    final cur = settings.currencySymbol;
+    final heading = cfg.headingFor(PrintableDocType.returnNote, settings);
+    final footer = cfg.footerFor(PrintableDocType.returnNote, settings);
+    return '''
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>${_escape(heading)}</title>
+  <style>
+    body { font-family: $cssFont; font-size: ${cfg.baseFontSize.toStringAsFixed(1)}pt; color: #0f172a; margin: 12px; }
+    table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+    th { background: ${cfg.accentColorHex}; color: #fff; padding: 6px; text-align: left; }
+    td { padding: 6px; border-bottom: 1px solid #cbd5e1; }
+  </style>
+</head>
+<body>
+  <div style="text-align: ${cfg.headerAlignment}; border-bottom: 2px solid ${cfg.accentColorHex}; padding-bottom: 8px;">
+    ${_htmlLogoTag(settings, size: cfg.logoHeightPx, centered: cfg.headerAlignment == 'center', respectReceiptToggle: true)}
+    <h2 style="margin: 2px 0; color: ${cfg.accentColorHex};">${_escape(settings.businessName)}</h2>
+    <div style="font-weight: 800;">${_escape(heading)}</div>
+  </div>
+  <div style="margin-top: 10px;"><strong>Return Ref:</strong> RET-2026-019 &nbsp;|&nbsp; <strong>Party:</strong> Al-Noor Electronics</div>
+  <table>
+    <thead><tr><th>Returned Item</th><th>Qty</th><th style="text-align:right;">Unit Price</th><th style="text-align:right;">Refund / Credit</th></tr></thead>
+    <tbody>
+      <tr><td>DC Circuit Breaker 63A</td><td>2</td><td style="text-align:right;">${CurrencyFormatter.exact(1250, currency: cur)}</td><td style="text-align:right;">${CurrencyFormatter.exact(2500, currency: cur)}</td></tr>
+    </tbody>
+  </table>
+  <div style="text-align: right; font-weight: 900; margin-top: 10px;">TOTAL CREDIT VALUE: ${CurrencyFormatter.exact(2500, currency: cur)}</div>
+  <div style="margin-top: 14px; font-size: 9.5pt; color: #475569;">${_escape(footer)}</div>
+  ${cfg.showSignatureLine ? '<div style="margin-top: 26px; border-top: 1px solid #000; width: 200px; padding-top: 4px; font-size: 9pt;">${_escape(cfg.signatureLabel)}</div>' : ''}
+</body>
+</html>
+''';
   }
 }

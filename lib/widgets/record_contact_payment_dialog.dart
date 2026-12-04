@@ -51,7 +51,19 @@ class RecordContactPaymentDialog extends StatefulWidget {
     double? openingBalance,
     double? closingBalance,
     VoidCallback? onPaymentRecorded,
-  }) {
+  }) async {
+    if (contactType.toLowerCase() == 'customer' && contact.isWalkIn) {
+      AppToast.of(context).showSnackBar(
+        SnackBar(
+          content: Text(PosLocalization.tr(
+            'Walk-in customers do not have a Khata due payment account.',
+            settings: settings,
+          )),
+          backgroundColor: const Color(0xFFD97706),
+        ),
+      );
+      return false;
+    }
     return showDialog<bool>(
       context: context,
       barrierDismissible: false,
@@ -1301,6 +1313,7 @@ class _RecordContactPaymentDialogState
         const SizedBox(height: 6),
         TextField(
           controller: _representativeCtrl,
+          inputFormatters: InputValidators.titleCaseFormatters,
           style: TextStyle(fontSize: 13, color: textPrimary),
           decoration: InputDecoration(
             prefixIcon: const Icon(Icons.assignment_ind_outlined,
@@ -1346,6 +1359,7 @@ class _RecordContactPaymentDialogState
         const SizedBox(height: 6),
         TextField(
           controller: _noteCtrl,
+          inputFormatters: InputValidators.urduPhoneticFormatters,
           maxLines: 3,
           minLines: 3,
           style: TextStyle(fontSize: 13, color: textPrimary),

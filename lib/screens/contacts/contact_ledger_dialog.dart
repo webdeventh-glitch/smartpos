@@ -307,20 +307,23 @@ class _ContactLedgerDialogState extends State<ContactLedgerDialog> {
                       label: const Text('Copy / Share Statement'),
                       onPressed: _copyStatementToClipboard,
                     ),
-                    const SizedBox(width: 8),
-                    ElevatedButton.icon(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFF059669),
-                        foregroundColor: Colors.white,
-                        shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(8)),
+                    if (!(isCustomer && contact.isWalkIn)) ...[
+                      const SizedBox(width: 8),
+                      ElevatedButton.icon(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFF059669),
+                          foregroundColor: Colors.white,
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(8)),
+                        ),
+                        icon: const Icon(Icons.payments_rounded, size: 16),
+                        label: Text(
+                            isCustomer ? 'Receive Payment' : 'Pay Supplier'),
+                        onPressed: _openQuickPaymentModal,
                       ),
-                      icon: const Icon(Icons.payments_rounded, size: 16),
-                      label:
-                          Text(isCustomer ? 'Receive Payment' : 'Pay Supplier'),
-                      onPressed: _openQuickPaymentModal,
-                    ),
+                    ],
                     if (isCustomer &&
+                        !contact.isWalkIn &&
                         (_closingBalance > 0 || contact.balance > 0)) ...[
                       const SizedBox(width: 8),
                       ElevatedButton.icon(

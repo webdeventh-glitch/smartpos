@@ -327,7 +327,9 @@ class _SellingPriceGroupsScreenState extends State<SellingPriceGroupsScreen> {
             width: 620,
             height: 440,
             child: products.isEmpty
-                ? const Center(child: Text('No products in catalog.'))
+                ? Center(
+                    child: Text(PosLocalization.tr('No products in catalog.',
+                        settings: widget.settings)))
                 : ListView.separated(
                     itemCount: products.length,
                     separatorBuilder: (_, __) => const Divider(height: 1),
@@ -381,7 +383,8 @@ class _SellingPriceGroupsScreenState extends State<SellingPriceGroupsScreen> {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx),
-              child: const Text('Cancel'),
+              child:
+                  Text(PosLocalization.tr('Cancel', settings: widget.settings)),
             ),
             ElevatedButton.icon(
               style: ElevatedButton.styleFrom(
@@ -409,7 +412,8 @@ class _SellingPriceGroupsScreenState extends State<SellingPriceGroupsScreen> {
                 }
               },
               icon: const Icon(Icons.save_outlined, size: 16),
-              label: const Text('Save Price Matrix'),
+              label: Text(PosLocalization.tr('Save Price Matrix',
+                  settings: widget.settings)),
             ),
           ],
         );

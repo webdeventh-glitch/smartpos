@@ -1903,6 +1903,10 @@ class MySqlService {
         `total_in_words_language` VARCHAR(20) DEFAULT 'ur',
         `enable_secondary_language` TINYINT(1) DEFAULT 0,
         `secondary_language` VARCHAR(20) DEFAULT 'ur',
+        `urdu_font_family` VARCHAR(100) DEFAULT 'system',
+        `secondary_font_scale` DECIMAL(4,2) DEFAULT 0.82,
+        `auto_urdu_keyboard` TINYINT(1) DEFAULT 0,
+        `print_config_json` LONGTEXT NULL,
         `invoice_heading` VARCHAR(150) DEFAULT 'TAX INVOICE',
         `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         `updated_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP

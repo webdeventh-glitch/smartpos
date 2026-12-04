@@ -55,9 +55,11 @@ class _CommissionAgentsScreenState extends State<CommissionAgentsScreen> {
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDlg) => AlertDialog(
           title: Text(
-              existing == null
-                  ? 'Add Commission Agent'
-                  : 'Edit Commission Agent',
+              PosLocalization.tr(
+                  existing == null
+                      ? 'Add Commission Agent'
+                      : 'Edit Commission Agent',
+                  settings: widget.settings),
               style:
                   const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
           content: SizedBox(
@@ -180,7 +182,9 @@ class _CommissionAgentsScreenState extends State<CommissionAgentsScreen> {
                       if (ctx.mounted) Navigator.pop(ctx);
                       await _load();
                     },
-              child: Text(saving ? 'Saving...' : 'Save Agent'),
+              child: Text(PosLocalization.tr(
+                  saving ? 'Saving...' : 'Save Agent',
+                  settings: widget.settings)),
             ),
           ],
         ),
@@ -376,7 +380,7 @@ class _CommissionAgentsScreenState extends State<CommissionAgentsScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(label,
+          Text(PosLocalization.tr(label, settings: widget.settings),
               style: const TextStyle(
                   fontSize: 11,
                   color: Colors.grey,

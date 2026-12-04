@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import '../services/localization_service.dart';
+import '../services/urdu_keyboard_service.dart';
 
 /// Shared input formatters and localized form validators for numeric, contact,
 /// network, date, and auth fields across SmartPOS.
@@ -72,9 +73,24 @@ class InputValidators {
     return buf.toString();
   }
 
-  /// Live input formatter that automatically formats Names & Titles in Word Case.
+  /// Live phonetic Urdu formatter used when Primary Language is Urdu and
+  /// Automatic Urdu Typing Keyboard is enabled.
+  static final TextInputFormatter urduPhoneticFormatter =
+      UrduPhoneticInputFormatter(
+    settingsProvider: () => PosLocalization.currentSettings,
+  );
+
+  static List<TextInputFormatter> get urduPhoneticFormatters =>
+      [urduPhoneticFormatter];
+
+  /// Live input formatter that automatically formats Names & Titles in Word Case
+  /// (or types live Phonetic Urdu when Auto Urdu Keyboard is active).
   static final TextInputFormatter titleCaseFormatter =
       TextInputFormatter.withFunction((oldValue, newValue) {
+    if (UrduKeyboardService.shouldAutoTypeUrdu(
+        PosLocalization.currentSettings)) {
+      return urduPhoneticFormatter.formatEditUpdate(oldValue, newValue);
+    }
     final formatted = toTitleCase(newValue.text);
     if (formatted == newValue.text) return newValue;
     return newValue.copyWith(

@@ -459,13 +459,15 @@ class _FruitMandiScreenState extends State<FruitMandiScreen>
           indicatorColor: const Color(0xFF84CC16),
           unselectedLabelColor:
               isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
-          tabs: const [
+          tabs: [
             Tab(
-                icon: Icon(Icons.gavel_rounded, size: 18),
-                text: 'Daily Boli & Auction Register'),
+                icon: const Icon(Icons.gavel_rounded, size: 18),
+                text: PosLocalization.tr('Daily Boli & Auction Register',
+                    settings: widget.settings)),
             Tab(
-                icon: Icon(Icons.receipt_rounded, size: 18),
-                text: 'Zamindar Khata & Net Bikri Slips'),
+                icon: const Icon(Icons.receipt_rounded, size: 18),
+                text: PosLocalization.tr('Zamindar Khata & Net Bikri Slips',
+                    settings: widget.settings)),
           ],
         ),
         actions: [

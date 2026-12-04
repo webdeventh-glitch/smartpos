@@ -7,6 +7,7 @@ export 'business_settings.dart';
 export 'business_location.dart';
 export 'printer_config.dart';
 export 'invoice_layout.dart';
+export 'print_document_config.dart';
 export 'tax_rate.dart';
 export 'tax_group.dart';
 export 'invoice_scheme.dart';
