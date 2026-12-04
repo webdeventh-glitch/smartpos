@@ -386,15 +386,16 @@ class _DashboardScreenState extends State<DashboardScreen> {
       );
     }
 
-    final totalSales = (_metrics['totalSales'] as double?) ?? 0.0;
-    final netProfit = (_metrics['netProfit'] as double?) ?? 0.0;
     final invoiceDue = (_metrics['invoiceDue'] as double?) ?? 0.0;
     final totalSellReturn = (_metrics['totalSellReturn'] as double?) ?? 0.0;
-    final totalPurchases = (_metrics['totalPurchases'] as double?) ?? 0.0;
     final purchaseDue = (_metrics['purchaseDue'] as double?) ?? 0.0;
     final totalPurchaseReturn =
         (_metrics['totalPurchaseReturn'] as double?) ?? 0.0;
     final totalExpenses = (_metrics['totalExpenses'] as double?) ?? 0.0;
+    final customerCount = (_metrics['customerCount'] as int?) ?? 0;
+    final supplierCount = (_metrics['supplierCount'] as int?) ?? 0;
+    final totalProducts = (_metrics['totalProducts'] as int?) ?? 0;
+    final lowStockCount = (_metrics['lowStockCount'] as int?) ?? 0;
 
     final currentUser = AuthService.currentUser;
     final userName = (currentUser != null && currentUser.name.isNotEmpty)
@@ -594,50 +595,34 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   shrinkWrap: true,
                   physics: const NeverScrollableScrollPhysics(),
                   children: [
-                    // 1. Total Sales
+                    // 1. Total Customers (replaces Total Sales / Net for business privacy)
                     _smartPosCard(
-                      icon: Icons.shopping_cart_outlined,
+                      icon: Icons.people_alt_outlined,
                       iconColor: const Color(0xFF0284C7),
                       iconBg: const Color(0xFFE0F2FE),
-                      title: PosLocalization.tr('Total Sales',
+                      title: PosLocalization.tr('Total Customers',
                           settings: widget.settings),
-                      subtitle: totalSales.abs() >= 1000
-                          ? CurrencyFormatter.inActiveWords(totalSales,
-                              settings: widget.settings)
-                          : PosLocalization.tr('Total Sales Revenue',
-                              settings: widget.settings),
-                      value: CurrencyFormatter.exact(totalSales,
-                          currency: '$currency '),
-                      onTap: () => widget.onNavigateToRoute(AppRoute.salesList),
+                      subtitle:
+                          '$supplierCount ${PosLocalization.tr('Suppliers', settings: widget.settings)}',
+                      value: CurrencyFormatter.count(customerCount),
+                      onTap: () => widget.onNavigateToRoute(AppRoute.customers),
                     ),
 
-                    // 2. Net (only visible to roles with report.view_profit)
-                    if (RoutePermissions.canViewProfit(AuthService.currentUser))
-                      _smartPosCard(
-                        icon: Icons.payments_outlined,
-                        iconColor: const Color(0xFF16A34A),
-                        iconBg: const Color(0xFFDCFCE7),
-                        title: PosLocalization.tr('Net',
-                            settings: widget.settings),
-                        subtitle: netProfit.abs() >= 1000
-                            ? CurrencyFormatter.inActiveWords(netProfit,
-                                settings: widget.settings)
-                            : null,
-                        value: CurrencyFormatter.exact(netProfit,
-                            currency: '$currency '),
-                        showInfo: true,
-                        tooltip:
-                            'Net Profit = Total Sales - Cost of Goods - Expenses',
-                        onTap: () {
-                          if (RoutePermissions.canAccess(
-                            AuthService.currentUser,
-                            AppRoute.reports,
-                            settings: widget.settings,
-                          )) {
-                            widget.onNavigateToRoute(AppRoute.reports);
-                          }
-                        },
-                      ),
+                    // 2. Total Products (replaces Net / Total purchase for business privacy)
+                    _smartPosCard(
+                      icon: Icons.inventory_2_outlined,
+                      iconColor: const Color(0xFF16A34A),
+                      iconBg: const Color(0xFFDCFCE7),
+                      title: PosLocalization.tr('Total Products',
+                          settings: widget.settings),
+                      subtitle: lowStockCount > 0
+                          ? '$lowStockCount ${PosLocalization.tr('Low Stock', settings: widget.settings)}'
+                          : PosLocalization.tr('Active Inventory Items',
+                              settings: widget.settings),
+                      value: CurrencyFormatter.count(totalProducts),
+                      onTap: () =>
+                          widget.onNavigateToRoute(AppRoute.productsList),
+                    ),
 
                     // 3. Invoice due
                     _smartPosCard(
@@ -676,25 +661,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                             widget.onNavigateToRoute(AppRoute.salesReturn),
                       ),
 
-                    // 5. Total purchase
-                    _smartPosCard(
-                      icon: Icons.arrow_circle_down_outlined,
-                      iconColor: const Color(0xFF00ACC1),
-                      iconBg: const Color(0xFFE0F7FA),
-                      title: PosLocalization.tr('Total purchase',
-                          settings: widget.settings),
-                      subtitle: totalPurchases.abs() >= 1000
-                          ? CurrencyFormatter.inActiveWords(totalPurchases,
-                              settings: widget.settings)
-                          : PosLocalization.tr('Total Purchases',
-                              settings: widget.settings),
-                      value: CurrencyFormatter.exact(totalPurchases,
-                          currency: '$currency '),
-                      onTap: () =>
-                          widget.onNavigateToRoute(AppRoute.purchasesList),
-                    ),
-
-                    // 6. Purchase due
+                    // 5. Purchase due
                     _smartPosCard(
                       icon: Icons.warning_amber_rounded,
                       iconColor: const Color(0xFFD97706),

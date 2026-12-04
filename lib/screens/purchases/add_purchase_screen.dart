@@ -167,6 +167,7 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
       TextEditingController(text: '0');
   final TextEditingController _additionalExpensesCtrl =
       TextEditingController(text: '0');
+  final TextEditingController _representativeCtrl = TextEditingController();
   final TextEditingController _notesCtrl = TextEditingController();
 
   // Payment
@@ -244,6 +245,7 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
     _shippingDetailsCtrl.dispose();
     _shippingChargesCtrl.dispose();
     _additionalExpensesCtrl.dispose();
+    _representativeCtrl.dispose();
     _notesCtrl.dispose();
     _paidAmountCtrl.dispose();
     _paymentNoteCtrl.dispose();
@@ -318,6 +320,7 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
               ? editP.additionalExpenses.toStringAsFixed(2)
               : '0';
           _notesCtrl.text = editP.note;
+          _representativeCtrl.text = editP.representativeName;
           _paymentMethod = editP.paymentMethod;
           _paymentNoteCtrl.text = editP.paymentNote;
 
@@ -1641,6 +1644,7 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
         payTermNumber: int.tryParse(_payTermNumberCtrl.text.trim()),
         payTermType: _payTermType,
         documentPath: _documentCtrl.text.trim(),
+        representativeName: _representativeCtrl.text.trim(),
         isPurchaseOrder: widget.purchaseToEdit?.isPurchaseOrder ?? false,
         convertedFromPoId: widget.purchaseToEdit?.convertedFromPoId,
       );
@@ -3555,6 +3559,32 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
                                 ],
                               ),
                               const SizedBox(height: 14),
+
+                              // Representative & Notes
+                              Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                      'Supplier Salesman / Delivered By (Audit)',
+                                      style: TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w600,
+                                          color: textPrimary)),
+                                  const SizedBox(height: 5),
+                                  TextFormField(
+                                    controller: _representativeCtrl,
+                                    style: TextStyle(
+                                        fontSize: 13, color: textPrimary),
+                                    decoration: inputDeco.copyWith(
+                                        prefixIcon: const Icon(
+                                            Icons.assignment_ind_outlined,
+                                            size: 18),
+                                        hintText:
+                                            'Optional: Party salesman / driver who delivered goods or received bill...'),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 12),
 
                               // Notes
                               Column(

@@ -78,6 +78,7 @@ class _RecordContactPaymentDialogState
     extends State<RecordContactPaymentDialog> {
   late final TextEditingController _amountCtrl;
   late final TextEditingController _noteCtrl;
+  late final TextEditingController _representativeCtrl;
   String _paymentMethod = 'cash';
   DateTime _selectedDate = DateTime.now();
   String? _attachedDocumentPath;
@@ -101,6 +102,7 @@ class _RecordContactPaymentDialogState
             ? InputValidators.formatEditableAmount(defaultAmt)
             : '');
     _noteCtrl = TextEditingController();
+    _representativeCtrl = TextEditingController();
 
     _totalDebit = widget.totalDebit;
     _totalCredit = widget.totalCredit;
@@ -147,6 +149,7 @@ class _RecordContactPaymentDialogState
   void dispose() {
     _amountCtrl.dispose();
     _noteCtrl.dispose();
+    _representativeCtrl.dispose();
     super.dispose();
   }
 
@@ -226,6 +229,7 @@ class _RecordContactPaymentDialogState
         date: DateFormat('yyyy-MM-dd HH:mm:ss').format(_selectedDate),
         refNo: ref,
         note: _noteCtrl.text.trim(),
+        representativeName: _representativeCtrl.text.trim(),
         documentPath: _attachedDocumentPath,
       );
 
@@ -463,6 +467,12 @@ class _RecordContactPaymentDialogState
                         isDark, textPrimary, textSecondary, borderColor),
 
                     const SizedBox(height: 20),
+
+                    // Party Salesman / Cashier / Representative (for audit trail)
+                    _buildRepresentativeField(
+                        isDark, textPrimary, textSecondary, borderColor),
+
+                    const SizedBox(height: 16),
 
                     // Payment Note Multi-line Text Area
                     _buildPaymentNoteField(
@@ -1261,6 +1271,61 @@ class _RecordContactPaymentDialogState
               'Allowed File: .pdf, .csv, .zip, .doc, .docx, .jpeg, .jpg, .png',
               settings: widget.settings),
           style: TextStyle(fontSize: 11, color: textSecondary),
+        ),
+      ],
+    );
+  }
+
+  /// Party Representative / Salesman / Cashier Field (Audit)
+  Widget _buildRepresentativeField(
+      bool isDark, Color textPrimary, Color textSecondary, Color borderColor) {
+    final labelText = PosLocalization.tr(
+      _isCustomer
+          ? 'Received From / Brought By (Salesman / Cashier Name)'
+          : 'Paid To / Collected By (Salesman / Cashier Name)',
+      settings: widget.settings,
+    );
+    final hint = PosLocalization.tr(
+      _isCustomer
+          ? 'Optional: Party salesman/cashier who brought the cash or payment...'
+          : 'Optional: Supplier salesman/cashier who received the payment...',
+      settings: widget.settings,
+    );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('$labelText:',
+            style: TextStyle(
+                fontSize: 13, fontWeight: FontWeight.bold, color: textPrimary)),
+        const SizedBox(height: 6),
+        TextField(
+          controller: _representativeCtrl,
+          style: TextStyle(fontSize: 13, color: textPrimary),
+          decoration: InputDecoration(
+            prefixIcon: const Icon(Icons.assignment_ind_outlined,
+                size: 18, color: Color(0xFF0D9488)),
+            hintText: hint,
+            hintStyle: TextStyle(
+                fontSize: 12, color: textSecondary.withValues(alpha: 0.7)),
+            filled: true,
+            fillColor: isDark ? const Color(0xFF1E293B) : Colors.white,
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(6),
+              borderSide: BorderSide(color: borderColor),
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(6),
+              borderSide: BorderSide(color: borderColor),
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(6),
+              borderSide:
+                  const BorderSide(color: Color(0xFF059669), width: 1.5),
+            ),
+            contentPadding:
+                const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          ),
         ),
       ],
     );

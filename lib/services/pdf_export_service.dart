@@ -482,6 +482,12 @@ class PdfExportService {
                       _safeText('Customer: ${sale.customerName}'),
                       style: pw.TextStyle(fontSize: baseFont - 0.5),
                     ),
+                    if (sale.representativeName.trim().isNotEmpty)
+                      pw.Text(
+                        _safeText(
+                            'Salesman / Handover: ${sale.representativeName.trim()}'),
+                        style: pw.TextStyle(fontSize: baseFont - 0.5),
+                      ),
                   ],
                 ),
                 pw.Column(

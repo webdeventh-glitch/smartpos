@@ -2069,13 +2069,39 @@ class _SalesListScreenState extends State<SalesListScreen> {
                                                       ],
                                                     );
                                                   }()),
-                                                  _td(Text(s.customerName,
-                                                      style: const TextStyle(
-                                                          fontSize: 12,
-                                                          fontWeight:
-                                                              FontWeight.w600),
-                                                      overflow: TextOverflow
-                                                          .ellipsis)),
+                                                  _td(Column(
+                                                    crossAxisAlignment:
+                                                        CrossAxisAlignment
+                                                            .start,
+                                                    mainAxisSize:
+                                                        MainAxisSize.min,
+                                                    children: [
+                                                      Text(s.customerName,
+                                                          style: const TextStyle(
+                                                              fontSize: 12,
+                                                              fontWeight:
+                                                                  FontWeight
+                                                                      .w600),
+                                                          overflow: TextOverflow
+                                                              .ellipsis),
+                                                      if (s.representativeName
+                                                          .trim()
+                                                          .isNotEmpty)
+                                                        Text(
+                                                          'Rep: ${s.representativeName.trim()}',
+                                                          style:
+                                                              const TextStyle(
+                                                            fontSize: 10.5,
+                                                            color: Color(
+                                                                0xFF0D9488),
+                                                            fontWeight:
+                                                                FontWeight.w600,
+                                                          ),
+                                                          overflow: TextOverflow
+                                                              .ellipsis,
+                                                        ),
+                                                    ],
+                                                  )),
                                                   if (_showContactCol)
                                                     _td(Text(
                                                       _customerPhonesById[

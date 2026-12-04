@@ -630,6 +630,7 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
         commissionAgentName: sale.commissionAgentName,
         commissionPercent: sale.commissionPercent,
         commissionAmount: sale.commissionAmount,
+        representativeName: sale.representativeName,
         taxGroupId: sale.taxGroupId,
         taxBreakdownJson: sale.taxBreakdownJson,
         items: items
@@ -1644,8 +1645,9 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
     }
     if (search != null && search.trim().isNotEmpty) {
       final q = '%${search.trim()}%';
-      conditions.add('(invoice_no LIKE ? OR customer_name LIKE ?)');
-      args.addAll([q, q]);
+      conditions.add(
+          '(invoice_no LIKE ? OR customer_name LIKE ? OR COALESCE(representative_name, \'\') LIKE ?)');
+      args.addAll([q, q, q]);
     }
     final rows = await db.query(
       'sales',
@@ -1754,6 +1756,7 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
         createdAt: nowStr,
         userName: AuthService.currentUser?.name ?? quotation.userName,
         convertedFromQuotationId: quotationId,
+        representativeName: quotation.representativeName,
         taxGroupId: quotation.taxGroupId,
         taxBreakdownJson: quotation.taxBreakdownJson,
       );
@@ -1934,6 +1937,7 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
         createdAt: invoiceSale.createdAt,
         userName: invoiceSale.userName,
         convertedFromQuotationId: quotationId,
+        representativeName: invoiceSale.representativeName,
         taxGroupId: invoiceSale.taxGroupId,
         taxBreakdownJson: invoiceSale.taxBreakdownJson,
         items: savedItems,
@@ -1960,8 +1964,9 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
     }
 
     if (search != null && search.isNotEmpty) {
-      where = '$where AND (invoice_no LIKE ? OR customer_name LIKE ?)';
-      whereArgs.addAll(['%$search%', '%$search%']);
+      where =
+          '$where AND (invoice_no LIKE ? OR customer_name LIKE ? OR COALESCE(representative_name, \'\') LIKE ?)';
+      whereArgs.addAll(['%$search%', '%$search%', '%$search%']);
     }
 
     final rows = await db.query(
@@ -2026,8 +2031,9 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
     final cleanSearch = search?.trim() ?? '';
     if (cleanSearch.isNotEmpty) {
       final q = '%$cleanSearch%';
-      baseConditions.add('(invoice_no LIKE ? OR customer_name LIKE ?)');
-      baseArgs.addAll([q, q]);
+      baseConditions.add(
+          '(invoice_no LIKE ? OR customer_name LIKE ? OR COALESCE(representative_name, \'\') LIKE ?)');
+      baseArgs.addAll([q, q, q]);
     }
 
     final queryConditions = List<String>.from(baseConditions);
@@ -2325,6 +2331,7 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
         commissionAgentName: order.commissionAgentName,
         commissionPercent: order.commissionPercent,
         commissionAmount: commAmt,
+        representativeName: order.representativeName,
         taxGroupId: order.taxGroupId,
         taxBreakdownJson: order.taxBreakdownJson,
       );
@@ -2547,6 +2554,7 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
         commissionAgentName: invoiceSale.commissionAgentName,
         commissionPercent: invoiceSale.commissionPercent,
         commissionAmount: invoiceSale.commissionAmount,
+        representativeName: invoiceSale.representativeName,
         items: savedItems,
       );
     });

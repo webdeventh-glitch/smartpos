@@ -21,6 +21,7 @@ class PosCartPane extends ConsumerWidget {
   final Object customerDropdownTapGroup;
   final Contact? selectedCustomer;
   final TextEditingController customWalkInNameCtrl;
+  final TextEditingController? representativeNameCtrl;
   final bool isWholesaleMode;
   final VoidCallback onToggleWholesaleMode;
   final VoidCallback onOpenCustomProductDialog;
@@ -67,6 +68,7 @@ class PosCartPane extends ConsumerWidget {
     required this.customerDropdownTapGroup,
     required this.selectedCustomer,
     required this.customWalkInNameCtrl,
+    this.representativeNameCtrl,
     required this.isWholesaleMode,
     required this.onToggleWholesaleMode,
     required this.onOpenCustomProductDialog,
@@ -537,6 +539,48 @@ class PosCartPane extends ConsumerWidget {
                     ),
                   ],
                 ),
+                if (representativeNameCtrl != null) ...[
+                  const SizedBox(height: 6),
+                  SizedBox(
+                    height: 32,
+                    child: TextField(
+                      controller: representativeNameCtrl,
+                      style: TextStyle(fontSize: 12, color: textPrimary),
+                      decoration: InputDecoration(
+                        isDense: true,
+                        filled: true,
+                        fillColor: inputBg,
+                        prefixIcon: const Icon(
+                          Icons.assignment_ind_outlined,
+                          size: 16,
+                          color: Color(0xFF0D9488),
+                        ),
+                        prefixIconConstraints: const BoxConstraints(
+                          minWidth: 32,
+                          minHeight: 30,
+                        ),
+                        hintText: PosLocalization.tr(
+                          'Party Salesman / Handover To (optional — for audit)',
+                          settings: settings,
+                        ),
+                        hintStyle: TextStyle(
+                          fontSize: 11.5,
+                          color: textSecondary,
+                        ),
+                        contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 8, vertical: 6),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(6),
+                          borderSide: BorderSide(color: inputBorder),
+                        ),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(6),
+                          borderSide: BorderSide(color: inputBorder),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
               ],
             ),
           ),

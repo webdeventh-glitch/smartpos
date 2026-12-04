@@ -292,6 +292,14 @@ class _SellDetailsDialogState extends State<SellDetailsDialog> {
                                     s.customerName,
                                     textPrimary,
                                     textSecondary),
+                                if (s.representativeName.trim().isNotEmpty)
+                                  _metaLine(
+                                      PosLocalization.tr(
+                                          'Salesman / Handover To',
+                                          settings: widget.settings),
+                                      s.representativeName.trim(),
+                                      textPrimary,
+                                      textSecondary),
                                 if (_customer?.phone.isNotEmpty == true)
                                   _metaLine(
                                       PosLocalization.tr('Phone',

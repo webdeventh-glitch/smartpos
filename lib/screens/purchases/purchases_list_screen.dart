@@ -944,15 +944,37 @@ class _PurchasesListScreenState extends State<PurchasesListScreen> {
                                                             0xFF475569),
                                                   ),
                                                 )),
-                                                _td(Text(
-                                                  p.supplierName,
-                                                  style: TextStyle(
-                                                    fontWeight: FontWeight.w600,
-                                                    color: isDark
-                                                        ? Colors.white
-                                                        : const Color(
-                                                            0xFF0F172A),
-                                                  ),
+                                                _td(Column(
+                                                  crossAxisAlignment:
+                                                      CrossAxisAlignment.start,
+                                                  mainAxisSize:
+                                                      MainAxisSize.min,
+                                                  children: [
+                                                    Text(
+                                                      p.supplierName,
+                                                      style: TextStyle(
+                                                        fontWeight:
+                                                            FontWeight.w600,
+                                                        color: isDark
+                                                            ? Colors.white
+                                                            : const Color(
+                                                                0xFF0F172A),
+                                                      ),
+                                                    ),
+                                                    if (p.representativeName
+                                                        .trim()
+                                                        .isNotEmpty)
+                                                      Text(
+                                                        'Rep: ${p.representativeName.trim()}',
+                                                        style: const TextStyle(
+                                                          fontSize: 10.5,
+                                                          color:
+                                                              Color(0xFF0D9488),
+                                                          fontWeight:
+                                                              FontWeight.w600,
+                                                        ),
+                                                      ),
+                                                  ],
                                                 )),
                                                 _td(
                                                   InkWell(

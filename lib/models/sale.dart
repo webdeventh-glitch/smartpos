@@ -33,6 +33,7 @@ class Sale {
   final String commissionAgentName;
   final double commissionPercent;
   final double commissionAmount;
+  final String representativeName;
   final int? taxGroupId;
   final String taxBreakdownJson;
   final int? cashRegisterId;
@@ -66,6 +67,7 @@ class Sale {
     this.commissionAgentName = '',
     this.commissionPercent = 0.0,
     this.commissionAmount = 0.0,
+    this.representativeName = '',
     this.taxGroupId,
     this.taxBreakdownJson = '',
     this.cashRegisterId,
@@ -129,6 +131,7 @@ class Sale {
         'commission_agent_name': commissionAgentName,
         'commission_percent': commissionPercent,
         'commission_amount': commissionAmount,
+        'representative_name': representativeName,
         if (taxGroupId != null) 'tax_group_id': taxGroupId,
         'tax_breakdown_json': taxBreakdownJson,
       };
@@ -162,6 +165,7 @@ class Sale {
         commissionPercent:
             (map['commission_percent'] as num?)?.toDouble() ?? 0.0,
         commissionAmount: (map['commission_amount'] as num?)?.toDouble() ?? 0.0,
+        representativeName: map['representative_name'] as String? ?? '',
         taxGroupId: map['tax_group_id'] as int?,
         taxBreakdownJson: map['tax_breakdown_json'] as String? ?? '',
         cashRegisterId: map['cash_register_id'] as int?,

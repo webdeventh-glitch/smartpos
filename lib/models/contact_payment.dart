@@ -10,6 +10,7 @@ class ContactPayment {
   final String date;
   final String refNo;
   final String note;
+  final String representativeName;
   final String? documentPath;
   final String chequeNumber;
   final String bankName;
@@ -26,6 +27,7 @@ class ContactPayment {
     required this.date,
     required this.refNo,
     this.note = '',
+    this.representativeName = '',
     this.documentPath,
     this.chequeNumber = '',
     this.bankName = '',
@@ -44,6 +46,7 @@ class ContactPayment {
         'date': date,
         'ref_no': refNo,
         'note': note,
+        'representative_name': representativeName,
         if (documentPath != null && documentPath!.isNotEmpty)
           'document_path': documentPath,
         'cheque_number': chequeNumber,
@@ -62,6 +65,7 @@ class ContactPayment {
         date: map['date'] as String,
         refNo: map['ref_no'] as String? ?? '',
         note: map['note'] as String? ?? '',
+        representativeName: map['representative_name'] as String? ?? '',
         documentPath: map['document_path'] as String?,
         chequeNumber: map['cheque_number'] as String? ?? '',
         bankName: map['bank_name'] as String? ?? '',

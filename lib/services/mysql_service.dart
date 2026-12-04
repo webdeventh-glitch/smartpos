@@ -2017,6 +2017,7 @@ class MySqlService {
         `payment_status` VARCHAR(50) DEFAULT 'paid',
         `sale_status` VARCHAR(50) DEFAULT 'final',
         `note` TEXT NULL,
+        `representative_name` VARCHAR(200) DEFAULT '',
         `synced_from_device` VARCHAR(100) NULL,
         `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         `updated_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -2055,6 +2056,7 @@ class MySqlService {
         `total_amount` DECIMAL(12,2) NOT NULL,
         `paid_amount` DECIMAL(12,2) NOT NULL,
         `notes` TEXT NULL,
+        `representative_name` VARCHAR(200) DEFAULT '',
         `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         `updated_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
       ) ENGINE=InnoDB;
@@ -2312,12 +2314,23 @@ class MySqlService {
         `date` VARCHAR(50) NOT NULL,
         `ref_no` VARCHAR(100) NULL,
         `note` TEXT NULL,
+        `representative_name` VARCHAR(200) DEFAULT '',
         `document_path` VARCHAR(500) NULL,
         `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP
       ) ENGINE=InnoDB;
     ''');
     await _addMySqlColumnIfMissing(
         conn, 'contact_payments', 'document_path', 'VARCHAR(500) NULL');
+    await _addMySqlColumnIfMissing(conn, 'contact_payments',
+        'representative_name', "VARCHAR(200) DEFAULT ''");
+    await _addMySqlColumnIfMissing(
+        conn, 'sales', 'representative_name', "VARCHAR(200) DEFAULT ''");
+    await _addMySqlColumnIfMissing(
+        conn, 'purchases', 'representative_name', "VARCHAR(200) DEFAULT ''");
+    await _addMySqlColumnIfMissing(
+        conn, 'sale_returns', 'representative_name', "VARCHAR(200) DEFAULT ''");
+    await _addMySqlColumnIfMissing(conn, 'purchase_returns',
+        'representative_name', "VARCHAR(200) DEFAULT ''");
 
     // 27. payment_accounts
     await conn.execute('''
@@ -2364,6 +2377,7 @@ class MySqlService {
         `status` VARCHAR(50) DEFAULT 'completed',
         `date` VARCHAR(50) NOT NULL,
         `note` TEXT NULL,
+        `representative_name` VARCHAR(200) DEFAULT '',
         `items_json` LONGTEXT NOT NULL,
         `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP
       ) ENGINE=InnoDB;
@@ -2400,6 +2414,7 @@ class MySqlService {
         `status` VARCHAR(50) DEFAULT 'completed',
         `date` VARCHAR(50) NOT NULL,
         `note` TEXT NULL,
+        `representative_name` VARCHAR(200) DEFAULT '',
         `items_json` LONGTEXT NOT NULL,
         `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP
       ) ENGINE=InnoDB;
@@ -2553,6 +2568,7 @@ class MySqlService {
         `selling_price` DECIMAL(12,2) DEFAULT 0.00,
         `quantity` DECIMAL(12,2) DEFAULT 1.00,
         `notes` TEXT NULL,
+        `representative_name` VARCHAR(200) DEFAULT '',
         `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         INDEX `idx_serial_prod` (`product_id`),
         INDEX `idx_serial_batch` (`batch_number`)
@@ -2572,6 +2588,7 @@ class MySqlService {
         `is_optional` TINYINT(1) DEFAULT 0,
         `sort_order` INT DEFAULT 0,
         `notes` TEXT NULL,
+        `representative_name` VARCHAR(200) DEFAULT '',
         `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         INDEX `idx_bundle_parent` (`parent_product_id`)
       ) ENGINE=InnoDB;

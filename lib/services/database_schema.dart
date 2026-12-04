@@ -1545,6 +1545,16 @@ class DatabaseSchema {
         db, 'sales', 'commission_percent', 'REAL DEFAULT 0.0');
     await _addColumnIfMissing(
         db, 'sales', 'commission_amount', 'REAL DEFAULT 0.0');
+    await _addColumnIfMissing(
+        db, 'sales', 'representative_name', "TEXT DEFAULT ''");
+    await _addColumnIfMissing(
+        db, 'purchases', 'representative_name', "TEXT DEFAULT ''");
+    await _addColumnIfMissing(
+        db, 'contact_payments', 'representative_name', "TEXT DEFAULT ''");
+    await _addColumnIfMissing(
+        db, 'sale_returns', 'representative_name', "TEXT DEFAULT ''");
+    await _addColumnIfMissing(
+        db, 'purchase_returns', 'representative_name', "TEXT DEFAULT ''");
 
     // Step 6.5: Discount Schedules & Conditional Rules
     await db.execute('''
@@ -2588,6 +2598,7 @@ class DatabaseSchema {
         date TEXT NOT NULL,
         ref_no TEXT,
         note TEXT,
+        representative_name TEXT DEFAULT '',
         document_path TEXT,
         cheque_number TEXT DEFAULT '',
         bank_name TEXT DEFAULT '',
@@ -4069,6 +4080,7 @@ class DatabaseSchema {
         commission_agent_name TEXT DEFAULT '',
         commission_percent REAL DEFAULT 0.0,
         commission_amount REAL DEFAULT 0.0,
+        representative_name TEXT DEFAULT '',
         tax_group_id INTEGER,
         tax_breakdown_json TEXT DEFAULT ''
       )
@@ -4136,6 +4148,7 @@ class DatabaseSchema {
         pay_term_type TEXT DEFAULT 'days',
         document_path TEXT DEFAULT '',
         purchase_date TEXT DEFAULT '',
+        representative_name TEXT DEFAULT '',
         is_purchase_order INTEGER DEFAULT 0,
         converted_from_po_id INTEGER
       )
@@ -4356,6 +4369,7 @@ class DatabaseSchema {
         date TEXT NOT NULL,
         ref_no TEXT,
         note TEXT,
+        representative_name TEXT DEFAULT '',
         document_path TEXT,
         cheque_number TEXT DEFAULT '',
         bank_name TEXT DEFAULT '',
@@ -4441,6 +4455,7 @@ class DatabaseSchema {
         date TEXT NOT NULL,
         reason TEXT DEFAULT '',
         note TEXT,
+        representative_name TEXT DEFAULT '',
         created_by TEXT DEFAULT 'Admin',
         items_json TEXT NOT NULL
       )
@@ -4481,6 +4496,7 @@ class DatabaseSchema {
         date TEXT NOT NULL,
         reason TEXT DEFAULT '',
         note TEXT,
+        representative_name TEXT DEFAULT '',
         items_json TEXT NOT NULL
       )
     ''');

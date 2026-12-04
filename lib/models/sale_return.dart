@@ -67,6 +67,7 @@ class SaleReturn {
   final String paymentMethod; // 'cash', 'credit_note', 'bank'
   final String reason;
   final String note;
+  final String representativeName;
   final String createdBy;
   final List<SaleReturnItem> items;
 
@@ -84,6 +85,7 @@ class SaleReturn {
     this.paymentMethod = 'cash',
     this.reason = 'Customer Return',
     this.note = '',
+    this.representativeName = '',
     this.createdBy = 'Admin',
     this.items = const [],
   });
@@ -104,6 +106,7 @@ class SaleReturn {
         'refund_method': paymentMethod,
         'reason': reason,
         'note': note,
+        'representative_name': representativeName,
         'created_by': createdBy,
         'items_json': jsonEncode(items.map((i) => i.toMap()).toList()),
       };
@@ -127,6 +130,7 @@ class SaleReturn {
                 'cash',
         reason: map['reason'] as String? ?? '',
         note: map['note'] as String? ?? '',
+        representativeName: map['representative_name'] as String? ?? '',
         createdBy: map['created_by'] as String? ?? 'Admin',
         items: items,
       );

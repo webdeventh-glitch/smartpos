@@ -315,7 +315,11 @@ void main() {
       expect(find.text('Total Purchase Return'), findsNothing);
       expect(find.text('Sales Orders'), findsNothing);
       expect(find.text('Offline'), findsNothing);
-      expect(find.text('Total Sales'), findsOneWidget);
+      expect(find.text('Total Sales'), findsNothing);
+      expect(find.text('Net'), findsNothing);
+      expect(find.text('Total purchase'), findsNothing);
+      expect(find.text('Total Customers'), findsOneWidget);
+      expect(find.text('Total Products'), findsOneWidget);
     });
 
     test(
@@ -862,10 +866,15 @@ void main() {
       await tester.enterText(find.byType(TextField).last, 'SuperSecret99');
       await tester.tap(find.text('Unlock'));
       await tester.pump();
-      await tester.runAsync(() async {
-        await Future<void>.delayed(const Duration(milliseconds: 350));
-      });
-      await tester.pump();
+      for (var i = 0; i < 30; i++) {
+        await tester.runAsync(() async {
+          await Future<void>.delayed(const Duration(milliseconds: 100));
+        });
+        await tester.pump();
+        if (find.text('Unlock with Superadmin Password').evaluate().isEmpty) {
+          break;
+        }
+      }
       await tester.pump(const Duration(milliseconds: 300));
 
       expect(find.text('Unlock with Superadmin Password'), findsNothing);
@@ -1002,6 +1011,103 @@ void main() {
       await tester.tap(hrSwitchFinder);
       await tester.pump();
       expect(tester.widget<Switch>(hrSwitchFinder).value, isFalse);
+    });
+
+    test(
+        '13. Business Khata bills & payments persist and surface Party Salesman / Cashier name for audit',
+        () async {
+      final db = await DatabaseService.initialize(
+        customPath: inMemoryDatabasePath,
+      );
+      final admin = User(
+        id: 1,
+        name: 'Audit Owner',
+        username: 'auditowner',
+        password: AuthService.hashPassword('Pass123!'),
+        role: 'superadmin',
+      );
+      AuthService.switchUser(admin);
+
+      final custId = await db.addContact(
+        Contact(
+          name: 'Al-Madina Traders',
+          type: 'customer',
+          phone: '03001112233',
+        ),
+      );
+      final productModel = Product(
+        name: 'Solar Panel 550W',
+        sku: 'SOL-550',
+        barcode: '8901234560550',
+        purchasePrice: 18000,
+        sellingPrice: 21000,
+        stockQuantity: 50,
+        manageStock: true,
+      );
+      final prodId = await db.addProduct(productModel);
+      final savedProd = Product(
+        id: prodId,
+        name: productModel.name,
+        sku: productModel.sku,
+        barcode: productModel.barcode,
+        purchasePrice: productModel.purchasePrice,
+        sellingPrice: productModel.sellingPrice,
+        stockQuantity: productModel.stockQuantity,
+        manageStock: true,
+      );
+
+      final createdSale = await db.createSale(
+        sale: Sale(
+          invoiceNo: 'INV-REP-1001',
+          customerId: custId,
+          customerName: 'Al-Madina Traders',
+          subtotal: 21000,
+          totalAmount: 21000,
+          paidAmount: 0,
+          paymentMethod: 'credit',
+          paymentStatus: 'due',
+          saleStatus: 'final',
+          createdAt: '2026-12-04 12:00:00',
+          representativeName: 'Bilal Salesman',
+        ),
+        items: [
+          CartItem(
+            product: savedProd,
+            quantity: 1,
+            unitPrice: 21000,
+          ),
+        ],
+      );
+
+      expect(createdSale.representativeName, equals('Bilal Salesman'));
+
+      final searchByRep = await db.getSales(search: 'Bilal');
+      expect(searchByRep.length, equals(1));
+      expect(searchByRep.first.invoiceNo, equals('INV-REP-1001'));
+      expect(searchByRep.first.representativeName, equals('Bilal Salesman'));
+
+      await db.addContactPayment(
+        ContactPayment(
+          contactId: custId,
+          contactName: 'Al-Madina Traders',
+          paymentType: 'receive',
+          amount: 10000,
+          paymentMethod: 'cash',
+          date: '2026-12-04 13:00:00',
+          refNo: 'PAY-REP-01',
+          note: 'Partial cash collection',
+          representativeName: 'Tariq Cashier',
+        ),
+      );
+
+      final ledger = await db.getContactLedger(
+        contactId: custId,
+        contactType: 'customer',
+      );
+      final entries = ledger['entries'] as List<LedgerEntry>;
+      final descs = entries.map((e) => e.description).join('\n');
+      expect(descs, contains('Salesman / Handover: Bilal Salesman'));
+      expect(descs, contains('Received from: Tariq Cashier'));
     });
   });
 }

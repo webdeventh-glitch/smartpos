@@ -557,6 +557,15 @@ class ContactsRepository extends BaseRepository implements IContactsRepository {
         }
       }
 
+      final repName = payment.representativeName.trim();
+      final repTag = repName.isEmpty
+          ? ''
+          : (isReceive ? 'Received from: $repName' : 'Paid to: $repName');
+      final txnNote = [
+        if (repTag.isNotEmpty) repTag,
+        if (payment.note.trim().isNotEmpty) payment.note.trim(),
+      ].join(' • ');
+
       // Record in payment_transactions table for unified ledger history
       final nowStr = DateTime.now().toIso8601String();
       final txnType = isSupplier
@@ -573,7 +582,7 @@ class ContactsRepository extends BaseRepository implements IContactsRepository {
         'account_name': resolvedAccountName,
         'transaction_date': payment.date.isNotEmpty ? payment.date : nowStr,
         'ref_no': payment.refNo,
-        'note': payment.note,
+        'note': txnNote,
         'created_by': 'Cashier',
         'created_at': nowStr,
         'cheque_number': payment.chequeNumber,
@@ -588,6 +597,21 @@ class ContactsRepository extends BaseRepository implements IContactsRepository {
 
       return paymentId;
     });
+    await recordActivity(
+      action: 'created',
+      entityType: 'contact_payment',
+      entityId: resId,
+      newValues: {
+        'contact_name': payment.contactName,
+        'payment_type': payment.paymentType,
+        'amount': payment.amount,
+        'payment_method': payment.paymentMethod,
+        'ref_no': payment.refNo,
+        if (payment.representativeName.trim().isNotEmpty)
+          'representative_name': payment.representativeName.trim(),
+        if (payment.note.trim().isNotEmpty) 'note': payment.note.trim(),
+      },
+    );
     dbService.invalidateReportCache();
     return resId;
   }

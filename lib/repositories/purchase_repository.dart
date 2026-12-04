@@ -1923,8 +1923,9 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
     final cleanSearch = search?.trim() ?? '';
     if (cleanSearch.isNotEmpty) {
       final q = '%$cleanSearch%';
-      baseConditions.add('(ref_no LIKE ? OR supplier_name LIKE ?)');
-      baseArgs.addAll([q, q]);
+      baseConditions.add(
+          '(ref_no LIKE ? OR supplier_name LIKE ? OR COALESCE(representative_name, \'\') LIKE ?)');
+      baseArgs.addAll([q, q, q]);
     }
 
     final queryConditions = List<String>.from(baseConditions);

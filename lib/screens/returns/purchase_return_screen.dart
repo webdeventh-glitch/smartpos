@@ -77,6 +77,7 @@ class _PurchaseReturnScreenState extends State<PurchaseReturnScreen> {
   final List<_PurchaseReturnLine> _parentLines = [];
   final TextEditingController _parentReasonCtrl =
       TextEditingController(text: 'Supplier Return / Defective Goods');
+  final TextEditingController _parentRepCtrl = TextEditingController();
   String _parentRefundMethod = 'credit_note';
   String _nextReturnRef = '';
   bool _isSubmittingParent = false;
@@ -91,6 +92,7 @@ class _PurchaseReturnScreenState extends State<PurchaseReturnScreen> {
   void dispose() {
     _hScrollController.dispose();
     _parentReasonCtrl.dispose();
+    _parentRepCtrl.dispose();
     for (final l in _parentLines) {
       l.dispose();
     }
@@ -204,6 +206,7 @@ class _PurchaseReturnScreenState extends State<PurchaseReturnScreen> {
         date: DateFormat('yyyy-MM-dd HH:mm:ss').format(DateTime.now()),
         reason: _parentReasonCtrl.text.trim(),
         note: _parentReasonCtrl.text.trim(),
+        representativeName: _parentRepCtrl.text.trim(),
         items: itemsToReturn,
       );
       await db.addPurchaseReturn(pr);
@@ -246,6 +249,7 @@ class _PurchaseReturnScreenState extends State<PurchaseReturnScreen> {
     final priceCtrl = TextEditingController(text: '100.00');
     final reasonCtrl =
         TextEditingController(text: 'Near Expiry / Distributor Return');
+    final repCtrl = TextEditingController();
     String refundMethod = 'credit_note';
     bool isSubmitting = false;
 
@@ -446,6 +450,15 @@ class _PurchaseReturnScreenState extends State<PurchaseReturnScreen> {
                           hintText: PosLocalization.tr(
                               'e.g. Near expiry medicine returned to manufacturer'),
                           isDense: true)),
+                  const SizedBox(height: 12),
+                  _label('Handover / Supplier Salesman (Audit — Optional)',
+                      isDark),
+                  TextFormField(
+                      controller: repCtrl,
+                      decoration: const InputDecoration(
+                          hintText:
+                              'e.g. Usman (Distributor salesman collecting return)',
+                          isDense: true)),
                   const SizedBox(height: 18),
                   Container(
                     padding: const EdgeInsets.symmetric(
@@ -552,6 +565,7 @@ class _PurchaseReturnScreenState extends State<PurchaseReturnScreen> {
                                     refundAmount: total,
                                     refundMethod: refundMethod,
                                     reason: reasonCtrl.text.trim(),
+                                    representativeName: repCtrl.text.trim(),
                                     items: [
                                       PurchaseReturnItem(
                                         returnId: 0,
@@ -904,6 +918,18 @@ class _PurchaseReturnScreenState extends State<PurchaseReturnScreen> {
                                 controller: _parentReasonCtrl,
                                 decoration: const InputDecoration(
                                   labelText: 'Return Reason / Note',
+                                  border: OutlineInputBorder(),
+                                  isDense: true,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 14),
+                            Expanded(
+                              child: TextField(
+                                controller: _parentRepCtrl,
+                                decoration: const InputDecoration(
+                                  labelText: 'Handover / Salesman (Audit)',
+                                  hintText: 'Party rep collecting return',
                                   border: OutlineInputBorder(),
                                   isDense: true,
                                 ),

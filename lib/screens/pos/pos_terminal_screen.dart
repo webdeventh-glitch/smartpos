@@ -145,6 +145,7 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
   final TextEditingController _searchController = TextEditingController();
   final FocusNode _searchFocusNode = FocusNode();
   final TextEditingController _customWalkInNameCtrl = TextEditingController();
+  final TextEditingController _representativeNameCtrl = TextEditingController();
   final TextEditingController _customWalkInPhoneCtrl = TextEditingController();
   final TextEditingController _customWalkInAddressCtrl =
       TextEditingController();
@@ -287,6 +288,7 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
     _customWalkInNameCtrl.dispose();
     _customWalkInPhoneCtrl.dispose();
     _customWalkInAddressCtrl.dispose();
+    _representativeNameCtrl.dispose();
     _closeCustomerDropdown();
     _closeProductDropdown();
     super.dispose();
@@ -2778,6 +2780,7 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
     String chequeNumber = '',
     String bankName = '',
     String chequeDueDate = '',
+    String? representativeName,
   }) async {
     if (_isSubmittingCheckout) return;
     _isSubmittingCheckout = true;
@@ -2948,6 +2951,9 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
                       ((_orderTax / taxableBase) * 100.0).toStringAsFixed(2))
                   : 0.0));
 
+      final effectiveRepresentative =
+          (representativeName ?? _representativeNameCtrl.text).trim();
+
       final sale = Sale(
         invoiceNo: invoiceNo,
         customerId: _selectedCustomer?.id,
@@ -2969,6 +2975,7 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
         commissionAgentName: commAgent?.name ?? '',
         commissionPercent: commPct,
         commissionAmount: commAmt,
+        representativeName: effectiveRepresentative,
         taxGroupId: cartSnapshot.selectedTaxGroup?.id,
         taxBreakdownJson: cartSnapshot.taxBreakdown.isNotEmpty
             ? jsonEncode(cartSnapshot.taxBreakdown)
@@ -3203,6 +3210,7 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
           _customWalkInNameCtrl.clear();
           _customWalkInPhoneCtrl.clear();
           _customWalkInAddressCtrl.clear();
+          _representativeNameCtrl.clear();
           showDialog<void>(
             context: context,
             barrierDismissible: false,
@@ -4030,6 +4038,7 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
         ),
         settings: widget.settings,
         customWalkInName: _customWalkInNameCtrl.text.trim(),
+        representativeName: _representativeNameCtrl.text.trim(),
       ),
     );
 
@@ -4037,6 +4046,10 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
       if (result['customWalkInName'] != null) {
         _customWalkInNameCtrl.text =
             (result['customWalkInName'] as String).trim();
+      }
+      if (result['representativeName'] != null) {
+        _representativeNameCtrl.text =
+            (result['representativeName'] as String).trim();
       }
       final splitTenders = (result['splitTenders'] as List<dynamic>?)
               ?.map((e) => Map<String, dynamic>.from(e as Map))
@@ -4060,6 +4073,7 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
         chequeNumber: (result['chequeNumber'] as String?) ?? '',
         bankName: (result['bankName'] as String?) ?? '',
         chequeDueDate: (result['chequeDueDate'] as String?) ?? '',
+        representativeName: result['representativeName'] as String?,
       );
     }
   }
@@ -4430,6 +4444,7 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
     if (!widget.settings.confirmBeforeCancelSale) {
       PosSoundService.playCancel(enabled: widget.settings.enablePosSounds);
       ref.read(cartProvider.notifier).clear();
+      _representativeNameCtrl.clear();
       setState(() {
         _resumedSaleId = null;
         _resumedInvoiceNo = null;
@@ -4466,6 +4481,7 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
               PosSoundService.playCancel(
                   enabled: widget.settings.enablePosSounds);
               ref.read(cartProvider.notifier).clear();
+              _representativeNameCtrl.clear();
               setState(() {
                 _resumedSaleId = null;
                 _resumedInvoiceNo = null;
@@ -5843,6 +5859,7 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
                           customerDropdownTapGroup: _customerDropdownTapGroup,
                           selectedCustomer: _selectedCustomer,
                           customWalkInNameCtrl: _customWalkInNameCtrl,
+                          representativeNameCtrl: _representativeNameCtrl,
                           isWholesaleMode: _isWholesaleMode,
                           onToggleWholesaleMode: _toggleWholesaleMode,
                           onOpenCustomProductDialog: _openCustomProductDialog,

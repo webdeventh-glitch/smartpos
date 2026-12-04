@@ -15,6 +15,7 @@ class PurchaseReturn {
   final String status;
   final String reason;
   final String note;
+  final String representativeName;
   final List<PurchaseReturnItem> items;
 
   PurchaseReturn({
@@ -31,6 +32,7 @@ class PurchaseReturn {
     this.status = 'completed',
     this.reason = 'Near Expiry / Damaged',
     this.note = '',
+    this.representativeName = '',
     this.items = const [],
   });
 
@@ -50,6 +52,7 @@ class PurchaseReturn {
         'status': status,
         'reason': reason,
         'note': note,
+        'representative_name': representativeName,
         'items_json': jsonEncode(items.map((i) => i.toMap()).toList()),
       };
 
@@ -72,6 +75,7 @@ class PurchaseReturn {
         status: map['status'] as String? ?? 'completed',
         reason: map['reason'] as String? ?? '',
         note: map['note'] as String? ?? '',
+        representativeName: map['representative_name'] as String? ?? '',
         items: items,
       );
 }

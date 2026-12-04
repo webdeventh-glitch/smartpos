@@ -98,6 +98,7 @@ class _SalesReturnDialogState extends State<SalesReturnDialog> {
   String _refundMethod = 'cash'; // 'cash', 'credit_note', 'bank'
   final TextEditingController _reasonCtrl =
       TextEditingController(text: 'Customer Return');
+  final TextEditingController _representativeCtrl = TextEditingController();
 
   @override
   void initState() {
@@ -114,6 +115,7 @@ class _SalesReturnDialogState extends State<SalesReturnDialog> {
     _manualInvoiceNoCtrl.dispose();
     _manualScanCtrl.dispose();
     _reasonCtrl.dispose();
+    _representativeCtrl.dispose();
     super.dispose();
   }
 
@@ -458,6 +460,7 @@ class _SalesReturnDialogState extends State<SalesReturnDialog> {
           refundAmount: exactTotal,
           paymentMethod: _refundMethod,
           reason: _reasonCtrl.text.trim(),
+          representativeName: _representativeCtrl.text.trim(),
           items: returnItems,
         );
 
@@ -523,6 +526,7 @@ class _SalesReturnDialogState extends State<SalesReturnDialog> {
           refundAmount: total,
           paymentMethod: _refundMethod,
           reason: _reasonCtrl.text.trim(),
+          representativeName: _representativeCtrl.text.trim(),
           items: returnItems,
         );
 
@@ -1746,6 +1750,17 @@ class _SalesReturnDialogState extends State<SalesReturnDialog> {
                   decoration: const InputDecoration(
                     labelText: 'Reason for Return',
                     hintText: 'e.g. Expired, customer return, defective',
+                    isDense: true,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: TextFormField(
+                  controller: _representativeCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Returned By / Handover (Salesman)',
+                    hintText: 'e.g. Bilal (Party Salesman)',
                     isDense: true,
                   ),
                 ),

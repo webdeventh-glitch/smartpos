@@ -82,6 +82,9 @@ class _PurchaseDetailScreenState extends State<PurchaseDetailScreen> {
         '------------------------------------------------------------------------');
     buffer.writeln('PO NUMBER:   ${p.refNo}           DATE: ${p.purchaseDate}');
     buffer.writeln('SUPPLIER:    ${p.supplierName}');
+    if (p.representativeName.trim().isNotEmpty) {
+      buffer.writeln('SUPPLIER REP: ${p.representativeName.trim()}');
+    }
     if (_supplier != null && _supplier!.phone.isNotEmpty) {
       buffer.writeln('PHONE:       ${_supplier!.phone}');
     }
@@ -482,6 +485,11 @@ class _PurchaseDetailScreenState extends State<PurchaseDetailScreen> {
                             p.supplierName,
                             isBold: true,
                           ),
+                          if (p.representativeName.trim().isNotEmpty)
+                            _DetailItem(
+                              PosLocalization.tr('Salesman / Delivered By'),
+                              p.representativeName.trim(),
+                            ),
                           if ((_supplier?.businessName ?? '').isNotEmpty &&
                               _supplier!.businessName != p.supplierName)
                             _DetailItem(

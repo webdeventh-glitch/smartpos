@@ -83,6 +83,10 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
     buffer.writeln('*INVOICE:* ${widget.sale.invoiceNo}');
     buffer.writeln('Date: ${widget.sale.createdAt}');
     buffer.writeln('Customer: ${widget.sale.customerName}');
+    if (widget.sale.representativeName.trim().isNotEmpty) {
+      buffer.writeln(
+          'Salesman / Handover: ${widget.sale.representativeName.trim()}');
+    }
     buffer.writeln('Payment: ${widget.sale.paymentMethod.toUpperCase()}');
     buffer.writeln('----------------------------------------');
     buffer.writeln('*ITEMS / PARTICULARS:*');
@@ -404,6 +408,9 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
         'INVOICE NO:  ${widget.sale.invoiceNo}    DATE: ${widget.sale.createdAt}');
     buffer.writeln(
         'CUSTOMER:    ${widget.sale.customerName}    PAY: ${widget.sale.paymentMethod.toUpperCase()}');
+    if (widget.sale.representativeName.trim().isNotEmpty) {
+      buffer.writeln('HANDOVER TO: ${widget.sale.representativeName.trim()}');
+    }
     buffer.writeln(
         '------------------------------------------------------------------------');
 
@@ -1089,6 +1096,11 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
                         (widget.customCustomerPhone?.isNotEmpty == true)
                             ? '${widget.sale.customerName} (${widget.customCustomerPhone})'
                             : widget.sale.customerName),
+                    if (widget.sale.representativeName.trim().isNotEmpty)
+                      _a4MetaField(
+                        'HANDOVER / REP:',
+                        widget.sale.representativeName.trim(),
+                      ),
                     _a4MetaField(
                         'ADDRESS:',
                         (widget.customCustomerAddress?.isNotEmpty == true)
@@ -1603,6 +1615,8 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
         _metaRow('INVOICE NO:', widget.sale.invoiceNo),
         _metaRow('DATE & TIME:', widget.sale.createdAt),
         _metaRow('CUSTOMER:', widget.sale.customerName),
+        if (widget.sale.representativeName.trim().isNotEmpty)
+          _metaRow('HANDOVER / REP:', widget.sale.representativeName.trim()),
         _metaRow('PAY METHOD:', widget.sale.paymentMethod.toUpperCase()),
         const SizedBox(height: 10),
         _dottedDivider(),

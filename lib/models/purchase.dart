@@ -30,6 +30,7 @@ class Purchase {
   final String payTermType; // 'days', 'months'
   final String documentPath;
   final String purchaseDate;
+  final String representativeName;
   final bool isPurchaseOrder;
   final int? convertedFromPoId;
 
@@ -61,6 +62,7 @@ class Purchase {
     this.payTermType = 'days',
     this.documentPath = '',
     String? purchaseDate,
+    this.representativeName = '',
     this.isPurchaseOrder = false,
     this.convertedFromPoId,
   }) : purchaseDate = purchaseDate ?? createdAt;
@@ -111,6 +113,7 @@ class Purchase {
         'pay_term_type': payTermType,
         'document_path': documentPath,
         'purchase_date': purchaseDate,
+        'representative_name': representativeName,
         'is_purchase_order': isPurchaseOrder ? 1 : 0,
         if (convertedFromPoId != null)
           'converted_from_po_id': convertedFromPoId,
@@ -146,6 +149,7 @@ class Purchase {
         documentPath: map['document_path'] as String? ?? '',
         purchaseDate: map['purchase_date'] as String? ??
             (map['created_at'] as String? ?? ''),
+        representativeName: map['representative_name'] as String? ?? '',
         isPurchaseOrder: (map['is_purchase_order'] as int? ?? 0) == 1,
         convertedFromPoId: map['converted_from_po_id'] as int?,
       );

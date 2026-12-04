@@ -21,6 +21,7 @@ class PaymentModal extends StatefulWidget {
   final List<CurrencyRate> availableRates;
   final BusinessSettings? settings;
   final String? customWalkInName;
+  final String? representativeName;
 
   const PaymentModal({
     super.key,
@@ -36,6 +37,7 @@ class PaymentModal extends StatefulWidget {
     this.availableRates = const [],
     this.settings,
     this.customWalkInName,
+    this.representativeName,
   });
 
   @override
@@ -46,6 +48,7 @@ class _PaymentModalState extends State<PaymentModal> {
   late TextEditingController _tenderedController;
   final TextEditingController _noteController = TextEditingController();
   late TextEditingController _walkInNameCtrl;
+  late TextEditingController _representativeCtrl;
 
   // Multi-Currency Tender State
   CurrencyRate? _selectedRate;
@@ -91,6 +94,8 @@ class _PaymentModalState extends State<PaymentModal> {
     super.initState();
     _walkInNameCtrl =
         TextEditingController(text: widget.customWalkInName ?? '');
+    _representativeCtrl =
+        TextEditingController(text: widget.representativeName ?? '');
     _tenderedController = TextEditingController(
       text: widget.grandTotal.toStringAsFixed(2),
     );
@@ -101,6 +106,7 @@ class _PaymentModalState extends State<PaymentModal> {
   @override
   void dispose() {
     _walkInNameCtrl.dispose();
+    _representativeCtrl.dispose();
     _tenderedController.dispose();
     _foreignTenderedCtrl.dispose();
     _noteController.dispose();
@@ -478,6 +484,7 @@ class _PaymentModalState extends State<PaymentModal> {
         'redeemedLoyaltyPoints': _redeemLoyalty ? _loyaltyDiscount : 0.0,
         'loyaltyDiscount': _redeemLoyalty ? _loyaltyDiscount : 0.0,
         'customWalkInName': _walkInNameCtrl.text.trim(),
+        'representativeName': _representativeCtrl.text.trim(),
         'note': _noteController.text.trim(),
       });
       return;
@@ -639,6 +646,7 @@ class _PaymentModalState extends State<PaymentModal> {
           ? _chequeDueDateController.text.trim()
           : '',
       'customWalkInName': _walkInNameCtrl.text.trim(),
+      'representativeName': _representativeCtrl.text.trim(),
       'note': isForeign
           ? 'Foreign Currency Tender: $tenderCode (${_selectedRate!.symbol}$foreignTenderedVal @ ${rate.toStringAsFixed(2)} = ${widget.currencySymbol}${_tendered.toStringAsFixed(2)}). Change: ${widget.currencySymbol}${_changeReturn.toStringAsFixed(2)} (${_selectedRate!.symbol}${foreignChangeVal.toStringAsFixed(2)})'
           : _noteController.text.trim(),
@@ -2254,6 +2262,47 @@ class _PaymentModalState extends State<PaymentModal> {
               ],
 
               const SizedBox(height: 16),
+              Text(
+                'PARTY SALESMAN / HANDOVER TO (AUDIT — OPTIONAL)',
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                  color: isDark
+                      ? const Color(0xFF94A3B8)
+                      : const Color(0xFF64748B),
+                  letterSpacing: 0.8,
+                ),
+              ),
+              const SizedBox(height: 6),
+              TextField(
+                controller: _representativeCtrl,
+                style: TextStyle(
+                    fontSize: 13,
+                    color: isDark ? Colors.white : const Color(0xFF0F172A)),
+                decoration: InputDecoration(
+                  prefixIcon: const Icon(Icons.assignment_ind_outlined,
+                      size: 18, color: Color(0xFF0D9488)),
+                  hintText:
+                      'e.g. Bilal (Party Salesman / Receiver collecting bill)',
+                  hintStyle: TextStyle(
+                      fontSize: 13,
+                      color: isDark
+                          ? const Color(0xFF64748B)
+                          : const Color(0xFF94A3B8)),
+                  isDense: true,
+                  filled: true,
+                  fillColor: isDark ? const Color(0xFF0F172A) : Colors.white,
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(8),
+                    borderSide: BorderSide(
+                        color: isDark
+                            ? const Color(0xFF334155)
+                            : const Color(0xFFCBD5E1)),
+                  ),
+                ),
+              ),
+
+              const SizedBox(height: 14),
               Text(
                 'PAYMENT REFERENCE / NOTE (OPTIONAL)',
                 style: TextStyle(

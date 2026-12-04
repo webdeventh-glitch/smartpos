@@ -51,6 +51,7 @@ class AccountingRepository extends BaseRepository {
         final dateStr = s['created_at'] as String? ?? '';
         final inv = s['invoice_no'] as String? ?? '';
         final noteStr = s['note'] as String? ?? '';
+        final repStr = (s['representative_name'] as String? ?? '').trim();
 
         if (total > 0) {
           rawItems.add({
@@ -58,7 +59,7 @@ class AccountingRepository extends BaseRepository {
             'type': 'sale_invoice',
             'refNo': inv,
             'desc':
-                'Sales Invoice ($inv) - Due: ${due > 0 ? due.toStringAsFixed(2) : "Paid"}',
+                'Sales Invoice ($inv) - Due: ${due > 0 ? due.toStringAsFixed(2) : "Paid"}${repStr.isNotEmpty ? " [Salesman / Handover: $repStr]" : ""}',
             'method': s['payment_method'] ?? 'cash',
             'account': 'Accounts Receivable',
             'debit': total,
@@ -158,12 +159,16 @@ class AccountingRepository extends BaseRepository {
         final dateStr = p['date'] as String? ?? '';
         final ref = p['ref_no'] as String? ?? '';
         final note = p['note'] as String? ?? '';
+        final repName = (p['representative_name'] as String? ?? '').trim();
+        final repTag = repName.isNotEmpty
+            ? ' [${isReceive ? "Received from" : "Paid to"}: $repName]'
+            : '';
         rawItems.add({
           'date': dateStr,
           'type': isReceive ? 'customer_payment' : 'customer_refund',
           'refNo': ref.isNotEmpty ? ref : 'PAY-$dateStr',
           'desc':
-              '${isReceive ? "Payment received" : "Refund paid"} (${p['payment_method']?.toString().toUpperCase()}) ${note.isNotEmpty ? "- $note" : ""}',
+              '${isReceive ? "Payment received" : "Refund paid"} (${p['payment_method']?.toString().toUpperCase()})$repTag ${note.isNotEmpty ? "- $note" : ""}',
           'method': p['payment_method'] ?? 'cash',
           'account':
               p['payment_method'] == 'cash' ? 'Cash Register' : 'Bank Account',
@@ -185,13 +190,15 @@ class AccountingRepository extends BaseRepository {
         if (refund <= 0) continue;
         final dateStr = r['date'] as String? ?? '';
         final ref = r['ref_no'] as String? ?? '';
+        final repName = (r['representative_name'] as String? ?? '').trim();
         final rMethod =
             (r['refund_method'] as String? ?? 'cash').trim().toLowerCase();
         rawItems.add({
           'date': dateStr,
           'type': 'sale_return',
           'refNo': ref,
-          'desc': 'Sales Return ($ref)',
+          'desc':
+              'Sales Return ($ref)${repName.isNotEmpty ? " [Returned by: $repName]" : ""}',
           'method': rMethod,
           'account': 'Sales Returns',
           'debit': 0.0,
@@ -231,12 +238,14 @@ class AccountingRepository extends BaseRepository {
         final paid = (p['paid_amount'] as num?)?.toDouble() ?? 0.0;
         final dateStr = p['created_at'] as String? ?? '';
         final ref = p['ref_no'] as String? ?? '';
+        final repName = (p['representative_name'] as String? ?? '').trim();
 
         rawItems.add({
           'date': dateStr,
           'type': 'purchase_bill',
           'refNo': ref,
-          'desc': 'Purchase Bill ($ref)',
+          'desc':
+              'Purchase Bill ($ref)${repName.isNotEmpty ? " [Salesman / Delivered By: $repName]" : ""}',
           'method': 'credit',
           'account': 'Accounts Payable',
           'debit': 0.0,
@@ -313,12 +322,16 @@ class AccountingRepository extends BaseRepository {
         final dateStr = p['date'] as String? ?? '';
         final ref = p['ref_no'] as String? ?? '';
         final note = p['note'] as String? ?? '';
+        final repName = (p['representative_name'] as String? ?? '').trim();
+        final repTag = repName.isNotEmpty
+            ? ' [${isPay ? "Paid to" : "Received from"}: $repName]'
+            : '';
         rawItems.add({
           'date': dateStr,
           'type': isPay ? 'supplier_payment' : 'supplier_refund',
           'refNo': ref.isNotEmpty ? ref : 'PAY-$dateStr',
           'desc':
-              '${isPay ? "Vendor Payment" : "Vendor Refund Received"} (${p['payment_method']?.toString().toUpperCase()}) ${note.isNotEmpty ? "- $note" : ""}',
+              '${isPay ? "Vendor Payment" : "Vendor Refund Received"} (${p['payment_method']?.toString().toUpperCase()})$repTag ${note.isNotEmpty ? "- $note" : ""}',
           'method': p['payment_method'] ?? 'cash',
           'account':
               p['payment_method'] == 'cash' ? 'Cash Register' : 'Bank Account',
@@ -340,6 +353,7 @@ class AccountingRepository extends BaseRepository {
         if (refund <= 0) continue;
         final dateStr = r['date'] as String? ?? '';
         final ref = r['ref_no'] as String? ?? '';
+        final repName = (r['representative_name'] as String? ?? '').trim();
         final rMethod = (r['refund_method'] as String? ?? 'credit_note')
             .trim()
             .toLowerCase();
@@ -347,7 +361,8 @@ class AccountingRepository extends BaseRepository {
           'date': dateStr,
           'type': 'purchase_return',
           'refNo': ref,
-          'desc': 'Purchase Return Debit Note ($ref)',
+          'desc':
+              'Purchase Return Debit Note ($ref)${repName.isNotEmpty ? " [Handover / Rep: $repName]" : ""}',
           'method': rMethod,
           'account': 'Purchase Returns',
           'debit': refund,

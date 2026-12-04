@@ -839,6 +839,7 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
         <td><strong>CUSTOMER:</strong> ${_escape(sale.customerName)}</td>
         <td class="text-right"><strong>MODE:</strong> ${_escape(sale.paymentMethod.toUpperCase())}</td>
       </tr>
+      ${sale.representativeName.trim().isNotEmpty ? '<tr><td colspan="2"><strong>SALESMAN / HANDOVER TO:</strong> ${_escape(sale.representativeName.trim())}</td></tr>' : ''}
       ${settings.showCashierNameOnReceipt && sale.userName != null ? '<tr><td colspan="2"><strong>CASHIER:</strong> ${_escape(sale.userName!)}</td></tr>' : ''}
     </table>
 
@@ -1870,6 +1871,7 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
         <div class="meta-row"><span class="meta-label">INVOICE NO:</span><span class="meta-val">${_escape(sale.invoiceNo)}</span></div>
         <div class="meta-row"><span class="meta-label">PARTY CODE:</span><span class="meta-val">${sale.customerId ?? 1}</span></div>
         <div class="meta-row"><span class="meta-label">PARTY NAME:</span><span class="meta-val bold">${_escape(sale.customerName)}</span></div>
+        ${sale.representativeName.trim().isNotEmpty ? '<div class="meta-row"><span class="meta-label">HANDOVER / REP:</span><span class="meta-val bold">${_escape(sale.representativeName.trim())}</span></div>' : ''}
         <div class="meta-row"><span class="meta-label">ADDRESS:</span><span class="meta-val">${_escape((customerAddress != null && customerAddress.trim().isNotEmpty) ? customerAddress.trim() : (isWalkIn ? 'Walk-in Counter' : '-'))}</span></div>
       </div>
       <div class="meta-col">
