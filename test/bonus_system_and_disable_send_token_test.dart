@@ -311,8 +311,18 @@ void main() {
 
     // Voice search mic button should be visible when enableVoiceSearch is true
     expect(find.byIcon(Icons.mic_none_rounded), findsOneWidget);
-    // Drafts button for 1-click Draft bills access should be visible
+    // Drafts button and Customer F3 badge should be visible
     expect(find.text('Drafts'), findsOneWidget);
+    expect(find.text('F3'), findsWidgets);
+
+    // Ctrl+K opens Live Customer Search overlay directly
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyK);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pumpAndSettle();
+    expect(find.text('Search customer by name or phone...'), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
 
     final container = ProviderScope.containerOf(
         tester.element(find.byType(PosTerminalScreen)));

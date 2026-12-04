@@ -4735,6 +4735,14 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
                               ),
                               onChanged: (v) =>
                                   setDropState(() => searchQuery = v),
+                              onSubmitted: (_) {
+                                if (filtered.isNotEmpty) {
+                                  _selectCustomer(filtered.first,
+                                      showBanner: true);
+                                  _closeCustomerDropdown();
+                                  _refocusBarcodeIfEnabled();
+                                }
+                              },
                             ),
                           ),
                           Divider(
@@ -5042,6 +5050,13 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
     if (key == LogicalKeyboardKey.keyF && ctrl) {
       _closeCustomerDropdown();
       _searchFocusNode.requestFocus();
+      return true;
+    }
+
+    // Ctrl+K -> Live Customer Search (alongside F3)
+    if (key == LogicalKeyboardKey.keyK && ctrl) {
+      _closeProductDropdown();
+      _openCustomerSearchModal();
       return true;
     }
 

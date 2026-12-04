@@ -230,6 +230,12 @@ class PosShortcutsDialog {
                           isDark: isDark,
                         ),
                         PosShortcutRow(
+                          shortcutKey: 'F3 / Ctrl+K',
+                          description:
+                              'Open Live Customer Search (Type & Enter)',
+                          isDark: isDark,
+                        ),
+                        PosShortcutRow(
                           shortcutKey: 'Ctrl+N',
                           description:
                               'Quick Create Product in Catalog & Add to Cart',
