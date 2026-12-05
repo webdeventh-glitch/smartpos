@@ -147,13 +147,41 @@ Set-Content -Path $LauncherPath -Value $LauncherContent -Encoding ASCII
 
 # 4. Create Standalone Portable Zip
 $ZipPath = Join-Path $DistDir "SmartPOS_Portable_v$AppVersion.zip"
-Write-Host "[2/3] Creating Portable Distribution Zip: $ZipPath..." -ForegroundColor Yellow
+Write-Host "[2/4] Creating Portable Distribution Zip: $ZipPath..." -ForegroundColor Yellow
 if (Test-Path $ZipPath) {
     Remove-Item $ZipPath -Force
 }
 Compress-Archive -Path "$ReleaseDir\*" -DestinationPath $ZipPath -CompressionLevel Optimal
 $ZipSizeMB = [math]::Round((Get-Item $ZipPath).Length / 1MB, 2)
 Write-Host "       Portable ZIP ready! ($ZipSizeMB MB)" -ForegroundColor Green
+
+# 4b. Create Zero-Installer In-App Update Package (includes smartpos_update.json metadata)
+$UpdateZipPath = Join-Path $DistDir "SmartPOS_Update_v$AppVersion.zip"
+$UpdateStageDir = Join-Path $env:TEMP "smartpos_update_stage_$AppVersion"
+Write-Host "[3/4] Creating Zero-Installer Update Package: $UpdateZipPath..." -ForegroundColor Yellow
+if (Test-Path $UpdateStageDir) {
+    Remove-Item $UpdateStageDir -Recurse -Force
+}
+New-Item -ItemType Directory -Path $UpdateStageDir -Force | Out-Null
+Get-ChildItem -Path $ReleaseDir -Force | ForEach-Object {
+    $n = $_.Name.ToLower()
+    if ($n -notin @('backups', 'logs', 'smartposdata') -and $_.Extension -notin @('.db', '.sqlite', '.sqlite3')) {
+        Copy-Item -Path $_.FullName -Destination (Join-Path $UpdateStageDir $_.Name) -Recurse -Force
+    }
+}
+@{
+    app_name     = "Smart POS Enterprise"
+    version      = $AppVersion
+    type         = "portable_zip_patch"
+    generated_at = (Get-Date).ToString("o")
+} | ConvertTo-Json | Set-Content -Path (Join-Path $UpdateStageDir "smartpos_update.json") -Encoding UTF8
+if (Test-Path $UpdateZipPath) {
+    Remove-Item $UpdateZipPath -Force
+}
+Compress-Archive -Path "$UpdateStageDir\*" -DestinationPath $UpdateZipPath -CompressionLevel Optimal
+Remove-Item $UpdateStageDir -Recurse -Force -ErrorAction SilentlyContinue
+$UpdateZipSizeMB = [math]::Round((Get-Item $UpdateZipPath).Length / 1MB, 2)
+Write-Host "       Zero-Installer Update Package ready! ($UpdateZipSizeMB MB)" -ForegroundColor Green
 
 # 5. Compile Inno Setup Installer if ISCC is installed
 Write-Host "[3/3] Looking for Inno Setup Compiler (ISCC.exe)..." -ForegroundColor Yellow

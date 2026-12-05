@@ -1305,120 +1305,118 @@ class PosCartPane extends ConsumerWidget {
                                               : borderColor,
                                         ),
                                       ),
-                                      child: Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          // [-] button
-                                          InkWell(
-                                            onTap: () {
-                                              onSelectCartItem?.call(index);
-                                              if (onDecrementCartItem != null) {
-                                                onDecrementCartItem!(index);
-                                              } else {
-                                                ref
-                                                    .read(cartProvider.notifier)
-                                                    .decrementQuantity(index);
-                                              }
-                                            },
-                                            borderRadius:
-                                                const BorderRadius.only(
-                                              topLeft: Radius.circular(5),
-                                              bottomLeft: Radius.circular(5),
-                                            ),
-                                            child: Container(
-                                              width: 24,
-                                              height: 26,
-                                              alignment: Alignment.center,
-                                              decoration: BoxDecoration(
-                                                color: isDark
-                                                    ? const Color(0xFF450A0A)
-                                                        .withValues(alpha: 0.85)
-                                                    : const Color(0xFFFEE2E2),
-                                                borderRadius:
-                                                    const BorderRadius.only(
-                                                  topLeft: Radius.circular(5),
-                                                  bottomLeft:
-                                                      Radius.circular(5),
+                                      child: ClipRRect(
+                                        borderRadius: BorderRadius.circular(5),
+                                        child: Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            // [-] button
+                                            InkWell(
+                                              onTap: () {
+                                                onSelectCartItem?.call(index);
+                                                if (onDecrementCartItem !=
+                                                    null) {
+                                                  onDecrementCartItem!(index);
+                                                } else {
+                                                  ref
+                                                      .read(
+                                                          cartProvider.notifier)
+                                                      .decrementQuantity(index);
+                                                }
+                                              },
+                                              child: Container(
+                                                width: 24,
+                                                height: 26,
+                                                alignment: Alignment.center,
+                                                decoration: BoxDecoration(
+                                                  color: isDark
+                                                      ? const Color(0xFF450A0A)
+                                                          .withValues(
+                                                              alpha: 0.85)
+                                                      : const Color(0xFFFEE2E2),
+                                                  borderRadius:
+                                                      const BorderRadiusDirectional
+                                                          .horizontal(
+                                                    start: Radius.circular(5),
+                                                  ),
+                                                ),
+                                                child: const Icon(
+                                                  Icons.remove_rounded,
+                                                  size: 14,
+                                                  color: Color(0xFFEF4444),
                                                 ),
                                               ),
-                                              child: const Icon(
-                                                Icons.remove_rounded,
-                                                size: 14,
-                                                color: Color(0xFFEF4444),
-                                              ),
                                             ),
-                                          ),
-                                          // Clickable Qty Display
-                                          InkWell(
-                                            onTap: () {
-                                              onSelectCartItem?.call(index);
-                                              onOpenQuantityDialog(item, index);
-                                            },
-                                            child: ConstrainedBox(
-                                              constraints: const BoxConstraints(
-                                                minWidth: 32,
-                                              ),
-                                              child: Padding(
-                                                padding:
-                                                    const EdgeInsets.symmetric(
-                                                        horizontal: 6),
-                                                child: Text(
-                                                  item.quantity ==
-                                                          item.quantity.toInt()
-                                                      ? item.quantity
-                                                          .toInt()
-                                                          .toString()
-                                                      : item.quantity.toStringAsFixed(
-                                                          settings.quantityPrecision >
-                                                                  0
-                                                              ? settings
-                                                                  .quantityPrecision
-                                                              : 2),
-                                                  textAlign: TextAlign.center,
-                                                  style: TextStyle(
-                                                    fontWeight: FontWeight.w800,
-                                                    fontSize: 12.5,
-                                                    color: textPrimary,
+                                            // Clickable Qty Display
+                                            InkWell(
+                                              onTap: () {
+                                                onSelectCartItem?.call(index);
+                                                onOpenQuantityDialog(
+                                                    item, index);
+                                              },
+                                              child: ConstrainedBox(
+                                                constraints:
+                                                    const BoxConstraints(
+                                                  minWidth: 32,
+                                                ),
+                                                child: Padding(
+                                                  padding: const EdgeInsets
+                                                      .symmetric(horizontal: 6),
+                                                  child: Text(
+                                                    item.quantity ==
+                                                            item.quantity
+                                                                .toInt()
+                                                        ? item.quantity
+                                                            .toInt()
+                                                            .toString()
+                                                        : item.quantity.toStringAsFixed(
+                                                            settings.quantityPrecision >
+                                                                    0
+                                                                ? settings
+                                                                    .quantityPrecision
+                                                                : 2),
+                                                    textAlign: TextAlign.center,
+                                                    style: TextStyle(
+                                                      fontWeight:
+                                                          FontWeight.w800,
+                                                      fontSize: 12.5,
+                                                      color: textPrimary,
+                                                    ),
                                                   ),
                                                 ),
                                               ),
                                             ),
-                                          ),
-                                          // [+] button
-                                          InkWell(
-                                            onTap: () {
-                                              onSelectCartItem?.call(index);
-                                              onTryIncrementCartItem(index);
-                                            },
-                                            borderRadius:
-                                                const BorderRadius.only(
-                                              topRight: Radius.circular(5),
-                                              bottomRight: Radius.circular(5),
-                                            ),
-                                            child: Container(
-                                              width: 24,
-                                              height: 26,
-                                              alignment: Alignment.center,
-                                              decoration: BoxDecoration(
-                                                color: isDark
-                                                    ? const Color(0xFF052E16)
-                                                        .withValues(alpha: 0.9)
-                                                    : const Color(0xFFDCFCE7),
-                                                borderRadius:
-                                                    const BorderRadius.only(
-                                                  topRight: Radius.circular(5),
-                                                  bottomRight:
-                                                      Radius.circular(5),
+                                            // [+] button
+                                            InkWell(
+                                              onTap: () {
+                                                onSelectCartItem?.call(index);
+                                                onTryIncrementCartItem(index);
+                                              },
+                                              child: Container(
+                                                width: 24,
+                                                height: 26,
+                                                alignment: Alignment.center,
+                                                decoration: BoxDecoration(
+                                                  color: isDark
+                                                      ? const Color(0xFF052E16)
+                                                          .withValues(
+                                                              alpha: 0.9)
+                                                      : const Color(0xFFDCFCE7),
+                                                  borderRadius:
+                                                      const BorderRadiusDirectional
+                                                          .horizontal(
+                                                    end: Radius.circular(5),
+                                                  ),
+                                                ),
+                                                child: const Icon(
+                                                  Icons.add_rounded,
+                                                  size: 14,
+                                                  color: Color(0xFF16A34A),
                                                 ),
                                               ),
-                                              child: const Icon(
-                                                Icons.add_rounded,
-                                                size: 14,
-                                                color: Color(0xFF16A34A),
-                                              ),
                                             ),
-                                          ),
-                                        ],
+                                          ],
+                                        ),
                                       ),
                                     ),
                                     const SizedBox(height: 2),

@@ -10,23 +10,28 @@ import 'i18n_nl.dart';
 class I18nExtra {
   I18nExtra._();
 
-  static final Map<String, Map<String, String>> dictionaries = {
-    'ur': i18nExtraUr,
-    'ar': i18nExtraAr,
-    'fa': i18nExtraFa,
-    'ps': i18nExtraPs,
-    'es': i18nExtraEs,
-    'nl': i18nExtraNl,
-  };
+  static Map<String, Map<String, String>> get dictionaries => {
+        'ur': i18nExtraUr,
+        'ar': i18nExtraAr,
+        'fa': i18nExtraFa,
+        'ps': i18nExtraPs,
+        'es': i18nExtraEs,
+        'nl': i18nExtraNl,
+      };
 
   static final Map<String, Map<String, String>> _lowerCache = {};
+  static final Map<String, int> _lowerCacheSizes = {};
 
   static Map<String, String> _lowerMapFor(String lang) {
-    return _lowerCache.putIfAbsent(lang, () {
-      final dict = dictionaries[lang];
-      if (dict == null) return const {};
-      return {for (final e in dict.entries) e.key.toLowerCase(): e.value};
-    });
+    final dict = dictionaries[lang];
+    if (dict == null) return const {};
+    if (_lowerCacheSizes[lang] == dict.length && _lowerCache[lang] != null) {
+      return _lowerCache[lang]!;
+    }
+    final built = {for (final e in dict.entries) e.key.toLowerCase(): e.value};
+    _lowerCache[lang] = built;
+    _lowerCacheSizes[lang] = dict.length;
+    return built;
   }
 
   static String? lookup(String lang, String key) {

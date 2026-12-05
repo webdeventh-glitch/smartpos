@@ -4063,14 +4063,14 @@ class _AddProductScreenState extends State<AddProductScreen> {
                   color: Theme.of(context).brightness == Brightness.dark
                       ? const Color(0xFF0F172A)
                       : Colors.white,
-                  borderRadius:
-                      const BorderRadius.horizontal(left: Radius.circular(6)),
+                  borderRadius: const BorderRadiusDirectional.horizontal(
+                      start: Radius.circular(6)),
                   border: Border.all(
                       color: Theme.of(context).brightness == Brightness.dark
                           ? const Color(0xFF334155)
                           : const Color(0xFFCBD5E1)),
                 ),
-                alignment: Alignment.centerLeft,
+                alignment: AlignmentDirectional.centerStart,
                 child: Text(
                   _imageCtrl.text.isEmpty
                       ? PosLocalization.tr('No file selected',
@@ -4091,8 +4091,8 @@ class _AddProductScreenState extends State<AddProductScreen> {
                   color: _isPickingImage
                       ? const Color(0xFF64748B)
                       : const Color(0xFF4F46E5),
-                  borderRadius:
-                      const BorderRadius.horizontal(right: Radius.circular(6)),
+                  borderRadius: const BorderRadiusDirectional.horizontal(
+                      end: Radius.circular(6)),
                 ),
                 child: Row(
                   children: [

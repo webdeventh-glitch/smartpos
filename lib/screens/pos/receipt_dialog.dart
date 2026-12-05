@@ -395,26 +395,30 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
     buffer.writeln(
         '========================================================================');
     buffer.writeln(widget.settings.businessName.toUpperCase());
+    String tr(String k) => PosLocalization.tr(k, settings: widget.settings);
     if (isPharma) {
-      buffer
-          .writeln('DISTRIBUTOR & WHOLESALER - ${widget.settings.branchName}');
+      buffer.writeln(
+          '${tr('DISTRIBUTOR & WHOLESALER')} - ${widget.settings.branchName}');
     } else if (isRest) {
-      buffer.writeln('RESTAURANT & CAFE - ${widget.settings.branchName}');
+      buffer.writeln(
+          '${tr('RESTAURANT & CAFE')} - ${widget.settings.branchName}');
     } else {
-      buffer.writeln('RETAIL & POINT OF SALE - ${widget.settings.branchName}');
+      buffer.writeln(
+          '${tr('RETAIL & POINT OF SALE')} - ${widget.settings.branchName}');
     }
     buffer.writeln(widget.settings.address);
     if (widget.settings.phone.isNotEmpty) {
-      buffer.writeln('CELL NO: ${widget.settings.phone}');
+      buffer.writeln('${tr('CELL NO')}: ${widget.settings.phone}');
     }
     buffer.writeln(
         '------------------------------------------------------------------------');
     buffer.writeln(
-        'INVOICE NO:  ${widget.sale.invoiceNo}    DATE: ${widget.sale.createdAt}');
+        '${tr('INVOICE NO')}:  ${widget.sale.invoiceNo}    ${tr('DATE')}: ${widget.sale.createdAt}');
     buffer.writeln(
-        'CUSTOMER:    ${widget.sale.customerName}    PAY: ${widget.sale.paymentMethod.toUpperCase()}');
+        '${tr('CUSTOMER')}:    ${widget.sale.customerName.trim().toLowerCase() == 'walk-in customer' ? tr('Walk-in Customer') : widget.sale.customerName}    ${tr('PAY')}: ${tr(widget.sale.paymentMethod.toUpperCase())}');
     if (widget.sale.representativeName.trim().isNotEmpty) {
-      buffer.writeln('HANDOVER TO: ${widget.sale.representativeName.trim()}');
+      buffer.writeln(
+          '${tr('HANDOVER TO')}: ${widget.sale.representativeName.trim()}');
     }
     buffer.writeln(
         '------------------------------------------------------------------------');
@@ -474,26 +478,26 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
     buffer.writeln(
         '------------------------------------------------------------------------');
     buffer.writeln(
-        'SUBTOTAL:                 ${CurrencyFormatter.exact((widget.sale.subtotal).toDouble(), currency: currency)}');
+        '${tr('SUBTOTAL')}:                 ${CurrencyFormatter.exact((widget.sale.subtotal).toDouble(), currency: currency)}');
     if (widget.sale.discount > 0) {
       buffer.writeln(
-          '${isPharma ? "PACK DISCOUNT:" : "DISCOUNT:     "}           -${CurrencyFormatter.exact((widget.sale.discount).toDouble(), currency: currency)}');
+          '${isPharma ? '${tr('PACK DISCOUNT')}:' : '${tr('DISCOUNT')}:     '}           -${CurrencyFormatter.exact((widget.sale.discount).toDouble(), currency: currency)}');
     }
     if (widget.sale.taxAmount > 0) {
       buffer.writeln(
-          '${isPharma ? "ADVANCE TAX (SEC 236H):" : "TAX:                   "}  +${CurrencyFormatter.exact((widget.sale.taxAmount).toDouble(), currency: currency)}');
+          '${isPharma ? '${tr('ADVANCE TAX (SEC 236H)')}:' : '${tr('TAX')}:                   '}  +${CurrencyFormatter.exact((widget.sale.taxAmount).toDouble(), currency: currency)}');
       for (final entry in widget.sale.taxBreakdownMap.entries) {
         buffer.writeln(
             '  ${entry.key.padRight(24)} +${CurrencyFormatter.exact((entry.value).toDouble(), currency: currency)}');
       }
     }
     buffer.writeln(
-        'TOTAL AMOUNT:             ${CurrencyFormatter.exact((widget.sale.totalAmount).toDouble(), currency: currency)}');
+        '${tr('TOTAL AMOUNT')}:             ${CurrencyFormatter.exact((widget.sale.totalAmount).toDouble(), currency: currency)}');
     buffer.writeln(
-        'PAID AMOUNT:              ${CurrencyFormatter.exact((widget.sale.paidAmount).toDouble(), currency: currency)}');
+        '${tr('PAID AMOUNT')}:              ${CurrencyFormatter.exact((widget.sale.paidAmount).toDouble(), currency: currency)}');
     if (widget.sale.dueAmount > 0) {
       buffer.writeln(
-          'BALANCE DUE:              ${CurrencyFormatter.exact((widget.sale.dueAmount).toDouble(), currency: currency)}');
+          '${tr('BALANCE DUE')}:              ${CurrencyFormatter.exact((widget.sale.dueAmount).toDouble(), currency: currency)}');
     }
     buffer.writeln(
         '========================================================================');
@@ -1057,7 +1061,7 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
               ),
               const SizedBox(height: 2),
               Text(
-                'DISTRIBUTOR AND WHOLESALER - ${widget.settings.branchName.toUpperCase()}',
+                '${PosLocalization.tr('DISTRIBUTOR AND WHOLESALER', settings: widget.settings)} - ${widget.settings.branchName}',
                 style: const TextStyle(
                     fontSize: 11,
                     fontWeight: FontWeight.bold,
@@ -1069,7 +1073,7 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
               ),
               if (widget.settings.phone.isNotEmpty)
                 Text(
-                  'CELL NO: ${widget.settings.phone}',
+                  '${PosLocalization.tr('CELL NO', settings: widget.settings)}: ${widget.settings.phone}',
                   style: const TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.w600,
@@ -1100,12 +1104,17 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
                         'PARTY CODE:',
                         widget.sale.customerId != null
                             ? '${widget.sale.customerId}'
-                            : 'WALK-IN'),
+                            : PosLocalization.tr('Walk-in',
+                                settings: widget.settings)),
                     _a4MetaField(
                         'PARTY NAME:',
                         (widget.customCustomerPhone?.isNotEmpty == true)
-                            ? '${widget.sale.customerName} (${widget.customCustomerPhone})'
-                            : widget.sale.customerName),
+                            ? '${widget.sale.customerName.trim().toLowerCase() == 'walk-in customer' ? PosLocalization.tr('Walk-in Customer', settings: widget.settings) : widget.sale.customerName} (${widget.customCustomerPhone})'
+                            : (widget.sale.customerName.trim().toLowerCase() ==
+                                    'walk-in customer'
+                                ? PosLocalization.tr('Walk-in Customer',
+                                    settings: widget.settings)
+                                : widget.sale.customerName)),
                     if (widget.sale.representativeName.trim().isNotEmpty)
                       _a4MetaField(
                         'HANDOVER / REP:',
@@ -1116,8 +1125,10 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
                         (widget.customCustomerAddress?.isNotEmpty == true)
                             ? widget.customCustomerAddress!
                             : (widget.sale.customerId != null
-                                ? 'Registered Client'
-                                : 'Counter Sale / Walk-in')),
+                                ? PosLocalization.tr('Registered Client',
+                                    settings: widget.settings)
+                                : PosLocalization.tr('Counter Sale / Walk-in',
+                                    settings: widget.settings))),
                   ],
                 ),
               ),
@@ -1141,10 +1152,21 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
                         'NAME:',
                         (widget.sale.userName != null &&
                                 widget.sale.userName!.trim().isNotEmpty)
-                            ? widget.sale.userName!
+                            ? (widget.sale.userName!.trim().toLowerCase() ==
+                                    'cashier'
+                                ? PosLocalization.tr('Cashier',
+                                    settings: widget.settings)
+                                : widget.sale.userName!)
                             : (widget.sale.cashierName.trim().isNotEmpty
-                                ? widget.sale.cashierName
-                                : 'Cashier')),
+                                ? (widget.sale.cashierName
+                                            .trim()
+                                            .toLowerCase() ==
+                                        'cashier'
+                                    ? PosLocalization.tr('Cashier',
+                                        settings: widget.settings)
+                                    : widget.sale.cashierName)
+                                : PosLocalization.tr('Cashier',
+                                    settings: widget.settings))),
                     _a4MetaField(
                         'TIME:',
                         widget.sale.createdAt.contains(' ')
@@ -1202,7 +1224,7 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
               final packVal = it.unitPrice * it.quantity;
               return TableRow(
                 children: [
-                  _td(it.displayName, align: TextAlign.left, isBold: true),
+                  _td(it.displayName, align: TextAlign.start, isBold: true),
                   _td((it.batchNumber?.isNotEmpty == true)
                       ? it.batchNumber!
                       : '-'),
@@ -1253,11 +1275,12 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
                     ? Text(
                         widget.sale.taxAmount > 0
                             ? (widget.sale.taxBreakdownMap.isNotEmpty
-                                ? 'Taxes (${widget.sale.taxBreakdownMap.entries.map((e) => '${e.key}: ${CurrencyFormatter.exact((e.value).toDouble(), currency: currency)}').join(' + ')}) = ${CurrencyFormatter.exact((widget.sale.taxAmount).toDouble(), currency: currency)}'
+                                ? '${PosLocalization.tr('Taxes', settings: widget.settings)} (${widget.sale.taxBreakdownMap.entries.map((e) => '${e.key}: ${CurrencyFormatter.exact((e.value).toDouble(), currency: currency)}').join(' + ')}) = ${CurrencyFormatter.exact((widget.sale.taxAmount).toDouble(), currency: currency)}'
                                 : (widget.settings.isPharmacy
                                     ? 'Advance Tax Under Section(236H)= ${(widget.sale.taxRate > 0 ? widget.sale.taxRate : widget.settings.defaultTaxRate).toStringAsFixed(2)}%    ${CurrencyFormatter.exact((widget.sale.taxAmount).toDouble(), currency: currency)}'
-                                    : 'Tax Amount: ${CurrencyFormatter.exact((widget.sale.taxAmount).toDouble(), currency: currency)}'))
-                            : 'Tax: Exempt (0.00%)',
+                                    : '${PosLocalization.tr('Tax Amount', settings: widget.settings)}: ${CurrencyFormatter.exact((widget.sale.taxAmount).toDouble(), currency: currency)}'))
+                            : PosLocalization.tr('Tax: Exempt (0.00%)',
+                                settings: widget.settings),
                         style: const TextStyle(
                             fontWeight: FontWeight.bold, fontSize: 11),
                       )
@@ -1266,7 +1289,7 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
               const SizedBox(width: 12),
               if (widget.sale.shipping > 0) ...[
                 Text(
-                  'Shipping: +${CurrencyFormatter.exact((widget.sale.shipping).toDouble(), currency: currency)}  |  ',
+                  '${PosLocalization.tr('Shipping', settings: widget.settings)}: +${CurrencyFormatter.exact((widget.sale.shipping).toDouble(), currency: currency)}  |  ',
                   style: const TextStyle(
                       fontWeight: FontWeight.w600,
                       fontSize: 11,
@@ -1274,15 +1297,19 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
                 ),
               ],
               Row(
+                mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(
-                      PosLocalization.tr('TOTAL : ', settings: widget.settings),
-                      style: const TextStyle(
-                          fontWeight: FontWeight.bold, fontSize: 12)),
+                    '${PosLocalization.tr('TOTAL', settings: widget.settings)}:',
+                    style: const TextStyle(
+                        fontWeight: FontWeight.bold, fontSize: 12),
+                  ),
+                  const SizedBox(width: 8),
                   Text(
                     CurrencyFormatter.exact(
                         (widget.sale.totalAmount).toDouble(),
                         currency: currency),
+                    textDirection: TextDirection.ltr,
                     style: const TextStyle(
                         fontWeight: FontWeight.w900,
                         fontSize: 13,
@@ -1309,8 +1336,7 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
                 PosLocalization.trParams('Amount in Words: {words}',
                     {'words': _numberToWords(widget.sale.totalAmount)},
                     settings: widget.settings),
-                style:
-                    const TextStyle(fontSize: 11, fontStyle: FontStyle.italic),
+                style: const TextStyle(fontSize: 11),
                 overflow: TextOverflow.ellipsis,
               ),
             ),
@@ -1374,24 +1400,25 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 _ledgerItem(
-                  'BILL AMOUNT',
+                  PosLocalization.tr('BILL AMOUNT', settings: widget.settings),
                   CurrencyFormatter.exact((widget.sale.totalAmount).toDouble(),
                       currency: currency),
                 ),
                 _ledgerItem(
-                  'PAID (${widget.sale.paymentMethod.toUpperCase()})',
+                  '${PosLocalization.tr('PAID', settings: widget.settings)} (${widget.sale.paymentMethod.toUpperCase()})',
                   CurrencyFormatter.exact((widget.sale.paidAmount).toDouble(),
                       currency: currency),
                 ),
                 _ledgerItem(
-                  'BALANCE DUE',
+                  PosLocalization.tr('BALANCE DUE', settings: widget.settings),
                   CurrencyFormatter.exact((widget.sale.dueAmount).toDouble(),
                       currency: currency),
                   isBoldRed: widget.sale.dueAmount > 0,
                 ),
                 _ledgerItem(
-                  'ACCOUNT TYPE',
-                  'Counter Walk-in Sale',
+                  PosLocalization.tr('ACCOUNT TYPE', settings: widget.settings),
+                  PosLocalization.tr('Counter Walk-in Sale',
+                      settings: widget.settings),
                 ),
               ],
             ),
@@ -1475,10 +1502,13 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
                 const SizedBox(height: 2),
                 Text(
                   widget.settings.receiptReturnPolicy.isNotEmpty
-                      ? widget.settings.receiptReturnPolicy
-                      : '1. Goods once sold can be exchanged within 7 days upon presentation of original bill.\n'
-                          '2. Altered, damaged, or clearance sale items are non-refundable.\n'
-                          '3. Thank you for choosing ${widget.settings.businessName}!',
+                      ? PosLocalization.tr(widget.settings.receiptReturnPolicy,
+                          settings: widget.settings)
+                      : '${PosLocalization.tr('1. Goods once sold can be exchanged within 7 days upon presentation of original bill.', settings: widget.settings)}\n'
+                          '${PosLocalization.tr('2. Altered, damaged, or clearance sale items are non-refundable.', settings: widget.settings)}\n'
+                          '${PosLocalization.trParams('3. Thank you for choosing {business}!', {
+                                'business': widget.settings.businessName
+                              }, settings: widget.settings)}',
                   style: const TextStyle(
                       fontSize: 9, color: Color(0xFF475569), height: 1.3),
                 ),
@@ -1491,9 +1521,7 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
             children: [
               Expanded(
                 child: Text(
-                  PosLocalization.tr(
-                      'Authorized Signature: _______________________',
-                      settings: widget.settings),
+                  '${PosLocalization.tr('Authorized Signature', settings: widget.settings)}: _______________________',
                   style: const TextStyle(
                       fontSize: 11, fontWeight: FontWeight.w600),
                   overflow: TextOverflow.ellipsis,
@@ -1546,13 +1574,16 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
   }
 
   Widget _a4MetaField(String label, String value) {
+    final cleanKey = label.replaceAll(':', '').trim();
+    final translatedLabel =
+        '${PosLocalization.tr(cleanKey, settings: widget.settings)}:';
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 1.5),
       child: Row(
         children: [
           SizedBox(
-            width: 90,
-            child: Text(label,
+            width: 102,
+            child: Text(translatedLabel,
                 style: const TextStyle(
                     fontWeight: FontWeight.bold,
                     fontSize: 11,
@@ -1574,7 +1605,7 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
       child: Text(
-        text,
+        PosLocalization.tr(text, settings: widget.settings),
         textAlign: TextAlign.center,
         style: const TextStyle(
             fontWeight: FontWeight.bold,
@@ -1630,7 +1661,8 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
               fontSize: is58mm ? 10 : 11, color: const Color(0xFF64748B)),
         ),
         if (widget.settings.phone.isNotEmpty)
-          Text('Tel: ${widget.settings.phone}',
+          Text(
+              '${PosLocalization.tr('Tel', settings: widget.settings)}: ${widget.settings.phone}',
               style: TextStyle(
                   fontSize: is58mm ? 10 : 11, color: const Color(0xFF64748B))),
         const SizedBox(height: 12),
@@ -1639,10 +1671,18 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
 
         _metaRow('INVOICE NO:', widget.sale.invoiceNo),
         _metaRow('DATE & TIME:', widget.sale.createdAt),
-        _metaRow('CUSTOMER:', widget.sale.customerName),
+        _metaRow(
+            'CUSTOMER:',
+            widget.sale.customerName.trim().toLowerCase() == 'walk-in customer'
+                ? PosLocalization.tr('Walk-in Customer',
+                    settings: widget.settings)
+                : widget.sale.customerName),
         if (widget.sale.representativeName.trim().isNotEmpty)
           _metaRow('HANDOVER / REP:', widget.sale.representativeName.trim()),
-        _metaRow('PAY METHOD:', widget.sale.paymentMethod.toUpperCase()),
+        _metaRow(
+            'PAY METHOD:',
+            PosLocalization.tr(widget.sale.paymentMethod.toUpperCase(),
+                settings: widget.settings)),
         const SizedBox(height: 10),
         _dottedDivider(),
         const SizedBox(height: 8),
@@ -1680,7 +1720,7 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Text(
-                        '${_formatQtyWithUnit(item.quantity, item.unitName)} x ${CurrencyFormatter.exact((item.unitPrice).toDouble(), currency: currency)}${item.bonusQuantity > 0 ? " (+${_formatQty(item.bonusQuantity)} Free)" : ""}',
+                        '${_formatQtyWithUnit(item.quantity, item.unitName)} x ${CurrencyFormatter.exact((item.unitPrice).toDouble(), currency: currency)}${item.bonusQuantity > 0 ? " (+${_formatQty(item.bonusQuantity)} ${PosLocalization.tr('Free', settings: widget.settings)})" : ""}',
                         style: const TextStyle(
                             fontSize: 10, color: Color(0xFF64748B)),
                       ),
@@ -1699,7 +1739,7 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
                     Padding(
                       padding: const EdgeInsets.only(top: 1),
                       child: Text(
-                        'Item Disc: ${item.formatDiscountTag(currency)}',
+                        '${PosLocalization.tr('Item Disc', settings: widget.settings)}: ${item.formatDiscountTag(currency)}',
                         style: const TextStyle(
                             fontSize: 9.5,
                             color: Color(0xFFDC2626),
@@ -1786,12 +1826,15 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
   }
 
   Widget _metaRow(String label, String value) {
+    final cleanKey = label.replaceAll(':', '').trim();
+    final translatedLabel =
+        '${PosLocalization.tr(cleanKey, settings: widget.settings)}:';
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 1.5),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(label,
+          Text(translatedLabel,
               style: const TextStyle(
                   fontSize: 10,
                   fontWeight: FontWeight.bold,
@@ -1826,7 +1869,7 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           Text(
-            label,
+            PosLocalization.tr(label, settings: widget.settings),
             style: TextStyle(
               fontSize: 11,
               fontWeight: isBold ? FontWeight.bold : FontWeight.normal,

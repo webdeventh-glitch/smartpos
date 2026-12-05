@@ -838,27 +838,27 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
       ${docHeading.isNotEmpty ? '<div style="font-size: 11px; font-weight: 800; letter-spacing: 0.6px; color: $accentHex; margin-top: 2px;">${_escape(docHeading.toUpperCase())}</div>' : ''}
       ${settings.receiptHeaderTagline.isNotEmpty ? '<div class="subtitle">${_escape(settings.receiptHeaderTagline)}</div>' : ''}
       ${cfg.showStoreAddress ? '<div style="font-size: 11px;">${_escape(settings.branchName)} &bull; ${_escape(settings.address)}</div>' : ''}
-      ${cfg.showStorePhone && settings.phone.isNotEmpty ? '<div style="font-size: 11px;">Ph: ${_escape(settings.phone)}</div>' : ''}
+      ${cfg.showStorePhone && settings.phone.isNotEmpty ? '<div style="font-size: 11px;">${_escape(PosLocalization.tr('Ph', settings: settings))}: ${_escape(settings.phone)}</div>' : ''}
       ${cfg.showStoreEmail && settings.email.isNotEmpty ? '<div style="font-size: 10.5px;">${_escape(settings.email)}</div>' : ''}
       ${cfg.showTaxNumber && settings.enableTax && settings.taxNumber.isNotEmpty ? '<div style="font-size: 11px; font-weight: bold;">NTN / GST: ${_escape(settings.taxNumber)}</div>' : ''}
     </div>
 
-    ${settings.receiptHeaderNote.isNotEmpty ? '<div class="text-center" style="font-size: 11px; font-style: italic; margin-top: 4px;">${_escape(settings.receiptHeaderNote)}</div>' : ''}
+    ${settings.receiptHeaderNote.isNotEmpty ? '<div class="text-center" style="font-size: 11px; margin-top: 4px;">${_escape(PosLocalization.tr(settings.receiptHeaderNote, settings: settings))}</div>' : ''}
 
     <div class="divider"></div>
 
     <!-- Invoice Meta Information -->
     <table>
       <tr>
-        <td><strong>INVOICE #:</strong> ${_escape(sale.invoiceNo)}</td>
-        <td class="text-right"><strong>DATE:</strong> ${_formatDateTime(sale.createdAt)}</td>
+        <td><strong>${_escape(PosLocalization.tr('Invoice #', settings: settings))}:</strong> ${_escape(sale.invoiceNo)}</td>
+        <td class="text-right"><strong>${_escape(PosLocalization.tr('DATE', settings: settings))}:</strong> ${_formatDateTime(sale.createdAt)}</td>
       </tr>
       <tr>
-        <td><strong>CUSTOMER:</strong> ${_escape(sale.customerName)}</td>
-        <td class="text-right">${cfg.showPaymentDetails ? '<strong>MODE:</strong> ${_escape(sale.paymentMethod.toUpperCase())}' : ''}</td>
+        <td><strong>${_escape(PosLocalization.tr('CUSTOMER', settings: settings))}:</strong> ${_escape(sale.customerName.trim().toLowerCase() == 'walk-in customer' ? PosLocalization.tr('Walk-in Customer', settings: settings) : sale.customerName)}</td>
+        <td class="text-right">${cfg.showPaymentDetails ? '<strong>${_escape(PosLocalization.tr('MODE', settings: settings))}:</strong> ${_escape(PosLocalization.tr(sale.paymentMethod.toUpperCase(), settings: settings))}' : ''}</td>
       </tr>
-      ${cfg.showRepresentativeName && sale.representativeName.trim().isNotEmpty ? '<tr><td colspan="2"><strong>SALESMAN / HANDOVER TO:</strong> ${_escape(sale.representativeName.trim())}</td></tr>' : ''}
-      ${settings.showCashierNameOnReceipt && sale.userName != null ? '<tr><td colspan="2"><strong>CASHIER:</strong> ${_escape(sale.userName!)}</td></tr>' : ''}
+      ${cfg.showRepresentativeName && sale.representativeName.trim().isNotEmpty ? '<tr><td colspan="2"><strong>${_escape(PosLocalization.tr('Salesman / Handover', settings: settings))}:</strong> ${_escape(sale.representativeName.trim())}</td></tr>' : ''}
+      ${settings.showCashierNameOnReceipt && sale.userName != null ? '<tr><td colspan="2"><strong>${_escape(PosLocalization.tr('CASHIER', settings: settings))}:</strong> ${_escape(sale.userName!.trim().toLowerCase() == 'cashier' ? PosLocalization.tr('Cashier', settings: settings) : sale.userName!)}</td></tr>' : ''}
     </table>
 
     <div class="divider"></div>
@@ -869,21 +869,21 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
         <thead>
           <tr>
             <th style="width: 28px; text-align:center;">#</th>
-            <th>Item Description</th>
-            <th>Batch</th>
-            <th>Expiry</th>
-            <th style="text-align:center;">Qty</th>
-            <th style="text-align:right;">Rate</th>
-            <th style="text-align:right;">Disc</th>
-            <th style="text-align:right;">Total</th>
+            <th>${_escape(PosLocalization.tr('Item Description', settings: settings))}</th>
+            <th>${_escape(PosLocalization.tr('Batch', settings: settings))}</th>
+            <th>${_escape(PosLocalization.tr('Expiry', settings: settings))}</th>
+            <th style="text-align:center;">${_escape(PosLocalization.tr('Qty', settings: settings))}</th>
+            <th style="text-align:right;">${_escape(PosLocalization.tr('Rate', settings: settings))}</th>
+            <th style="text-align:right;">${_escape(PosLocalization.tr('Disc', settings: settings))}</th>
+            <th style="text-align:right;">${_escape(PosLocalization.tr('Total', settings: settings))}</th>
           </tr>
         </thead>
       ''' : '''
         <thead>
           <tr>
-            <th colspan="2">Item</th>
-            <th style="text-align:right;">Disc</th>
-            <th style="text-align:right;">Total</th>
+            <th colspan="2">${_escape(PosLocalization.tr('Item', settings: settings))}</th>
+            <th style="text-align:right;">${_escape(PosLocalization.tr('Disc', settings: settings))}</th>
+            <th style="text-align:right;">${_escape(PosLocalization.tr('Total', settings: settings))}</th>
           </tr>
         </thead>
       '''}
@@ -897,18 +897,18 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
     <!-- Calculation Totals -->
     <table class="totals-row">
       <tr>
-        <td>Gross Subtotal:</td>
+        <td>${_escape(PosLocalization.tr('Gross Subtotal', settings: settings))}:</td>
         <td class="text-right bold">${CurrencyFormatter.exact((sale.subtotal).toDouble(), currency: cur)}</td>
       </tr>
       ${sale.discount > 0 ? '''
       <tr>
-        <td>Bill Discount:</td>
+        <td>${_escape(PosLocalization.tr('Bill Discount', settings: settings))}:</td>
         <td class="text-right bold" style="color: #dc2626;">-${CurrencyFormatter.exact((sale.discount).toDouble(), currency: cur)}</td>
       </tr>
       ''' : ''}
       ${sale.shipping > 0 ? '''
       <tr>
-        <td>Shipping / Delivery:</td>
+        <td>${_escape(PosLocalization.tr('Shipping / Delivery', settings: settings))}:</td>
         <td class="text-right bold">+${CurrencyFormatter.exact((sale.shipping).toDouble(), currency: cur)}</td>
       </tr>
       ''' : ''}
@@ -920,32 +920,32 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
       </tr>
       ''').join()}
       <tr>
-        <td>Taxes / GST Total:</td>
+        <td>${_escape(PosLocalization.tr('Taxes / GST Total', settings: settings))}:</td>
         <td class="text-right bold">+${CurrencyFormatter.exact((sale.taxAmount).toDouble(), currency: cur)}</td>
       </tr>
       ''' : ''}
       <tr class="grand-total">
-        <td style="border-top: 1px solid #000; border-bottom: 2px solid #000; padding: 4px 0;">NET AMOUNT DUE:</td>
+        <td style="border-top: 1px solid #000; border-bottom: 2px solid #000; padding: 4px 0;">${_escape(PosLocalization.tr('NET AMOUNT DUE', settings: settings))}:</td>
         <td class="text-right" style="border-top: 1px solid #000; border-bottom: 2px solid #000; padding: 4px 0;">${CurrencyFormatter.exact((sale.totalAmount).toDouble(), currency: cur)}</td>
       </tr>
       <tr>
-        <td style="padding-top: 4px;">Amount Tendered / Paid:</td>
+        <td style="padding-top: 4px;">${_escape(PosLocalization.tr('Amount Tendered / Paid', settings: settings))}:</td>
         <td class="text-right bold" style="padding-top: 4px;">${CurrencyFormatter.exact(((tenderedAmount > 0 ? tenderedAmount : sale.paidAmount)).toDouble(), currency: cur)}</td>
       </tr>
       ${changeReturn > 0 ? '''
       <tr>
-        <td>Change Returned:</td>
+        <td>${_escape(PosLocalization.tr('Change Returned', settings: settings))}:</td>
         <td class="text-right bold">${CurrencyFormatter.exact((changeReturn).toDouble(), currency: cur)}</td>
       </tr>
       ''' : ''}
       ${sale.note.contains('Foreign') ? '''
       <tr>
-        <td colspan="2" style="font-size: 9.5px; color: #374151; font-style: italic; padding: 2px 0; border-top: 1px dashed #ccc;">${_escape(sale.note)}</td>
+        <td colspan="2" style="font-size: 9.5px; color: #374151; padding: 2px 0; border-top: 1px dashed #ccc;">${_escape(sale.note)}</td>
       </tr>
       ''' : ''}
       ${settings.showCustomerBalanceOnReceipt && sale.dueAmount > 0 ? '''
       <tr style="color: #b91c1c; font-weight: bold;">
-        <td>CURRENT BILL DUE:</td>
+        <td>${_escape(PosLocalization.tr('CURRENT BILL DUE', settings: settings))}:</td>
         <td class="text-right">${CurrencyFormatter.exact((sale.dueAmount).toDouble(), currency: cur)}</td>
       </tr>
       ''' : ''}
@@ -962,10 +962,10 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
 
     <!-- Return Policy & Footer Notice -->
     <div class="footer-note">
-      ${settings.receiptReturnPolicy.isNotEmpty ? '<div>${_escape(settings.receiptReturnPolicy)}</div>' : ''}
-      ${docFooter.isNotEmpty ? '<div style="margin-top: 4px; font-weight: bold;">${_escape(docFooter)}</div>' : ''}
-      ${cfg.showSignatureLine ? '<div style="margin-top: 10px; border-top: 1px dashed #666; padding-top: 4px; font-size: 10px;">${_escape(cfg.signatureLabel)} ___________________</div>' : ''}
-      <div style="margin-top: 4px; font-size: 9px; color: #888;">Generated by Smart POS Enterprise System</div>
+      ${settings.receiptReturnPolicy.isNotEmpty ? '<div>${_escape(PosLocalization.tr(settings.receiptReturnPolicy, settings: settings))}</div>' : ''}
+      ${docFooter.isNotEmpty ? '<div style="margin-top: 4px; font-weight: bold;">${_escape(PosLocalization.tr(docFooter, settings: settings))}</div>' : ''}
+      ${cfg.showSignatureLine ? '<div style="margin-top: 10px; border-top: 1px dashed #666; padding-top: 4px; font-size: 10px;">${_escape(PosLocalization.tr(cfg.signatureLabel, settings: settings))} ___________________</div>' : ''}
+      <div style="margin-top: 4px; font-size: 9px; color: #888;">${_escape(PosLocalization.tr('Generated by Smart POS Enterprise System', settings: settings))}</div>
     </div>
   </div>
 </body>
@@ -1045,33 +1045,33 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
       <div>
         <h1 style="margin: 0; font-size: 24px; color: $accentHex;">${_escape(settings.businessName.toUpperCase())}</h1>
         ${cfg.showStoreAddress ? '<div style="font-size: 13px; color: #475569;">${_escape(settings.branchName)} &bull; ${_escape(settings.address)}</div>' : ''}
-        <div style="font-size: 13px; color: #475569;">${cfg.showStorePhone && settings.phone.isNotEmpty ? 'Contact: ${_escape(settings.phone)}' : ''}${cfg.showStorePhone && cfg.showStoreEmail && settings.phone.isNotEmpty && settings.email.isNotEmpty ? ' | ' : ''}${cfg.showStoreEmail && settings.email.isNotEmpty ? 'Email: ${_escape(settings.email)}' : ''}</div>
-        ${cfg.showTaxNumber && settings.enableTax && settings.taxNumber.isNotEmpty ? '<div style="font-size: 12px; font-weight: bold;">NTN / Tax ID: ${_escape(settings.taxNumber)}</div>' : ''}
+        <div style="font-size: 13px; color: #475569;">${cfg.showStorePhone && settings.phone.isNotEmpty ? '${_escape(PosLocalization.tr('Contact', settings: settings))}: ${_escape(settings.phone)}' : ''}${cfg.showStorePhone && cfg.showStoreEmail && settings.phone.isNotEmpty && settings.email.isNotEmpty ? ' | ' : ''}${cfg.showStoreEmail && settings.email.isNotEmpty ? '${_escape(PosLocalization.tr('Email', settings: settings))}: ${_escape(settings.email)}' : ''}</div>
+        ${cfg.showTaxNumber && settings.enableTax && settings.taxNumber.isNotEmpty ? '<div style="font-size: 12px; font-weight: bold;">${_escape(PosLocalization.tr('NTN / Tax ID', settings: settings))}: ${_escape(settings.taxNumber)}</div>' : ''}
       </div>
     </div>
-    <div style="text-align: right;">
-      <div style="font-size: 22px; font-weight: 900; color: $accentHex; letter-spacing: 1px;">${_escape(docHeading.toUpperCase())}</div>
-      <div style="font-size: 14px; font-weight: bold; color: #4f46e5; margin-top: 4px;">REF: ${_escape(effectiveQuotation.invoiceNo)}</div>
-      <div style="font-size: 12px; color: #64748b;">DATE: ${_formatDateTime(effectiveQuotation.createdAt)}</div>
-      <div style="font-size: 12px; color: #b91c1c; font-weight: bold; margin-top: 2px;">VALIDITY: $validDays Days</div>
+    <div style="text-align: end;">
+      <div style="font-size: 22px; font-weight: 900; color: $accentHex; letter-spacing: 1px;">${_escape(PosLocalization.tr(docHeading.toUpperCase(), settings: settings))}</div>
+      <div style="font-size: 14px; font-weight: bold; color: #4f46e5; margin-top: 4px;">${_escape(PosLocalization.tr('REF', settings: settings))}: ${_escape(effectiveQuotation.invoiceNo)}</div>
+      <div style="font-size: 12px; color: #64748b;">${_escape(PosLocalization.tr('DATE', settings: settings))}: ${_formatDateTime(effectiveQuotation.createdAt)}</div>
+      <div style="font-size: 12px; color: #b91c1c; font-weight: bold; margin-top: 2px;">${_escape(PosLocalization.tr('VALIDITY', settings: settings))}: $validDays ${_escape(PosLocalization.tr('Days', settings: settings))}</div>
     </div>
   </div>
 
   <div class="box" style="background: #f8fafc;">
-    <strong>PROSPECTIVE CLIENT / PARTY DETAILS:</strong>
+    <strong>${_escape(PosLocalization.tr('PROSPECTIVE CLIENT / PARTY DETAILS', settings: settings))}:</strong>
     <div style="font-size: 16px; font-weight: bold; color: #0f172a; margin-top: 4px;">${_escape(effectiveQuotation.customerName)}</div>
-    <div style="font-size: 12px; color: #64748b;">Quotation status: Formal Estimate &bull; Currency: ${_escape(settings.currencyCode)}</div>
+    <div style="font-size: 12px; color: #64748b;">${_escape(PosLocalization.tr('Quotation status: Formal Estimate', settings: settings))} &bull; ${_escape(PosLocalization.tr('Currency', settings: settings))}: ${_escape(settings.currencyCode)}</div>
   </div>
 
   <table>
     <thead>
       <tr>
         <th style="width: 35px; text-align: center;">S#</th>
-        <th>Product Description & Specification</th>
-        <th style="width: 70px; text-align: center;">Quantity</th>
-        <th style="width: 110px; text-align: right;">Quoted Rate</th>
-        <th style="width: 80px; text-align: right;">Disc %</th>
-        <th style="width: 120px; text-align: right;">Total ($cur)</th>
+        <th>${_escape(PosLocalization.tr('Product Description & Specification', settings: settings))}</th>
+        <th style="width: 70px; text-align: center;">${_escape(PosLocalization.tr('Quantity', settings: settings))}</th>
+        <th style="width: 110px; text-align: end;">${_escape(PosLocalization.tr('Quoted Rate', settings: settings))}</th>
+        <th style="width: 80px; text-align: end;">${_escape(PosLocalization.tr('Disc %', settings: settings))}</th>
+        <th style="width: 120px; text-align: end;">${_escape(PosLocalization.tr('Total', settings: settings))} ($cur)</th>
       </tr>
     </thead>
     <tbody>
@@ -1082,31 +1082,33 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
   <div style="display: flex; justify-content: flex-end; margin-top: 16px;">
     <table style="width: 320px; font-size: 14px;">
       <tr>
-        <td>Subtotal:</td>
+        <td>${_escape(PosLocalization.tr('Subtotal', settings: settings))}:</td>
         <td class="text-right bold">${CurrencyFormatter.exact((effectiveQuotation.subtotal).toDouble(), currency: cur)}</td>
       </tr>
-      ${effectiveQuotation.discount > 0 ? '<tr><td>Discount:</td><td class="text-right bold" style="color:#dc2626;">-${CurrencyFormatter.exact((effectiveQuotation.discount).toDouble(), currency: cur)}</td></tr>' : ''}
-      ${settings.enableTax && effectiveQuotation.taxAmount > 0 ? '<tr><td>Estimated Taxes:</td><td class="text-right bold">+${CurrencyFormatter.exact((effectiveQuotation.taxAmount).toDouble(), currency: cur)}</td></tr>' : ''}
+      ${effectiveQuotation.discount > 0 ? '<tr><td>${_escape(PosLocalization.tr('Discount', settings: settings))}:</td><td class="text-right bold" style="color:#dc2626;">-${CurrencyFormatter.exact((effectiveQuotation.discount).toDouble(), currency: cur)}</td></tr>' : ''}
+      ${settings.enableTax && effectiveQuotation.taxAmount > 0 ? '<tr><td>${_escape(PosLocalization.tr('Estimated Taxes', settings: settings))}:</td><td class="text-right bold">+${CurrencyFormatter.exact((effectiveQuotation.taxAmount).toDouble(), currency: cur)}</td></tr>' : ''}
       <tr style="font-size: 16px; font-weight: 900; border-top: 2px solid #0f172a;">
-        <td style="padding: 8px 0;">NET QUOTED TOTAL:</td>
+        <td style="padding: 8px 0;">${_escape(PosLocalization.tr('NET QUOTED TOTAL', settings: settings))}:</td>
         <td class="text-right" style="padding: 8px 0; color: #4f46e5;">${CurrencyFormatter.exact((effectiveQuotation.totalAmount).toDouble(), currency: cur)}</td>
       </tr>
     </table>
   </div>
 
   <div style="margin-top: 24px; padding: 12px; border-left: 4px solid $accentHex; background: #f8fafc; font-size: 11px; color: #475569;">
-    <strong>${_escape(docFooter)}</strong><br>
-    1. The prices quoted above are valid for $validDays days from the date of issue.<br>
-    2. Delivery schedule and stock allocation will be finalized upon formal purchase order confirmation.<br>
-    3. Payment terms as agreed upon invoice generation. This document constitutes a formal price estimate and is not a tax invoice.
+    <strong>${_escape(PosLocalization.tr(docFooter, settings: settings))}</strong><br>
+    ${_escape(PosLocalization.trParams('1. The prices quoted above are valid for {days} days from the date of issue.', {
+              'days': validDays
+            }, settings: settings))}<br>
+    ${_escape(PosLocalization.tr('2. Delivery schedule and stock allocation will be finalized upon formal purchase order confirmation.', settings: settings))}<br>
+    ${_escape(PosLocalization.tr('3. Payment terms as agreed upon invoice generation. This document constitutes a formal price estimate and is not a tax invoice.', settings: settings))}
   </div>
 
   ${cfg.showSignatureLine ? '''<div style="margin-top: 50px; display: flex; justify-content: space-between;">
     <div style="text-align: center; width: 220px; border-top: 1px solid #000; padding-top: 6px; font-size: 12px; font-weight: bold;">
-      Client Acceptance &amp; Stamp
+      ${_escape(PosLocalization.tr('Client Acceptance & Stamp', settings: settings))}
     </div>
     <div style="text-align: center; width: 220px; border-top: 1px solid #000; padding-top: 6px; font-size: 12px; font-weight: bold;">
-      ${_escape(cfg.signatureLabel)} (${_escape(settings.businessName)})
+      ${_escape(PosLocalization.tr(cfg.signatureLabel, settings: settings))} (${_escape(settings.businessName)})
     </div>
   </div>''' : ''}
 </body>
@@ -1122,6 +1124,7 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
     String? paperSize,
     String? paperSizeOverride,
   }) {
+    String tr(String key) => PosLocalization.tr(key, settings: settings);
     final cur = settings.currencySymbol;
     final rowsHtml = StringBuffer();
 
@@ -1139,7 +1142,7 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
           <td style="text-align:right; padding: 6px 8px; font-weight: 900; color: #000;">${CurrencyFormatter.exact((p.sellingPrice).toDouble(), currency: cur)}</td>
           <td style="text-align:center; padding: 6px 4px;">
             <span style="display:inline-block; padding: 2px 6px; border-radius: 3px; font-size: 10.5px; font-weight: bold; border: 1px solid #000; background: ${inStock ? '#ffffff' : '#f3f4f6'}; color: #000;">
-              ${inStock ? '${p.stockQuantity.toStringAsFixed(0)} in stock' : 'OUT OF STOCK'}
+              ${inStock ? '${p.stockQuantity.toStringAsFixed(0)} ${_escape(tr('in stock'))}' : _escape(tr('OUT OF STOCK'))}
             </span>
           </td>
         </tr>
@@ -1151,13 +1154,13 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
 <html>
 <head>
   <meta charset="utf-8">
-  <title>Price List - ${_escape(settings.businessName)}</title>
+  <title>${_escape(tr('Price List'))} - ${_escape(settings.businessName)}</title>
   <style>
     * { box-sizing: border-box; }
     @page { size: A4 portrait; margin: 10mm; }
     body { font-family: 'Segoe UI', Tahoma, sans-serif; font-size: 12px; color: #000; background: #fff; margin: 0; padding: 0; }
     table { width: 100%; border-collapse: collapse; margin-top: 12px; border: 1px solid #000; }
-    th { background: #f3f4f6; color: #000; padding: 7px 6px; text-align: left; font-size: 11px; font-weight: bold; border: 1px solid #000; }
+    th { background: #f3f4f6; color: #000; padding: 7px 6px; text-align: start; font-size: 11px; font-weight: bold; border: 1px solid #000; }
     td { border: 1px solid #444; font-size: 11px; color: #000; }
     .text-right { text-align: right; }
     @media print { body { margin: 0; } }
@@ -1172,27 +1175,27 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
       ${_htmlLogoTag(settings, size: 42)}
       <div>
         <h2 style="margin: 0; font-size: 20px; color: #000;">${_escape(settings.businessName.toUpperCase())}</h2>
-        <div style="font-size: 11.5px; color: #222;">${_escape(settings.branchName)} &bull; Official Product Rate Card & Price Catalog</div>
+        <div style="font-size: 11.5px; color: #222;">${_escape(settings.branchName)} &bull; ${_escape(tr('Official Product Rate Card & Price Catalog'))}</div>
       </div>
     </div>
-    <div style="text-align: right; font-size: 11px; color: #000;">
-      <div><strong>TOTAL ITEMS:</strong> ${products.length}</div>
-      ${categoryFilter != null ? '<div><strong>CATEGORY:</strong> ${_escape(categoryFilter)}</div>' : ''}
-      <div><strong>DATE:</strong> ${DateFormat('dd MMM yyyy, hh:mm a').format(DateTime.now())}</div>
+    <div style="text-align: end; font-size: 11px; color: #000;">
+      <div><strong>${_escape(tr('TOTAL ITEMS'))}:</strong> ${products.length}</div>
+      ${categoryFilter != null ? '<div><strong>${_escape(tr('CATEGORY'))}:</strong> ${_escape(categoryFilter)}</div>' : ''}
+      <div><strong>${_escape(tr('DATE'))}:</strong> ${DateFormat('dd MMM yyyy, hh:mm a').format(DateTime.now())}</div>
     </div>
   </div>
 
   <table>
     <thead>
       <tr>
-        <th style="width: 30px; text-align: center;">S#</th>
-        <th>Product Name</th>
-        <th style="width: 100px;">Category</th>
-        <th style="width: 110px;">Code / SKU</th>
-        <th style="width: 45px; text-align: center;">Unit</th>
-        <th style="width: 90px; text-align: right;">Cost Price</th>
-        <th style="width: 95px; text-align: right;">Retail Price</th>
-        <th style="width: 95px; text-align: center;">Availability</th>
+        <th style="width: 30px; text-align: center;">${_escape(tr('S#'))}</th>
+        <th>${_escape(tr('Product Name'))}</th>
+        <th style="width: 100px;">${_escape(tr('Category'))}</th>
+        <th style="width: 110px;">${_escape(tr('Code / SKU'))}</th>
+        <th style="width: 45px; text-align: center;">${_escape(tr('Unit'))}</th>
+        <th style="width: 90px; text-align: right;">${_escape(tr('Cost Price'))}</th>
+        <th style="width: 95px; text-align: right;">${_escape(tr('Retail Price'))}</th>
+        <th style="width: 95px; text-align: center;">${_escape(tr('Availability'))}</th>
       </tr>
     </thead>
     <tbody>
@@ -1201,7 +1204,7 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
   </table>
 
   <div style="margin-top: 20px; font-size: 10px; color: #333; text-align: center; border-top: 1px solid #000; padding-top: 8px;">
-    Prices and inventory stock are subject to commercial change without prior notice. Generated by Smart POS Enterprise.
+    ${_escape(tr('Prices and inventory stock are subject to commercial change without prior notice.'))} ${_escape(tr('Generated by Smart POS Enterprise System'))}
   </div>
 </body>
 </html>
@@ -1217,6 +1220,7 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
     Map<int, double?>? upcomingCostOverrides,
     String? supplierName,
   }) {
+    String tr(String key) => PosLocalization.tr(key, settings: settings);
     final cur = settings.currencySymbol;
     final rowsHtml = StringBuffer();
     double totalEstimatedBudget = 0.0;
@@ -1253,7 +1257,7 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
 
       final isOutOfStock = currentStock <= 0;
       final stockCellHtml = isOutOfStock
-          ? '<span style="display:inline-block; font-size: 9.5px; font-weight: 900; border: 1.5px solid #000; background: #fff; color: #000; padding: 2px 5px; border-radius: 2px;">OUT OF STOCK</span>'
+          ? '<span style="display:inline-block; font-size: 9.5px; font-weight: 900; border: 1.5px solid #000; background: #fff; color: #000; padding: 2px 5px; border-radius: 2px;">${_escape(tr('OUT OF STOCK'))}</span>'
           : '${currentStock == currentStock.roundToDouble() ? currentStock.toStringAsFixed(0) : currentStock.toStringAsFixed(2)} ${_escape(p.unit)}';
 
       final demandStr = reorderDemandQty == reorderDemandQty.roundToDouble()
@@ -1265,17 +1269,17 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
 
       final unitCostCell = hasAgreedCost
           ? CurrencyFormatter.exact(effectiveUnitCost.toDouble(), currency: cur)
-          : '<span style="color:#444; font-weight:normal; font-style:italic;">Supplier Quote</span>';
+          : '<span style="color:#444; font-weight:normal;">${_escape(tr('Supplier Quote'))}</span>';
       final estTotalCell = hasAgreedCost
           ? CurrencyFormatter.exact(estLineCost.toDouble(), currency: cur)
-          : '<span style="color:#444; font-weight:normal;">TBD</span>';
+          : '<span style="color:#444; font-weight:normal;">${_escape(tr('TBD'))}</span>';
 
       rowsHtml.writeln('''
         <tr style="background: ${displayedRows.isOdd ? '#ffffff' : '#fafafa'};">
           <td style="text-align:center; padding: 6px 4px;">$displayedRows</td>
           <td style="font-weight: bold; padding: 6px 8px; color: #000;">
             ${_escape(p.name)}
-            ${p.brandName.isNotEmpty ? '<br><small style="color: #333; font-weight: normal;">Brand: ${_escape(p.brandName)}</small>' : ''}
+            ${p.brandName.isNotEmpty ? '<br><small style="color: #333; font-weight: normal;">${_escape(tr('Brand'))}: ${_escape(p.brandName)}</small>' : ''}
           </td>
           <td style="padding: 6px 8px; font-family: monospace; color: #000;">${_escape(p.sku.isNotEmpty ? p.sku : p.barcode)}</td>
           <td style="padding: 6px 8px; color: #222;">${_escape(p.categoryName)}</td>
@@ -1291,7 +1295,7 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
     }
 
     final budgetSummary = quotedCount == 0
-        ? 'Pending Supplier Quote'
+        ? _escape(tr('Pending Supplier Quote'))
         : CurrencyFormatter.exact(totalEstimatedBudget.toDouble(),
             currency: cur);
 
@@ -1300,13 +1304,13 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
 <html>
 <head>
   <meta charset="utf-8">
-  <title>Stock Demand &amp; Reorder Sheet - ${_escape(settings.businessName)}</title>
+  <title>${_escape(tr('Stock Demand & Reorder Sheet'))} - ${_escape(settings.businessName)}</title>
   <style>
     * { box-sizing: border-box; }
     @page { size: A4 portrait; margin: 10mm; }
     body { font-family: 'Segoe UI', Tahoma, sans-serif; font-size: 11.5px; color: #000; background: #fff; margin: 0; padding: 0; }
     table { width: 100%; border-collapse: collapse; margin-top: 12px; border: 1px solid #000; }
-    th { background: #f3f4f6; color: #000; padding: 7px 6px; text-align: left; font-size: 10.5px; font-weight: bold; border: 1px solid #000; }
+    th { background: #f3f4f6; color: #000; padding: 7px 6px; text-align: start; font-size: 10.5px; font-weight: bold; border: 1px solid #000; }
     td { border: 1px solid #444; font-size: 11px; color: #000; }
     .text-right { text-align: right; }
     @media print { body { margin: 0; } }
@@ -1321,30 +1325,30 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
       ${_htmlLogoTag(settings, size: 42)}
       <div>
         <h2 style="margin: 0; font-size: 19px; color: #000;">${_escape(settings.businessName.toUpperCase())}</h2>
-        <div style="font-size: 11.5px; color: #222;">${_escape(settings.branchName)} &bull; ${_escape(PosLocalization.tr('Official Inventory Reorder Demand Sheet', settings: settings))}</div>
-        ${(supplierName ?? '').trim().isNotEmpty ? '<div style="font-size: 11px; color: #000; margin-top: 2px;"><strong>SUPPLIER / VENDOR:</strong> ${_escape(supplierName!.trim())}</div>' : ''}
+        <div style="font-size: 11.5px; color: #222;">${_escape(settings.branchName)} &bull; ${_escape(tr('Official Inventory Reorder Demand Sheet'))}</div>
+        ${(supplierName ?? '').trim().isNotEmpty ? '<div style="font-size: 11px; color: #000; margin-top: 2px;"><strong>${_escape(tr('SUPPLIER / VENDOR'))}:</strong> ${_escape(supplierName!.trim())}</div>' : ''}
       </div>
     </div>
-    <div style="text-align: right; font-size: 11px; color: #000;">
-      <div><strong>ITEMS TO REORDER:</strong> $displayedRows</div>
-      <div><strong>TOTAL DEMAND UNITS:</strong> ${totalUnitsDemanded == totalUnitsDemanded.roundToDouble() ? totalUnitsDemanded.toStringAsFixed(0) : totalUnitsDemanded.toStringAsFixed(2)}</div>
-      <div><strong>ESTIMATED BUDGET:</strong> $budgetSummary</div>
-      <div><strong>DATE:</strong> ${DateFormat('dd MMM yyyy, hh:mm a').format(DateTime.now())}</div>
+    <div style="text-align: end; font-size: 11px; color: #000;">
+      <div><strong>${_escape(tr('ITEMS TO REORDER'))}:</strong> $displayedRows</div>
+      <div><strong>${_escape(tr('TOTAL DEMAND UNITS'))}:</strong> ${totalUnitsDemanded == totalUnitsDemanded.roundToDouble() ? totalUnitsDemanded.toStringAsFixed(0) : totalUnitsDemanded.toStringAsFixed(2)}</div>
+      <div><strong>${_escape(tr('ESTIMATED BUDGET'))}:</strong> $budgetSummary</div>
+      <div><strong>${_escape(tr('DATE'))}:</strong> ${DateFormat('dd MMM yyyy, hh:mm a').format(DateTime.now())}</div>
     </div>
   </div>
 
   <table>
     <thead>
       <tr>
-        <th style="width: 28px; text-align: center;">S#</th>
-        <th>Product Name &amp; Specification</th>
-        <th style="width: 90px;">Code / SKU</th>
-        <th style="width: 85px;">Category</th>
-        <th style="width: 78px; text-align: center;">Current Stock</th>
-        <th style="width: 55px; text-align: center;">Min Alert</th>
-        <th style="width: 80px; text-align: center;">Demand Qty</th>
-        <th style="width: 85px; text-align: right;">Unit Cost</th>
-        <th style="width: 90px; text-align: right;">Est. Total</th>
+        <th style="width: 28px; text-align: center;">${_escape(tr('S#'))}</th>
+        <th>${_escape(tr('Product Name & Specification'))}</th>
+        <th style="width: 90px;">${_escape(tr('Code / SKU'))}</th>
+        <th style="width: 85px;">${_escape(tr('Category'))}</th>
+        <th style="width: 78px; text-align: center;">${_escape(tr('Current Stock'))}</th>
+        <th style="width: 55px; text-align: center;">${_escape(tr('Min Alert'))}</th>
+        <th style="width: 80px; text-align: center;">${_escape(tr('Demand Qty'))}</th>
+        <th style="width: 85px; text-align: right;">${_escape(tr('Unit Cost'))}</th>
+        <th style="width: 90px; text-align: right;">${_escape(tr('Est. Total'))}</th>
       </tr>
     </thead>
     <tbody>
@@ -1352,8 +1356,8 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
     </tbody>
     <tfoot>
       <tr style="background: #f3f4f6; font-weight: bold; border-top: 2px solid #000; border-bottom: 2px solid #000;">
-        <td colspan="6" style="padding: 8px 6px; text-align: right; color: #000;">${_escape(PosLocalization.tr('GRAND TOTALS', settings: settings))}:</td>
-        <td style="text-align: center; color: #000; font-weight: 900; padding: 8px 4px;">${totalUnitsDemanded == totalUnitsDemanded.roundToDouble() ? totalUnitsDemanded.toStringAsFixed(0) : totalUnitsDemanded.toStringAsFixed(2)} Units</td>
+        <td colspan="6" style="padding: 8px 6px; text-align: end; color: #000;">${_escape(tr('GRAND TOTALS'))}:</td>
+        <td style="text-align: center; color: #000; font-weight: 900; padding: 8px 4px;">${totalUnitsDemanded == totalUnitsDemanded.roundToDouble() ? totalUnitsDemanded.toStringAsFixed(0) : totalUnitsDemanded.toStringAsFixed(2)} ${_escape(tr('Units'))}</td>
         <td></td>
         <td style="text-align: right; color: #000; font-weight: 900; padding: 8px 6px;">$budgetSummary</td>
       </tr>
@@ -1362,17 +1366,17 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
 
   <div style="margin-top: 28px; display: flex; justify-content: space-between; font-size: 11px; color: #000;">
     <div>
-      <div>Prepared By (Store Manager): _______________________</div>
-      <div style="color: #333; font-size: 10px; margin-top: 2px;">Sign &amp; Stamp</div>
+      <div>${_escape(tr('Prepared By (Store Manager)'))}: _______________________</div>
+      <div style="color: #333; font-size: 10px; margin-top: 2px;">${_escape(tr('Sign & Stamp'))}</div>
     </div>
-    <div style="text-align: right;">
-      <div>Approved By (Owner / Procurement): _______________________</div>
-      <div style="color: #333; font-size: 10px; margin-top: 2px;">Purchase Order Approval</div>
+    <div style="text-align: end;">
+      <div>${_escape(tr('Approved By (Owner / Procurement)'))}: _______________________</div>
+      <div style="color: #333; font-size: 10px; margin-top: 2px;">${_escape(tr('Purchase Order Approval'))}</div>
     </div>
   </div>
 
   <div style="margin-top: 22px; font-size: 9.5px; color: #333; text-align: center; border-top: 1px solid #000; padding-top: 8px;">
-    Official Purchase Requisition generated by Smart POS Enterprise.
+    ${_escape(tr('Official Purchase Requisition'))} &bull; ${_escape(tr('Generated by Smart POS Enterprise System'))}
   </div>
 </body>
 </html>
@@ -1386,6 +1390,7 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
     String? paperSize,
     String? paperSizeOverride,
   }) {
+    String tr(String key) => PosLocalization.tr(key, settings: settings);
     final cur = settings.currencySymbol;
     final rowsHtml = StringBuffer();
     double grandTotalDues = 0.0;
@@ -1399,7 +1404,7 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
           <td style="text-align:center; padding: 8px 4px;">${i + 1}</td>
           <td style="font-weight: bold; padding: 8px; color: #000;">
             ${_escape(c.name)}
-            ${c.businessName != null && c.businessName!.isNotEmpty ? '<br><span style="font-size: 10px; color: #333;">Shop: ${_escape(c.businessName!)}</span>' : ''}
+            ${c.businessName != null && c.businessName!.isNotEmpty ? '<br><span style="font-size: 10px; color: #333;">${_escape(tr('Shop'))}: ${_escape(c.businessName!)}</span>' : ''}
           </td>
           <td style="padding: 8px; font-family: monospace; color: #000;">${_escape(c.phone.isNotEmpty ? c.phone : '-')}</td>
           <td style="padding: 8px; font-size: 11px; color: #222;">${_escape(c.address.isNotEmpty ? c.address : '-')}</td>
@@ -1415,13 +1420,13 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
 <html>
 <head>
   <meta charset="utf-8">
-  <title>Defaulters Recovery Sheet - ${_escape(settings.businessName)}</title>
+  <title>${_escape(tr('Defaulters Recovery Sheet'))} - ${_escape(settings.businessName)}</title>
   <style>
     * { box-sizing: border-box; }
     @page { size: A4 landscape; margin: 10mm; }
     body { font-family: 'Segoe UI', Tahoma, sans-serif; font-size: 12px; color: #000; background: #fff; margin: 0; padding: 0; }
     table { width: 100%; border-collapse: collapse; margin-top: 12px; border: 1px solid #000; }
-    th { background: #f3f4f6; color: #000; padding: 8px 6px; text-align: left; font-size: 11px; font-weight: bold; border: 1px solid #000; }
+    th { background: #f3f4f6; color: #000; padding: 8px 6px; text-align: start; font-size: 11px; font-weight: bold; border: 1px solid #000; }
     td { border: 1px solid #444; color: #000; }
     .text-right { text-align: right; }
     @media print { body { margin: 0; } }
@@ -1436,27 +1441,27 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
       ${_htmlLogoTag(settings, size: 42)}
       <div>
         <h2 style="margin: 0; font-size: 20px; color: #000;">${_escape(settings.businessName.toUpperCase())}</h2>
-        <div style="font-size: 13px; font-weight: bold; color: #000;">CREDIT DEFAULTERS & OUTSTANDING RECEIVABLES RECOVERY SHEET</div>
-        <div style="font-size: 11px; color: #222;">Branch: ${_escape(settings.branchName)} &bull; Contact: ${_escape(settings.phone)}</div>
+        <div style="font-size: 13px; font-weight: bold; color: #000;">${_escape(tr('CREDIT DEFAULTERS & OUTSTANDING RECEIVABLES RECOVERY SHEET'))}</div>
+        <div style="font-size: 11px; color: #222;">${_escape(tr('Branch'))}: ${_escape(settings.branchName)} &bull; ${_escape(tr('Contact'))}: ${_escape(settings.phone)}</div>
       </div>
     </div>
-    <div style="text-align: right; color: #000;">
-      <div style="font-size: 14px; font-weight: 900;">TOTAL OVERDUE: ${CurrencyFormatter.exact((grandTotalDues).toDouble(), currency: cur)}</div>
-      <div style="font-size: 12px; font-weight: bold;">TOTAL DEFAULTERS: ${defaulters.length} Accounts</div>
-      <div style="font-size: 11px; color: #222;">GENERATED: ${DateFormat('dd MMM yyyy, hh:mm a').format(DateTime.now())}</div>
+    <div style="text-align: end; color: #000;">
+      <div style="font-size: 14px; font-weight: 900;">${_escape(tr('TOTAL OVERDUE'))}: ${CurrencyFormatter.exact((grandTotalDues).toDouble(), currency: cur)}</div>
+      <div style="font-size: 12px; font-weight: bold;">${_escape(tr('TOTAL DEFAULTERS'))}: ${defaulters.length} ${_escape(tr('Accounts'))}</div>
+      <div style="font-size: 11px; color: #222;">${_escape(tr('GENERATED'))}: ${DateFormat('dd MMM yyyy, hh:mm a').format(DateTime.now())}</div>
     </div>
   </div>
 
   <table>
     <thead>
       <tr>
-        <th style="width: 30px; text-align: center;">S#</th>
-        <th style="width: 200px;">Customer / Business Name</th>
-        <th style="width: 130px;">Phone Number</th>
-        <th>Address / Location</th>
-        <th style="width: 100px; text-align: right;">Credit Limit</th>
-        <th style="width: 120px; text-align: right;">Overdue Due</th>
-        <th style="width: 140px; text-align: center;">Recovery Agent Notes / Sign</th>
+        <th style="width: 30px; text-align: center;">${_escape(tr('S#'))}</th>
+        <th style="width: 200px;">${_escape(tr('Customer / Business Name'))}</th>
+        <th style="width: 130px;">${_escape(tr('Phone Number'))}</th>
+        <th>${_escape(tr('Address / Location'))}</th>
+        <th style="width: 100px; text-align: right;">${_escape(tr('Credit Limit'))}</th>
+        <th style="width: 120px; text-align: right;">${_escape(tr('Overdue Due'))}</th>
+        <th style="width: 140px; text-align: center;">${_escape(tr('Recovery Agent Notes / Sign'))}</th>
       </tr>
     </thead>
     <tbody>
@@ -1465,8 +1470,8 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
   </table>
 
   <div style="margin-top: 30px; display: flex; justify-content: space-between; font-size: 12px; font-weight: bold;">
-    <div>Recovery Officer Signature: _______________________</div>
-    <div>Accounts Manager Verification: _______________________</div>
+    <div>${_escape(tr('Recovery Officer Signature'))}: _______________________</div>
+    <div>${_escape(tr('Accounts Manager Verification'))}: _______________________</div>
   </div>
 </body>
 </html>
@@ -1483,7 +1488,8 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
     String? paperSize,
     String? paperSizeOverride,
   }) {
-    final effectiveTitle = title ?? 'Executive Financial & Business Report';
+    String tr(String key) => PosLocalization.tr(key, settings: settings);
+    final effectiveTitle = tr(title ?? 'Executive Financial & Business Report');
     final effectiveDateRange =
         dateRange.isNotEmpty ? dateRange : (period ?? '');
     final cur = settings.currencySymbol;
@@ -1517,7 +1523,7 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
     .card-title { font-size: 10px; font-weight: bold; color: #222; text-transform: uppercase; }
     .card-val { font-size: 17px; font-weight: 900; margin-top: 4px; color: #000 !important; }
     table { width: 100%; border-collapse: collapse; margin-top: 12px; border: 1px solid #000; }
-    th { background: #f3f4f6; color: #000; padding: 8px; text-align: left; font-size: 11px; font-weight: bold; border: 1px solid #000; }
+    th { background: #f3f4f6; color: #000; padding: 8px; text-align: start; font-size: 11px; font-weight: bold; border: 1px solid #000; }
     td { padding: 7px 8px; border: 1px solid #444; color: #000; }
     .text-right { text-align: right; }
     .bold { font-weight: bold; }
@@ -1534,90 +1540,90 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
       <div>
         <h2 style="margin: 0; font-size: 21px; color: #000;">${_escape(settings.businessName.toUpperCase())}</h2>
         <div style="font-size: 14px; font-weight: 900; color: #000; margin-top: 2px;">${_escape(effectiveTitle)}</div>
-        <div style="font-size: 11px; color: #222;">${_escape(settings.branchName)} &bull; Date Period: ${_escape(effectiveDateRange.isNotEmpty ? effectiveDateRange : 'All-Time Analytics')}</div>
+        <div style="font-size: 11px; color: #222;">${_escape(settings.branchName)} &bull; ${_escape(tr('Date Period'))}: ${_escape(effectiveDateRange.isNotEmpty ? effectiveDateRange : tr('All-Time Analytics'))}</div>
       </div>
     </div>
-    <div style="text-align: right; font-size: 11px; color: #222;">
-      <div>Generated: ${DateFormat('dd MMM yyyy, hh:mm a').format(DateTime.now())}</div>
-      <div>Software: Smart POS Enterprise ERP</div>
+    <div style="text-align: end; font-size: 11px; color: #222;">
+      <div>${_escape(tr('Generated'))}: ${DateFormat('dd MMM yyyy, hh:mm a').format(DateTime.now())}</div>
+      <div>${_escape(tr('Software'))}: Smart POS Enterprise ERP</div>
     </div>
   </div>
 
   <div class="grid">
     <div class="card">
-      <div class="card-title">Net Sales Revenue</div>
+      <div class="card-title">${_escape(tr('Net Sales Revenue'))}</div>
       <div class="card-val" style="color: #059669;">${CurrencyFormatter.exact((netSales).toDouble(), currency: cur)}</div>
     </div>
     <div class="card">
-      <div class="card-title">Total Purchases (Stock)</div>
+      <div class="card-title">${_escape(tr('Total Purchases (Stock)'))}</div>
       <div class="card-val" style="color: #0284c7;">${CurrencyFormatter.exact((totalPurchases).toDouble(), currency: cur)}</div>
     </div>
     <div class="card">
-      <div class="card-title">Operating Expenses</div>
+      <div class="card-title">${_escape(tr('Operating Expenses'))}</div>
       <div class="card-val" style="color: #dc2626;">${CurrencyFormatter.exact((totalExpenses).toDouble(), currency: cur)}</div>
     </div>
     <div class="card">
-      <div class="card-title">Net Profit Margin</div>
+      <div class="card-title">${_escape(tr('Net Profit Margin'))}</div>
       <div class="card-val" style="color: ${netProfit >= 0 ? '#10b981' : '#ef4444'};">${CurrencyFormatter.exact((netProfit).toDouble(), currency: cur)}</div>
     </div>
   </div>
 
-  <h3 style="margin: 18px 0 6px 0; font-size: 14px; border-bottom: 1px solid #cbd5e1; padding-bottom: 4px;">Executive Financial Statement</h3>
+  <h3 style="margin: 18px 0 6px 0; font-size: 14px; border-bottom: 1px solid #cbd5e1; padding-bottom: 4px;">${_escape(tr('Executive Financial Statement'))}</h3>
   <table>
     <thead>
       <tr>
-        <th>Accounting Line Item</th>
-        <th style="width: 150px; text-align: right;">Amount ($cur)</th>
-        <th style="width: 250px;">Commercial Impact</th>
+        <th>${_escape(tr('Accounting Line Item'))}</th>
+        <th style="width: 150px; text-align: right;">${_escape(tr('Amount'))} ($cur)</th>
+        <th style="width: 250px;">${_escape(tr('Commercial Impact'))}</th>
       </tr>
     </thead>
     <tbody>
       <tr>
-        <td class="bold">Gross Sales Invoices</td>
+        <td class="bold">${_escape(tr('Gross Sales Invoices'))}</td>
         <td class="text-right bold">${CurrencyFormatter.exact((totalSales).toDouble(), currency: cur)}</td>
-        <td>Customer orders dispatched</td>
+        <td>${_escape(tr('Customer orders dispatched'))}</td>
       </tr>
       <tr>
-        <td class="bold">Cost of Goods Sold (COGS)</td>
+        <td class="bold">${_escape(tr('Cost of Goods Sold (COGS)'))}</td>
         <td class="text-right bold">${CurrencyFormatter.exact((((reportData['totalCogs'] as num?)?.toDouble() ?? (totalSales - grossProfit))).toDouble(), currency: cur)}</td>
-        <td>Acquisition cost of sold inventory</td>
+        <td>${_escape(tr('Acquisition cost of sold inventory'))}</td>
       </tr>
       <tr style="background:#f3f4f6;">
-        <td class="bold">Gross Profit</td>
+        <td class="bold">${_escape(tr('Gross Profit'))}</td>
         <td class="text-right bold">${CurrencyFormatter.exact((grossProfit).toDouble(), currency: cur)}</td>
-        <td>Gross Trading Margin</td>
+        <td>${_escape(tr('Gross Trading Margin'))}</td>
       </tr>
       <tr>
-        <td class="bold">Operating Overhead Expenses</td>
+        <td class="bold">${_escape(tr('Operating Overhead Expenses'))}</td>
         <td class="text-right bold">${CurrencyFormatter.exact((totalExpenses).toDouble(), currency: cur)}</td>
-        <td>Rent, salaries, bills &amp; transport</td>
+        <td>${_escape(tr('Rent, salaries, bills & transport'))}</td>
       </tr>
       <tr style="background:#f3f4f6; font-size: 13px; border-top: 2px solid #000; border-bottom: 2px solid #000;">
-        <td class="bold">NET BUSINESS PROFIT</td>
+        <td class="bold">${_escape(tr('NET BUSINESS PROFIT'))}</td>
         <td class="text-right bold">${CurrencyFormatter.exact((netProfit).toDouble(), currency: cur)}</td>
-        <td class="bold">Net Retained Earnings</td>
+        <td class="bold">${_escape(tr('Net Retained Earnings'))}</td>
       </tr>
       <tr>
-        <td class="bold">Inventory Asset Valuation</td>
+        <td class="bold">${_escape(tr('Inventory Asset Valuation'))}</td>
         <td class="text-right bold">${CurrencyFormatter.exact((totalStockCost).toDouble(), currency: cur)}</td>
-        <td>Current asset value in warehouse</td>
+        <td>${_escape(tr('Current asset value in warehouse'))}</td>
       </tr>
       <tr>
-        <td class="bold">Customer Dues (Receivables / Khata)</td>
+        <td class="bold">${_escape(tr('Customer Dues (Receivables / Khata)'))}</td>
         <td class="text-right bold">${CurrencyFormatter.exact((totalReceivable).toDouble(), currency: cur)}</td>
-        <td>Outstanding receivables to be collected</td>
+        <td>${_escape(tr('Outstanding receivables to be collected'))}</td>
       </tr>
       <tr>
-        <td class="bold">Supplier Dues (Payables)</td>
+        <td class="bold">${_escape(tr('Supplier Dues (Payables)'))}</td>
         <td class="text-right bold">${CurrencyFormatter.exact((totalPayable).toDouble(), currency: cur)}</td>
-        <td>Vendor liabilities payable</td>
+        <td>${_escape(tr('Vendor liabilities payable'))}</td>
       </tr>
     </tbody>
   </table>
 
   <div style="margin-top: 40px; display: flex; justify-content: space-between; font-size: 11.5px; border-top: 1px solid #cbd5e1; padding-top: 10px;">
-    <div>Report compiled for: ${_escape(settings.businessName)}</div>
-    <div>Certified by: Commercial Operations</div>
+    <div>${_escape(tr('Report compiled for'))}: ${_escape(settings.businessName)}</div>
+    <div>${_escape(tr('Certified by'))}: ${_escape(tr('Commercial Operations'))}</div>
   </div>
 </body>
 </html>
@@ -1688,15 +1694,15 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
 
       itemsHtml.writeln('''
         <tr>
-          <td style="border: 1px solid #000; padding: 4px 6px; font-weight: bold; text-align: left;">$itemDesc</td>
+          <td style="border: 1px solid #000; padding: 4px 6px; font-weight: bold; text-align: start;">$itemDesc</td>
           ${showBatch ? '<td style="border: 1px solid #000; padding: 4px; text-align: center;">$batchText</td>' : ''}
           ${showExpiry ? '<td style="border: 1px solid #000; padding: 4px; text-align: center; color: #d97706; font-weight: bold;">$expText</td>' : ''}
           <td style="border: 1px solid #000; padding: 4px; text-align: center;">$qStr$uLabel</td>
           <td style="border: 1px solid #000; padding: 4px; text-align: center; color: #059669; font-weight: bold;">${it.bonusQuantity > 0 ? it.bonusQuantity.toInt() : 0}</td>
-          <td style="border: 1px solid #000; padding: 4px; text-align: right;">${it.unitPrice.toStringAsFixed(2)}</td>
-          <td style="border: 1px solid #000; padding: 4px; text-align: right;">${packVal.toStringAsFixed(2)}</td>
-          <td style="border: 1px solid #000; padding: 4px; text-align: right;">${discVal > 0 ? discVal.toStringAsFixed(2) : '0.00'}</td>
-          <td style="border: 1px solid #000; padding: 4px; text-align: right; font-weight: bold;">${it.subtotal.toStringAsFixed(2)}</td>
+          <td style="border: 1px solid #000; padding: 4px; text-align: end;">${it.unitPrice.toStringAsFixed(2)}</td>
+          <td style="border: 1px solid #000; padding: 4px; text-align: end;">${packVal.toStringAsFixed(2)}</td>
+          <td style="border: 1px solid #000; padding: 4px; text-align: end;">${discVal > 0 ? discVal.toStringAsFixed(2) : '0.00'}</td>
+          <td style="border: 1px solid #000; padding: 4px; text-align: end; font-weight: bold;">${it.subtotal.toStringAsFixed(2)}</td>
         </tr>
       ''');
     }
@@ -1897,24 +1903,24 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
     <div class="biz-header" style="text-align: ${cfg.headerAlignment};">
       ${_htmlLogoTag(settings, size: cfg.logoHeightPx, centered: cfg.headerAlignment == 'center', respectReceiptToggle: true)}
       <div class="biz-title" style="color: $accentHex;">${_escape(settings.businessName.toUpperCase())}</div>
-      <div class="biz-sub" style="color: $accentHex;">${_escape(docHeading.toUpperCase())} &bull; ${_escape(settings.branchName.toUpperCase())}</div>
+      <div class="biz-sub" style="color: $accentHex;">${_escape(PosLocalization.tr(docHeading.toUpperCase(), settings: settings))} &bull; ${_escape(settings.branchName.toUpperCase())}</div>
       ${cfg.showStoreAddress ? '<div class="biz-meta">${_escape(settings.address)}</div>' : ''}
-      ${cfg.showStorePhone && settings.phone.isNotEmpty ? '<div class="biz-cell">CELL NO: ${_escape(settings.phone)}${cfg.showTaxNumber && settings.isTaxEnabled && settings.showTaxBreakdownOnReceipt && settings.taxNumber.isNotEmpty ? ' &bull; NTN/GST: ${_escape(settings.taxNumber)}' : ''}</div>' : ''}
+      ${cfg.showStorePhone && settings.phone.isNotEmpty ? '<div class="biz-cell">${_escape(PosLocalization.tr('CELL NO', settings: settings))}: ${_escape(settings.phone)}${cfg.showTaxNumber && settings.isTaxEnabled && settings.showTaxBreakdownOnReceipt && settings.taxNumber.isNotEmpty ? ' &bull; NTN/GST: ${_escape(settings.taxNumber)}' : ''}</div>' : ''}
     </div>
 
     <!-- Boxed Party and Invoice Info -->
     <div class="meta-box">
       <div class="meta-col">
-        <div class="meta-row"><span class="meta-label">INVOICE NO:</span><span class="meta-val">${_escape(sale.invoiceNo)}</span></div>
-        <div class="meta-row"><span class="meta-label">PARTY CODE:</span><span class="meta-val">${sale.customerId ?? 1}</span></div>
-        <div class="meta-row"><span class="meta-label">PARTY NAME:</span><span class="meta-val bold">${_escape(sale.customerName)}</span></div>
-        ${cfg.showRepresentativeName && sale.representativeName.trim().isNotEmpty ? '<div class="meta-row"><span class="meta-label">HANDOVER / REP:</span><span class="meta-val bold">${_escape(sale.representativeName.trim())}</span></div>' : ''}
-        ${cfg.showPartyAddress ? '<div class="meta-row"><span class="meta-label">ADDRESS:</span><span class="meta-val">${_escape((customerAddress != null && customerAddress.trim().isNotEmpty) ? customerAddress.trim() : (isWalkIn ? 'Walk-in Counter' : '-'))}</span></div>' : ''}
+        <div class="meta-row"><span class="meta-label">${_escape(PosLocalization.tr('INVOICE NO', settings: settings))}:</span><span class="meta-val">${_escape(sale.invoiceNo)}</span></div>
+        <div class="meta-row"><span class="meta-label">${_escape(PosLocalization.tr('PARTY CODE', settings: settings))}:</span><span class="meta-val">${sale.customerId ?? 1}</span></div>
+        <div class="meta-row"><span class="meta-label">${_escape(PosLocalization.tr('PARTY NAME', settings: settings))}:</span><span class="meta-val bold">${_escape(sale.customerName.trim().toLowerCase() == 'walk-in customer' ? PosLocalization.tr('Walk-in Customer', settings: settings) : sale.customerName)}</span></div>
+        ${cfg.showRepresentativeName && sale.representativeName.trim().isNotEmpty ? '<div class="meta-row"><span class="meta-label">${_escape(PosLocalization.tr('HANDOVER / REP', settings: settings))}:</span><span class="meta-val bold">${_escape(sale.representativeName.trim())}</span></div>' : ''}
+        ${cfg.showPartyAddress ? '<div class="meta-row"><span class="meta-label">${_escape(PosLocalization.tr('ADDRESS', settings: settings))}:</span><span class="meta-val">${_escape((customerAddress != null && customerAddress.trim().isNotEmpty) ? customerAddress.trim() : (isWalkIn ? PosLocalization.tr('Walk-in Counter', settings: settings) : '-'))}</span></div>' : ''}
       </div>
       <div class="meta-col">
-        <div class="meta-row"><span class="meta-label">DATE:</span><span class="meta-val">${_escape(dateStr)}</span></div>
-        <div class="meta-row"><span class="meta-label">CASHIER / S.MAN:</span><span class="meta-val bold">${_escape(sale.userName ?? 'Admin Counter')}</span></div>
-        <div class="meta-row"><span class="meta-label">TIME:</span><span class="meta-val">${_escape(timeStr)}</span></div>
+        <div class="meta-row"><span class="meta-label">${_escape(PosLocalization.tr('DATE', settings: settings))}:</span><span class="meta-val">${_escape(dateStr)}</span></div>
+        <div class="meta-row"><span class="meta-label">${_escape(PosLocalization.tr('CASHIER / S.MAN', settings: settings))}:</span><span class="meta-val bold">${_escape((sale.userName ?? '').trim().toLowerCase() == 'cashier' ? PosLocalization.tr('Cashier', settings: settings) : (sale.userName ?? PosLocalization.tr('Admin Counter', settings: settings)))}</span></div>
+        <div class="meta-row"><span class="meta-label">${_escape(PosLocalization.tr('TIME', settings: settings))}:</span><span class="meta-val">${_escape(timeStr)}</span></div>
       </div>
     </div>
 
@@ -1922,15 +1928,15 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
     <table class="a4-table">
       <thead>
         <tr>
-          <th style="text-align: left; padding-left: 6px;">DESCRIPTION</th>
-          ${showBatch ? '<th style="width: 10%;">BATCH</th>' : ''}
-          ${showExpiry ? '<th style="width: 11%;">EXP-DATE</th>' : ''}
-          <th style="width: 7%;">QTY</th>
-          <th style="width: 7%;">BONUS</th>
-          <th style="width: 10%; text-align: right;">${(settings.isTaxEnabled && settings.showTaxBreakdownOnReceipt) ? 'RATE+GST' : 'RATE'}</th>
-          <th style="width: 10%; text-align: right;">PACK VALUE</th>
-          <th style="width: 8%; text-align: right;">PACK DISC</th>
-          <th style="width: 10%; text-align: right; padding-right: 6px;">NET TOTAL</th>
+          <th style="text-align: start; padding-inline-start: 6px;">${_escape(PosLocalization.tr('DESCRIPTION', settings: settings))}</th>
+          ${showBatch ? '<th style="width: 10%;">${_escape(PosLocalization.tr('BATCH', settings: settings))}</th>' : ''}
+          ${showExpiry ? '<th style="width: 11%;">${_escape(PosLocalization.tr('EXP-DATE', settings: settings))}</th>' : ''}
+          <th style="width: 7%;">${_escape(PosLocalization.tr('QTY', settings: settings))}</th>
+          <th style="width: 7%;">${_escape(PosLocalization.tr('BONUS', settings: settings))}</th>
+          <th style="width: 10%; text-align: end;">${_escape(PosLocalization.tr((settings.isTaxEnabled && settings.showTaxBreakdownOnReceipt) ? 'RATE+GST' : 'RATE', settings: settings))}</th>
+          <th style="width: 10%; text-align: end;">${_escape(PosLocalization.tr('PACK VALUE', settings: settings))}</th>
+          <th style="width: 8%; text-align: end;">${_escape(PosLocalization.tr('PACK DISC', settings: settings))}</th>
+          <th style="width: 10%; text-align: end; padding-inline-end: 6px;">${_escape(PosLocalization.tr('NET TOTAL', settings: settings))}</th>
         </tr>
       </thead>
       <tbody>
@@ -1941,17 +1947,24 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
     <!-- Subtotals Row -->
     <div class="subtotals-bar">
       <div>
-        ${(settings.enableTax && ((settings.isTaxEnabled && settings.showTaxBreakdownOnReceipt) || sale.taxAmount > 0)) ? (sale.taxAmount > 0 ? (sale.taxBreakdownMap.isNotEmpty ? 'Tax Breakdown: ${sale.taxBreakdownMap.entries.map((e) => '${_escape(e.key)} (${CurrencyFormatter.exact((e.value).toDouble(), currency: cur)})').join(' + ')} = <b>${CurrencyFormatter.exact((sale.taxAmount).toDouble(), currency: cur)}</b>' : 'Tax${sale.taxRate > 0 ? ' (${sale.taxRate.toStringAsFixed(sale.taxRate == sale.taxRate.roundToDouble() ? 0 : 2)}%)' : ''}: <b>${CurrencyFormatter.exact((sale.taxAmount).toDouble(), currency: cur)}</b>') : 'Tax: Exempt (0.00%)') : ''}${sale.discount > 0 ? ' &nbsp;|&nbsp; Discount: -${CurrencyFormatter.exact((sale.discount).toDouble(), currency: cur)}' : ''}${sale.shipping > 0 ? ' &nbsp;|&nbsp; Shipping: +${CurrencyFormatter.exact((sale.shipping).toDouble(), currency: cur)}' : ''}
+        ${(settings.enableTax && ((settings.isTaxEnabled && settings.showTaxBreakdownOnReceipt) || sale.taxAmount > 0)) ? (sale.taxAmount > 0 ? (sale.taxBreakdownMap.isNotEmpty ? '${_escape(PosLocalization.tr('Tax Breakdown', settings: settings))}: ${sale.taxBreakdownMap.entries.map((e) => '${_escape(e.key)} (${CurrencyFormatter.exact((e.value).toDouble(), currency: cur)})').join(' + ')} = <b>${CurrencyFormatter.exact((sale.taxAmount).toDouble(), currency: cur)}</b>' : '${_escape(PosLocalization.tr('Tax', settings: settings))}${sale.taxRate > 0 ? ' (${sale.taxRate.toStringAsFixed(sale.taxRate == sale.taxRate.roundToDouble() ? 0 : 2)}%)' : ''}: <b>${CurrencyFormatter.exact((sale.taxAmount).toDouble(), currency: cur)}</b>') : _escape(PosLocalization.tr('Tax: Exempt (0.00%)', settings: settings))) : ''}${sale.discount > 0 ? ' &nbsp;|&nbsp; ${_escape(PosLocalization.tr('Discount', settings: settings))}: -${CurrencyFormatter.exact((sale.discount).toDouble(), currency: cur)}' : ''}${sale.shipping > 0 ? ' &nbsp;|&nbsp; ${_escape(PosLocalization.tr('Shipping', settings: settings))}: +${CurrencyFormatter.exact((sale.shipping).toDouble(), currency: cur)}' : ''}
       </div>
       <div>
-        TOTAL : <span style="font-size: 13px; font-weight: 900;">${CurrencyFormatter.exact((sale.totalAmount).toDouble(), currency: cur)}</span>
+        ${_escape(PosLocalization.tr('TOTAL', settings: settings))}: &nbsp;<span style="font-size: 13px; font-weight: 900; direction: ltr; display: inline-block;">${CurrencyFormatter.exact((sale.totalAmount).toDouble(), currency: cur)}</span>
       </div>
     </div>
 
     <!-- Numbers of Products & Amount in Words -->
     <div class="words-bar">
-      <div class="bold">Numbers of Products: &nbsp;${items.length}</div>
-      ${showWords ? '<div style="font-style: italic;">Amount in Words: ${numberToWords(sale.totalAmount, language: settings.activePrimaryLanguage, currencySymbol: settings.currencySymbol, currencyCode: settings.currencyCode)}${settings.hasEffectiveSecondaryLanguage ? '<br><span style="font-size: 8.5px; font-weight: 600;">(${numberToWords(sale.totalAmount, language: settings.secondaryLanguage, currencySymbol: settings.currencySymbol, currencyCode: settings.currencyCode)})</span>' : ''}</div>' : ''}
+      <div class="bold">${_escape(PosLocalization.trParams('Numbers of Products:  {count}', {
+              'count': '${items.length}'
+            }, settings: settings))}</div>
+      ${showWords ? '<div>${_escape(PosLocalization.trParams('Amount in Words: {words}', {
+              'words': numberToWords(sale.totalAmount,
+                  language: settings.activePrimaryLanguage,
+                  currencySymbol: settings.currencySymbol,
+                  currencyCode: settings.currencyCode)
+            }, settings: settings))}${settings.hasEffectiveSecondaryLanguage ? '<br><span style="font-size: 8.5px; font-weight: 600;">(${numberToWords(sale.totalAmount, language: settings.secondaryLanguage, currencySymbol: settings.currencySymbol, currencyCode: settings.currencyCode)})</span>' : ''}</div>' : ''}
     </div>
 
     ${(!isWalkIn && settings.showCustomerBalanceOnReceipt) ? '''
@@ -1986,16 +1999,16 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
     </div>
     ''' : '''
     <div class="warranty-box">
-      <strong>TERMS &amp; CONDITIONS :-</strong><br>
-      1. Goods once sold can be exchanged within 7 days upon presentation of original bill.<br>
-      2. Altered, damaged, or clearance items are non-refundable.
+      <strong>${_escape(PosLocalization.tr('TERMS & CONDITIONS :-', settings: settings))}</strong><br>
+      ${_escape(PosLocalization.tr('1. Goods once sold can be exchanged within 7 days upon presentation of original bill.', settings: settings))}<br>
+      ${_escape(PosLocalization.tr('2. Altered, damaged, or clearance items are non-refundable.', settings: settings))}
     </div>
     ''') : ''}
 
     <!-- Signatures and Notice -->
     <div class="footer-bar">
-      ${cfg.showSignatureLine ? '<div>${_escape(cfg.signatureLabel)} _______________________</div>' : '<div></div>'}
-      <div class="urdu-notice" style="direction: ${PosLocalization.isRtl(settings.activePrimaryLanguage) ? 'rtl' : 'ltr'}; font-size: 9.5px; font-weight: 600; color: $accentHex;">${_escape(docFooter)}</div>
+      ${cfg.showSignatureLine ? '<div>${_escape(PosLocalization.tr(cfg.signatureLabel, settings: settings))} _______________________</div>' : '<div></div>'}
+      <div class="urdu-notice" style="direction: ${PosLocalization.isRtl(settings.activePrimaryLanguage) ? 'rtl' : 'ltr'}; font-size: 9.5px; font-weight: 600; color: $accentHex;">${_escape(PosLocalization.tr(docFooter, settings: settings))}</div>
     </div>
   </div>
 </body>
@@ -2280,9 +2293,9 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
           </div>
         </td>
         <td style="text-align: right; vertical-align: top;">
-          <div class="doc-badge">OFFICIAL ACCOUNT STATEMENT</div>
-          <div style="font-size: 10px; color: #64748b; margin-top: 5px; font-weight: 600;">Statement Period: ${_escape(periodText)}</div>
-          <div style="font-size: 10px; color: #64748b; font-weight: 600;">Printed: $nowFormatted</div>
+          <div class="doc-badge">${_escape(PosLocalization.tr('OFFICIAL ACCOUNT STATEMENT', settings: settings))}</div>
+          <div style="font-size: 10px; color: #64748b; margin-top: 5px; font-weight: 600;">${_escape(PosLocalization.tr('Statement Period', settings: settings))}: ${_escape(periodText)}</div>
+          <div style="font-size: 10px; color: #64748b; font-weight: 600;">${_escape(PosLocalization.tr('Printed', settings: settings))}: $nowFormatted</div>
         </td>
       </tr>
     </table>
@@ -2291,15 +2304,15 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
       <div class="party-col">
         <div style="font-size: 9.5px; font-weight: bold; color: #4338ca; text-transform: uppercase;">${_localizedLedgerLabel(isCustomer ? "customer" : "supplier", enableSecondary: enSec, secondaryLanguage: secL, primaryLanguage: primL)}</div>
         <div class="party-name">${_escape(contact.name)}</div>
-        <div class="meta-line"><strong>Business:</strong> ${_escape((contact.businessName != null && contact.businessName!.isNotEmpty) ? contact.businessName! : "N/A")}</div>
-        <div class="meta-line"><strong>Phone / Mobile:</strong> ${_escape(contact.phone.isNotEmpty ? contact.phone : "N/A")}</div>
-        <div class="meta-line"><strong>Address:</strong> ${_escape(contact.address.isNotEmpty ? contact.address : "Main City Market")}</div>
+        <div class="meta-line"><strong>${_escape(PosLocalization.tr('Business', settings: settings))}:</strong> ${_escape((contact.businessName != null && contact.businessName!.isNotEmpty) ? contact.businessName! : "N/A")}</div>
+        <div class="meta-line"><strong>${_escape(PosLocalization.tr('Phone / Mobile', settings: settings))}:</strong> ${_escape(contact.phone.isNotEmpty ? contact.phone : "N/A")}</div>
+        <div class="meta-line"><strong>${_escape(PosLocalization.tr('Address', settings: settings))}:</strong> ${_escape(contact.address.isNotEmpty ? contact.address : "Main City Market")}</div>
       </div>
       <div class="party-col" style="text-align: right;">
         <div style="font-size: 9.5px; font-weight: bold; color: #64748b; text-transform: uppercase;">${_localizedLedgerLabel("account_status", enableSecondary: enSec, secondaryLanguage: secL, primaryLanguage: primL)}</div>
         <div style="font-size: 13px; font-weight: 900; color: $statusColor; margin-top: 3px;">$statusText</div>
-        <div class="meta-line" style="margin-top: 5px;"><strong>Credit Limit:</strong> ${CurrencyFormatter.exact((contact.creditLimit).toDouble(), currency: cur)}</div>
-        <div class="meta-line"><strong>Party Code / ID:</strong> #CON-${contact.id ?? 1}</div>
+        <div class="meta-line" style="margin-top: 5px;"><strong>${_escape(PosLocalization.tr('Credit Limit', settings: settings))}:</strong> ${CurrencyFormatter.exact((contact.creditLimit).toDouble(), currency: cur)}</div>
+        <div class="meta-line"><strong>${_escape(PosLocalization.tr('Party Code / ID', settings: settings))}:</strong> #CON-${contact.id ?? 1}</div>
       </div>
     </div>
 
@@ -2338,7 +2351,7 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
         </tr>
       </thead>
       <tbody>
-        ${entries.isEmpty ? '<tr><td colspan="8" style="text-align: center; padding: 20px; color: #64748b;">No ledger records found for this period.</td></tr>' : rowsHtml.toString()}
+        ${entries.isEmpty ? '<tr><td colspan="8" style="text-align: center; padding: 20px; color: #64748b;">${_escape(PosLocalization.tr('No ledger records found for this period.', settings: settings))}</td></tr>' : rowsHtml.toString()}
         <tr class="totals-row">
           <td colspan="5" style="text-align: right; padding-right: 12px;">${_localizedLedgerLabel("totals", enableSecondary: enSec, secondaryLanguage: secL, primaryLanguage: primL)}</td>
           <td style="text-align: right; color: #1e40af;">${CurrencyFormatter.exact((totalDebit).toDouble(), currency: cur)}</td>
@@ -2372,6 +2385,7 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
     required BusinessSettings settings,
     String period = '',
   }) {
+    String tr(String key) => PosLocalization.tr(key, settings: settings);
     final cur = settings.currencySymbol;
     final now = DateFormat('dd MMM yyyy, hh:mm a').format(DateTime.now());
 
@@ -2385,11 +2399,14 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
     for (int i = 0; i < registers.length; i++) {
       final r = registers[i];
       final id = r['id'] ?? (i + 1);
-      final cashier = _escape((r['cashier_name'] as String?) ?? 'Unknown');
+      final rawCashier = (r['cashier_name'] as String?) ?? 'Unknown';
+      final cashier = _escape(rawCashier.trim().toLowerCase() == 'cashier'
+          ? tr('Cashier')
+          : rawCashier);
       final status = (r['status'] as String?) ?? 'closed';
       final openedAt = _formatDateTime(r['opened_at'] as String?);
       final closedAt = status == 'open'
-          ? 'Active Shift'
+          ? _escape(tr('Active Shift'))
           : _formatDateTime(r['closed_at'] as String?);
       final opening = (r['opening_amount'] as num?)?.toDouble() ?? 0.0;
       final cash = (r['total_sales_cash'] as num?)?.toDouble() ?? 0.0;
@@ -2410,16 +2427,16 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
       }
 
       final statusBadge = status == 'open'
-          ? '<span style="background: #f3f4f6; color: #000; font-weight: bold; padding: 2px 6px; border: 1px solid #000;">OPEN</span>'
-          : '<span style="background: #fff; color: #000; font-weight: bold; padding: 2px 6px; border: 1px solid #555;">CLOSED</span>';
+          ? '<span style="background: #f3f4f6; color: #000; font-weight: bold; padding: 2px 6px; border: 1px solid #000;">${_escape(tr('OPEN'))}</span>'
+          : '<span style="background: #fff; color: #000; font-weight: bold; padding: 2px 6px; border: 1px solid #555;">${_escape(tr('CLOSED'))}</span>';
 
       final diffText = status == 'open'
           ? '--'
           : (diff == 0.0
-              ? '<span style="color: #000; font-weight: bold;">Exact Match</span>'
+              ? '<span style="color: #000; font-weight: bold;">${_escape(tr('Exact Match'))}</span>'
               : (diff > 0
-                  ? '<span style="color: #000; font-weight: bold;">+${CurrencyFormatter.exact((diff).toDouble(), currency: cur)} Surplus</span>'
-                  : '<span style="color: #000; font-weight: 900; text-decoration: underline;">-${CurrencyFormatter.exact(((-diff)).toDouble(), currency: cur)} Shortage</span>'));
+                  ? '<span style="color: #000; font-weight: bold;">+${CurrencyFormatter.exact((diff).toDouble(), currency: cur)} ${_escape(tr('Surplus'))}</span>'
+                  : '<span style="color: #000; font-weight: 900; text-decoration: underline;">-${CurrencyFormatter.exact(((-diff)).toDouble(), currency: cur)} ${_escape(tr('Shortage'))}</span>'));
 
       rowsHtml.writeln('''
         <tr>
@@ -2443,7 +2460,7 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
 <html>
 <head>
   <meta charset="utf-8">
-  <title>Cash Register Shifts Audit Report - ${_escape(settings.businessName)}</title>
+  <title>${_escape(tr('Cash Register Shifts Audit Report'))} - ${_escape(settings.businessName)}</title>
   <style>
     @page { size: A4 landscape; margin: 10mm; }
     * { box-sizing: border-box; }
@@ -2456,7 +2473,7 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
     .kpi-title { font-size: 9.5px; font-weight: bold; color: #333; text-transform: uppercase; }
     .kpi-val { font-size: 15px; font-weight: 900; color: #000; margin-top: 2px; }
     table { width: 100%; border-collapse: collapse; margin-top: 8px; }
-    th { background: #f3f4f6; color: #000; border-top: 1.5px solid #000; border-bottom: 1.5px solid #000; padding: 6px 8px; font-size: 10px; font-weight: 800; text-align: left; text-transform: uppercase; }
+    th { background: #f3f4f6; color: #000; border-top: 1.5px solid #000; border-bottom: 1.5px solid #000; padding: 6px 8px; font-size: 10px; font-weight: 800; text-align: start; text-transform: uppercase; }
     td { padding: 6px 8px; border-bottom: 1px solid #d1d5db; color: #000; font-size: 10.5px; }
     .text-right { text-align: right; }
     .bold { font-weight: bold; }
@@ -2470,31 +2487,31 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
     <div style="display: flex; align-items: center;">
       ${_htmlLogoTag(settings, size: 38)}
       <div>
-        <div class="title">${_escape(settings.businessName)} - CASH REGISTER &amp; SHIFT REPORT</div>
-        <div class="subtitle">Location: ${_escape(settings.branchName)} &bull; Period: ${_escape(period.isNotEmpty ? period : 'All Shifts')} &bull; Generated: $now</div>
+        <div class="title">${_escape(settings.businessName)} - ${_escape(tr('CASH REGISTER & SHIFT REPORT'))}</div>
+        <div class="subtitle">${_escape(tr('Location'))}: ${_escape(settings.branchName)} &bull; ${_escape(tr('Period'))}: ${_escape(period.isNotEmpty ? period : tr('All Shifts'))} &bull; ${_escape(tr('Generated'))}: $now</div>
       </div>
     </div>
   </div>
 
   <div class="kpi-row">
     <div class="kpi-card">
-      <div class="kpi-title">Total Shifts Audited</div>
-      <div class="kpi-val">${registers.length} Shifts</div>
+      <div class="kpi-title">${_escape(tr('Total Shifts Audited'))}</div>
+      <div class="kpi-val">${registers.length} ${_escape(tr('Shifts'))}</div>
     </div>
     <div class="kpi-card">
-      <div class="kpi-title">Total Cash Sales</div>
+      <div class="kpi-title">${_escape(tr('Total Cash Sales'))}</div>
       <div class="kpi-val">${CurrencyFormatter.exact((totalCash).toDouble(), currency: cur)}</div>
     </div>
     <div class="kpi-card">
-      <div class="kpi-title">Total Card / Digital Sales</div>
+      <div class="kpi-title">${_escape(tr('Total Card / Digital Sales'))}</div>
       <div class="kpi-val">${CurrencyFormatter.exact((totalCard).toDouble(), currency: cur)}</div>
     </div>
     <div class="kpi-card">
-      <div class="kpi-title">Total Counted Cash</div>
+      <div class="kpi-title">${_escape(tr('Total Counted Cash'))}</div>
       <div class="kpi-val">${CurrencyFormatter.exact((totalClosing).toDouble(), currency: cur)}</div>
     </div>
     <div class="kpi-card">
-      <div class="kpi-title">Net Cash Variance</div>
+      <div class="kpi-title">${_escape(tr('Net Cash Variance'))}</div>
       <div class="kpi-val">${totalVariance >= 0 ? '+' : ''}${CurrencyFormatter.exact((totalVariance).toDouble(), currency: cur)}</div>
     </div>
   </div>
@@ -2502,23 +2519,23 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
   <table>
     <thead>
       <tr>
-        <th style="width: 50px; text-align: center;">Shift #</th>
-        <th>Cashier Name</th>
-        <th style="width: 70px; text-align: center;">Status</th>
-        <th>Shift Opened</th>
-        <th>Shift Closed</th>
-        <th class="text-right">Opening Float</th>
-        <th class="text-right">Cash Sales</th>
-        <th class="text-right">Card/Other</th>
-        <th class="text-right">Total Sales</th>
-        <th class="text-right">Closing Cash</th>
-        <th class="text-right">Discrepancy</th>
+        <th style="width: 50px; text-align: center;">${_escape(tr('Shift #'))}</th>
+        <th>${_escape(tr('Cashier Name'))}</th>
+        <th style="width: 70px; text-align: center;">${_escape(tr('Status'))}</th>
+        <th>${_escape(tr('Shift Opened'))}</th>
+        <th>${_escape(tr('Shift Closed'))}</th>
+        <th class="text-right">${_escape(tr('Opening Float'))}</th>
+        <th class="text-right">${_escape(tr('Cash Sales'))}</th>
+        <th class="text-right">${_escape(tr('Card/Other'))}</th>
+        <th class="text-right">${_escape(tr('Total Sales'))}</th>
+        <th class="text-right">${_escape(tr('Closing Cash'))}</th>
+        <th class="text-right">${_escape(tr('Discrepancy'))}</th>
       </tr>
     </thead>
     <tbody>
       ${rowsHtml.toString()}
       <tr class="totals-row">
-        <td colspan="5" style="text-align: right;">GRAND TOTALS:</td>
+        <td colspan="5" style="text-align: end;">${_escape(tr('GRAND TOTALS'))}:</td>
         <td class="text-right">${CurrencyFormatter.exact((totalOpening).toDouble(), currency: cur)}</td>
         <td class="text-right">${CurrencyFormatter.exact((totalCash).toDouble(), currency: cur)}</td>
         <td class="text-right">${CurrencyFormatter.exact((totalCard).toDouble(), currency: cur)}</td>
@@ -2539,6 +2556,7 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
     required BusinessSettings settings,
     String filterLabel = 'All Monitored Stock',
   }) {
+    String tr(String key) => PosLocalization.tr(key, settings: settings);
     final cur = settings.currencySymbol;
     final now = DateFormat('dd MMM yyyy, hh:mm a').format(DateTime.now());
 
@@ -2564,21 +2582,21 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
 
       String badge;
       if (days == null) {
-        badge = '<span style="color: #333;">Not Set</span>';
+        badge = '<span style="color: #333;">${_escape(tr('Not Set'))}</span>';
       } else if (days < 0) {
         expiredCount++;
         badge =
-            '<span style="background: #e5e7eb; color: #000; font-weight: 900; padding: 2px 6px; border: 1.5px solid #000;">EXPIRED (${-days}d ago)</span>';
+            '<span style="background: #e5e7eb; color: #000; font-weight: 900; padding: 2px 6px; border: 1.5px solid #000;">${_escape(tr('EXPIRED'))} (${-days}d)</span>';
       } else if (days <= 30) {
         criticalCount++;
         badge =
-            '<span style="background: #f3f4f6; color: #000; font-weight: bold; padding: 2px 6px; border: 1px solid #000;">CRITICAL ($days days left)</span>';
+            '<span style="background: #f3f4f6; color: #000; font-weight: bold; padding: 2px 6px; border: 1px solid #000;">${_escape(tr('CRITICAL'))} ($days ${_escape(tr('Days'))})</span>';
       } else if (days <= 60) {
         badge =
-            '<span style="background: #fff; color: #000; font-weight: bold; padding: 2px 6px; border: 1px dashed #000;">WARNING ($days days)</span>';
+            '<span style="background: #fff; color: #000; font-weight: bold; padding: 2px 6px; border: 1px dashed #000;">${_escape(tr('WARNING'))} ($days ${_escape(tr('Days'))})</span>';
       } else {
         badge =
-            '<span style="background: #fff; color: #000; font-weight: bold; padding: 2px 6px; border: 1px solid #555;">VALID ($days days)</span>';
+            '<span style="background: #fff; color: #000; font-weight: bold; padding: 2px 6px; border: 1px solid #555;">${_escape(tr('VALID'))} ($days ${_escape(tr('Days'))})</span>';
       }
 
       rowsHtml.writeln('''
@@ -2601,7 +2619,7 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
 <html>
 <head>
   <meta charset="utf-8">
-  <title>Stock Expiry &amp; Batch Traceability Report - ${_escape(settings.businessName)}</title>
+  <title>${_escape(tr('Stock Expiry & Batch Traceability Report'))} - ${_escape(settings.businessName)}</title>
   <style>
     @page { size: A4 landscape; margin: 10mm; }
     * { box-sizing: border-box; }
@@ -2614,7 +2632,7 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
     .kpi-title { font-size: 9.5px; font-weight: bold; color: #333; text-transform: uppercase; }
     .kpi-val { font-size: 15px; font-weight: 900; color: #000; margin-top: 2px; }
     table { width: 100%; border-collapse: collapse; margin-top: 8px; }
-    th { background: #f3f4f6; color: #000; border-top: 1.5px solid #000; border-bottom: 1.5px solid #000; padding: 6px 8px; font-size: 10px; font-weight: 800; text-align: left; text-transform: uppercase; }
+    th { background: #f3f4f6; color: #000; border-top: 1.5px solid #000; border-bottom: 1.5px solid #000; padding: 6px 8px; font-size: 10px; font-weight: 800; text-align: start; text-transform: uppercase; }
     td { padding: 6px 8px; border-bottom: 1px solid #d1d5db; color: #000; font-size: 10.5px; }
     .text-right { text-align: right; }
     .bold { font-weight: bold; }
@@ -2628,27 +2646,27 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
     <div style="display: flex; align-items: center;">
       ${_htmlLogoTag(settings, size: 38)}
       <div>
-        <div class="title">${_escape(settings.businessName)} - STOCK EXPIRY &amp; BATCH REPORT</div>
-        <div class="subtitle">Location: ${_escape(settings.branchName)} &bull; Filter: ${_escape(filterLabel)} &bull; Generated: $now</div>
+        <div class="title">${_escape(settings.businessName)} - ${_escape(tr('STOCK EXPIRY & BATCH REPORT'))}</div>
+        <div class="subtitle">${_escape(tr('Location'))}: ${_escape(settings.branchName)} &bull; ${_escape(tr('Filter'))}: ${_escape(tr(filterLabel))} &bull; ${_escape(tr('Generated'))}: $now</div>
       </div>
     </div>
   </div>
 
   <div class="kpi-row">
     <div class="kpi-card">
-      <div class="kpi-title">Total Monitored Items</div>
-      <div class="kpi-val">${expiryItems.length} Products</div>
+      <div class="kpi-title">${_escape(tr('Total Monitored Items'))}</div>
+      <div class="kpi-val">${expiryItems.length} ${_escape(tr('Products'))}</div>
     </div>
     <div class="kpi-card">
-      <div class="kpi-title">Already Expired Stock</div>
-      <div class="kpi-val">$expiredCount Items</div>
+      <div class="kpi-title">${_escape(tr('Already Expired Stock'))}</div>
+      <div class="kpi-val">$expiredCount ${_escape(tr('Items'))}</div>
     </div>
     <div class="kpi-card">
-      <div class="kpi-title">Expiring in &le; 30 Days</div>
-      <div class="kpi-val">$criticalCount Items</div>
+      <div class="kpi-title">${_escape(tr('Expiring in <= 30 Days'))}</div>
+      <div class="kpi-val">$criticalCount ${_escape(tr('Items'))}</div>
     </div>
     <div class="kpi-card">
-      <div class="kpi-title">Total Cost Value at Risk</div>
+      <div class="kpi-title">${_escape(tr('Total Cost Value at Risk'))}</div>
       <div class="kpi-val">${CurrencyFormatter.exact((totalCostRisk).toDouble(), currency: cur)}</div>
     </div>
   </div>
@@ -2656,21 +2674,21 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
   <table>
     <thead>
       <tr>
-        <th style="width: 80px;">SKU / Code</th>
-        <th>Product Name</th>
-        <th>Category</th>
-        <th style="width: 80px;">Batch #</th>
-        <th style="width: 80px;">Expiry Date</th>
-        <th style="width: 130px; text-align: center;">Status / Days</th>
-        <th class="text-right" style="width: 60px;">Stock</th>
-        <th class="text-right" style="width: 80px;">Cost Price</th>
-        <th class="text-right" style="width: 95px;">Cost at Risk</th>
+        <th style="width: 80px;">${_escape(tr('SKU / Code'))}</th>
+        <th>${_escape(tr('Product Name'))}</th>
+        <th>${_escape(tr('Category'))}</th>
+        <th style="width: 80px;">${_escape(tr('Batch #'))}</th>
+        <th style="width: 80px;">${_escape(tr('Expiry Date'))}</th>
+        <th style="width: 130px; text-align: center;">${_escape(tr('Status / Days'))}</th>
+        <th class="text-right" style="width: 60px;">${_escape(tr('Stock'))}</th>
+        <th class="text-right" style="width: 80px;">${_escape(tr('Cost Price'))}</th>
+        <th class="text-right" style="width: 95px;">${_escape(tr('Cost at Risk'))}</th>
       </tr>
     </thead>
     <tbody>
       ${rowsHtml.toString()}
       <tr class="totals-row">
-        <td colspan="6" style="text-align: right;">TOTAL RISK VALUE:</td>
+        <td colspan="6" style="text-align: end;">${_escape(tr('TOTAL RISK VALUE'))}:</td>
         <td class="text-right">${expiryItems.fold<double>(0.0, (acc, item) => acc + ((item['stock_quantity'] as num?)?.toDouble() ?? 0.0)).toInt()}</td>
         <td class="text-right">--</td>
         <td class="text-right">${CurrencyFormatter.exact((totalCostRisk).toDouble(), currency: cur)}</td>
@@ -2691,11 +2709,13 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
     String paperSize = 'a4',
     bool hideExpectedCash = false,
   }) {
+    String tr(String key) => PosLocalization.tr(key, settings: settings);
     final cur = settings.currencySymbol;
     final now = DateFormat('dd MMM yyyy, hh:mm a').format(DateTime.now());
     final normSize = paperSize.trim().toLowerCase();
     final isThermal = normSize == '58mm' || normSize == '80mm';
     final rollWidth = normSize == '58mm' ? '52mm' : '72mm';
+    final effCashierLabel = tr(cashierLabel);
 
     final summary =
         (reportData['summary'] as Map?)?.cast<String, dynamic>() ?? const {};
@@ -2721,21 +2741,33 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
         (summary['totalCollection'] as num?)?.toDouble() ?? 0.0;
 
     String money(double v) => CurrencyFormatter.exact(v, currency: cur);
+    String fmtCust(dynamic raw) {
+      final s = '${raw ?? 'Walk-in Customer'}';
+      final l = s.trim().toLowerCase();
+      return (l == 'walk-in customer' || l == 'walk-in')
+          ? tr('Walk-in Customer')
+          : s;
+    }
+
+    String fmtCashier(dynamic raw) {
+      final s = '${raw ?? 'Cashier'}';
+      return s.trim().toLowerCase() == 'cashier' ? tr('Cashier') : s;
+    }
 
     if (isThermal) {
       final invLines = StringBuffer();
       for (final inv in invoices.take(120)) {
         final invNo = _escape('${inv['invoice_no'] ?? ''}');
-        final cust = _escape('${inv['customer_name'] ?? 'Walk-in'}');
+        final cust = _escape(fmtCust(inv['customer_name']));
         final meth =
-            _escape('${inv['payment_method'] ?? 'cash'}'.toUpperCase());
+            _escape(tr('${inv['payment_method'] ?? 'cash'}'.toUpperCase()));
         final tot = (inv['total_amount'] as num?)?.toDouble() ?? 0.0;
         final due = (inv['due_amount'] as num?)?.toDouble() ?? 0.0;
         invLines.writeln('''
           <tr>
             <td style="padding:2px 0; border-bottom:1px dashed #999;">
               <strong>$invNo</strong> ($meth)<br>
-              <span style="font-size:9.5px;">$cust${due > 0.01 ? ' | Due: ${money(due)}' : ''}</span>
+              <span style="font-size:9.5px;">$cust${due > 0.01 ? ' | ${_escape(tr('Due'))}: ${money(due)}' : ''}</span>
             </td>
             <td style="padding:2px 0; border-bottom:1px dashed #999; text-align:right; font-weight:bold; white-space:nowrap;">${money(tot)}</td>
           </tr>
@@ -2747,7 +2779,7 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
 <html>
 <head>
   <meta charset="utf-8">
-  <title>Cashier Daily Sales - ${_escape(cashierLabel)}</title>
+  <title>${_escape(tr('Cashier Daily Sales'))} - ${_escape(effCashierLabel)}</title>
   <style>
     @page { size: $rollWidth auto; margin: 3mm; }
     * { box-sizing: border-box; }
@@ -2757,7 +2789,7 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
     .solid { border-top: 2px solid #000; margin: 6px 0; }
     table { width: 100%; border-collapse: collapse; font-size: 10.5px; }
     .kv td { padding: 2px 0; }
-    .kv td:last-child { text-align: right; font-weight: bold; }
+    .kv td:last-child { text-align: end; font-weight: bold; }
     .box { border: 1.5px solid #000; padding: 6px; margin: 6px 0; background: #f3f4f6; }
   </style>
 </head>
@@ -2766,41 +2798,41 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
     ${_htmlLogoTag(settings, size: 36, centered: true, respectReceiptToggle: true)}
     <div style="font-size:14px; font-weight:900;">${_escape(settings.businessName.toUpperCase())}</div>
     <div style="font-size:10px;">${_escape(settings.branchName)}</div>
-    <div style="font-size:12px; font-weight:900; margin-top:4px;">DAILY SALES SUMMARY</div>
+    <div style="font-size:12px; font-weight:900; margin-top:4px;">${_escape(tr('DAILY SALES SUMMARY'))}</div>
   </div>
   <div class="solid"></div>
   <table class="kv">
-    <tr><td>Cashier:</td><td>${_escape(cashierLabel)}</td></tr>
-    <tr><td>Period:</td><td>${_escape(period)}</td></tr>
-    <tr><td>Printed:</td><td>$now</td></tr>
+    <tr><td>${_escape(tr('Cashier'))}:</td><td>${_escape(effCashierLabel)}</td></tr>
+    <tr><td>${_escape(tr('Period'))}:</td><td>${_escape(period)}</td></tr>
+    <tr><td>${_escape(tr('Printed'))}:</td><td>$now</td></tr>
   </table>
   <div class="line"></div>
   <table class="kv">
-    <tr><td>Total Bills:</td><td>$invoiceCount</td></tr>
-    <tr><td>Gross Sales:</td><td>${money(grossSales)}</td></tr>
-    <tr><td>Credit / Udhaar Due:</td><td>${money(creditDue)}</td></tr>
-    <tr><td>Cash Sales Received:</td><td>${hideExpectedCash ? 'HIDDEN (Blind)' : money(cashSales)}</td></tr>
-    <tr><td>Card / Bank Sales:</td><td>${money(cardBankSales)}</td></tr>
-    <tr><td>Khata Cash Rec.:</td><td>${hideExpectedCash ? 'HIDDEN (Blind)' : money(khataCash)}</td></tr>
-    <tr><td>Khata Bank Rec.:</td><td>${money(khataBank)}</td></tr>
-    <tr><td>Cash Refunds (-):</td><td>${hideExpectedCash ? 'HIDDEN (Blind)' : money(cashRefunds)}</td></tr>
-    <tr><td>Cash Expenses (-):</td><td>${hideExpectedCash ? 'HIDDEN (Blind)' : money(cashExpenses)}</td></tr>
+    <tr><td>${_escape(tr('Total Bills'))}:</td><td>$invoiceCount</td></tr>
+    <tr><td>${_escape(tr('Gross Sales'))}:</td><td>${money(grossSales)}</td></tr>
+    <tr><td>${_escape(tr('Credit / Udhaar Due'))}:</td><td>${money(creditDue)}</td></tr>
+    <tr><td>${_escape(tr('Cash Sales Received'))}:</td><td>${hideExpectedCash ? _escape(tr('HIDDEN (Blind)')) : money(cashSales)}</td></tr>
+    <tr><td>${_escape(tr('Card / Bank Sales'))}:</td><td>${money(cardBankSales)}</td></tr>
+    <tr><td>${_escape(tr('Khata Cash Rec.'))}:</td><td>${hideExpectedCash ? _escape(tr('HIDDEN (Blind)')) : money(khataCash)}</td></tr>
+    <tr><td>${_escape(tr('Khata Bank Rec.'))}:</td><td>${money(khataBank)}</td></tr>
+    <tr><td>${_escape(tr('Cash Refunds (-)'))}:</td><td>${hideExpectedCash ? _escape(tr('HIDDEN (Blind)')) : money(cashRefunds)}</td></tr>
+    <tr><td>${_escape(tr('Cash Expenses (-)'))}:</td><td>${hideExpectedCash ? _escape(tr('HIDDEN (Blind)')) : money(cashExpenses)}</td></tr>
   </table>
   <div class="box">
     <table class="kv">
       <tr>
-        <td style="font-weight:900; font-size:12px;">NET CASH IN HAND:</td>
-        <td style="font-weight:900; font-size:13px;">${hideExpectedCash ? 'HIDDEN' : money(netCashHandover)}</td>
+        <td style="font-weight:900; font-size:12px;">${_escape(tr('NET CASH IN HAND'))}:</td>
+        <td style="font-weight:900; font-size:13px;">${hideExpectedCash ? _escape(tr('HIDDEN')) : money(netCashHandover)}</td>
       </tr>
     </table>
   </div>
   ${invoices.isNotEmpty ? '''
-  <div style="font-weight:bold; font-size:10.5px; margin-top:6px;">BILLS / INVOICES (${invoices.length}):</div>
+  <div style="font-weight:bold; font-size:10.5px; margin-top:6px;">${_escape(tr('BILLS / INVOICES'))} (${invoices.length}):</div>
   <div class="line"></div>
   <table>${invLines.toString()}</table>
   ''' : ''}
   <div style="margin-top:14px; font-size:10px;">
-    Cashier Sign: _______________________
+    ${_escape(tr('Cashier Sign'))}: _______________________
   </div>
 </body>
 </html>
@@ -2809,7 +2841,7 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
 
     final cashierRowsHtml = StringBuffer();
     for (final r in cashiers) {
-      final name = _escape('${r['cashierName'] ?? 'Cashier'}');
+      final name = _escape(fmtCashier(r['cashierName']));
       final cnt = (r['invoiceCount'] as num?)?.toInt() ?? 0;
       final gross = (r['grossSales'] as num?)?.toDouble() ?? 0.0;
       final cSales = (r['cashSales'] as num?)?.toDouble() ?? 0.0;
@@ -2821,17 +2853,18 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
       final refExp = ((r['cashRefunds'] as num?)?.toDouble() ?? 0.0) +
           ((r['cashExpenses'] as num?)?.toDouble() ?? 0.0);
       final handover = (r['netCashHandover'] as num?)?.toDouble() ?? 0.0;
+      final hid = _escape(tr('Hidden'));
       cashierRowsHtml.writeln('''
         <tr>
           <td class="bold">$name</td>
           <td class="text-right">$cnt</td>
           <td class="text-right bold">${money(gross)}</td>
-          <td class="text-right">${hideExpectedCash ? 'Hidden' : money(cSales)}</td>
+          <td class="text-right">${hideExpectedCash ? hid : money(cSales)}</td>
           <td class="text-right">${money(cbSales)}</td>
           <td class="text-right">${money(kRec)}</td>
           <td class="text-right">${money(due)}</td>
-          <td class="text-right">${hideExpectedCash ? 'Hidden' : money(refExp)}</td>
-          <td class="text-right bold">${hideExpectedCash ? 'Hidden' : money(handover)}</td>
+          <td class="text-right">${hideExpectedCash ? hid : money(refExp)}</td>
+          <td class="text-right bold">${hideExpectedCash ? hid : money(handover)}</td>
         </tr>
       ''');
     }
@@ -2852,9 +2885,9 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
           <td style="text-align:center;">${i + 1}</td>
           <td style="font-family:monospace;" class="bold">${_escape('${inv['invoice_no'] ?? '-'}')}</td>
           <td>$dtLabel</td>
-          <td>${_escape('${inv['customer_name'] ?? 'Walk-in'}')}</td>
-          <td>${_escape('${inv['cashier_name'] ?? 'Cashier'}')}</td>
-          <td style="text-align:center;">${_escape('${inv['payment_method'] ?? 'cash'}'.toUpperCase())}</td>
+          <td>${_escape(fmtCust(inv['customer_name']))}</td>
+          <td>${_escape(fmtCashier(inv['cashier_name']))}</td>
+          <td style="text-align:center;">${_escape(tr('${inv['payment_method'] ?? 'cash'}'.toUpperCase()))}</td>
           <td class="text-right bold">${money(tot)}</td>
           <td class="text-right">${money(paid)}</td>
           <td class="text-right">${due > 0.01 ? money(due) : '-'}</td>
@@ -2862,12 +2895,14 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
       ''');
     }
 
+    final hidLabel = _escape(tr('Hidden'));
+
     return '''
 <!DOCTYPE html>
 <html>
 <head>
   <meta charset="utf-8">
-  <title>Cashier Daily Sales &amp; Handover Report - ${_escape(cashierLabel)}</title>
+  <title>${_escape(tr('Cashier Daily Sales & Handover Report'))} - ${_escape(effCashierLabel)}</title>
   <style>
     @page { size: A4 portrait; margin: 12mm; }
     * { box-sizing: border-box; }
@@ -2882,7 +2917,7 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
     .kpi-val { font-size: 13.5px; font-weight: 900; margin-top: 2px; color: #000; }
     .sec-title { font-size: 12px; font-weight: 900; text-transform: uppercase; margin: 12px 0 6px; border-bottom: 1px solid #000; padding-bottom: 3px; }
     table { width: 100%; border-collapse: collapse; margin-bottom: 12px; }
-    th { background: #f3f4f6; color: #000; border: 1px solid #000; padding: 5px 6px; font-size: 9.5px; font-weight: 800; text-align: left; text-transform: uppercase; }
+    th { background: #f3f4f6; color: #000; border: 1px solid #000; padding: 5px 6px; font-size: 9.5px; font-weight: 800; text-align: start; text-transform: uppercase; }
     td { border: 1px solid #bbb; padding: 5px 6px; font-size: 10px; color: #000; }
     .text-right { text-align: right; }
     .bold { font-weight: bold; }
@@ -2897,82 +2932,82 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
       ${_htmlLogoTag(settings, size: 40)}
       <div>
         <div class="title">${_escape(settings.businessName)}</div>
-        <div class="subtitle">${_escape(settings.branchName)} &bull; CASHIER DAILY SALES &amp; HANDOVER SHEET</div>
+        <div class="subtitle">${_escape(settings.branchName)} &bull; ${_escape(tr('CASHIER DAILY SALES & HANDOVER SHEET'))}</div>
       </div>
     </div>
-    <div style="text-align:right; font-size:10.5px;">
-      <div><strong>CASHIER:</strong> ${_escape(cashierLabel)}</div>
-      <div><strong>PERIOD:</strong> ${_escape(period)}</div>
-      <div><strong>GENERATED:</strong> $now</div>
+    <div style="text-align:end; font-size:10.5px;">
+      <div><strong>${_escape(tr('CASHIER'))}:</strong> ${_escape(effCashierLabel)}</div>
+      <div><strong>${_escape(tr('PERIOD'))}:</strong> ${_escape(period)}</div>
+      <div><strong>${_escape(tr('GENERATED'))}:</strong> $now</div>
     </div>
   </div>
 
   <div class="kpi-grid">
     <div class="kpi">
-      <div class="kpi-lbl">Total Bills / Gross Sales</div>
-      <div class="kpi-val">${money(grossSales)} ($invoiceCount bills)</div>
+      <div class="kpi-lbl">${_escape(tr('Total Bills / Gross Sales'))}</div>
+      <div class="kpi-val">${money(grossSales)} ($invoiceCount ${_escape(tr('Bills'))})</div>
     </div>
     <div class="kpi">
-      <div class="kpi-lbl">Cash + Card/Bank Collected</div>
-      <div class="kpi-val">${hideExpectedCash ? 'Blind Mode' : money(totalCollection)}</div>
+      <div class="kpi-lbl">${_escape(tr('Cash + Card/Bank Collected'))}</div>
+      <div class="kpi-val">${hideExpectedCash ? _escape(tr('Blind Mode')) : money(totalCollection)}</div>
     </div>
     <div class="kpi">
-      <div class="kpi-lbl">Credit / Udhaar &amp; Deductions</div>
-      <div class="kpi-val">Due: ${money(creditDue)} | Ded: ${hideExpectedCash ? 'Hidden' : money(cashRefunds + cashExpenses)}</div>
+      <div class="kpi-lbl">${_escape(tr('Credit / Udhaar & Deductions'))}</div>
+      <div class="kpi-val">${_escape(tr('Due'))}: ${money(creditDue)} | ${_escape(tr('Ded'))}: ${hideExpectedCash ? hidLabel : money(cashRefunds + cashExpenses)}</div>
     </div>
     <div class="kpi highlight">
-      <div class="kpi-lbl">NET CASH HANDOVER</div>
-      <div class="kpi-val">${hideExpectedCash ? 'HIDDEN (Blind Shift)' : money(netCashHandover)}</div>
+      <div class="kpi-lbl">${_escape(tr('NET CASH HANDOVER'))}</div>
+      <div class="kpi-val">${hideExpectedCash ? _escape(tr('HIDDEN (Blind Shift)')) : money(netCashHandover)}</div>
     </div>
   </div>
 
   ${cashiers.isNotEmpty ? '''
-  <div class="sec-title">Cashier / Counter Summary</div>
+  <div class="sec-title">${_escape(tr('Cashier / Counter Summary'))}</div>
   <table>
     <thead>
       <tr>
-        <th>Cashier Name</th>
-        <th class="text-right">Bills</th>
-        <th class="text-right">Gross Sales</th>
-        <th class="text-right">Cash Sales</th>
-        <th class="text-right">Card / Bank</th>
-        <th class="text-right">Khata Rec.</th>
-        <th class="text-right">Credit Due</th>
-        <th class="text-right">Ref / Exp (-)</th>
-        <th class="text-right">Net Cash Handover</th>
+        <th>${_escape(tr('Cashier Name'))}</th>
+        <th class="text-right">${_escape(tr('Bills'))}</th>
+        <th class="text-right">${_escape(tr('Gross Sales'))}</th>
+        <th class="text-right">${_escape(tr('Cash Sales'))}</th>
+        <th class="text-right">${_escape(tr('Card / Bank'))}</th>
+        <th class="text-right">${_escape(tr('Khata Rec.'))}</th>
+        <th class="text-right">${_escape(tr('Credit Due'))}</th>
+        <th class="text-right">${_escape(tr('Ref / Exp (-)'))}</th>
+        <th class="text-right">${_escape(tr('Net Cash Handover'))}</th>
       </tr>
     </thead>
     <tbody>
       ${cashierRowsHtml.toString()}
       <tr class="totals-row">
-        <td>TOTAL</td>
+        <td>${_escape(tr('TOTAL'))}</td>
         <td class="text-right">$invoiceCount</td>
         <td class="text-right">${money(grossSales)}</td>
-        <td class="text-right">${hideExpectedCash ? 'Hidden' : money(cashSales)}</td>
+        <td class="text-right">${hideExpectedCash ? hidLabel : money(cashSales)}</td>
         <td class="text-right">${money(cardBankSales)}</td>
         <td class="text-right">${money(khataCash + khataBank)}</td>
         <td class="text-right">${money(creditDue)}</td>
-        <td class="text-right">${hideExpectedCash ? 'Hidden' : money(cashRefunds + cashExpenses)}</td>
-        <td class="text-right">${hideExpectedCash ? 'Hidden' : money(netCashHandover)}</td>
+        <td class="text-right">${hideExpectedCash ? hidLabel : money(cashRefunds + cashExpenses)}</td>
+        <td class="text-right">${hideExpectedCash ? hidLabel : money(netCashHandover)}</td>
       </tr>
     </tbody>
   </table>
   ''' : ''}
 
-  <div class="sec-title">Itemized Sales Bills (${invoices.length})</div>
-  ${invoices.isEmpty ? '<p style="font-size:11px; color:#333;">No finalized invoices recorded in this period for ${_escape(cashierLabel)}.</p>' : '''
+  <div class="sec-title">${_escape(tr('Itemized Sales Bills'))} (${invoices.length})</div>
+  ${invoices.isEmpty ? '<p style="font-size:11px; color:#333;">${_escape(tr('No finalized invoices recorded in this period.'))} (${_escape(effCashierLabel)})</p>' : '''
   <table>
     <thead>
       <tr>
-        <th style="width:28px; text-align:center;">S#</th>
-        <th style="width:95px;">Invoice #</th>
-        <th style="width:110px;">Date &amp; Time</th>
-        <th>Customer</th>
-        <th>Cashier</th>
-        <th style="width:65px; text-align:center;">Method</th>
-        <th class="text-right">Bill Total</th>
-        <th class="text-right">Paid</th>
-        <th class="text-right">Due</th>
+        <th style="width:28px; text-align:center;">${_escape(tr('S#'))}</th>
+        <th style="width:95px;">${_escape(tr('Invoice #'))}</th>
+        <th style="width:110px;">${_escape(tr('Date & Time'))}</th>
+        <th>${_escape(tr('Customer'))}</th>
+        <th>${_escape(tr('Cashier'))}</th>
+        <th style="width:65px; text-align:center;">${_escape(tr('Method'))}</th>
+        <th class="text-right">${_escape(tr('Bill Total'))}</th>
+        <th class="text-right">${_escape(tr('Paid'))}</th>
+        <th class="text-right">${_escape(tr('Due'))}</th>
       </tr>
     </thead>
     <tbody>
@@ -2982,8 +3017,8 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
   '''}
 
   <div style="margin-top:26px; display:flex; justify-content:space-between; font-size:11px; font-weight:bold;">
-    <div>Cashier Signature: ________________________</div>
-    <div>Owner / Manager Verified By: ________________________</div>
+    <div>${_escape(tr('Cashier Signature'))}: ________________________</div>
+    <div>${_escape(tr('Owner / Manager Verified By'))}: ________________________</div>
   </div>
 </body>
 </html>
@@ -2998,6 +3033,7 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
     required List<Map<String, dynamic>> invoices,
     required String period,
   }) {
+    String tr(String key) => PosLocalization.tr(key, settings: settings);
     final cur = settings.currencySymbol;
     final now = DateFormat('dd MMM yyyy, hh:mm a').format(DateTime.now());
     final totalSales = (reportData['totalSales'] as num?)?.toDouble() ?? 0.0;
@@ -3013,6 +3049,19 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
     final poCount = (reportData['poCount'] as num?)?.toInt() ?? 0;
 
     String money(double v) => CurrencyFormatter.exact(v, currency: cur);
+    String fmtCust(dynamic raw) {
+      final s = '${raw ?? 'Walk-in Customer'}';
+      final l = s.trim().toLowerCase();
+      return (l == 'walk-in customer' || l == 'walk-in')
+          ? tr('Walk-in Customer')
+          : s;
+    }
+
+    String fmtCashier(dynamic raw) {
+      final s = '${raw ?? 'Cashier'}';
+      return s.trim().toLowerCase() == 'cashier' ? tr('Cashier') : s;
+    }
+
     final invRows = StringBuffer();
     final dfTime = DateFormat('dd MMM, hh:mm a');
     for (int i = 0; i < invoices.length; i++) {
@@ -3026,9 +3075,9 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
           <td style="text-align:center;">${i + 1}</td>
           <td style="font-family:monospace;" class="bold">${_escape('${inv['invoice_no'] ?? '-'}')}</td>
           <td>$dtLabel</td>
-          <td>${_escape('${inv['customer_name'] ?? 'Walk-in'}')}</td>
-          <td>${_escape('${inv['cashier_name'] ?? 'Cashier'}')}</td>
-          <td style="text-align:center;">${_escape('${inv['payment_method'] ?? 'cash'}'.toUpperCase())}</td>
+          <td>${_escape(fmtCust(inv['customer_name']))}</td>
+          <td>${_escape(fmtCashier(inv['cashier_name']))}</td>
+          <td style="text-align:center;">${_escape(tr('${inv['payment_method'] ?? 'cash'}'.toUpperCase()))}</td>
           <td class="text-right bold">${money((inv['total_amount'] as num?)?.toDouble() ?? 0.0)}</td>
           <td class="text-right">${money((inv['paid_amount'] as num?)?.toDouble() ?? 0.0)}</td>
           <td class="text-right">${((inv['due_amount'] as num?)?.toDouble() ?? 0.0) > 0.01 ? money((inv['due_amount'] as num?)?.toDouble() ?? 0.0) : '-'}</td>
@@ -3041,7 +3090,7 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
 <html>
 <head>
   <meta charset="utf-8">
-  <title>Sales &amp; Purchase Report - ${_escape(settings.businessName)}</title>
+  <title>${_escape(tr('Sales & Purchase Report'))} - ${_escape(settings.businessName)}</title>
   <style>
     @page { size: A4 portrait; margin: 12mm; }
     * { box-sizing: border-box; }
@@ -3053,9 +3102,9 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
     .card-h { font-size: 11px; font-weight: 900; text-transform: uppercase; border-bottom: 1px solid #000; padding-bottom: 4px; margin-bottom: 8px; }
     .kv { width: 100%; border-collapse: collapse; }
     .kv td { padding: 3px 0; font-size: 11px; border: none; }
-    .kv td:last-child { text-align: right; font-weight: bold; }
+    .kv td:last-child { text-align: end; font-weight: bold; }
     table.list { width: 100%; border-collapse: collapse; margin-top: 8px; }
-    table.list th { background: #f3f4f6; color: #000; border: 1px solid #000; padding: 5px 6px; font-size: 9.5px; text-align: left; text-transform: uppercase; }
+    table.list th { background: #f3f4f6; color: #000; border: 1px solid #000; padding: 5px 6px; font-size: 9.5px; text-align: start; text-transform: uppercase; }
     table.list td { border: 1px solid #bbb; padding: 5px 6px; font-size: 10px; }
     .text-right { text-align: right; }
     .bold { font-weight: bold; }
@@ -3068,50 +3117,50 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
       ${_htmlLogoTag(settings, size: 40)}
       <div>
         <div class="title">${_escape(settings.businessName)}</div>
-        <div style="font-size:11px; color:#333;">${_escape(settings.branchName)} &bull; SALES &amp; PURCHASE SUMMARY REPORT</div>
+        <div style="font-size:11px; color:#333;">${_escape(settings.branchName)} &bull; ${_escape(tr('SALES & PURCHASE SUMMARY REPORT'))}</div>
       </div>
     </div>
-    <div style="text-align:right; font-size:10.5px;">
-      <div><strong>PERIOD:</strong> ${_escape(period)}</div>
-      <div><strong>GENERATED:</strong> $now</div>
+    <div style="text-align:end; font-size:10.5px;">
+      <div><strong>${_escape(tr('PERIOD'))}:</strong> ${_escape(period)}</div>
+      <div><strong>${_escape(tr('GENERATED'))}:</strong> $now</div>
     </div>
   </div>
   <div class="grid">
     <div class="card">
-      <div class="card-h">Sales Breakdown ($invCount Bills)</div>
+      <div class="card-h">${_escape(tr('Sales Breakdown'))} ($invCount ${_escape(tr('Bills'))})</div>
       <table class="kv">
-        <tr><td>Total Invoiced Sales:</td><td>${money(totalSales)}</td></tr>
-        <tr><td>Received / Paid Amount:</td><td>${money(paidSales)}</td></tr>
-        <tr><td>Credit / Udhaar Due:</td><td>${money(dueSales)}</td></tr>
-        <tr><td>Quotations Converted:</td><td>${quotationStats['convertedQuotations'] ?? 0} / ${quotationStats['totalQuotations'] ?? 0}</td></tr>
+        <tr><td>${_escape(tr('Total Invoiced Sales'))}:</td><td>${money(totalSales)}</td></tr>
+        <tr><td>${_escape(tr('Received / Paid Amount'))}:</td><td>${money(paidSales)}</td></tr>
+        <tr><td>${_escape(tr('Credit / Udhaar Due'))}:</td><td>${money(dueSales)}</td></tr>
+        <tr><td>${_escape(tr('Quotations Converted'))}:</td><td>${quotationStats['convertedQuotations'] ?? 0} / ${quotationStats['totalQuotations'] ?? 0}</td></tr>
       </table>
     </div>
     <div class="card">
-      <div class="card-h">Purchases Breakdown ($poCount Orders)</div>
+      <div class="card-h">${_escape(tr('Purchases Breakdown'))} ($poCount ${_escape(tr('Orders'))})</div>
       <table class="kv">
-        <tr><td>Total Stock Purchases:</td><td>${money(totalPurchases)}</td></tr>
-        <tr><td>Paid to Suppliers:</td><td>${money(paidPurchases)}</td></tr>
-        <tr><td>Supplier Balance Due:</td><td>${money(duePurchases)}</td></tr>
-        <tr><td>Net Trade Gap (Sales - Purchases):</td><td>${money(totalSales - totalPurchases)}</td></tr>
+        <tr><td>${_escape(tr('Total Stock Purchases'))}:</td><td>${money(totalPurchases)}</td></tr>
+        <tr><td>${_escape(tr('Paid to Suppliers'))}:</td><td>${money(paidPurchases)}</td></tr>
+        <tr><td>${_escape(tr('Supplier Balance Due'))}:</td><td>${money(duePurchases)}</td></tr>
+        <tr><td>${_escape(tr('Net Trade Gap (Sales - Purchases)'))}:</td><td>${money(totalSales - totalPurchases)}</td></tr>
       </table>
     </div>
   </div>
   <div style="font-size:12px; font-weight:900; text-transform:uppercase; border-bottom:1px solid #000; padding-bottom:3px; margin-bottom:6px;">
-    Sales Invoices in Period (${invoices.length})
+    ${_escape(tr('Sales Invoices in Period'))} (${invoices.length})
   </div>
-  ${invoices.isEmpty ? '<p style="font-size:11px; color:#333;">No finalized invoices recorded in this period.</p>' : '''
+  ${invoices.isEmpty ? '<p style="font-size:11px; color:#333;">${_escape(tr('No finalized invoices recorded in this period.'))}</p>' : '''
   <table class="list">
     <thead>
       <tr>
-        <th style="width:28px; text-align:center;">S#</th>
-        <th style="width:95px;">Invoice #</th>
-        <th style="width:110px;">Date &amp; Time</th>
-        <th>Customer</th>
-        <th>Cashier</th>
-        <th style="width:65px; text-align:center;">Method</th>
-        <th class="text-right">Total</th>
-        <th class="text-right">Paid</th>
-        <th class="text-right">Due</th>
+        <th style="width:28px; text-align:center;">${_escape(tr('S#'))}</th>
+        <th style="width:95px;">${_escape(tr('Invoice #'))}</th>
+        <th style="width:110px;">${_escape(tr('Date & Time'))}</th>
+        <th>${_escape(tr('Customer'))}</th>
+        <th>${_escape(tr('Cashier'))}</th>
+        <th style="width:65px; text-align:center;">${_escape(tr('Method'))}</th>
+        <th class="text-right">${_escape(tr('Total'))}</th>
+        <th class="text-right">${_escape(tr('Paid'))}</th>
+        <th class="text-right">${_escape(tr('Due'))}</th>
       </tr>
     </thead>
     <tbody>${invRows.toString()}</tbody>
@@ -3131,14 +3180,15 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
     required List<String> headers,
     required List<List<String>> rows,
   }) {
+    String tr(String key) => PosLocalization.tr(key, settings: settings);
     final now = DateFormat('dd MMM yyyy, hh:mm a').format(DateTime.now());
     final kpisHtml = summaryMetrics.entries.map((e) => '''
           <div class="kpi">
-            <div class="kpi-lbl">${_escape(e.key)}</div>
+            <div class="kpi-lbl">${_escape(tr(e.key))}</div>
             <div class="kpi-val">${_escape(e.value)}</div>
           </div>
         ''').join();
-    final thHtml = headers.map((h) => '<th>${_escape(h)}</th>').join();
+    final thHtml = headers.map((h) => '<th>${_escape(tr(h))}</th>').join();
     final trHtml = rows
         .map((r) =>
             '<tr>${r.map((cell) => '<td>${_escape(cell)}</td>').join()}</tr>')
@@ -3149,7 +3199,7 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
 <html>
 <head>
   <meta charset="utf-8">
-  <title>${_escape(title)} - ${_escape(settings.businessName)}</title>
+  <title>${_escape(tr(title))} - ${_escape(settings.businessName)}</title>
   <style>
     @page { size: A4 portrait; margin: 12mm; }
     * { box-sizing: border-box; }
@@ -3161,7 +3211,7 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
     .kpi-lbl { font-size: 9px; font-weight: bold; text-transform: uppercase; color: #333; }
     .kpi-val { font-size: 13px; font-weight: 900; margin-top: 2px; }
     table { width: 100%; border-collapse: collapse; margin-top: 6px; }
-    th { background: #f3f4f6; color: #000; border: 1px solid #000; padding: 6px 7px; font-size: 10px; font-weight: 800; text-align: left; text-transform: uppercase; }
+    th { background: #f3f4f6; color: #000; border: 1px solid #000; padding: 6px 7px; font-size: 10px; font-weight: 800; text-align: start; text-transform: uppercase; }
     td { border: 1px solid #bbb; padding: 5px 7px; font-size: 10.5px; color: #000; }
     @media print { body { margin: 0; } }
   </style>
@@ -3172,14 +3222,14 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
       ${_htmlLogoTag(settings, size: 40)}
       <div>
         <div class="title">${_escape(settings.businessName)}</div>
-        <div style="font-size:11px; font-weight:bold;">${_escape(title)}</div>
+        <div style="font-size:11px; font-weight:bold;">${_escape(tr(title))}</div>
         <div style="font-size:10.5px; color:#333;">${_escape(settings.branchName)} &bull; ${_escape(subtitle)}</div>
       </div>
     </div>
-    <div style="font-size:10px; text-align:right;">GENERATED: $now</div>
+    <div style="font-size:10px; text-align:end;">${_escape(tr('GENERATED'))}: $now</div>
   </div>
   ${summaryMetrics.isNotEmpty ? '<div class="kpi-row">$kpisHtml</div>' : ''}
-  ${rows.isEmpty ? '<p style="font-size:11px; color:#333;">No records found for this period.</p>' : '''
+  ${rows.isEmpty ? '<p style="font-size:11px; color:#333;">${_escape(tr('No records found for this period.'))}</p>' : '''
   <table>
     <thead><tr>$thHtml</tr></thead>
     <tbody>$trHtml</tbody>
@@ -3200,6 +3250,7 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
     double totalAdjusted = 0.0,
     bool canViewCost = true,
   }) {
+    String tr(String key) => PosLocalization.tr(key, settings: settings);
     final cur =
         settings.currencySymbol.isNotEmpty ? settings.currencySymbol : 'Rs';
     final p = product;
@@ -3215,7 +3266,7 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
 <html>
 <head>
   <meta charset="utf-8">
-  <title>Product Details - ${_escape(p.name)}</title>
+  <title>${_escape(tr('Product Details'))} - ${_escape(p.name)}</title>
   <style>
     @page { size: A4 portrait; margin: 12mm; }
     body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; font-size: 12px; color: #1e293b; margin: 0; padding: 0; line-height: 1.4; }
@@ -3228,7 +3279,7 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
     .meta-label { font-weight: 700; color: #0f172a; }
     .meta-val { color: #475569; }
     table { width: 100%; border-collapse: collapse; margin-top: 14px; margin-bottom: 22px; }
-    th { background: #10b981; color: #ffffff; padding: 8px 10px; font-size: 11px; text-align: left; font-weight: 700; }
+    th { background: #10b981; color: #ffffff; padding: 8px 10px; font-size: 11px; text-align: start; font-weight: 700; }
     td { padding: 8px 10px; border: 1px solid #e2e8f0; font-size: 11.5px; }
     .section-title { font-size: 14px; font-weight: 700; color: #0f172a; margin-top: 16px; margin-bottom: 6px; }
     .text-right { text-align: right; }
@@ -3245,46 +3296,46 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
       ${_htmlLogoTag(settings, size: 42)}
       <div>
         <h1 class="title">${_escape(p.name)}</h1>
-        <div class="subtitle">${_escape(settings.businessName)} • Product Specification Sheet</div>
+        <div class="subtitle">${_escape(settings.businessName)} &bull; ${_escape(tr('Product Specification Sheet'))}</div>
       </div>
     </div>
-    <div style="text-align: right; font-size: 11px; color: #64748b;">
-      <div>Printed: ${DateFormat('dd/MM/yyyy hh:mm a').format(DateTime.now())}</div>
-      <div>Status: Active</div>
+    <div style="text-align: end; font-size: 11px; color: #64748b;">
+      <div>${_escape(tr('Printed'))}: ${DateFormat('dd/MM/yyyy hh:mm a').format(DateTime.now())}</div>
+      <div>${_escape(tr('Status'))}: ${_escape(tr('Active'))}</div>
     </div>
   </div>
 
   <div class="meta-box">
     <div class="meta-col">
-      <div class="meta-row"><span class="meta-label">SKU:</span> <span class="meta-val">${_escape(p.sku)}</span></div>
-      <div class="meta-row"><span class="meta-label">Brand:</span> <span class="meta-val">${_escape(p.brandName.isNotEmpty ? p.brandName : 'Standard')}</span></div>
-      <div class="meta-row"><span class="meta-label">Unit:</span> <span class="meta-val">${_escape(p.unit)}</span></div>
-      <div class="meta-row"><span class="meta-label">Barcode Type:</span> <span class="meta-val">${_escape(p.barcodeType)}</span></div>
-      <div class="meta-row"><span class="meta-label">Available in locations:</span> <span class="meta-val">${_escape(locationName)}</span></div>
+      <div class="meta-row"><span class="meta-label">${_escape(tr('SKU'))}:</span> <span class="meta-val">${_escape(p.sku)}</span></div>
+      <div class="meta-row"><span class="meta-label">${_escape(tr('Brand'))}:</span> <span class="meta-val">${_escape(p.brandName.isNotEmpty ? p.brandName : tr('Standard'))}</span></div>
+      <div class="meta-row"><span class="meta-label">${_escape(tr('Unit'))}:</span> <span class="meta-val">${_escape(p.unit)}</span></div>
+      <div class="meta-row"><span class="meta-label">${_escape(tr('Barcode Type'))}:</span> <span class="meta-val">${_escape(p.barcodeType)}</span></div>
+      <div class="meta-row"><span class="meta-label">${_escape(tr('Available in locations'))}:</span> <span class="meta-val">${_escape(locationName)}</span></div>
     </div>
     <div class="meta-col">
-      <div class="meta-row"><span class="meta-label">Category:</span> <span class="meta-val">${_escape(p.categoryName)}</span></div>
-      <div class="meta-row"><span class="meta-label">Sub category:</span> <span class="meta-val">None</span></div>
-      <div class="meta-row"><span class="meta-label">Manage Stock?:</span> <span class="meta-val">${p.manageStock ? 'Yes' : 'No'}</span></div>
-      <div class="meta-row"><span class="meta-label">Alert quantity:</span> <span class="meta-val">${p.alertQuantity.toStringAsFixed(4)}</span></div>
+      <div class="meta-row"><span class="meta-label">${_escape(tr('Category'))}:</span> <span class="meta-val">${_escape(p.categoryName)}</span></div>
+      <div class="meta-row"><span class="meta-label">${_escape(tr('Sub category'))}:</span> <span class="meta-val">${_escape(tr('None'))}</span></div>
+      <div class="meta-row"><span class="meta-label">${_escape(tr('Manage Stock?'))}:</span> <span class="meta-val">${p.manageStock ? _escape(tr('Yes')) : _escape(tr('No'))}</span></div>
+      <div class="meta-row"><span class="meta-label">${_escape(tr('Alert quantity'))}:</span> <span class="meta-val">${p.alertQuantity.toStringAsFixed(4)}</span></div>
     </div>
     <div class="meta-col">
-      <div class="meta-row"><span class="meta-label">Expires in:</span> <span class="meta-val">${_escape(p.expiryDate?.isNotEmpty == true ? p.expiryDate! : 'Not Applicable')}</span></div>
-      <div class="meta-row"><span class="meta-label">Applicable Tax:</span> <span class="meta-val">None</span></div>
-      <div class="meta-row"><span class="meta-label">Selling Price Tax Type:</span> <span class="meta-val">Exclusive</span></div>
-      <div class="meta-row"><span class="meta-label">Product Type:</span> <span class="meta-val">${p.isVariable ? 'Variable' : 'Single'}</span></div>
+      <div class="meta-row"><span class="meta-label">${_escape(tr('Expires in'))}:</span> <span class="meta-val">${_escape(p.expiryDate?.isNotEmpty == true ? p.expiryDate! : tr('Not Applicable'))}</span></div>
+      <div class="meta-row"><span class="meta-label">${_escape(tr('Applicable Tax'))}:</span> <span class="meta-val">${_escape(tr('None'))}</span></div>
+      <div class="meta-row"><span class="meta-label">${_escape(tr('Selling Price Tax Type'))}:</span> <span class="meta-val">${_escape(tr('Exclusive'))}</span></div>
+      <div class="meta-row"><span class="meta-label">${_escape(tr('Product Type'))}:</span> <span class="meta-val">${p.isVariable ? _escape(tr('Variable')) : _escape(tr('Single'))}</span></div>
     </div>
   </div>
 
-  <div class="section-title">Pricing & Margins</div>
+  <div class="section-title">${_escape(tr('Pricing & Margins'))}</div>
   <table>
     <thead>
       <tr>
-        <th>Default Purchase Price (Exc. tax)</th>
-        <th>Default Purchase Price (Inc. tax)</th>
-        <th>x Margin(%)</th>
-        <th>Default Selling Price (Exc. tax)</th>
-        <th>Default Selling Price (Inc. tax)</th>
+        <th>${_escape(tr('Default Purchase Price (Exc. tax)'))}</th>
+        <th>${_escape(tr('Default Purchase Price (Inc. tax)'))}</th>
+        <th>${_escape(tr('Margin (%)'))}</th>
+        <th>${_escape(tr('Default Selling Price (Exc. tax)'))}</th>
+        <th>${_escape(tr('Default Selling Price (Inc. tax)'))}</th>
       </tr>
     </thead>
     <tbody>
@@ -3312,19 +3363,19 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
     </tbody>
   </table>
 
-  <div class="section-title">Product Stock Details</div>
+  <div class="section-title">${_escape(tr('Product Stock Details'))}</div>
   <table>
     <thead>
       <tr>
-        <th>SKU</th>
-        <th>Product</th>
-        <th>Location</th>
-        <th>Unit Price</th>
-        <th>Current stock</th>
-        <th>Current Stock Value</th>
-        <th>Total unit sold</th>
-        <th>Total Unit Transfered</th>
-        <th>Total Unit Adjusted</th>
+        <th>${_escape(tr('SKU'))}</th>
+        <th>${_escape(tr('Product'))}</th>
+        <th>${_escape(tr('Location'))}</th>
+        <th>${_escape(tr('Unit Price'))}</th>
+        <th>${_escape(tr('Current stock'))}</th>
+        <th>${_escape(tr('Current Stock Value'))}</th>
+        <th>${_escape(tr('Total unit sold'))}</th>
+        <th>${_escape(tr('Total Unit Transfered'))}</th>
+        <th>${_escape(tr('Total Unit Adjusted'))}</th>
       </tr>
     </thead>
     <tbody>
@@ -3923,22 +3974,22 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
     <h2 style="margin: 4px 0; color: ${cfg.accentColorHex};">${_escape(settings.businessName)}</h2>
     <div style="font-weight: 800; letter-spacing: 0.8px;">${_escape(heading)}</div>
     ${cfg.showStoreAddress ? '<div style="font-size: 9pt; color: #475569;">${_escape(settings.branchName)} &bull; ${_escape(settings.address)}</div>' : ''}
-    ${cfg.showStorePhone && settings.phone.isNotEmpty ? '<div style="font-size: 9pt;">Ph: ${_escape(settings.phone)}</div>' : ''}
+    ${cfg.showStorePhone && settings.phone.isNotEmpty ? '<div style="font-size: 9pt;">${_escape(PosLocalization.tr('Ph', settings: settings))}: ${_escape(settings.phone)}</div>' : ''}
   </div>
   <div style="margin-top: 10px; padding: 8px; background: #f8fafc; border: 1px solid #cbd5e1;">
-    <strong>SUPPLIER:</strong> Apex Wholesale Traders &nbsp;|&nbsp; <strong>REF #:</strong> PO-2026-108
-    ${cfg.showRepresentativeName ? '<br><strong>DELIVERED BY:</strong> Imran (Driver / Supplier Rep)' : ''}
+    <strong>${_escape(PosLocalization.tr('Supplier', settings: settings))}:</strong> Apex Wholesale Traders &nbsp;|&nbsp; <strong>${_escape(PosLocalization.tr('PO / Ref No', settings: settings))}:</strong> PO-2026-108
+    ${cfg.showRepresentativeName ? '<br><strong>${_escape(PosLocalization.tr('DELIVERED BY', settings: settings))}:</strong> Imran (Driver / Supplier Rep)' : ''}
   </div>
   <table>
-    <thead><tr><th>#</th><th>Item Description</th><th>Qty</th><th style="text-align:right;">Unit Cost</th><th style="text-align:right;">Total</th></tr></thead>
+    <thead><tr><th>#</th><th>${_escape(PosLocalization.tr('Item Description', settings: settings))}</th><th>${_escape(PosLocalization.tr('Qty', settings: settings))}</th><th style="text-align:right;">${_escape(PosLocalization.tr('Unit Cost', settings: settings))}</th><th style="text-align:right;">${_escape(PosLocalization.tr('Total', settings: settings))}</th></tr></thead>
     <tbody>
       <tr><td>1</td><td>Inverex Nitrox 5KW Hybrid Inverter</td><td>2</td><td style="text-align:right;">${CurrencyFormatter.exact(185000, currency: cur)}</td><td style="text-align:right;">${CurrencyFormatter.exact(370000, currency: cur)}</td></tr>
       <tr><td>2</td><td>Longi Hi-MO6 580W Solar Panel</td><td>10</td><td style="text-align:right;">${CurrencyFormatter.exact(21500, currency: cur)}</td><td style="text-align:right;">${CurrencyFormatter.exact(215000, currency: cur)}</td></tr>
     </tbody>
   </table>
-  <div style="text-align:right; font-weight: 900; font-size: 12pt; margin-top: 10px;">NET PAYABLE: ${CurrencyFormatter.exact(585000, currency: cur)}</div>
+  <div style="text-align:right; font-weight: 900; font-size: 12pt; margin-top: 10px;">${_escape(PosLocalization.tr('NET PAYABLE', settings: settings))}: ${CurrencyFormatter.exact(585000, currency: cur)}</div>
   <div style="margin-top: 18px; font-size: 9.5pt; color: #475569;">${_escape(footer)}</div>
-  ${cfg.showSignatureLine ? '<div style="margin-top: 28px; display:flex; justify-content:space-between;"><div style="border-top:1px solid #000; width:180px; text-align:center; padding-top:4px; font-size:9pt;">${_escape(cfg.signatureLabel)}</div><div style="border-top:1px solid #000; width:180px; text-align:center; padding-top:4px; font-size:9pt;">Store Officer</div></div>' : ''}
+  ${cfg.showSignatureLine ? '<div style="margin-top: 28px; display:flex; justify-content:space-between;"><div style="border-top:1px solid #000; width:180px; text-align:center; padding-top:4px; font-size:9pt;">${_escape(cfg.signatureLabel)}</div><div style="border-top:1px solid #000; width:180px; text-align:center; padding-top:4px; font-size:9pt;">${_escape(PosLocalization.tr('Store Officer', settings: settings))}</div></div>' : ''}
 </body>
 </html>
 ''';
@@ -3976,19 +4027,19 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
       ${_htmlLogoTag(settings, size: cfg.logoHeightPx, centered: cfg.headerAlignment == 'center', respectReceiptToggle: true)}
       <div style="font-weight: 900; font-size: 13pt; color: ${cfg.accentColorHex};">${_escape(settings.businessName)}</div>
       <div style="font-weight: 800; color: ${cfg.accentColorHex};">${_escape(heading)}</div>
-      ${cfg.showStorePhone && settings.phone.isNotEmpty ? '<div style="font-size: 9pt;">Ph: ${_escape(settings.phone)}</div>' : ''}
+      ${cfg.showStorePhone && settings.phone.isNotEmpty ? '<div style="font-size: 9pt;">${_escape(PosLocalization.tr('Ph', settings: settings))}: ${_escape(settings.phone)}</div>' : ''}
     </div>
     <div style="margin-top: 8px; font-size: 9.5pt;">
-      <div><strong>Receipt #:</strong> PAY-2026-091</div>
-      <div><strong>Party:</strong> Al-Madina Traders</div>
-      ${cfg.showPartyPhone ? '<div><strong>Phone:</strong> 0300-1234567</div>' : ''}
-      ${cfg.showRepresentativeName ? '<div><strong>Salesman / Handover:</strong> Tariq Mehmood</div>' : ''}
-      ${cfg.showPaymentDetails ? '<div><strong>Method:</strong> Cash Drawer</div>' : ''}
+      <div><strong>${_escape(PosLocalization.tr('Receipt #', settings: settings))}:</strong> PAY-2026-091</div>
+      <div><strong>${_escape(PosLocalization.tr('Party', settings: settings))}:</strong> Al-Madina Traders</div>
+      ${cfg.showPartyPhone ? '<div><strong>${_escape(PosLocalization.tr('Phone', settings: settings))}:</strong> 0300-1234567</div>' : ''}
+      ${cfg.showRepresentativeName ? '<div><strong>${_escape(PosLocalization.tr('Salesman / Handover', settings: settings))}:</strong> Tariq Mehmood</div>' : ''}
+      ${cfg.showPaymentDetails ? '<div><strong>${_escape(PosLocalization.tr('Method', settings: settings))}:</strong> Cash Drawer</div>' : ''}
     </div>
     <div style="margin: 10px 0; padding: 8px; background: #f8fafc; border: 1px solid ${cfg.accentColorHex}; text-align: center;">
-      <div style="font-size: 9pt; color: #475569;">AMOUNT RECEIVED</div>
+      <div style="font-size: 9pt; color: #475569;">${_escape(PosLocalization.tr('AMOUNT RECEIVED', settings: settings))}</div>
       <div style="font-size: 14pt; font-weight: 900; color: ${cfg.accentColorHex};">${CurrencyFormatter.exact(25000, currency: cur)}</div>
-      <div style="font-size: 9pt;">Remaining Khata Due: ${CurrencyFormatter.exact(14500, currency: cur)}</div>
+      <div style="font-size: 9pt;">${_escape(PosLocalization.tr('Remaining Khata Due', settings: settings))}: ${CurrencyFormatter.exact(14500, currency: cur)}</div>
     </div>
     <div style="text-align:center; font-size: 9pt; color: #475569;">${_escape(footer)}</div>
     ${cfg.showSignatureLine ? '<div style="margin-top: 18px; border-top: 1px dashed #334155; padding-top: 4px; text-align: center; font-size: 9pt;">${_escape(cfg.signatureLabel)}</div>' : ''}
@@ -4027,14 +4078,14 @@ if (${showDialogPrompt ? '\$true' : '\$false'}) {
     <h2 style="margin: 2px 0; color: ${cfg.accentColorHex};">${_escape(settings.businessName)}</h2>
     <div style="font-weight: 800;">${_escape(heading)}</div>
   </div>
-  <div style="margin-top: 10px;"><strong>Return Ref:</strong> RET-2026-019 &nbsp;|&nbsp; <strong>Party:</strong> Al-Noor Electronics</div>
+  <div style="margin-top: 10px;"><strong>${_escape(PosLocalization.tr('Return Ref', settings: settings))}:</strong> RET-2026-019 &nbsp;|&nbsp; <strong>${_escape(PosLocalization.tr('Party', settings: settings))}:</strong> Al-Noor Electronics</div>
   <table>
-    <thead><tr><th>Returned Item</th><th>Qty</th><th style="text-align:right;">Unit Price</th><th style="text-align:right;">Refund / Credit</th></tr></thead>
+    <thead><tr><th>${_escape(PosLocalization.tr('Returned Item', settings: settings))}</th><th>${_escape(PosLocalization.tr('Qty', settings: settings))}</th><th style="text-align:right;">${_escape(PosLocalization.tr('Unit Price', settings: settings))}</th><th style="text-align:right;">${_escape(PosLocalization.tr('Refund / Credit', settings: settings))}</th></tr></thead>
     <tbody>
       <tr><td>DC Circuit Breaker 63A</td><td>2</td><td style="text-align:right;">${CurrencyFormatter.exact(1250, currency: cur)}</td><td style="text-align:right;">${CurrencyFormatter.exact(2500, currency: cur)}</td></tr>
     </tbody>
   </table>
-  <div style="text-align: right; font-weight: 900; margin-top: 10px;">TOTAL CREDIT VALUE: ${CurrencyFormatter.exact(2500, currency: cur)}</div>
+  <div style="text-align: right; font-weight: 900; margin-top: 10px;">${_escape(PosLocalization.tr('TOTAL CREDIT VALUE', settings: settings))}: ${CurrencyFormatter.exact(2500, currency: cur)}</div>
   <div style="margin-top: 14px; font-size: 9.5pt; color: #475569;">${_escape(footer)}</div>
   ${cfg.showSignatureLine ? '<div style="margin-top: 26px; border-top: 1px solid #000; width: 200px; padding-top: 4px; font-size: 9pt;">${_escape(cfg.signatureLabel)}</div>' : ''}
 </body>

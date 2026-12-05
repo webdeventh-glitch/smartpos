@@ -23,7 +23,7 @@ import 'qulop_service.dart';
 
 /// Enterprise Software Update & Encrypted Database Backup Center Service
 class BackupUpdateService {
-  static const String currentAppVersion = '1.3.1';
+  static const String currentAppVersion = '1.3.2';
   static const int currentBuildNumber = 6;
 
   static BackupUpdateService? _instance;
@@ -1545,10 +1545,124 @@ class BackupUpdateService {
     }
   }
 
-  /// Offline Package Verification, Mandatory Backup, and Safe Migration / Installer Launch
+  static String _sanitizeArchiveRelativePath(String rawName) {
+    final normalized = rawName.replaceAll('\\', '/').trim();
+    if (normalized.isEmpty) return '';
+    if (normalized.startsWith('/') ||
+        RegExp(r'^[A-Za-z]:').hasMatch(normalized)) {
+      throw FormatException('Unsafe absolute path in update archive: $rawName');
+    }
+    final segments = normalized.split('/');
+    if (segments.any((seg) => seg == '..')) {
+      throw FormatException(
+          'Path traversal detected in update archive: $rawName');
+    }
+    return segments.where((seg) => seg.isNotEmpty && seg != '.').join('/');
+  }
+
+  static bool _shouldSkipUpdatePayloadEntry(String relPath) {
+    final lower = relPath.toLowerCase();
+    if (lower.isEmpty || lower == 'smartpos_update.json') return true;
+    if (lower.endsWith('.db') ||
+        lower.endsWith('.db-wal') ||
+        lower.endsWith('.db-shm') ||
+        lower.endsWith('.sqlite') ||
+        lower.endsWith('.sqlite3')) {
+      return true;
+    }
+    if (lower.startsWith('backups/') ||
+        lower.startsWith('logs/') ||
+        lower.startsWith('smartposdata/')) {
+      return true;
+    }
+    return false;
+  }
+
+  /// Creates a ZIP backup of the current application runtime binaries (`*.exe`,
+  /// `*.dll`, `data/`) so a failed in-place update can always roll back cleanly
+  /// without ever touching user databases or media.
+  Future<File?> createAppDirectoryBackupZip({
+    Directory? appDirOverride,
+    Directory? targetDir,
+    String customNote = 'pre_update',
+  }) async {
+    final resolvedDir =
+        appDirOverride ?? File(Platform.resolvedExecutable).parent;
+    if (!resolvedDir.existsSync()) return null;
+
+    final exeCandidates = ['SmartPOS.exe', 'desktop_starter.exe'];
+    final hasAppBinary = exeCandidates.any(
+            (name) => File(path.join(resolvedDir.path, name)).existsSync()) ||
+        Directory(path.join(resolvedDir.path, 'data')).existsSync();
+    if (!hasAppBinary) return null;
+
+    final backupDir = targetDir ?? await getBackupDirectory();
+    if (!backupDir.existsSync()) {
+      backupDir.createSync(recursive: true);
+    }
+
+    final archive = Archive();
+    int added = 0;
+
+    void addRuntimeDir(Directory dir, String prefix) {
+      if (!dir.existsSync()) return;
+      for (final entity in dir.listSync(recursive: true, followLinks: false)) {
+        if (entity is! File) continue;
+        final rel = path.relative(entity.path, from: resolvedDir.path);
+        final norm = rel.replaceAll('\\', '/');
+        if (_shouldSkipUpdatePayloadEntry(norm)) continue;
+        final bytes = entity.readAsBytesSync();
+        archive.addFile(ArchiveFile.bytes(norm, bytes));
+        added++;
+      }
+    }
+
+    for (final entity in resolvedDir.listSync(followLinks: false)) {
+      if (entity is File) {
+        final name = path.basename(entity.path);
+        final lower = name.toLowerCase();
+        if (lower.endsWith('.exe') ||
+            lower.endsWith('.dll') ||
+            lower.endsWith('.bat') ||
+            lower.endsWith('.json')) {
+          archive.addFile(ArchiveFile.bytes(name, entity.readAsBytesSync()));
+          added++;
+        }
+      } else if (entity is Directory) {
+        final folder = path.basename(entity.path).toLowerCase();
+        if (folder == 'data') {
+          addRuntimeDir(entity, 'data');
+        }
+      }
+    }
+
+    if (added == 0) return null;
+
+    final now = DateTime.now();
+    final stamp =
+        '${now.year}${now.month.toString().padLeft(2, '0')}${now.day.toString().padLeft(2, '0')}_'
+        '${now.hour.toString().padLeft(2, '0')}${now.minute.toString().padLeft(2, '0')}${now.second.toString().padLeft(2, '0')}';
+    final safeNote = customNote.replaceAll(RegExp(r'[^0-9A-Za-z._-]'), '_');
+    final outFile = File(
+      path.join(backupDir.path, 'smartpos_app_files_${safeNote}_$stamp.zip'),
+    );
+    final zipBytes = ZipEncoder().encodeBytes(archive);
+    await outFile.writeAsBytes(zipBytes, flush: true);
+    return outFile;
+  }
+
+  /// Offline Package Verification, Mandatory Pre-Update DB + Files Backup,
+  /// and Zero-Installer Portable Patch Staging/Application (`.zip` / `.spup`)
+  /// or Safe Installer Launch (`.exe`).
   Future<Map<String, dynamic>> applyOfflineUpdatePackage(
     String packagePath, {
     bool launchExe = false,
+    bool launchUpdater = false,
+    Directory? targetAppDirOverride,
+    Directory? backupDirOverride,
+    Directory? stagingDirOverride,
+    String? dbPathOverride,
+    Directory? productImagesDirOverride,
   }) async {
     final file = File(packagePath);
     if (!file.existsSync()) {
@@ -1558,10 +1672,27 @@ class BackupUpdateService {
       };
     }
 
-    // Create encrypted pre-update backup first so database is always recoverable
-    final backup = await createBackup(customNote: 'pre_offline_update');
+    final lowerPath = packagePath.toLowerCase();
+    if (lowerPath.endsWith('.zip') || lowerPath.endsWith('.spup')) {
+      return _applyOfflineZipUpdatePackage(
+        file,
+        launchUpdater: launchUpdater,
+        targetAppDirOverride: targetAppDirOverride,
+        backupDirOverride: backupDirOverride,
+        stagingDirOverride: stagingDirOverride,
+        dbPathOverride: dbPathOverride,
+        productImagesDirOverride: productImagesDirOverride,
+      );
+    }
 
-    if (packagePath.toLowerCase().endsWith('.exe')) {
+    // Create encrypted pre-update backup first so database is always recoverable
+    final backup = await createBackup(
+      customNote: 'pre_offline_update',
+      targetDir: backupDirOverride,
+      dbPathOverride: dbPathOverride,
+    );
+
+    if (lowerPath.endsWith('.exe')) {
       final bytes = await file
           .openRead(0, 2)
           .fold<List<int>>(<int>[], (acc, chunk) => acc..addAll(chunk));
@@ -1583,7 +1714,9 @@ class BackupUpdateService {
       };
     }
 
-    final db = await DatabaseService.initialize();
+    final db = dbPathOverride != null
+        ? await DatabaseService.initialize(customPath: dbPathOverride)
+        : await DatabaseService.initialize();
     await db.ensureSchemaMigration();
 
     return {
@@ -1599,6 +1732,253 @@ class BackupUpdateService {
         'audit_logs',
         'sync_queue',
       ],
+    };
+  }
+
+  Future<Map<String, dynamic>> _applyOfflineZipUpdatePackage(
+    File zipFile, {
+    required bool launchUpdater,
+    Directory? targetAppDirOverride,
+    Directory? backupDirOverride,
+    Directory? stagingDirOverride,
+    String? dbPathOverride,
+    Directory? productImagesDirOverride,
+  }) async {
+    late final Archive archive;
+    try {
+      final rawBytes = await zipFile.readAsBytes();
+      archive = ZipDecoder().decodeBytes(rawBytes);
+    } catch (e) {
+      return {
+        'success': false,
+        'error': 'Failed to read update ZIP archive: $e',
+      };
+    }
+
+    final sanitizedEntries = <({String relPath, ArchiveFile file})>[];
+    final nonEmptyRoots = <String>{};
+    try {
+      for (final entry in archive) {
+        if (!entry.isFile) continue;
+        final clean = _sanitizeArchiveRelativePath(entry.name);
+        if (clean.isEmpty) continue;
+        final firstSeg = clean.split('/').first;
+        nonEmptyRoots.add(firstSeg);
+        sanitizedEntries.add((relPath: clean, file: entry));
+      }
+    } on FormatException catch (e) {
+      return {
+        'success': false,
+        'error': e.message,
+      };
+    }
+
+    if (sanitizedEntries.isEmpty) {
+      return {
+        'success': false,
+        'error': 'Selected update archive is empty.',
+      };
+    }
+
+    // Strip optional single top-level wrapper directory (e.g. SmartPOS_v1.3.2/)
+    String? commonRootPrefix;
+    if (nonEmptyRoots.length == 1) {
+      final onlyRoot = nonEmptyRoots.first.toLowerCase();
+      if (onlyRoot != 'data' &&
+          onlyRoot != 'engine' &&
+          !onlyRoot.endsWith('.exe') &&
+          sanitizedEntries.every((e) => e.relPath.contains('/'))) {
+        commonRootPrefix = '${nonEmptyRoots.first}/';
+      }
+    }
+
+    final normalizedEntries = <({String relPath, ArchiveFile file})>[];
+    String targetVersion = 'package';
+    bool hasMainExe = false;
+    bool hasFlutterAssets = false;
+
+    for (final item in sanitizedEntries) {
+      var rel = item.relPath;
+      if (commonRootPrefix != null && rel.startsWith(commonRootPrefix)) {
+        rel = rel.substring(commonRootPrefix.length);
+      }
+      if (rel.isEmpty) continue;
+      final lowerRel = rel.toLowerCase();
+      if (lowerRel == 'smartpos_update.json') {
+        try {
+          final meta = jsonDecode(utf8.decode(item.file.content as List<int>));
+          if (meta is Map && meta['version'] != null) {
+            targetVersion = meta['version'].toString().trim();
+          }
+        } catch (_) {}
+      }
+      if (lowerRel == 'smartpos.exe' || lowerRel == 'desktop_starter.exe') {
+        rel = 'SmartPOS.exe';
+        hasMainExe = true;
+      }
+      if (lowerRel.startsWith('data/flutter_assets/')) {
+        hasFlutterAssets = true;
+      }
+      normalizedEntries.add((relPath: rel, file: item.file));
+    }
+
+    if (!hasMainExe || !hasFlutterAssets) {
+      return {
+        'success': false,
+        'error':
+            'Invalid update package: ZIP must contain SmartPOS.exe and data/flutter_assets/. No changes were made.',
+      };
+    }
+
+    // MANDATORY SAFETY STEP: Back up BOTH Database+Media AND current App Files BEFORE staging/swapping
+    final safeVerNote =
+        targetVersion.replaceAll(RegExp(r'[^0-9A-Za-z._-]'), '_');
+    final fullDbAndMediaBackup = await createFullBackupWithImages(
+      customNote: 'pre_update_v$safeVerNote',
+      targetDir: backupDirOverride,
+      dbPathOverride: dbPathOverride,
+      productImagesDirOverride: productImagesDirOverride,
+    );
+    if (!fullDbAndMediaBackup.existsSync() ||
+        fullDbAndMediaBackup.lengthSync() <= 0) {
+      return {
+        'success': false,
+        'error':
+            'Pre-update database/media backup failed; update aborted safely.',
+      };
+    }
+
+    final resolvedAppDir =
+        targetAppDirOverride ?? File(Platform.resolvedExecutable).parent;
+    final appBackupZip = await createAppDirectoryBackupZip(
+      appDirOverride: resolvedAppDir,
+      targetDir: backupDirOverride,
+      customNote: 'v$safeVerNote',
+    );
+
+    final now = DateTime.now();
+    final stamp =
+        '${now.year}${now.month.toString().padLeft(2, '0')}${now.day.toString().padLeft(2, '0')}_'
+        '${now.hour.toString().padLeft(2, '0')}${now.minute.toString().padLeft(2, '0')}${now.second.toString().padLeft(2, '0')}';
+    final stagingRoot = stagingDirOverride ??
+        Directory(path.join(_getBaseDir(), 'SmartPOS', 'updates'));
+    final stagedPatchDir =
+        Directory(path.join(stagingRoot.path, 'patch_$stamp'));
+    await stagedPatchDir.create(recursive: true);
+
+    int extractedCount = 0;
+    for (final item in normalizedEntries) {
+      if (_shouldSkipUpdatePayloadEntry(item.relPath)) continue;
+      final outPath = path.join(stagedPatchDir.path, item.relPath);
+      final outFile = File(outPath);
+      await outFile.parent.create(recursive: true);
+      await outFile.writeAsBytes(item.file.content as List<int>, flush: true);
+      extractedCount++;
+    }
+
+    // Write detached zero-installer atomic swap + rollback PowerShell script
+    final rollbackDir =
+        Directory(path.join(stagingRoot.path, 'rollback_$stamp'));
+    final scriptFile =
+        File(path.join(stagingRoot.path, 'apply_update_$stamp.ps1'));
+    String psEscape(String v) => v.replaceAll("'", "''");
+    final scriptContent = '''
+\$ErrorActionPreference = "Stop"
+\$TargetPid = $pid
+\$AppDir = '${psEscape(resolvedAppDir.path)}'
+\$StagedDir = '${psEscape(stagedPatchDir.path)}'
+\$RollbackDir = '${psEscape(rollbackDir.path)}'
+
+# 1. Wait cleanly for running SmartPOS.exe PID to close (up to 30 seconds)
+for (\$i = 0; \$i -lt 60; \$i++) {
+  if (-not (Get-Process -Id \$TargetPid -ErrorAction SilentlyContinue)) { break }
+  Start-Sleep -Milliseconds 500
+}
+
+# 2. Snapshot replaceable runtime binaries for instant automatic rollback
+New-Item -ItemType Directory -Path \$RollbackDir -Force | Out-Null
+Get-ChildItem -Path \$AppDir -File -ErrorAction SilentlyContinue | Where-Object {
+  \$_.Extension -in @('.exe', '.dll', '.bat', '.json')
+} | ForEach-Object {
+  Copy-Item \$_.FullName (Join-Path \$RollbackDir \$_.Name) -Force
+}
+if (Test-Path (Join-Path \$AppDir 'data')) {
+  Copy-Item (Join-Path \$AppDir 'data') (Join-Path \$RollbackDir 'data') -Recurse -Force
+}
+
+# 3. Copy staged update files without ever touching user database/backups/logs
+try {
+  Get-ChildItem -Path \$StagedDir -Recurse -File | ForEach-Object {
+    \$rel = \$_.FullName.Substring(\$StagedDir.Length).TrimStart('\\', '/')
+    \$dest = Join-Path \$AppDir \$rel
+    \$destParent = Split-Path -Path \$dest -Parent
+    if (-not (Test-Path \$destParent)) {
+      New-Item -ItemType Directory -Path \$destParent -Force | Out-Null
+    }
+    Copy-Item -Path \$_.FullName -Destination \$dest -Force
+  }
+} catch {
+  # Automatic rollback on any copy failure
+  Get-ChildItem -Path \$RollbackDir -Recurse -File | ForEach-Object {
+    \$rel = \$_.FullName.Substring(\$RollbackDir.Length).TrimStart('\\', '/')
+    \$dest = Join-Path \$AppDir \$rel
+    \$destParent = Split-Path -Path \$dest -Parent
+    if (-not (Test-Path \$destParent)) {
+      New-Item -ItemType Directory -Path \$destParent -Force | Out-Null
+    }
+    Copy-Item -Path \$_.FullName -Destination \$dest -Force
+  }
+  exit 1
+}
+
+# 4. Launch updated SmartPOS.exe (onOpen automatically runs DB migrations)
+\$ExeToLaunch = Join-Path \$AppDir 'SmartPOS.exe'
+if (Test-Path \$ExeToLaunch) {
+  Start-Process -FilePath \$ExeToLaunch -WorkingDirectory \$AppDir
+}
+''';
+    await scriptFile.writeAsString(scriptContent, flush: true);
+
+    if (launchUpdater && Platform.isWindows) {
+      final openDb = DatabaseService.instanceOrNull;
+      if (openDb != null && openDb.db.isOpen) {
+        await openDb.checkpointWal();
+        if (openDb.dbFilePath != null) {
+          await DatabaseService.closeOpenInstanceIfPathMatches(
+              openDb.dbFilePath!);
+        }
+      }
+      if (EmbeddedDatabaseService.isRunning.value) {
+        await EmbeddedDatabaseService.stopServer(
+            port: EmbeddedDatabaseService.activePort);
+      }
+      await Process.start(
+        'powershell.exe',
+        [
+          '-NoProfile',
+          '-ExecutionPolicy',
+          'Bypass',
+          '-WindowStyle',
+          'Hidden',
+          '-File',
+          scriptFile.path,
+        ],
+        mode: ProcessStartMode.detached,
+      );
+      exit(0);
+    }
+
+    return {
+      'success': true,
+      'mode': 'portable_zip',
+      'target_version': targetVersion,
+      'backup_path': fullDbAndMediaBackup.path,
+      'app_backup_path': appBackupZip?.path ?? '',
+      'staged_dir': stagedPatchDir.path,
+      'script_path': scriptFile.path,
+      'file_count': extractedCount,
+      'message':
+          'Full backup saved (${fullDbAndMediaBackup.path}) & $extractedCount update files verified for v$targetVersion. Ready to swap without running installer.',
     };
   }
 }

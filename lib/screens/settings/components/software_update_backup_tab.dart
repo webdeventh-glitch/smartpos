@@ -528,9 +528,12 @@ class _SoftwareUpdateBackupTabState extends State<SoftwareUpdateBackupTab>
 
     setState(() => _isApplyingUpdate = true);
     try {
+      final lower = pathVal.toLowerCase();
       final res = await BackupUpdateService.instance.applyOfflineUpdatePackage(
         pathVal,
-        launchExe: pathVal.toLowerCase().endsWith('.exe'),
+        launchExe: lower.endsWith('.exe'),
+        launchUpdater: Platform.isWindows &&
+            (lower.endsWith('.zip') || lower.endsWith('.spup')),
       );
       if (mounted) {
         if (res['success'] == true) {
@@ -1179,7 +1182,7 @@ class _SoftwareUpdateBackupTabState extends State<SoftwareUpdateBackupTab>
                       const SizedBox(height: 14),
                       Text(
                         PosLocalization.tr(
-                            'Offline / Air-Gapped Update (.exe / .pkg / .zip)',
+                            'Zero-Installer / Offline Update (.zip / .spup / .exe)',
                             settings: widget.settings),
                         style: const TextStyle(
                             fontSize: 13, fontWeight: FontWeight.bold),
@@ -1187,7 +1190,7 @@ class _SoftwareUpdateBackupTabState extends State<SoftwareUpdateBackupTab>
                       const SizedBox(height: 6),
                       Text(
                         PosLocalization.tr(
-                            'For high-security air-gapped terminals without internet connection.',
+                            'Pick a SmartPOS_Update_v*.zip package — database, images & app files are backed up first, then updated in-place and restarted without running setup.',
                             settings: widget.settings),
                         style: TextStyle(
                             fontSize: 11,
@@ -1205,7 +1208,7 @@ class _SoftwareUpdateBackupTabState extends State<SoftwareUpdateBackupTab>
                               decoration: InputDecoration(
                                 isDense: true,
                                 labelText: PosLocalization.tr(
-                                    'Installer or Package File Path',
+                                    'Update Package (.zip / .spup / .exe) Path',
                                     settings: widget.settings),
                                 prefixIcon: const Icon(Icons.folder_zip_rounded,
                                     size: 18),
@@ -1219,9 +1222,9 @@ class _SoftwareUpdateBackupTabState extends State<SoftwareUpdateBackupTab>
                                     final picked =
                                         await NativeFileHelper.pickCustomFile(
                                       title:
-                                          'Select Offline Update Installer / Package (.exe / .pkg / .zip)',
+                                          'Select Offline Update Package (.zip / .spup / .exe)',
                                       filter:
-                                          'Windows Installer (*.exe)|*.exe|Update Packages (*.pkg;*.zip)|*.pkg;*.zip|All Files (*.*)|*.*',
+                                          'SmartPOS Update Package (*.zip;*.spup)|*.zip;*.spup|Windows Installer (*.exe)|*.exe|Update Packages (*.pkg)|*.pkg|All Files (*.*)|*.*',
                                     );
                                     if (picked != null && mounted) {
                                       setState(

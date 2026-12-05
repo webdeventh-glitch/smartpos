@@ -88,7 +88,8 @@ class _UnitsScreenState extends State<UnitsScreen> {
     bool allowDecimal = toEdit?.allowDecimal ?? false;
     bool isMultipleOfOther = toEdit?.baseUnitId != null;
     int? selectedBaseUnit = toEdit?.baseUnitId;
-    final String selectedCategory = toEdit?.category ?? 'count';
+    String selectedCategory = toEdit?.category ?? 'count';
+    bool categoryManuallyChosen = toEdit != null;
     String selectedRole = toEdit?.unitRole ?? UnitRole.base;
     String? generalError;
     String? nameError;
@@ -196,6 +197,11 @@ class _UnitsScreenState extends State<UnitsScreen> {
                       onChanged: (_) => setDlgState(() {
                         nameError = null;
                         generalError = null;
+                        if (!categoryManuallyChosen) {
+                          selectedCategory = UnitCatalogPresets.resolveCategory(
+                            '${nameCtrl.text.trim()} ${shortCtrl.text.trim()}',
+                          );
+                        }
                       }),
                       style: TextStyle(
                           fontSize: 13,
@@ -262,6 +268,27 @@ class _UnitsScreenState extends State<UnitsScreen> {
                           ),
                         ),
                       ],
+                    ),
+                    const SizedBox(height: 14),
+                    _fieldLabel('Unit Category / Family:*', isDark),
+                    const SizedBox(height: 6),
+                    SmartMenuDropdown<String>(
+                      value: UnitCatalogPresets.allCategories
+                              .contains(selectedCategory)
+                          ? selectedCategory
+                          : 'count',
+                      items: UnitCatalogPresets.allCategories,
+                      textStyle: TextStyle(
+                          fontSize: 13,
+                          color:
+                              isDark ? Colors.white : const Color(0xFF0F172A)),
+                      decoration: _inputDeco('Unit Category', isDark),
+                      labelBuilder: (cat) =>
+                          UnitCatalogPresets.categoryLabel(cat),
+                      onChanged: (val) => setDlgState(() {
+                        selectedCategory = val;
+                        categoryManuallyChosen = true;
+                      }),
                     ),
                     const SizedBox(height: 14),
                     _fieldLabel('Unit Role:*', isDark),
@@ -548,6 +575,12 @@ class _UnitsScreenState extends State<UnitsScreen> {
                                   unitRole: selectedRole,
                                 ));
                               } else {
+                                final baseCategory = effectiveBase != null
+                                    ? baseCandidates
+                                        .firstWhere(
+                                            (b) => b.id == effectiveBase)
+                                        .category
+                                    : selectedCategory;
                                 await db.updateUnit(Unit(
                                   id: toEdit.id,
                                   actualName: name,
@@ -555,7 +588,7 @@ class _UnitsScreenState extends State<UnitsScreen> {
                                   allowDecimal: allowDecimal,
                                   baseUnitId: effectiveBase,
                                   baseUnitMultiplier: mult,
-                                  category: selectedCategory,
+                                  category: baseCategory,
                                   unitRole: selectedRole,
                                 ));
                               }

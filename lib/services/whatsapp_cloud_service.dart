@@ -3,6 +3,7 @@ import 'package:http/http.dart' as http;
 import '../models/models.dart';
 import 'app_logger.dart';
 import 'database_service.dart';
+import 'localization_service.dart';
 import 'messaging_service.dart';
 
 /// Meta WhatsApp Cloud API direct dispatcher service.
@@ -153,7 +154,8 @@ class WhatsAppCloudService {
     buffer.writeln('━━━━━━━━━━━━━━━━━━━━━━━━━━');
 
     if (settings.receiptReturnPolicy.isNotEmpty) {
-      buffer.writeln(settings.receiptReturnPolicy);
+      buffer.writeln(
+          PosLocalization.tr(settings.receiptReturnPolicy, settings: settings));
     }
 
     buffer.writeln('\n_Thank you for your business! 🙏_');

@@ -3263,6 +3263,30 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
           });
         }
       }
+    } catch (e, st) {
+      AppLogger.error(
+        'PosTerminalScreen',
+        'Failed processing checkout',
+        e,
+        st,
+      );
+      if (mounted) {
+        AppToast.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              PosLocalization.trParams(
+                'Failed to complete sale: {error}',
+                {'error': '$e'},
+                settings: widget.settings,
+              ),
+              maxLines: 4,
+              overflow: TextOverflow.ellipsis,
+            ),
+            backgroundColor: const Color(0xFFEF4444),
+            duration: const Duration(seconds: 5),
+          ),
+        );
+      }
     } finally {
       _isSubmittingCheckout = false;
     }
@@ -3379,6 +3403,7 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
     final borderColor =
         isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0);
     String? errorMsg;
+    var submitted = false;
 
     final confirmed = await showDialog<double>(
       context: context,
@@ -3388,6 +3413,7 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
           final changeDue = (parsed - total) > 0 ? (parsed - total) : 0.0;
 
           void submitConfirm() {
+            if (submitted || !ctx.mounted) return;
             final tendered = double.tryParse(tenderedCtrl.text.trim());
             if (tendered == null || tendered < total - 0.005) {
               setDlgState(() {
@@ -3396,6 +3422,7 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
               });
               return;
             }
+            submitted = true;
             Navigator.pop(ctx, tendered);
           }
 

@@ -622,17 +622,21 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
                                           height: 42,
                                           padding: const EdgeInsets.symmetric(
                                               horizontal: 10),
-                                          alignment: Alignment.centerLeft,
+                                          alignment:
+                                              AlignmentDirectional.centerStart,
                                           decoration: BoxDecoration(
                                             border:
                                                 Border.all(color: borderCol),
                                             borderRadius:
-                                                const BorderRadius.horizontal(
-                                                    left: Radius.circular(6)),
+                                                const BorderRadiusDirectional
+                                                    .horizontal(
+                                                    start: Radius.circular(6)),
                                           ),
                                           child: Text(
                                             _documentPath.isEmpty
-                                                ? 'No file selected'
+                                                ? PosLocalization.tr(
+                                                    'No file selected',
+                                                    settings: widget.settings)
                                                 : p_path
                                                     .basename(_documentPath),
                                             style: TextStyle(
@@ -652,14 +656,18 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
                                           minimumSize: const Size(100, 42),
                                           shape: const RoundedRectangleBorder(
                                             borderRadius:
-                                                BorderRadius.horizontal(
-                                                    right: Radius.circular(6)),
+                                                BorderRadiusDirectional
+                                                    .horizontal(
+                                                        end:
+                                                            Radius.circular(6)),
                                           ),
                                         ),
                                         icon: const Icon(Icons.folder_open,
                                             size: 16),
-                                        label: Text(
-                                            _pickingDoc ? '...' : 'Browse..'),
+                                        label: Text(_pickingDoc
+                                            ? '...'
+                                            : PosLocalization.tr('Browse..',
+                                                settings: widget.settings)),
                                       ),
                                       if (_documentPath.isNotEmpty)
                                         IconButton(

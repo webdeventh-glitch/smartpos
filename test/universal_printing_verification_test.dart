@@ -127,12 +127,12 @@ void main() {
         validDays: '15',
       );
 
-      expect(html, contains('COMMERCIAL QUOTATION'));
+      expect(html, contains('PRICE QUOTATION'));
       expect(html, contains('REF: INV-2026-0099'));
       expect(html, contains('Chaudhry Traders &amp; Co'));
       expect(html, contains('VALIDITY: 15 Days'));
-      expect(html, contains('TERMS & CONDITIONS OF QUOTATION:'));
-      expect(html, contains('Authorized Signatory'));
+      expect(html, contains('Thank you for your business!'));
+      expect(html, contains('Authorized Signature'));
     });
 
     test(
@@ -144,7 +144,7 @@ void main() {
         categoryFilter: 'All Categories',
       );
 
-      expect(html, contains('Official Product Rate Card & Price Catalog'));
+      expect(html, contains('Official Product Rate Card &amp; Price Catalog'));
       expect(html, contains('Basmati Rice 5kg Super Premium'));
       expect(html, contains('RICE-005'));
       expect(html, contains('Grains &amp; Pulses'));
@@ -162,7 +162,7 @@ void main() {
       expect(
           html,
           contains(
-              'CREDIT DEFAULTERS & OUTSTANDING RECEIVABLES RECOVERY SHEET'));
+              'CREDIT DEFAULTERS &amp; OUTSTANDING RECEIVABLES RECOVERY SHEET'));
       expect(html, contains('Chaudhry Traders &amp; Co'));
       expect(html, contains('0321-9876543'));
       expect(html, contains('Grain Market Shop 45, Gujranwala'));

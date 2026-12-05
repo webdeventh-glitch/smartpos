@@ -19,7 +19,7 @@ class DatabaseService {
   final String? dbFilePath;
   DatabaseService(this.db, {this.dbFilePath});
 
-  static const int currentSchemaVersion = 35;
+  static const int currentSchemaVersion = 36;
   static DatabaseService? _instance;
   static DatabaseService? get instanceOrNull => _instance;
   static DatabaseService get instance =>
@@ -177,6 +177,7 @@ class DatabaseService {
             await DatabaseSchema.ensureMigrationTable(db);
           }
           await DatabaseSchema.ensureBusinessSettingsColumns(db);
+          await DatabaseSchema.ensureCoreLedgerColumns(db);
           await DatabaseSchema.migrateLegacyPlaintextPasswords(db);
           await DatabaseEncryptionService.migratePlaintextSecrets(db,
               dbPath: dbPath);

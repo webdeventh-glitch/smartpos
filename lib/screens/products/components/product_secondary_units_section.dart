@@ -33,31 +33,14 @@ class ProductSecondaryUnitsSection extends StatelessWidget {
     return trimmed.isNotEmpty ? trimmed : 'Pc';
   }
 
-  List<UnitPreset> _availableSecondaryCatalog() {
-    final map = <String, UnitPreset>{};
-    for (final p in UnitCatalogPresets.secondaryUnits) {
-      map[p.actualName.toLowerCase()] = p;
-    }
-    for (final u in dbUnits) {
-      if (u.unitRole == UnitRole.secondary ||
-          UnitCatalogPresets.isSecondaryPresetName(u.actualName)) {
-        final key = u.actualName.trim().toLowerCase();
-        map.putIfAbsent(
-          key,
-          () => UnitPreset(
-            actualName: u.actualName.trim(),
-            shortName: u.shortName.trim().isNotEmpty
-                ? u.shortName.trim()
-                : u.actualName.trim(),
-            category: u.category,
-            allowDecimal: u.allowDecimal,
-            unitRole: UnitRole.secondary,
-          ),
-        );
-      }
-    }
-    return map.values.toList();
-  }
+  String get _baseCategory =>
+      UnitCatalogPresets.resolveCategory(baseUnitLabel, dbUnits: dbUnits);
+
+  List<UnitPreset> _availableSecondaryCatalog() =>
+      UnitCatalogPresets.compatibleSecondaryOptionsFor(
+        baseUnitLabel,
+        dbUnits: dbUnits,
+      );
 
   static bool wouldCreateCycle(
     List<ProductSecondaryUnit> secondaryUnits,
@@ -93,11 +76,13 @@ class ProductSecondaryUnitsSection extends StatelessWidget {
     int? editIndex,
   }) async {
     final catalog = _availableSecondaryCatalog();
+    final baseCategory = _baseCategory;
     await showDialog<void>(
       context: context,
       builder: (_) => _AddOrEditSecondaryUnitDialog(
         baseUnitLabel: baseUnitLabel,
         baseShort: _baseShort,
+        baseCategory: baseCategory,
         catalog: catalog,
         dbUnits: dbUnits,
         secondaryUnits: secondaryUnits,
@@ -301,6 +286,7 @@ class ProductSecondaryUnitsSection extends StatelessWidget {
 class _AddOrEditSecondaryUnitDialog extends StatefulWidget {
   final String baseUnitLabel;
   final String baseShort;
+  final String baseCategory;
   final List<UnitPreset> catalog;
   final List<Unit> dbUnits;
   final List<ProductSecondaryUnit> secondaryUnits;
@@ -311,6 +297,7 @@ class _AddOrEditSecondaryUnitDialog extends StatefulWidget {
   const _AddOrEditSecondaryUnitDialog({
     required this.baseUnitLabel,
     required this.baseShort,
+    required this.baseCategory,
     required this.catalog,
     required this.dbUnits,
     required this.secondaryUnits,
@@ -335,6 +322,30 @@ class _AddOrEditSecondaryUnitDialogState
   late bool _allowDecimal;
   bool _saveToGlobalCatalog = true;
   String? _errorMsg;
+  String? _lastAutoQty;
+
+  void _applyPresetDefaults(UnitPreset? preset, {bool forceAllowDec = true}) {
+    if (preset == null) return;
+    final suggested = UnitCatalogPresets.suggestedMultiplier(
+      preset.actualName,
+      widget.baseUnitLabel,
+      dbUnits: widget.dbUnits,
+    );
+    final current = _qtyCtrl.text.trim();
+    if (suggested != null &&
+        suggested > 0 &&
+        (current.isEmpty || current == _lastAutoQty)) {
+      final formatted = ProductSecondaryUnit.formatQty(suggested);
+      _qtyCtrl.text = formatted;
+      _lastAutoQty = formatted;
+    } else if (suggested == null && current == _lastAutoQty) {
+      _qtyCtrl.clear();
+      _lastAutoQty = null;
+    }
+    if (forceAllowDec) {
+      _allowDecimal = preset.allowDecimal;
+    }
+  }
 
   @override
   void initState() {
@@ -384,7 +395,15 @@ class _AddOrEditSecondaryUnitDialogState
     _selectedParent = (existing?.parentUnitName?.trim().isNotEmpty ?? false)
         ? existing!.parentUnitName!.trim()
         : null;
-    _allowDecimal = existing?.allowDecimal ?? false;
+    _allowDecimal =
+        existing?.allowDecimal ?? (firstUnusedPreset?.allowDecimal ?? false);
+    if (existing == null && !_isCreatingCustom) {
+      final match = catalog.cast<UnitPreset?>().firstWhere(
+            (p) => p!.actualName == _selectedPresetKey,
+            orElse: () => null,
+          );
+      _applyPresetDefaults(match);
+    }
   }
 
   @override
@@ -536,13 +555,35 @@ class _AddOrEditSecondaryUnitDialogState
                     ),
                     const SizedBox(width: 8),
                     Flexible(
-                      child: Text(
-                        PosLocalization.trParams(
-                            'Product Base Unit: {unit}', {'unit': baseDisplay}),
-                        style: const TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.bold,
-                        ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            PosLocalization.trParams(
+                                'Product Base Unit: {unit}',
+                                {'unit': baseDisplay}),
+                            style: const TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            PosLocalization.trParams(
+                                'Smart Filter: {cat} — only related units shown',
+                                {
+                                  'cat': PosLocalization.tr(
+                                      UnitCatalogPresets.categoryLabel(
+                                          widget.baseCategory))
+                                }),
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: isDark
+                                  ? const Color(0xFF94A3B8)
+                                  : const Color(0xFF475569),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ],
@@ -556,13 +597,26 @@ class _AddOrEditSecondaryUnitDialogState
                   ChoiceChip(
                     selected: !_isCreatingCustom,
                     label: Text(PosLocalization.tr('Select Secondary Unit')),
-                    onSelected: (_) =>
-                        setState(() => _isCreatingCustom = false),
+                    onSelected: (_) => setState(() {
+                      _isCreatingCustom = false;
+                      final match = catalog.cast<UnitPreset?>().firstWhere(
+                            (p) => p!.actualName == _selectedPresetKey,
+                            orElse: () => null,
+                          );
+                      _applyPresetDefaults(match,
+                          forceAllowDec: widget.editIndex == null);
+                    }),
                   ),
                   ChoiceChip(
                     selected: _isCreatingCustom,
                     label: Text(PosLocalization.tr('+ Create New Unit')),
-                    onSelected: (_) => setState(() => _isCreatingCustom = true),
+                    onSelected: (_) => setState(() {
+                      _isCreatingCustom = true;
+                      if (_qtyCtrl.text.trim() == _lastAutoQty) {
+                        _qtyCtrl.clear();
+                        _lastAutoQty = null;
+                      }
+                    }),
                   ),
                 ],
               ),
@@ -576,9 +630,11 @@ class _AddOrEditSecondaryUnitDialogState
                           (p) => p!.actualName == name,
                           orElse: () => null,
                         );
-                    return match != null
-                        ? '${match.actualName} (${match.shortName})'
-                        : name;
+                    if (match == null) return name;
+                    final roleTag = match.unitRole == UnitRole.base
+                        ? ' • ${PosLocalization.tr('Unit')}'
+                        : '';
+                    return '${match.actualName} (${match.shortName})$roleTag';
                   },
                   decoration: InputDecoration(
                     labelText: PosLocalization.tr('Secondary Unit *'),
@@ -588,6 +644,13 @@ class _AddOrEditSecondaryUnitDialogState
                   onChanged: (val) => setState(() {
                     _selectedPresetKey = val;
                     _errorMsg = null;
+                    final match = catalog.cast<UnitPreset?>().firstWhere(
+                          (p) => p!.actualName == val,
+                          orElse: () => null,
+                        );
+                    if (widget.editIndex == null) {
+                      _applyPresetDefaults(match);
+                    }
                   }),
                 ),
               ] else ...[
@@ -804,7 +867,7 @@ class _AddOrEditSecondaryUnitDialogState
                     shortName: shortName,
                     allowDecimal: _allowDecimal,
                     unitRole: UnitRole.secondary,
-                    category: 'count',
+                    category: widget.baseCategory,
                   ),
                 );
                 widget.onCustomUnitCreated?.call();

@@ -456,6 +456,14 @@ class DatabaseSchema {
         'business_settings_ui_font_scale',
       );
     }
+    if (fromVersion < 36 && toVersion >= 36) {
+      await ensureCoreLedgerColumns(db);
+      await _recordMigration(
+        db,
+        36,
+        'ensure_all_core_ledger_columns',
+      );
+    }
   }
 
   static const Map<String, String> _businessSettingsColumnDefinitions = {
@@ -599,6 +607,73 @@ class DatabaseSchema {
         await db.execute(
           'ALTER TABLE business_settings ADD COLUMN ${entry.key} ${entry.value}',
         );
+      }
+    }
+  }
+
+  static const Map<String, Map<String, String>> _coreLedgerColumnDefinitions = {
+    'sales': {
+      'discount_amount': 'REAL DEFAULT 0.0',
+      'tax_rate': 'REAL DEFAULT 0.0',
+      'order_status': "TEXT DEFAULT ''",
+      'cash_register_id': 'INTEGER',
+      'location_id': 'INTEGER DEFAULT 1',
+      'user_name': 'TEXT',
+      'converted_from_quotation_id': 'INTEGER',
+      'converted_to_sale_id': 'INTEGER',
+      'converted_from_order_id': 'INTEGER',
+      'commission_agent_id': 'INTEGER',
+      'commission_agent_name': "TEXT DEFAULT ''",
+      'commission_percent': 'REAL DEFAULT 0.0',
+      'commission_amount': 'REAL DEFAULT 0.0',
+      'representative_name': "TEXT DEFAULT ''",
+      'tax_group_id': 'INTEGER',
+      'tax_breakdown_json': "TEXT DEFAULT ''",
+    },
+    'purchases': {
+      'representative_name': "TEXT DEFAULT ''",
+    },
+    'contact_payments': {
+      'cheque_number': "TEXT DEFAULT ''",
+      'bank_name': "TEXT DEFAULT ''",
+      'cheque_due_date': "TEXT DEFAULT ''",
+      'cheque_status': "TEXT DEFAULT ''",
+      'representative_name': "TEXT DEFAULT ''",
+    },
+    'sale_returns': {
+      'representative_name': "TEXT DEFAULT ''",
+    },
+    'purchase_returns': {
+      'representative_name': "TEXT DEFAULT ''",
+    },
+    'payment_transactions': {
+      'cheque_number': "TEXT DEFAULT ''",
+      'bank_name': "TEXT DEFAULT ''",
+      'cheque_due_date': "TEXT DEFAULT ''",
+      'cheque_status': "TEXT DEFAULT ''",
+      'cheque_cleared_at': "TEXT DEFAULT ''",
+      'document_path': "TEXT DEFAULT ''",
+    },
+  };
+
+  /// Ensures critical columns expected on core transactional tables exist even if
+  /// an existing local database skipped or predates a column addition.
+  static Future<void> ensureCoreLedgerColumns(DatabaseExecutor db) async {
+    for (final tableEntry in _coreLedgerColumnDefinitions.entries) {
+      final table = tableEntry.key;
+      if (!await _tableExists(db, table)) continue;
+      final info = await db.rawQuery('PRAGMA table_info($table)');
+      final existing = info.map((c) => c['name']?.toString()).toSet();
+      for (final colEntry in tableEntry.value.entries) {
+        if (!existing.contains(colEntry.key)) {
+          AppLogger.info(
+            'DatabaseMigration',
+            'Adding missing $table.${colEntry.key} (${colEntry.value})',
+          );
+          await db.execute(
+            'ALTER TABLE $table ADD COLUMN ${colEntry.key} ${colEntry.value}',
+          );
+        }
       }
     }
   }

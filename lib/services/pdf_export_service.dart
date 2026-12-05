@@ -379,8 +379,10 @@ class PdfExportService {
     final logoImg =
         activeLayout.showLogo ? _tryLoadImage(settings.logoPath) : null;
 
-    final theme = _resolveUnicodeTheme();
+    final theme = _resolveUnicodeTheme(settings);
     final doc = pw.Document(theme: theme);
+    String tr(String key) =>
+        _safeText(PosLocalization.tr(key, settings: settings));
     final isRtlDoc = containsRtlScript(settings.businessName) ||
         containsRtlScript(sale.customerName) ||
         (sale.items?.any((it) => containsRtlScript(it.displayName)) ?? false) ||
@@ -390,7 +392,7 @@ class PdfExportService {
     final compHeader =
         FiscalEInvoiceService.getComplianceReceiptHeader(settings);
     final headingText = sale.isQuotation
-        ? 'QUOTATION / ESTIMATE'
+        ? tr('QUOTATION / ESTIMATE')
         : (compHeader != null
             ? _safeText(compHeader)
             : _safeText(
@@ -444,18 +446,20 @@ class PdfExportService {
                                 style: pw.TextStyle(fontSize: baseFont - 1)),
                           if (activeLayout.showPhone &&
                               settings.phone.isNotEmpty)
-                            pw.Text(_safeText('Tel: ${settings.phone}'),
+                            pw.Text(
+                                _safeText('${tr('Tel')}: ${settings.phone}'),
                                 style: pw.TextStyle(fontSize: baseFont - 1)),
                           if (activeLayout.showEmail &&
                               settings.email.isNotEmpty)
-                            pw.Text(_safeText('Email: ${settings.email}'),
+                            pw.Text(
+                                _safeText('${tr('Email')}: ${settings.email}'),
                                 style: pw.TextStyle(fontSize: baseFont - 1)),
                           if (settings.enableTax &&
                               activeLayout.showTaxNumber &&
                               settings.taxNumber.isNotEmpty)
                             pw.Text(
                                 _safeText(
-                                    'NTN / Tax ID: ${settings.taxNumber}'),
+                                    '${tr('NTN / Tax ID')}: ${settings.taxNumber}'),
                                 style: pw.TextStyle(fontSize: baseFont - 1)),
                         ],
                       ),
@@ -485,9 +489,8 @@ class PdfExportService {
           if (activeLayout.headerText.trim().isNotEmpty) ...[
             pw.SizedBox(height: 6),
             pw.Text(
-              _safeText(activeLayout.headerText),
-              style: pw.TextStyle(
-                  fontSize: baseFont - 0.5, fontStyle: pw.FontStyle.italic),
+              _safeText(tr(activeLayout.headerText)),
+              style: pw.TextStyle(fontSize: baseFont - 0.5),
             ),
           ],
           pw.SizedBox(height: 8),
@@ -504,18 +507,19 @@ class PdfExportService {
                   crossAxisAlignment: pw.CrossAxisAlignment.start,
                   children: [
                     pw.Text(
-                      _safeText('Invoice #: ${sale.invoiceNo}'),
+                      _safeText('${tr('Invoice #')}: ${sale.invoiceNo}'),
                       style: pw.TextStyle(
                           fontSize: baseFont, fontWeight: pw.FontWeight.bold),
                     ),
                     pw.Text(
-                      _safeText('Customer: ${sale.customerName}'),
+                      _safeText(
+                          '${tr('Customer')}: ${sale.customerName.trim().toLowerCase() == 'walk-in customer' ? tr('Walk-in Customer') : sale.customerName}'),
                       style: pw.TextStyle(fontSize: baseFont - 0.5),
                     ),
                     if (sale.representativeName.trim().isNotEmpty)
                       pw.Text(
                         _safeText(
-                            'Salesman / Handover: ${sale.representativeName.trim()}'),
+                            '${tr('Salesman / Handover')}: ${sale.representativeName.trim()}'),
                         style: pw.TextStyle(fontSize: baseFont - 0.5),
                       ),
                   ],
@@ -524,12 +528,12 @@ class PdfExportService {
                   crossAxisAlignment: pw.CrossAxisAlignment.end,
                   children: [
                     pw.Text(
-                      _safeText('Date: ${sale.createdAt}'),
+                      _safeText('${tr('Date')}: ${sale.createdAt}'),
                       style: pw.TextStyle(fontSize: baseFont - 0.5),
                     ),
                     pw.Text(
                       _safeText(
-                          'Status: ${sale.saleStatus.toUpperCase()} | ${sale.paymentMethod.toUpperCase()}'),
+                          '${tr('Status')}: ${tr(sale.saleStatus.toUpperCase())} | ${tr(sale.paymentMethod.toUpperCase())}'),
                       style: pw.TextStyle(fontSize: baseFont - 0.5),
                     ),
                   ],
@@ -550,15 +554,15 @@ class PdfExportService {
       final showImg = !isThermalRoll && activeLayout.showImage;
 
       final headers = <String>[
-        if (showImg) 'Img',
-        'Item Description',
-        if (showSku) 'SKU',
-        if (showBatch) 'Batch',
-        if (showExpiry) 'Expiry',
-        'Qty',
-        'Rate',
-        'Disc',
-        'Total',
+        if (showImg) tr('Img'),
+        tr('Item Description'),
+        if (showSku) tr('SKU'),
+        if (showBatch) tr('Batch'),
+        if (showExpiry) tr('Expiry'),
+        tr('Qty'),
+        tr('Rate'),
+        tr('Disc'),
+        tr('Total'),
       ];
 
       final tableRows = <pw.TableRow>[
@@ -696,11 +700,11 @@ class PdfExportService {
         child: pw.Column(
           children: [
             totalLine(
-                activeLayout.subTotalLabel,
+                tr(activeLayout.subTotalLabel),
                 CurrencyFormatter.exact((sale.subtotal).toDouble(),
                     currency: cur)),
             if (sale.discount > 0)
-              totalLine(activeLayout.discountLabel,
+              totalLine(tr(activeLayout.discountLabel),
                   '-${CurrencyFormatter.exact((sale.discount).toDouble(), currency: cur)}'),
             if (settings.enableTax && sale.taxAmount > 0) ...[
               if (sale.taxBreakdownMap.isNotEmpty)
@@ -708,26 +712,26 @@ class PdfExportService {
                   totalLine(entry.key,
                       '+${CurrencyFormatter.exact((entry.value).toDouble(), currency: cur)}')
               else
-                totalLine(activeLayout.taxLabel,
+                totalLine(tr(activeLayout.taxLabel),
                     '+${CurrencyFormatter.exact((sale.taxAmount).toDouble(), currency: cur)}'),
             ],
             if (sale.shipping > 0)
-              totalLine('Shipping / Delivery',
+              totalLine(tr('Shipping / Delivery'),
                   '+${CurrencyFormatter.exact((sale.shipping).toDouble(), currency: cur)}'),
             pw.Divider(),
             totalLine(
-              activeLayout.totalLabel,
+              tr(activeLayout.totalLabel),
               CurrencyFormatter.exact((sale.totalAmount).toDouble(),
                   currency: cur),
               bold: true,
             ),
             totalLine(
-                'Paid',
+                tr('Paid'),
                 CurrencyFormatter.exact((sale.paidAmount).toDouble(),
                     currency: cur)),
             if (sale.dueAmount > 0)
               totalLine(
-                  'Balance Due',
+                  tr('Balance Due'),
                   CurrencyFormatter.exact((sale.dueAmount).toDouble(),
                       currency: cur),
                   bold: true),
@@ -740,9 +744,8 @@ class PdfExportService {
         children: [
           if (words.isNotEmpty)
             pw.Text(
-              _safeText('In Words: $words'),
-              style: pw.TextStyle(
-                  fontSize: baseFont - 1, fontStyle: pw.FontStyle.italic),
+              _safeText('${tr('In Words')}: $words'),
+              style: pw.TextStyle(fontSize: baseFont - 1),
             ),
           if (activeLayout.showCustomerBalance &&
               customerPreviousBalance != null &&
@@ -750,7 +753,7 @@ class PdfExportService {
             pw.SizedBox(height: 4),
             pw.Text(
               _safeText(
-                'Previous Khata Balance: ${CurrencyFormatter.exact((customerPreviousBalance).toDouble(), currency: cur)}',
+                '${tr('Previous Khata Balance')}: ${CurrencyFormatter.exact((customerPreviousBalance).toDouble(), currency: cur)}',
               ),
               style: pw.TextStyle(
                   fontSize: baseFont - 0.5, fontWeight: pw.FontWeight.bold),
@@ -807,7 +810,8 @@ class PdfExportService {
           if (activeLayout.termsText.trim().isNotEmpty) ...[
             pw.SizedBox(height: 10),
             pw.Text(
-              _safeText('Terms & Conditions: ${activeLayout.termsText}'),
+              _safeText(
+                  '${tr('Terms & Conditions')}: ${tr(activeLayout.termsText)}'),
               style: pw.TextStyle(
                   fontSize: baseFont - 1.2, color: PdfColors.grey700),
             ),
@@ -823,7 +827,7 @@ class PdfExportService {
                         width: 140, height: 0.8, color: PdfColors.grey600),
                     pw.SizedBox(height: 3),
                     pw.Text(
-                      _safeText(activeLayout.signatureLabel),
+                      _safeText(tr(activeLayout.signatureLabel)),
                       style: pw.TextStyle(fontSize: baseFont - 1),
                     ),
                   ],
@@ -897,8 +901,10 @@ class PdfExportService {
     required Purchase purchase,
     required BusinessSettings settings,
   }) async {
-    final theme = _resolveUnicodeTheme();
+    final theme = _resolveUnicodeTheme(settings);
     final doc = pw.Document(theme: theme);
+    String tr(String key) =>
+        _safeText(PosLocalization.tr(key, settings: settings));
     final items = purchase.getItems();
     final isRtlDoc = containsRtlScript(settings.businessName) ||
         containsRtlScript(purchase.supplierName) ||
@@ -933,10 +939,12 @@ class PdfExportService {
                         style: const pw.TextStyle(
                             fontSize: 16, fontWeight: pw.FontWeight.bold),
                       ),
-                      pw.Text(_safeText('Branch: ${purchase.locationName}'),
+                      pw.Text(
+                          _safeText(
+                              '${tr('Branch')}: ${purchase.locationName}'),
                           style: const pw.TextStyle(fontSize: 10)),
                       if (settings.phone.isNotEmpty)
-                        pw.Text(_safeText('Tel: ${settings.phone}'),
+                        pw.Text(_safeText('${tr('Tel')}: ${settings.phone}'),
                             style: const pw.TextStyle(fontSize: 9)),
                     ],
                   ),
@@ -947,7 +955,7 @@ class PdfExportService {
                     const pw.EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                 color: PdfColors.indigo900,
                 child: pw.Text(
-                  'PURCHASE VOUCHER / GRN',
+                  tr('PURCHASE VOUCHER / GRN'),
                   style: const pw.TextStyle(
                       color: PdfColors.white,
                       fontWeight: pw.FontWeight.bold,
@@ -969,21 +977,24 @@ class PdfExportService {
                 pw.Column(
                   crossAxisAlignment: pw.CrossAxisAlignment.start,
                   children: [
-                    pw.Text(_safeText('PO / Ref No: ${purchase.refNo}'),
+                    pw.Text(
+                        _safeText('${tr('PO / Ref No')}: ${purchase.refNo}'),
                         style: const pw.TextStyle(
                             fontWeight: pw.FontWeight.bold, fontSize: 10)),
-                    pw.Text(_safeText('Supplier: ${purchase.supplierName}'),
+                    pw.Text(
+                        _safeText(
+                            '${tr('Supplier')}: ${purchase.supplierName}'),
                         style: const pw.TextStyle(fontSize: 10)),
                   ],
                 ),
                 pw.Column(
                   crossAxisAlignment: pw.CrossAxisAlignment.end,
                   children: [
-                    pw.Text(_safeText('Date: ${purchase.createdAt}'),
+                    pw.Text(_safeText('${tr('Date')}: ${purchase.createdAt}'),
                         style: const pw.TextStyle(fontSize: 10)),
                     pw.Text(
                         _safeText(
-                            'Status: ${purchase.status.toUpperCase()} | Pay: ${purchase.paymentStatus.toUpperCase()}'),
+                            '${tr('Status')}: ${tr(purchase.status.toUpperCase())} | ${tr('Pay')}: ${tr(purchase.paymentStatus.toUpperCase())}'),
                         style: const pw.TextStyle(fontSize: 10)),
                   ],
                 ),
@@ -992,7 +1003,12 @@ class PdfExportService {
           ),
           pw.SizedBox(height: 12),
           pw.TableHelper.fromTextArray(
-            headers: const ['Product', 'Qty', 'Unit Cost', 'Subtotal'],
+            headers: [
+              tr('Product'),
+              tr('Qty'),
+              tr('Unit Cost'),
+              tr('Subtotal'),
+            ],
             headerStyle: const pw.TextStyle(
                 color: PdfColors.white,
                 fontWeight: pw.FontWeight.bold,
@@ -1028,7 +1044,7 @@ class PdfExportService {
                   pw.Row(
                     mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
                     children: [
-                      pw.Text('Total Purchase:',
+                      pw.Text('${tr('Total Purchase')}:',
                           style: const pw.TextStyle(
                               fontWeight: pw.FontWeight.bold, fontSize: 10)),
                       pw.Text(
@@ -1043,7 +1059,7 @@ class PdfExportService {
                   pw.Row(
                     mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
                     children: [
-                      pw.Text('Paid Amount:',
+                      pw.Text('${tr('Paid Amount')}:',
                           style: const pw.TextStyle(fontSize: 10)),
                       pw.Text(
                           CurrencyFormatter.exact(
@@ -1057,7 +1073,7 @@ class PdfExportService {
                     pw.Row(
                       mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
                       children: [
-                        pw.Text('Payable Due:',
+                        pw.Text('${tr('Payable Due')}:',
                             style: const pw.TextStyle(
                                 fontWeight: pw.FontWeight.bold, fontSize: 10)),
                         pw.Text(
@@ -1088,8 +1104,10 @@ class PdfExportService {
     required BusinessSettings settings,
     Map<String, String>? summaryMetrics,
   }) async {
-    final theme = _resolveUnicodeTheme();
+    final theme = _resolveUnicodeTheme(settings);
     final doc = pw.Document(theme: theme);
+    String tr(String key) =>
+        _safeText(PosLocalization.tr(key, settings: settings));
     final isRtlDoc = containsRtlScript(settings.businessName) ||
         containsRtlScript(title) ||
         containsRtlScript(subtitle) ||
@@ -1134,7 +1152,8 @@ class PdfExportService {
                 ],
               ),
               pw.Text(
-                'Generated ${DateFormat('yyyy-MM-dd HH:mm').format(DateTime.now())}',
+                _safeText(
+                    '${tr('Generated')} ${DateFormat('yyyy-MM-dd HH:mm').format(DateTime.now())}'),
                 style:
                     const pw.TextStyle(fontSize: 8.5, color: PdfColors.grey600),
               ),

@@ -78,12 +78,16 @@ class PrintDocumentConfig {
 
   String headingFor(PrintableDocType type, BusinessSettings settings) {
     final custom = headingsByType[type.id]?.trim() ?? '';
-    if (custom.isNotEmpty) return custom;
-    if (type == PrintableDocType.sale &&
-        settings.invoiceHeading.trim().isNotEmpty) {
-      return settings.invoiceHeading.trim();
+    final resolved = custom.isNotEmpty
+        ? custom
+        : (type == PrintableDocType.sale &&
+                settings.invoiceHeading.trim().isNotEmpty)
+            ? settings.invoiceHeading.trim()
+            : type.defaultHeading;
+    if (type == PrintableDocType.sale) {
+      return settings.resolveInvoiceHeading(resolved);
     }
-    return type.defaultHeading;
+    return resolved;
   }
 
   String footerFor(PrintableDocType type, BusinessSettings settings) {

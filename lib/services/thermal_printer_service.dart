@@ -8,6 +8,7 @@ import '../models/models.dart';
 import 'app_logger.dart';
 import 'database_service.dart';
 import 'fiscal_einvoice_service.dart';
+import 'localization_service.dart';
 import '../utils/currency_formatter.dart';
 
 // ===================== WIN32 WINSPOOL.DRV FFI BINDINGS =====================
@@ -540,11 +541,12 @@ class ThermalPrinterService {
 
     bytes.addAll(generator.hr(ch: '=', len: chars));
 
+    String tr(String key) => PosLocalization.tr(key, settings: settings);
     final complianceHeader =
         FiscalEInvoiceService.getComplianceReceiptHeader(settings);
     final heading = sale.isQuotation
-        ? 'QUOTATION / ESTIMATE'
-        : (complianceHeader ??
+        ? tr('QUOTATION / ESTIMATE')
+        : tr(complianceHeader ??
             settings.resolveInvoiceHeading(activeLayout.invoiceHeading));
     await _emitLine(
       bytes,
@@ -556,38 +558,63 @@ class ThermalPrinterService {
     bytes.addAll(generator.hr(ch: '-', len: chars));
 
     // Meta rows
-    bytes.addAll(generator.text(_asciiSafe('Invoice : ${sale.invoiceNo}')));
-    bytes.addAll(generator.text(_asciiSafe('Date    : ${sale.createdAt}')));
-    await _emitLine(bytes, generator, 'Customer: ${sale.customerName}',
+    final custDisplay =
+        sale.customerName.trim().toLowerCase() == 'walk-in customer'
+            ? tr('Walk-in Customer')
+            : sale.customerName;
+    final cashierDisplay = sale.cashierName.trim().toLowerCase() == 'cashier'
+        ? tr('Cashier')
+        : sale.cashierName;
+    await _emitLine(bytes, generator, '${tr('Invoice #')}: ${sale.invoiceNo}',
+        is58: is58);
+    await _emitLine(bytes, generator, '${tr('Date')}: ${sale.createdAt}',
+        is58: is58);
+    await _emitLine(bytes, generator, '${tr('Customer')}: $custDisplay',
         is58: is58);
     if (settings.showCashierNameOnReceipt && sale.cashierName.isNotEmpty) {
-      await _emitLine(bytes, generator, 'Cashier : ${sale.cashierName}',
+      await _emitLine(bytes, generator, '${tr('Cashier')}: $cashierDisplay',
           is58: is58);
     }
-    bytes.addAll(
-      generator.text(
-        _asciiSafe(
-            'Payment : ${sale.paymentMethod.toUpperCase()} (${sale.paymentStatus.toUpperCase()})'),
-      ),
+    await _emitLine(
+      bytes,
+      generator,
+      '${tr('Payment')}: ${tr(sale.paymentMethod.toUpperCase())} (${tr(sale.paymentStatus.toUpperCase())})',
+      is58: is58,
     );
     bytes.addAll(generator.hr(ch: '-', len: chars));
 
     // Columns header
-    bytes.addAll(
-      generator.row([
-        PosColumn(text: 'Item', width: 6, styles: const PosStyles(bold: true)),
-        PosColumn(
-          text: 'Qty',
-          width: 2,
-          styles: const PosStyles(align: PosAlign.right, bold: true),
-        ),
-        PosColumn(
-          text: 'Total',
-          width: 4,
-          styles: const PosStyles(align: PosAlign.right, bold: true),
-        ),
-      ]),
-    );
+    final itemHdr = tr('Item');
+    final qtyHdr = tr('Qty');
+    final totalHdr = tr('Total');
+    if (containsUnicodeScript(itemHdr) ||
+        containsUnicodeScript(qtyHdr) ||
+        containsUnicodeScript(totalHdr)) {
+      await _emitLine(
+        bytes,
+        generator,
+        '$itemHdr  |  $qtyHdr  |  $totalHdr',
+        is58: is58,
+        styles: const PosStyles(bold: true),
+      );
+    } else {
+      bytes.addAll(
+        generator.row([
+          PosColumn(
+              text: itemHdr, width: 6, styles: const PosStyles(bold: true)),
+          PosColumn(
+            text: qtyHdr,
+            width: 2,
+            styles: const PosStyles(align: PosAlign.right, bold: true),
+          ),
+          PosColumn(
+            text: totalHdr,
+            width: 4,
+            styles: const PosStyles(align: PosAlign.right, bold: true),
+          ),
+        ]),
+      );
+    }
     bytes.addAll(generator.hr(ch: '-', len: chars));
 
     // Line items
@@ -624,26 +651,27 @@ class ThermalPrinterService {
 
       final detailParts = <String>['@ ${item.unitPrice.toStringAsFixed(2)}'];
       if (activeLayout.showSku && item.sku.isNotEmpty) {
-        detailParts.add('SKU:${item.sku}');
+        detailParts.add('${tr('SKU')}:${item.sku}');
       }
       if (activeLayout.showBatch &&
           item.batchNumber != null &&
           item.batchNumber!.isNotEmpty) {
-        detailParts.add('B:${item.batchNumber}');
+        detailParts.add('${tr('Batch')}:${item.batchNumber}');
       }
       if (activeLayout.showExpiry &&
           item.expiryDate != null &&
           item.expiryDate!.isNotEmpty) {
-        detailParts.add('Exp:${item.expiryDate}');
+        detailParts.add('${tr('Expiry')}:${item.expiryDate}');
       }
       if (item.resolvedDiscountAmount > 0) {
-        detailParts.add('Disc:${item.formatDiscountTag(cur)}');
+        detailParts.add('${tr('Disc')}:${item.formatDiscountTag(cur)}');
       }
-      bytes.addAll(
-        generator.text(
-          _asciiSafe('  ${detailParts.join(' | ')}'),
-          styles: const PosStyles(fontType: PosFontType.fontB),
-        ),
+      await _emitLine(
+        bytes,
+        generator,
+        '  ${detailParts.join(' | ')}',
+        is58: is58,
+        styles: const PosStyles(fontType: PosFontType.fontB),
       );
     }
 
@@ -687,49 +715,49 @@ class ThermalPrinterService {
       );
     }
 
-    await addSummaryLine(activeLayout.subTotalLabel,
+    await addSummaryLine(tr(activeLayout.subTotalLabel),
         CurrencyFormatter.exact((sale.subtotal).toDouble(), currency: cur));
     if (sale.discount > 0) {
-      await addSummaryLine(activeLayout.discountLabel,
+      await addSummaryLine(tr(activeLayout.discountLabel),
           '-${CurrencyFormatter.exact((sale.discount).toDouble(), currency: cur)}');
     }
     if (settings.enableTax && sale.taxAmount > 0) {
       if (settings.showTaxBreakdownOnReceipt &&
           sale.taxBreakdownMap.isNotEmpty) {
         for (final entry in sale.taxBreakdownMap.entries) {
-          await addSummaryLine(entry.key,
+          await addSummaryLine(tr(entry.key),
               '+${CurrencyFormatter.exact((entry.value).toDouble(), currency: cur)}');
         }
       }
-      await addSummaryLine(activeLayout.taxLabel,
+      await addSummaryLine(tr(activeLayout.taxLabel),
           '+${CurrencyFormatter.exact((sale.taxAmount).toDouble(), currency: cur)}');
     }
     if (sale.shipping > 0) {
-      await addSummaryLine('Shipping / Delivery',
+      await addSummaryLine(tr('Shipping / Delivery'),
           '+${CurrencyFormatter.exact((sale.shipping).toDouble(), currency: cur)}');
     }
 
     bytes.addAll(generator.hr(ch: '=', len: chars));
     await addSummaryLine(
-      activeLayout.totalLabel.toUpperCase(),
+      tr(activeLayout.totalLabel).toUpperCase(),
       CurrencyFormatter.exact((sale.totalAmount).toDouble(), currency: cur),
       bold: true,
       large: true,
     );
     bytes.addAll(generator.hr(ch: '-', len: chars));
 
-    await addSummaryLine('Paid',
+    await addSummaryLine(tr('Paid'),
         CurrencyFormatter.exact((sale.paidAmount).toDouble(), currency: cur));
     if (tenderedAmount > 0) {
-      await addSummaryLine('Tendered',
+      await addSummaryLine(tr('Tendered'),
           CurrencyFormatter.exact((tenderedAmount).toDouble(), currency: cur));
     }
     if (changeReturn > 0) {
-      await addSummaryLine('Change Return',
+      await addSummaryLine(tr('Change Return'),
           CurrencyFormatter.exact((changeReturn).toDouble(), currency: cur));
     }
     if (sale.dueAmount > 0) {
-      await addSummaryLine('Balance Due',
+      await addSummaryLine(tr('Balance Due'),
           CurrencyFormatter.exact((sale.dueAmount).toDouble(), currency: cur),
           bold: true);
     }
@@ -737,7 +765,7 @@ class ThermalPrinterService {
         customerPreviousBalance != null &&
         customerPreviousBalance > 0) {
       await addSummaryLine(
-        'Customer Khata Bal',
+        tr('Previous Khata Balance'),
         CurrencyFormatter.exact((customerPreviousBalance).toDouble(),
             currency: cur),
       );
@@ -793,7 +821,7 @@ class ThermalPrinterService {
       await _emitLine(
         bytes,
         generator,
-        activeLayout.termsText,
+        tr(activeLayout.termsText),
         is58: is58,
         styles: const PosStyles(
             align: PosAlign.center, fontType: PosFontType.fontB),
@@ -804,7 +832,7 @@ class ThermalPrinterService {
       await _emitLine(
         bytes,
         generator,
-        activeLayout.footerText,
+        tr(activeLayout.footerText),
         is58: is58,
         styles: const PosStyles(align: PosAlign.center, bold: true),
       );
@@ -838,20 +866,22 @@ class ThermalPrinterService {
     final generator = Generator(paperSize, profile);
     final chars = paperSize == PaperSize.mm58 ? 32 : 48;
 
+    String tr(String key) => PosLocalization.tr(key, settings: settings);
     final List<int> bytes = [];
     bytes.addAll(generator.reset());
-    bytes.addAll(
-      generator.text(
-        'KITCHEN ORDER TICKET',
-        styles: const PosStyles(
-          align: PosAlign.center,
-          bold: true,
-          height: PosTextSize.size2,
-          width: PosTextSize.size1,
-        ),
+    final is58 = paperSize == PaperSize.mm58;
+    await _emitLine(
+      bytes,
+      generator,
+      tr('KITCHEN ORDER TICKET'),
+      is58: is58,
+      styles: const PosStyles(
+        align: PosAlign.center,
+        bold: true,
+        height: PosTextSize.size2,
+        width: PosTextSize.size1,
       ),
     );
-    final is58 = paperSize == PaperSize.mm58;
     await _emitLine(
       bytes,
       generator,
@@ -862,32 +892,45 @@ class ThermalPrinterService {
     bytes.addAll(generator.hr(ch: '=', len: chars));
 
     if (kotNumber != null && kotNumber.isNotEmpty) {
-      bytes.addAll(generator.text(_asciiSafe('KOT #  : $kotNumber'),
-          styles: const PosStyles(bold: true)));
+      await _emitLine(bytes, generator, '${tr('KOT #')}: $kotNumber',
+          is58: is58, styles: const PosStyles(bold: true));
     }
     await _emitLine(
       bytes,
       generator,
-      'Table  : $table (${diningMode.toUpperCase()})',
+      '${tr('Table')}: $table (${tr(diningMode.toUpperCase())})',
       is58: is58,
       styles: const PosStyles(bold: true),
     );
-    await _emitLine(bytes, generator, 'Waiter : $waiter', is58: is58);
-    bytes.addAll(
-      generator.text(
-          _asciiSafe('Time   : ${DateTime.now().toString().substring(0, 16)}')),
+    await _emitLine(bytes, generator, '${tr('Waiter')}: $waiter', is58: is58);
+    await _emitLine(
+      bytes,
+      generator,
+      '${tr('Time')}: ${DateTime.now().toString().substring(0, 16)}',
+      is58: is58,
     );
     bytes.addAll(generator.hr(ch: '-', len: chars));
 
-    bytes.addAll(
-      generator.row([
-        PosColumn(text: 'QTY', width: 3, styles: const PosStyles(bold: true)),
-        PosColumn(
-            text: 'ITEM / INSTRUCTIONS',
-            width: 9,
-            styles: const PosStyles(bold: true)),
-      ]),
-    );
+    final qtyHdr = tr('QTY');
+    final itemHdr = tr('ITEM / INSTRUCTIONS');
+    if (containsUnicodeScript(qtyHdr) || containsUnicodeScript(itemHdr)) {
+      await _emitLine(
+        bytes,
+        generator,
+        '$qtyHdr  |  $itemHdr',
+        is58: is58,
+        styles: const PosStyles(bold: true),
+      );
+    } else {
+      bytes.addAll(
+        generator.row([
+          PosColumn(
+              text: qtyHdr, width: 3, styles: const PosStyles(bold: true)),
+          PosColumn(
+              text: itemHdr, width: 9, styles: const PosStyles(bold: true)),
+        ]),
+      );
+    }
     bytes.addAll(generator.hr(ch: '-', len: chars));
 
     for (final it in items) {
@@ -925,7 +968,7 @@ class ThermalPrinterService {
       await _emitLine(
         bytes,
         generator,
-        'Note: $orderNote',
+        '${tr('Note')}: $orderNote',
         is58: is58,
         styles: const PosStyles(bold: true),
       );

@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -5,6 +6,7 @@ import 'package:desktop_starter/models/models.dart';
 import 'package:desktop_starter/screens/dashboard/dashboard_screen.dart';
 import 'package:desktop_starter/services/database_service.dart';
 import 'package:desktop_starter/services/localization_service.dart';
+import 'package:desktop_starter/services/pdf_export_service.dart';
 import 'package:desktop_starter/services/print_service.dart';
 import 'package:desktop_starter/services/theme_service.dart';
 import 'package:desktop_starter/services/urdu_font_service.dart';
@@ -260,6 +262,169 @@ void main() {
         find.textContaining('Inventory Reorder & Low Stock Alerts'),
         findsOneWidget,
       );
+    });
+
+    test(
+        'PrintService HTML templates translate labels & Cashier/Walk-in in Urdu mode',
+        () {
+      final settings = BusinessSettings(
+        businessName: 'Balochistan Solar Agency',
+        branchName: 'Main Branch HQ',
+        phone: '03457869584',
+        primaryLanguage: 'ur',
+      );
+      PosLocalization.setActiveSettings(settings);
+
+      final sale = Sale(
+        id: 1,
+        invoiceNo: 'INV-1025',
+        customerId: 1,
+        customerName: 'Walk-in Customer',
+        subtotal: 19900,
+        totalAmount: 19900,
+        paidAmount: 19900,
+        paymentMethod: 'cash',
+        paymentStatus: 'paid',
+        saleStatus: 'final',
+        createdAt: '2026-12-05T13:29:58',
+        userName: 'Cashier',
+        items: [
+          SaleItem(
+            saleId: 1,
+            productId: 1,
+            productName: 'Longi Hi-MO 6 575W Mono PERC',
+            sku: 'SOL-575',
+            unitPrice: 19900,
+            quantity: 1,
+            subtotal: 19900,
+          ),
+        ],
+      );
+
+      final a4Html = PrintService.generateA4AgencyInvoiceHtml(
+        sale: sale,
+        settings: settings,
+      );
+      expect(a4Html, contains('ٹیکس انوائس'));
+      expect(a4Html, contains('انوائس نمبر'));
+      expect(a4Html, contains('پارٹی کوڈ'));
+      expect(a4Html, contains('پارٹی نام'));
+      expect(a4Html, contains('کیشیئر / سیلز مین'));
+      expect(a4Html, contains('کیشیئر'));
+      expect(a4Html, contains('ریٹ + ٹیکس'));
+      expect(a4Html, contains('فون نمبر'));
+      expect(a4Html, contains('مجاز دستخط'));
+      expect(a4Html, contains('آپ کی خریداری کا شکریہ'));
+      expect(a4Html, isNot(contains('font-style: italic')));
+      expect(a4Html, isNot(contains('>INVOICE NO<')));
+      expect(a4Html, isNot(contains('>PARTY NAME<')));
+      expect(a4Html, isNot(contains('>Cashier<')));
+      expect(a4Html, isNot(contains('TAX INVOICE')));
+
+      final quoteSale = Sale(
+        id: 2,
+        invoiceNo: 'QT-101',
+        customerId: 1,
+        customerName: 'Walk-in Customer',
+        subtotal: 19900,
+        totalAmount: 19900,
+        paidAmount: 0,
+        paymentMethod: 'cash',
+        paymentStatus: 'due',
+        saleStatus: 'quotation',
+        createdAt: '2026-12-05T13:29:58',
+        userName: 'Cashier',
+        items: sale.items,
+      );
+      final quoteHtml = PrintService.generateQuotationHtml(
+        quotation: quoteSale,
+        settings: settings,
+      );
+      expect(quoteHtml, contains('قیمت نامہ / کوٹیشن'));
+      expect(quoteHtml, contains('ممکنہ گاہک / پارٹی کی تفصیلات'));
+      expect(quoteHtml, contains('مجاز دستخط'));
+
+      final priceListHtml = PrintService.generatePriceListHtml(
+        products: const [],
+        settings: settings,
+      );
+      expect(priceListHtml, contains('ریٹ لسٹ'));
+      expect(priceListHtml, contains('پروڈکٹ کا نام'));
+
+      final reportHtml = PrintService.generateReportHtml(
+        reportData: const {'totalSales': 19900, 'netProfit': 5000},
+        settings: settings,
+      );
+      expect(reportHtml, contains('ایگزیکٹو مالیاتی اسٹیٹمنٹ'));
+      expect(reportHtml, contains('مجموعی منافع'));
+    });
+
+    test('PdfExportService generates valid PDF bytes in Urdu mode', () async {
+      final settings = BusinessSettings(
+        businessName: 'Smart POS Store',
+        primaryLanguage: 'ur',
+      );
+      PosLocalization.setActiveSettings(settings);
+
+      final sale = Sale(
+        id: 2,
+        invoiceNo: 'INV-2026',
+        customerId: 1,
+        customerName: 'Walk-in Customer',
+        subtotal: 500,
+        totalAmount: 500,
+        paidAmount: 500,
+        paymentMethod: 'cash',
+        paymentStatus: 'paid',
+        saleStatus: 'final',
+        createdAt: '2026-12-05T13:30:00',
+        userName: 'Cashier',
+        items: [
+          SaleItem(
+            saleId: 2,
+            productId: 1,
+            productName: 'Solar Cable',
+            sku: 'CBL-1',
+            unitPrice: 500,
+            quantity: 1,
+            subtotal: 500,
+          ),
+        ],
+      );
+
+      final salePdf = await PdfExportService.generateSalePdf(
+        sale: sale,
+        settings: settings,
+      );
+      expect(salePdf, isNotEmpty);
+      expect(String.fromCharCodes(salePdf.take(4)), equals('%PDF'));
+
+      final purchase = Purchase(
+        id: 1,
+        refNo: 'PO-100',
+        supplierName: 'Test Supplier',
+        totalAmount: 1000,
+        paidAmount: 1000,
+        paymentStatus: 'paid',
+        status: 'received',
+        createdAt: '2026-12-05T13:30:00',
+        itemsJson: jsonEncode([
+          const PurchaseItem(
+            productId: 1,
+            productName: 'Solar Cable',
+            sku: 'CBL-1',
+            purchasePrice: 100,
+            quantity: 10,
+          ).toMap(),
+        ]),
+      );
+
+      final purchasePdf = await PdfExportService.generatePurchasePdf(
+        purchase: purchase,
+        settings: settings,
+      );
+      expect(purchasePdf, isNotEmpty);
+      expect(String.fromCharCodes(purchasePdf.take(4)), equals('%PDF'));
     });
   });
 }

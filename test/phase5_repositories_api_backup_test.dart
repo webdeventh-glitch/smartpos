@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'package:archive/archive.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -99,6 +100,89 @@ void main() {
       expect(result['success'], isTrue);
       expect(result['migrated_tables'], contains('payment_transactions'));
       expect(result['migrated_tables'], contains('sync_queue'));
+    });
+
+    test(
+        '2b. Zero-installer .zip update validates archive, backs up DB+files, and stages clean patch',
+        () async {
+      final dbService = await DatabaseService.initialize();
+      final dbPath = dbService.dbFilePath!;
+      final backupService = BackupUpdateService.instance;
+      final tempRoot =
+          Directory.systemTemp.createTempSync('smartpos_zip_update_');
+      addTearDown(() {
+        if (tempRoot.existsSync()) tempRoot.deleteSync(recursive: true);
+      });
+
+      final appDir = Directory(path.join(tempRoot.path, 'app'))..createSync();
+      File(path.join(appDir.path, 'SmartPOS.exe'))
+          .writeAsBytesSync([0x4D, 0x5A, 1, 2]);
+      File(path.join(appDir.path, 'flutter_windows.dll'))
+          .writeAsBytesSync([9, 8, 7]);
+      final appAssetsDir =
+          Directory(path.join(appDir.path, 'data', 'flutter_assets'))
+            ..createSync(recursive: true);
+      File(path.join(appAssetsDir.path, 'AssetManifest.json'))
+          .writeAsStringSync('{}');
+
+      final backupDir = Directory(path.join(tempRoot.path, 'backups'))
+        ..createSync();
+      final stagingDir = Directory(path.join(tempRoot.path, 'staging'))
+        ..createSync();
+
+      // 1. ZIP-slip traversal must be blocked BEFORE creating any backup
+      final evilArchive = Archive()
+        ..addFile(ArchiveFile.bytes('../evil.dll', [1, 2, 3]));
+      final evilZip = File(path.join(tempRoot.path, 'evil_update.zip'))
+        ..writeAsBytesSync(ZipEncoder().encodeBytes(evilArchive));
+      final evilRes = await backupService.applyOfflineUpdatePackage(
+        evilZip.path,
+        targetAppDirOverride: appDir,
+        backupDirOverride: backupDir,
+        stagingDirOverride: stagingDir,
+        dbPathOverride: dbPath,
+      );
+      expect(evilRes['success'], isFalse);
+      expect(backupDir.listSync(), isEmpty);
+
+      // 2. Valid zero-installer update ZIP backs up DB+media & app files, and stages cleanly
+      final validArchive = Archive()
+        ..addFile(ArchiveFile.bytes(
+          'smartpos_update.json',
+          utf8.encode('{"version":"1.3.2"}'),
+        ))
+        ..addFile(ArchiveFile.bytes('SmartPOS.exe', [0x4D, 0x5A, 3, 4]))
+        ..addFile(ArchiveFile.bytes('flutter_windows.dll', [5, 6, 7]))
+        ..addFile(ArchiveFile.bytes(
+          'data/flutter_assets/version.txt',
+          utf8.encode('1.3.2'),
+        ))
+        // Stray DB inside ZIP must never be staged over user DB
+        ..addFile(ArchiveFile.bytes('smart_pos.db', [0, 0, 0]));
+      final validZip =
+          File(path.join(tempRoot.path, 'SmartPOS_Update_v1.3.2.zip'))
+            ..writeAsBytesSync(ZipEncoder().encodeBytes(validArchive));
+
+      final okRes = await backupService.applyOfflineUpdatePackage(
+        validZip.path,
+        launchUpdater: false,
+        targetAppDirOverride: appDir,
+        backupDirOverride: backupDir,
+        stagingDirOverride: stagingDir,
+        dbPathOverride: dbPath,
+      );
+      expect(okRes['success'], isTrue);
+      expect(okRes['mode'], equals('portable_zip'));
+      expect(okRes['target_version'], equals('1.3.2'));
+      expect(File(okRes['backup_path'] as String).existsSync(), isTrue);
+      expect(File(okRes['app_backup_path'] as String).existsSync(), isTrue);
+      expect(File(okRes['script_path'] as String).existsSync(), isTrue);
+
+      final stagedDirPath = okRes['staged_dir'] as String;
+      expect(
+          File(path.join(stagedDirPath, 'SmartPOS.exe')).existsSync(), isTrue);
+      expect(
+          File(path.join(stagedDirPath, 'smart_pos.db')).existsSync(), isFalse);
     });
 
     test('3. Embedded LocalApiService start, health check & query over HTTP',

@@ -1874,9 +1874,10 @@ class _SmartAppBarState extends State<SmartAppBar> {
                                 ),
                               ],
                               child: Container(
-                                height: 38,
-                                padding:
-                                    const EdgeInsets.symmetric(horizontal: 10),
+                                constraints:
+                                    const BoxConstraints(minHeight: 38),
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 10, vertical: 3),
                                 decoration: BoxDecoration(
                                   color: isDark
                                       ? const Color(0xFF1E293B)
@@ -1904,6 +1905,7 @@ class _SmartAppBarState extends State<SmartAppBar> {
                                     ),
                                     const SizedBox(width: 8),
                                     Column(
+                                      mainAxisSize: MainAxisSize.min,
                                       mainAxisAlignment:
                                           MainAxisAlignment.center,
                                       crossAxisAlignment:
@@ -1911,21 +1913,27 @@ class _SmartAppBarState extends State<SmartAppBar> {
                                       children: [
                                         Text(
                                           displayName,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
                                           style: TextStyle(
                                             color: isDark
                                                 ? Colors.white
                                                 : const Color(0xFF0F172A),
                                             fontWeight: FontWeight.bold,
                                             fontSize: 12,
+                                            height: 1.15,
                                           ),
                                         ),
                                         Text(
                                           PosLocalization.tr(roleName,
                                               settings: widget.settings),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
                                           style: const TextStyle(
                                             color: Color(0xFF94A3B8),
                                             fontWeight: FontWeight.w500,
                                             fontSize: 10,
+                                            height: 1.15,
                                           ),
                                         ),
                                       ],

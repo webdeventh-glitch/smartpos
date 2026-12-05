@@ -22,8 +22,9 @@ class ProductSecondaryUnit {
 
   static String formatQty(double v) {
     if (v == v.roundToDouble()) return v.toInt().toString();
+    final decimals = (v > 0 && v < 0.001) ? 6 : 4;
     return v
-        .toStringAsFixed(4)
+        .toStringAsFixed(decimals)
         .replaceFirst(RegExp(r'0+$'), '')
         .replaceFirst(RegExp(r'\.$'), '');
   }

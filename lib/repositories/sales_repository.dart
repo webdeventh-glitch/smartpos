@@ -3,6 +3,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import '../core/money.dart';
 import '../models/models.dart';
 import '../services/auth_service.dart';
+import '../services/database_schema.dart';
 import '../services/database_service.dart';
 import 'base_repository.dart';
 
@@ -301,369 +302,384 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
     if (sale.paidAmount < -0.001 && sale.totalAmount >= 0) {
       throw StateError('Negative payment tender is not allowed.');
     }
-    final createdSale = await db.transaction((txn) async {
-      if (sale.saleStatus == 'final') {
-        await enforceFiscalLock(txn, sale.createdAt);
-      }
-      int? activeRegisterId = sale.cashRegisterId;
-      if (activeRegisterId == null && sale.saleStatus == 'final') {
-        final regRows = await txn.query(
-          'cash_registers',
-          columns: ['id'],
-          where: "status = 'open'",
-          orderBy: 'id DESC',
-          limit: 1,
-        );
-        if (regRows.isNotEmpty) {
-          activeRegisterId = regRows.first['id'] as int?;
-        }
-      }
+    Future<Sale> runCreateTxn() => db.transaction((txn) async {
+          if (sale.saleStatus == 'final') {
+            await enforceFiscalLock(txn, sale.createdAt);
+          }
+          int? activeRegisterId = sale.cashRegisterId;
+          if (activeRegisterId == null && sale.saleStatus == 'final') {
+            final regRows = await txn.query(
+              'cash_registers',
+              columns: ['id'],
+              where: "status = 'open'",
+              orderBy: 'id DESC',
+              limit: 1,
+            );
+            if (regRows.isNotEmpty) {
+              activeRegisterId = regRows.first['id'] as int?;
+            }
+          }
 
-      final shouldEnforceStock =
-          enforceStock ?? !(await _isOversellingAllowed(txn));
-      if (shouldEnforceStock && sale.saleStatus == 'final') {
-        await _enforceAggregatedStock(
-          txn,
-          lines: [
-            for (final item in items)
-              if (item.product.id != null && item.quantity > 0)
-                (
-                  productId: item.product.id!,
-                  variationId: item.variationId,
-                  baseQty: (item.quantity + item.bonusQuantity) *
-                      (item.unitMultiplier > 0 ? item.unitMultiplier : 1.0),
-                ),
-          ],
-          locationId: sale.locationId,
-        );
-      }
-
-      final isTaxInclusiveSale = items.any((i) => i.quantity > 0) &&
-          items.where((i) => i.quantity > 0).every((i) => i.taxInclusive);
-      final computedCartNet = double.parse(
-        (sale.subtotal -
-                sale.discount +
-                (isTaxInclusiveSale ? 0.0 : sale.taxAmount) +
-                sale.shipping)
-            .toStringAsFixed(2),
-      );
-      final resolvedRefund = Money.gt(netExchangeRefund, 0.0)
-          ? Money.round2(netExchangeRefund)
-          : (Money.lt(sale.totalAmount, 0.0)
-              ? Money.round2(sale.totalAmount.abs())
-              : (computedCartNet < -0.005
-                  ? Money.round2(computedCartNet.abs())
-                  : 0.0));
-      final effectiveTotal =
-          resolvedRefund > 0 ? 0.0 : Money.clampNonNegative(sale.totalAmount);
-      final effectivePaid = resolvedRefund > 0
-          ? 0.0
-          : Money.round2(sale.paidAmount.clamp(0.0, effectiveTotal));
-      final effectivePayStatus = resolvedRefund > 0
-          ? 'paid'
-          : (Money.gte(effectivePaid, effectiveTotal)
-              ? 'paid'
-              : (Money.gt(effectivePaid, 0.0) ? 'partial' : 'due'));
-      final normalizedSplits = resolvedRefund > 0
-          ? const <Map<String, dynamic>>[]
-          : _normalizeSplitTenders(splitTenders, effectivePaid);
-      final safePointsEarned =
-          (pointsEarned < 0 || resolvedRefund > 0) ? 0 : pointsEarned;
-      final safePointsRedeemed = pointsRedeemed < 0 ? 0 : pointsRedeemed;
-
-      // 1. Insert Sale record (guarantee unique invoice_no inside transaction)
-      final uniqueInvoiceNo = await _ensureUniqueInvoiceNo(txn, sale.invoiceNo);
-      final saleMap = sale.toMap();
-      saleMap['invoice_no'] = uniqueInvoiceNo;
-      saleMap['total_amount'] = effectiveTotal;
-      saleMap['paid_amount'] = effectivePaid;
-      saleMap['due_amount'] = double.parse(
-        (effectiveTotal - effectivePaid)
-            .clamp(0.0, double.infinity)
-            .toStringAsFixed(2),
-      );
-      saleMap['payment_status'] = effectivePayStatus;
-      if (activeRegisterId != null) {
-        saleMap['cash_register_id'] = activeRegisterId;
-      }
-      final saleId = await txn.insert('sales', saleMap);
-
-      // 2. Insert items, decrement stock & location stock, and FEFO batches
-      final totalPosSub = items
-          .where((i) => i.quantity > 0 && i.subtotal > 0)
-          .fold<double>(0.0, (s, i) => s + i.subtotal);
-      final affectedProductIds = <int>{};
-      for (final item in items) {
-        final unitCost = await _resolveUnitCostAtSale(
-          txn,
-          productId: item.product.id,
-          variationId: item.variationId,
-          fallbackCost: item.unitCostAtSale > 0
-              ? item.unitCostAtSale
-              : item.product.purchasePrice,
-        );
-        item.unitCostAtSale = unitCost;
-        if (item.netTaxAmount <= 0 &&
-            sale.taxAmount > 0 &&
-            item.quantity > 0 &&
-            totalPosSub > 0) {
-          item.netTaxAmount = double.parse(
-            (sale.taxAmount * (item.subtotal / totalPosSub) + item.taxAmount)
-                .toStringAsFixed(2),
-          );
-        }
-        final saleItemId = await txn.insert('sale_items', item.toMap(saleId));
-
-        if (sale.saleStatus == 'final' && item.product.id != null) {
-          final baseDeduction = (item.quantity + item.bonusQuantity) *
-              (item.unitMultiplier > 0 ? item.unitMultiplier : 1.0);
-
-          final isBundle = item.product.type == 'combo' ||
-              item.product.type == 'bundle' ||
-              item.product.type == 'composite';
-          List<Map<String, dynamic>> bundleComponents = [];
-          if (isBundle) {
-            bundleComponents = await txn.query(
-              'product_bundles',
-              where: 'parent_product_id = ?',
-              whereArgs: [item.product.id!],
+          final shouldEnforceStock =
+              enforceStock ?? !(await _isOversellingAllowed(txn));
+          if (shouldEnforceStock && sale.saleStatus == 'final') {
+            await _enforceAggregatedStock(
+              txn,
+              lines: [
+                for (final item in items)
+                  if (item.product.id != null && item.quantity > 0)
+                    (
+                      productId: item.product.id!,
+                      variationId: item.variationId,
+                      baseQty: (item.quantity + item.bonusQuantity) *
+                          (item.unitMultiplier > 0 ? item.unitMultiplier : 1.0),
+                    ),
+              ],
+              locationId: sale.locationId,
             );
           }
 
-          if (bundleComponents.isNotEmpty) {
-            for (final comp in bundleComponents) {
-              final subProdId = comp['sub_product_id'] as int;
-              affectedProductIds.add(subProdId);
-              final compQty = (comp['quantity'] as num?)?.toDouble() ?? 1.0;
-              final compDeduction = baseDeduction * compQty;
-              await adjustLocationStock(
-                txn,
-                productId: subProdId,
-                locationId: sale.locationId,
-                delta: -compDeduction,
+          final isTaxInclusiveSale = items.any((i) => i.quantity > 0) &&
+              items.where((i) => i.quantity > 0).every((i) => i.taxInclusive);
+          final computedCartNet = double.parse(
+            (sale.subtotal -
+                    sale.discount +
+                    (isTaxInclusiveSale ? 0.0 : sale.taxAmount) +
+                    sale.shipping)
+                .toStringAsFixed(2),
+          );
+          final resolvedRefund = Money.gt(netExchangeRefund, 0.0)
+              ? Money.round2(netExchangeRefund)
+              : (Money.lt(sale.totalAmount, 0.0)
+                  ? Money.round2(sale.totalAmount.abs())
+                  : (computedCartNet < -0.005
+                      ? Money.round2(computedCartNet.abs())
+                      : 0.0));
+          final effectiveTotal = resolvedRefund > 0
+              ? 0.0
+              : Money.clampNonNegative(sale.totalAmount);
+          final effectivePaid = resolvedRefund > 0
+              ? 0.0
+              : Money.round2(sale.paidAmount.clamp(0.0, effectiveTotal));
+          final effectivePayStatus = resolvedRefund > 0
+              ? 'paid'
+              : (Money.gte(effectivePaid, effectiveTotal)
+                  ? 'paid'
+                  : (Money.gt(effectivePaid, 0.0) ? 'partial' : 'due'));
+          final normalizedSplits = resolvedRefund > 0
+              ? const <Map<String, dynamic>>[]
+              : _normalizeSplitTenders(splitTenders, effectivePaid);
+          final safePointsEarned =
+              (pointsEarned < 0 || resolvedRefund > 0) ? 0 : pointsEarned;
+          final safePointsRedeemed = pointsRedeemed < 0 ? 0 : pointsRedeemed;
+
+          // 1. Insert Sale record (guarantee unique invoice_no inside transaction)
+          final uniqueInvoiceNo =
+              await _ensureUniqueInvoiceNo(txn, sale.invoiceNo);
+          final saleMap = sale.toMap();
+          saleMap['invoice_no'] = uniqueInvoiceNo;
+          saleMap['total_amount'] = effectiveTotal;
+          saleMap['paid_amount'] = effectivePaid;
+          saleMap['due_amount'] = double.parse(
+            (effectiveTotal - effectivePaid)
+                .clamp(0.0, double.infinity)
+                .toStringAsFixed(2),
+          );
+          saleMap['payment_status'] = effectivePayStatus;
+          if (activeRegisterId != null) {
+            saleMap['cash_register_id'] = activeRegisterId;
+          }
+          final saleId = await txn.insert('sales', saleMap);
+
+          // 2. Insert items, decrement stock & location stock, and FEFO batches
+          final totalPosSub = items
+              .where((i) => i.quantity > 0 && i.subtotal > 0)
+              .fold<double>(0.0, (s, i) => s + i.subtotal);
+          final affectedProductIds = <int>{};
+          for (final item in items) {
+            final unitCost = await _resolveUnitCostAtSale(
+              txn,
+              productId: item.product.id,
+              variationId: item.variationId,
+              fallbackCost: item.unitCostAtSale > 0
+                  ? item.unitCostAtSale
+                  : item.product.purchasePrice,
+            );
+            item.unitCostAtSale = unitCost;
+            if (item.netTaxAmount <= 0 &&
+                sale.taxAmount > 0 &&
+                item.quantity > 0 &&
+                totalPosSub > 0) {
+              item.netTaxAmount = double.parse(
+                (sale.taxAmount * (item.subtotal / totalPosSub) +
+                        item.taxAmount)
+                    .toStringAsFixed(2),
               );
-              await adjustProductAndVariationStock(
-                txn,
-                productId: subProdId,
-                delta: -compDeduction,
-              );
-              if (compDeduction > 0) {
-                await _deductStockBatchesInOrder(
+            }
+            final saleItemId =
+                await txn.insert('sale_items', item.toMap(saleId));
+
+            if (sale.saleStatus == 'final' && item.product.id != null) {
+              final baseDeduction = (item.quantity + item.bonusQuantity) *
+                  (item.unitMultiplier > 0 ? item.unitMultiplier : 1.0);
+
+              final isBundle = item.product.type == 'combo' ||
+                  item.product.type == 'bundle' ||
+                  item.product.type == 'composite';
+              List<Map<String, dynamic>> bundleComponents = [];
+              if (isBundle) {
+                bundleComponents = await txn.query(
+                  'product_bundles',
+                  where: 'parent_product_id = ?',
+                  whereArgs: [item.product.id!],
+                );
+              }
+
+              if (bundleComponents.isNotEmpty) {
+                for (final comp in bundleComponents) {
+                  final subProdId = comp['sub_product_id'] as int;
+                  affectedProductIds.add(subProdId);
+                  final compQty = (comp['quantity'] as num?)?.toDouble() ?? 1.0;
+                  final compDeduction = baseDeduction * compQty;
+                  await adjustLocationStock(
+                    txn,
+                    productId: subProdId,
+                    locationId: sale.locationId,
+                    delta: -compDeduction,
+                  );
+                  await adjustProductAndVariationStock(
+                    txn,
+                    productId: subProdId,
+                    delta: -compDeduction,
+                  );
+                  if (compDeduction > 0) {
+                    await _deductStockBatchesInOrder(
+                      txn,
+                      productId: subProdId,
+                      baseUnits: compDeduction,
+                      saleId: saleId,
+                      locationId: sale.locationId,
+                    );
+                  }
+                }
+              } else {
+                affectedProductIds.add(item.product.id!);
+                await adjustLocationStock(
                   txn,
-                  productId: subProdId,
-                  baseUnits: compDeduction,
-                  saleId: saleId,
+                  productId: item.product.id!,
                   locationId: sale.locationId,
+                  delta: -baseDeduction,
+                );
+                await adjustProductAndVariationStock(
+                  txn,
+                  productId: item.product.id!,
+                  variationId: item.variationId,
+                  delta: -baseDeduction,
+                );
+              }
+
+              // Automate FIFO/FEFO or LIFO batch / serial deduction and lock true batch COGS
+              if (bundleComponents.isEmpty && baseDeduction > 0) {
+                final batchUnitCost = await _deductStockBatchesInOrder(
+                  txn,
+                  productId: item.product.id!,
+                  baseUnits: baseDeduction,
+                  saleId: saleId,
+                  batchNumber: item.batchNumber,
+                  locationId: sale.locationId,
+                );
+                if (batchUnitCost != null && batchUnitCost > 0) {
+                  item.unitCostAtSale = batchUnitCost;
+                  await txn.update(
+                    'sale_items',
+                    {'unit_cost_at_sale': batchUnitCost},
+                    where: 'id = ?',
+                    whereArgs: [saleItemId],
+                  );
+                }
+              } else if (bundleComponents.isEmpty && baseDeduction < 0) {
+                // Negative-qty exchange line: restore returned quantity into matching batch
+                final restoreUnits = -baseDeduction;
+                final safeLoc = sale.locationId > 0 ? sale.locationId : 1;
+                final targetBatch = (item.batchNumber ?? '').trim();
+                final batchRow = await txn.rawQuery(
+                  "SELECT id FROM product_serials_batches "
+                  "WHERE product_id = ? AND location_id = ? "
+                  "AND COALESCE(serial_number_1, '') = '' AND COALESCE(serial_number_2, '') = '' "
+                  "ORDER BY "
+                  "CASE WHEN ? != '' AND LOWER(TRIM(COALESCE(batch_number, ''))) = LOWER(TRIM(?)) THEN 0 ELSE 1 END, "
+                  "id DESC LIMIT 1",
+                  [item.product.id!, safeLoc, targetBatch, targetBatch],
+                );
+                if (batchRow.isNotEmpty) {
+                  await txn.rawUpdate(
+                    "UPDATE product_serials_batches "
+                    "SET status = 'in_stock', sale_id = NULL, quantity = COALESCE(quantity, 0) + ? "
+                    "WHERE id = ?",
+                    [restoreUnits, batchRow.first['id']],
+                  );
+                }
+              }
+            }
+          }
+
+          final nowStr = DateTime.now().toIso8601String();
+          final effectiveDue = double.parse(
+            (effectiveTotal - effectivePaid)
+                .clamp(0.0, double.infinity)
+                .toStringAsFixed(2),
+          );
+
+          // 3. Update customer balance & loyalty points (Final sales only)
+          if (sale.saleStatus == 'final') {
+            if (resolvedRefund > 0) {
+              final refMethod = (exchangeRefundMethod.isNotEmpty
+                      ? exchangeRefundMethod
+                      : sale.paymentMethod)
+                  .toLowerCase();
+              await _recordNegativeExchangeRefund(
+                txn,
+                saleId: saleId,
+                sale: sale,
+                refundAmount: resolvedRefund,
+                refundMethod: refMethod,
+                refNo: uniqueInvoiceNo,
+                cashRegisterId: activeRegisterId,
+                nowStr: nowStr,
+              );
+            } else if (sale.customerId != null && effectiveDue > 0) {
+              await txn.rawUpdate(
+                'UPDATE contacts SET balance = balance + ? WHERE id = ?',
+                [effectiveDue, sale.customerId],
+              );
+            }
+
+            if (sale.customerId != null) {
+              final netPointsDelta = safePointsEarned - safePointsRedeemed;
+              if (netPointsDelta != 0) {
+                await txn.rawUpdate(
+                  'UPDATE contacts SET loyalty_points = MAX(0, loyalty_points + ?) WHERE id = ?',
+                  [netPointsDelta.toDouble(), sale.customerId],
                 );
               }
             }
-          } else {
-            affectedProductIds.add(item.product.id!);
-            await adjustLocationStock(
-              txn,
-              productId: item.product.id!,
-              locationId: sale.locationId,
-              delta: -baseDeduction,
-            );
-            await adjustProductAndVariationStock(
-              txn,
-              productId: item.product.id!,
-              variationId: item.variationId,
-              delta: -baseDeduction,
-            );
           }
 
-          // Automate FIFO/FEFO or LIFO batch / serial deduction and lock true batch COGS
-          if (bundleComponents.isEmpty && baseDeduction > 0) {
-            final batchUnitCost = await _deductStockBatchesInOrder(
+          // 4. Update Cash register sales, Payment Accounts & Payment Transactions Ledger if final
+          if (sale.saleStatus == 'final' && resolvedRefund <= 0) {
+            await _recordFinalSaleTenders(
               txn,
-              productId: item.product.id!,
-              baseUnits: baseDeduction,
               saleId: saleId,
-              batchNumber: item.batchNumber,
-              locationId: sale.locationId,
+              sale: sale,
+              refNo: uniqueInvoiceNo,
+              effectivePaid: effectivePaid,
+              normalizedSplits: normalizedSplits,
+              cashRegisterId: activeRegisterId,
+              chequeNumber: chequeNumber,
+              bankName: bankName,
+              chequeDueDate: chequeDueDate,
+              chequeDocumentPath: chequeDocumentPath,
+              nowStr: nowStr,
             );
-            if (batchUnitCost != null && batchUnitCost > 0) {
-              item.unitCostAtSale = batchUnitCost;
-              await txn.update(
-                'sale_items',
-                {'unit_cost_at_sale': batchUnitCost},
-                where: 'id = ?',
-                whereArgs: [saleItemId],
-              );
-            }
-          } else if (bundleComponents.isEmpty && baseDeduction < 0) {
-            // Negative-qty exchange line: restore returned quantity into matching batch
-            final restoreUnits = -baseDeduction;
-            final safeLoc = sale.locationId > 0 ? sale.locationId : 1;
-            final targetBatch = (item.batchNumber ?? '').trim();
-            final batchRow = await txn.rawQuery(
-              "SELECT id FROM product_serials_batches "
-              "WHERE product_id = ? AND location_id = ? "
-              "AND COALESCE(serial_number_1, '') = '' AND COALESCE(serial_number_2, '') = '' "
-              "ORDER BY "
-              "CASE WHEN ? != '' AND LOWER(TRIM(COALESCE(batch_number, ''))) = LOWER(TRIM(?)) THEN 0 ELSE 1 END, "
-              "id DESC LIMIT 1",
-              [item.product.id!, safeLoc, targetBatch, targetBatch],
-            );
-            if (batchRow.isNotEmpty) {
-              await txn.rawUpdate(
-                "UPDATE product_serials_batches "
-                "SET status = 'in_stock', sale_id = NULL, quantity = COALESCE(quantity, 0) + ? "
-                "WHERE id = ?",
-                [restoreUnits, batchRow.first['id']],
-              );
-            }
           }
-        }
-      }
 
-      final nowStr = DateTime.now().toIso8601String();
-      final effectiveDue = double.parse(
-        (effectiveTotal - effectivePaid)
-            .clamp(0.0, double.infinity)
-            .toStringAsFixed(2),
-      );
-
-      // 3. Update customer balance & loyalty points (Final sales only)
-      if (sale.saleStatus == 'final') {
-        if (resolvedRefund > 0) {
-          final refMethod = (exchangeRefundMethod.isNotEmpty
-                  ? exchangeRefundMethod
-                  : sale.paymentMethod)
-              .toLowerCase();
-          await _recordNegativeExchangeRefund(
+          // Queue sale & updated product snapshots for live MySQL sync
+          await queueSyncItemInTxn(
             txn,
-            saleId: saleId,
-            sale: sale,
-            refundAmount: resolvedRefund,
-            refundMethod: refMethod,
-            refNo: uniqueInvoiceNo,
+            entityType: 'sale',
+            entityId: saleId.toString(),
+            action: 'create',
+            payload: {
+              'sale': {...saleMap, 'id': saleId},
+              'items': items.map((i) => i.toMap(saleId)).toList(),
+            },
+          );
+          await queueProductSnapshotsInTxn(txn, affectedProductIds);
+
+          await recordActivity(
+            action: 'created',
+            entityType: sale.saleStatus == 'quotation' ? 'quotation' : 'sale',
+            entityId: saleId,
+            newValues: {
+              'invoice_no': uniqueInvoiceNo,
+              'customer_name': sale.customerName,
+              'total_amount': effectiveTotal,
+              'sale_status': sale.saleStatus,
+              'points_earned': safePointsEarned,
+              'points_redeemed': safePointsRedeemed,
+            },
+            txn: txn,
+          );
+
+          return Sale(
+            id: saleId,
+            invoiceNo: uniqueInvoiceNo,
+            customerId: sale.customerId,
+            customerName: sale.customerName,
+            locationId: sale.locationId,
             cashRegisterId: activeRegisterId,
-            nowStr: nowStr,
+            subtotal: sale.subtotal,
+            discount: sale.discount,
+            taxAmount: sale.taxAmount,
+            taxRate: sale.taxRate,
+            shipping: sale.shipping,
+            totalAmount: effectiveTotal,
+            paidAmount: effectivePaid,
+            paymentMethod: sale.paymentMethod,
+            paymentStatus: effectivePayStatus,
+            saleStatus: sale.saleStatus,
+            orderStatus: sale.orderStatus,
+            note: sale.note,
+            createdAt: sale.createdAt,
+            userName: sale.userName,
+            convertedFromQuotationId: sale.convertedFromQuotationId,
+            convertedToSaleId: sale.convertedToSaleId,
+            convertedFromOrderId: sale.convertedFromOrderId,
+            commissionAgentId: sale.commissionAgentId,
+            commissionAgentName: sale.commissionAgentName,
+            commissionPercent: sale.commissionPercent,
+            commissionAmount: sale.commissionAmount,
+            representativeName: sale.representativeName,
+            taxGroupId: sale.taxGroupId,
+            taxBreakdownJson: sale.taxBreakdownJson,
+            items: items
+                .map((e) => SaleItem(
+                      saleId: saleId,
+                      productId: e.product.id,
+                      variationId: e.variationId,
+                      variationName: e.variationName,
+                      productName: e.product.name,
+                      sku: e.product.sku,
+                      unitPrice: e.unitPrice,
+                      quantity: e.quantity,
+                      bonusQuantity: e.bonusQuantity,
+                      discount: e.calculatedDiscount,
+                      discountType: e.discountType,
+                      discountValue: e.discountValue,
+                      packDiscount: e.packDiscount,
+                      taxAmount: e.taxAmount,
+                      taxName: e.taxName,
+                      unitCostAtSale: e.unitCostAtSale,
+                      netTaxAmount: e.netTaxAmount,
+                      taxInclusive: e.taxInclusive,
+                      unitName: e.selectedUnitName,
+                      unitMultiplier: e.unitMultiplier,
+                      subtotal: e.subtotal,
+                    ))
+                .toList(),
           );
-        } else if (sale.customerId != null && effectiveDue > 0) {
-          await txn.rawUpdate(
-            'UPDATE contacts SET balance = balance + ? WHERE id = ?',
-            [effectiveDue, sale.customerId],
-          );
-        }
-
-        if (sale.customerId != null) {
-          final netPointsDelta = safePointsEarned - safePointsRedeemed;
-          if (netPointsDelta != 0) {
-            await txn.rawUpdate(
-              'UPDATE contacts SET loyalty_points = MAX(0, loyalty_points + ?) WHERE id = ?',
-              [netPointsDelta.toDouble(), sale.customerId],
-            );
-          }
-        }
+        });
+    late final Sale createdSale;
+    try {
+      createdSale = await runCreateTxn();
+    } catch (e) {
+      if (e.toString().toLowerCase().contains('no column named')) {
+        await DatabaseSchema.ensureCoreLedgerColumns(db);
+        createdSale = await runCreateTxn();
+      } else {
+        rethrow;
       }
-
-      // 4. Update Cash register sales, Payment Accounts & Payment Transactions Ledger if final
-      if (sale.saleStatus == 'final' && resolvedRefund <= 0) {
-        await _recordFinalSaleTenders(
-          txn,
-          saleId: saleId,
-          sale: sale,
-          refNo: uniqueInvoiceNo,
-          effectivePaid: effectivePaid,
-          normalizedSplits: normalizedSplits,
-          cashRegisterId: activeRegisterId,
-          chequeNumber: chequeNumber,
-          bankName: bankName,
-          chequeDueDate: chequeDueDate,
-          chequeDocumentPath: chequeDocumentPath,
-          nowStr: nowStr,
-        );
-      }
-
-      // Queue sale & updated product snapshots for live MySQL sync
-      await queueSyncItemInTxn(
-        txn,
-        entityType: 'sale',
-        entityId: saleId.toString(),
-        action: 'create',
-        payload: {
-          'sale': {...saleMap, 'id': saleId},
-          'items': items.map((i) => i.toMap(saleId)).toList(),
-        },
-      );
-      await queueProductSnapshotsInTxn(txn, affectedProductIds);
-
-      await recordActivity(
-        action: 'created',
-        entityType: sale.saleStatus == 'quotation' ? 'quotation' : 'sale',
-        entityId: saleId,
-        newValues: {
-          'invoice_no': uniqueInvoiceNo,
-          'customer_name': sale.customerName,
-          'total_amount': effectiveTotal,
-          'sale_status': sale.saleStatus,
-          'points_earned': safePointsEarned,
-          'points_redeemed': safePointsRedeemed,
-        },
-        txn: txn,
-      );
-
-      return Sale(
-        id: saleId,
-        invoiceNo: uniqueInvoiceNo,
-        customerId: sale.customerId,
-        customerName: sale.customerName,
-        locationId: sale.locationId,
-        cashRegisterId: activeRegisterId,
-        subtotal: sale.subtotal,
-        discount: sale.discount,
-        taxAmount: sale.taxAmount,
-        taxRate: sale.taxRate,
-        shipping: sale.shipping,
-        totalAmount: effectiveTotal,
-        paidAmount: effectivePaid,
-        paymentMethod: sale.paymentMethod,
-        paymentStatus: effectivePayStatus,
-        saleStatus: sale.saleStatus,
-        orderStatus: sale.orderStatus,
-        note: sale.note,
-        createdAt: sale.createdAt,
-        userName: sale.userName,
-        convertedFromQuotationId: sale.convertedFromQuotationId,
-        convertedToSaleId: sale.convertedToSaleId,
-        convertedFromOrderId: sale.convertedFromOrderId,
-        commissionAgentId: sale.commissionAgentId,
-        commissionAgentName: sale.commissionAgentName,
-        commissionPercent: sale.commissionPercent,
-        commissionAmount: sale.commissionAmount,
-        representativeName: sale.representativeName,
-        taxGroupId: sale.taxGroupId,
-        taxBreakdownJson: sale.taxBreakdownJson,
-        items: items
-            .map((e) => SaleItem(
-                  saleId: saleId,
-                  productId: e.product.id,
-                  variationId: e.variationId,
-                  variationName: e.variationName,
-                  productName: e.product.name,
-                  sku: e.product.sku,
-                  unitPrice: e.unitPrice,
-                  quantity: e.quantity,
-                  bonusQuantity: e.bonusQuantity,
-                  discount: e.calculatedDiscount,
-                  discountType: e.discountType,
-                  discountValue: e.discountValue,
-                  packDiscount: e.packDiscount,
-                  taxAmount: e.taxAmount,
-                  taxName: e.taxName,
-                  unitCostAtSale: e.unitCostAtSale,
-                  netTaxAmount: e.netTaxAmount,
-                  taxInclusive: e.taxInclusive,
-                  unitName: e.selectedUnitName,
-                  unitMultiplier: e.unitMultiplier,
-                  subtotal: e.subtotal,
-                ))
-            .toList(),
-      );
-    });
+    }
     notifySyncAndRealtime(
       stockChanged: createdSale.saleStatus == 'final',
       source: 'sale_create',

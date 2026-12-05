@@ -473,5 +473,105 @@ void main() {
       expect(find.text('Rs 3,888,000.00'), findsOneWidget);
       expect(find.text('Rs 23,328,000.00'), findsWidgets);
     });
+
+    test(
+        '8. UnitCatalogPresets filters secondary unit options by base unit family and suggests conversions',
+        () {
+      final weightOptions = UnitCatalogPresets.compatibleSecondaryOptionsFor(
+        'Gram (g)',
+      );
+      final weightNames = weightOptions.map((o) => o.actualName).toSet();
+      expect(weightNames, contains('Kilogram'));
+      expect(weightNames, contains('Metric Ton'));
+      expect(weightNames, contains('Pack'));
+      expect(weightNames, contains('Bag'));
+      expect(weightNames, isNot(contains('Gram')));
+      expect(weightNames, isNot(contains('Meter')));
+      expect(weightNames, isNot(contains('Liter')));
+      expect(weightNames, isNot(contains('Foot')));
+      expect(weightNames, isNot(contains('Roll')));
+      expect(weightNames, isNot(contains('Coil')));
+      expect(weightNames, isNot(contains('Sheet')));
+
+      expect(
+        UnitCatalogPresets.suggestedMultiplier('Kilogram', 'Gram (g)'),
+        1000.0,
+      );
+      expect(
+        UnitCatalogPresets.suggestedMultiplier('Gram', 'Kilogram (Kg)'),
+        0.001,
+      );
+      expect(
+        UnitCatalogPresets.suggestedMultiplier('Liter', 'Milliliter (ml)'),
+        1000.0,
+      );
+      expect(
+        UnitCatalogPresets.suggestedMultiplier('Dozen', 'Piece (Pc)'),
+        12.0,
+      );
+      expect(
+        UnitCatalogPresets.suggestedMultiplier('Yard', 'Foot (ft)'),
+        3.0,
+      );
+
+      final lengthOptions = UnitCatalogPresets.compatibleSecondaryOptionsFor(
+        'Meter (m)',
+      );
+      final lengthNames = lengthOptions.map((o) => o.actualName).toSet();
+      expect(lengthNames, contains('Foot'));
+      expect(lengthNames, contains('Yard'));
+      expect(lengthNames, contains('Roll'));
+      expect(lengthNames, isNot(contains('Kilogram')));
+      expect(lengthNames, isNot(contains('Gram')));
+      expect(lengthNames, isNot(contains('Bag')));
+    });
+
+    testWidgets(
+        '9. ProductSecondaryUnitsSection auto-suggests Kilogram (Kg) = 1000 g for Gram base product',
+        (tester) async {
+      tester.view.physicalSize = const Size(1280, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+
+      List<ProductSecondaryUnit> units = [];
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: StatefulBuilder(
+              builder: (context, setState) => ProductSecondaryUnitsSection(
+                baseUnitLabel: 'Gram (g)',
+                dbUnits: const [],
+                secondaryUnits: units,
+                onChanged: (next) => setState(() => units = next),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('Add Secondary Unit'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+
+      expect(
+        find.textContaining('Weight (g, Kg, MT)'),
+        findsOneWidget,
+      );
+      expect(find.text('Kilogram (Kg) • Unit'), findsOneWidget);
+      expect(find.text('Conversion: 1 Kilogram (Kg) = 1000 g'), findsOneWidget);
+
+      await tester.tap(find.text('Add Unit'));
+      await tester.runAsync(() async {
+        await Future<void>.delayed(const Duration(milliseconds: 200));
+      });
+      await tester.pump();
+
+      expect(units.length, 1);
+      expect(units.first.unitName, 'Kilogram');
+      expect(units.first.shortName, 'Kg');
+      expect(units.first.resolveBaseMultiplier(units), 1000.0);
+      expect(units.first.allowDecimal, isTrue);
+    });
   });
 }

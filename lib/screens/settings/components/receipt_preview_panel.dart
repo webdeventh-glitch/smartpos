@@ -442,7 +442,6 @@ class ReceiptPreviewPanel extends StatelessWidget {
             textAlign: TextAlign.center,
             style: const TextStyle(
               fontFamily: 'monospace',
-              fontStyle: FontStyle.italic,
               fontSize: 10,
               color: Colors.black87,
             ),
@@ -850,7 +849,6 @@ class ReceiptPreviewPanel extends StatelessWidget {
             'Words: ${NumberToWordsService.convert(1850.0, language: primaryLanguage, currencySymbol: currencyText)}',
             style: const TextStyle(
               fontFamily: 'monospace',
-              fontStyle: FontStyle.italic,
               fontSize: 7.5,
               color: Colors.black87,
             ),
