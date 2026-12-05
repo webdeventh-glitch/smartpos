@@ -1050,7 +1050,7 @@ class _PaymentModalState extends State<PaymentModal> {
                           ),
                           if (_redeemLoyalty)
                             Text(
-                              'Includes Loyalty Discount: ${_loyaltyDiscount.toInt()} pts (-${CurrencyFormatter.exact((_loyaltyDiscount).toDouble(), currency: currency)})',
+                              'Includes Loyalty Discount: ${_loyaltyDiscount.round()} pts (-${CurrencyFormatter.exact((_loyaltyDiscount).toDouble(), currency: currency)})',
                               style: const TextStyle(
                                 fontSize: 11,
                                 fontWeight: FontWeight.bold,
@@ -1128,7 +1128,7 @@ class _PaymentModalState extends State<PaymentModal> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              'Customer Rewards: ${widget.customerLoyaltyPoints.toInt()} Points',
+                              'Customer Rewards: ${widget.customerLoyaltyPoints.round()} Points',
                               style: TextStyle(
                                 fontWeight: FontWeight.bold,
                                 fontSize: 12,
@@ -1139,8 +1139,8 @@ class _PaymentModalState extends State<PaymentModal> {
                             ),
                             Text(
                               _redeemLoyalty
-                                  ? 'Redeeming ${_loyaltyDiscount.toInt()} points (-${CurrencyFormatter.exact((_loyaltyDiscount).toDouble(), currency: currency)})'
-                                  : 'Redeemable value: ${CurrencyFormatter.exact(((widget.customerLoyaltyPoints > widget.grandTotal ? widget.grandTotal : widget.customerLoyaltyPoints)).toDouble(), currency: currency)} (Manual redeem only)',
+                                  ? 'Redeeming ${_loyaltyDiscount.round()} points (-${CurrencyFormatter.exact((_loyaltyDiscount).toDouble(), currency: currency)})'
+                                  : 'Redeemable value: ${CurrencyFormatter.exact(((widget.customerLoyaltyPoints.roundToDouble() > widget.grandTotal ? widget.grandTotal.floorToDouble() : widget.customerLoyaltyPoints.roundToDouble().clamp(0.0, widget.grandTotal))).toDouble(), currency: currency)} (Manual redeem only)',
                               style: TextStyle(
                                 fontSize: 11,
                                 color: isDark
@@ -1172,11 +1172,13 @@ class _PaymentModalState extends State<PaymentModal> {
                               setState(() {
                                 _redeemLoyalty = val;
                                 if (val) {
+                                  final pts = widget.customerLoyaltyPoints
+                                      .roundToDouble();
+                                  final maxCash =
+                                      widget.grandTotal.floorToDouble();
                                   _loyaltyDiscount =
-                                      widget.customerLoyaltyPoints >
-                                              widget.grandTotal
-                                          ? widget.grandTotal
-                                          : widget.customerLoyaltyPoints;
+                                      (pts > widget.grandTotal ? maxCash : pts)
+                                          .clamp(0.0, widget.grandTotal);
                                 } else {
                                   _loyaltyDiscount = 0.0;
                                 }

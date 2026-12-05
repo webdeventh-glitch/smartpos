@@ -2458,10 +2458,14 @@ class _ReportsScreenState extends State<ReportsScreen>
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(
-                    '${PosLocalization.tr('Purchase & Sale Comparative Report', settings: widget.settings)} (${_formatPeriod()})',
-                    style: const TextStyle(
-                        fontSize: 17, fontWeight: FontWeight.bold)),
+                Expanded(
+                  child: Text(
+                      '${PosLocalization.tr('Purchase & Sale Comparative Report', settings: widget.settings)} (${_formatPeriod()})',
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                          fontSize: 17, fontWeight: FontWeight.bold)),
+                ),
+                const SizedBox(width: 12),
                 ElevatedButton.icon(
                   style: ElevatedButton.styleFrom(
                     backgroundColor: const Color(0xFF4F46E5),

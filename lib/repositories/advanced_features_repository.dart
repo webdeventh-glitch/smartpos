@@ -162,6 +162,8 @@ class AdvancedFeaturesRepository extends BaseRepository {
     final isReceivable = txnType == 'sale' ||
         txnType == 'customer_payment' ||
         txnType == 'supplier_refund' ||
+        txnType == 'purchase_return' ||
+        txnType == 'expense_refund' ||
         txnType == 'contact_payment';
     final isPayable = txnType == 'purchase' ||
         txnType == 'supplier_payment' ||
@@ -245,18 +247,22 @@ class AdvancedFeaturesRepository extends BaseRepository {
         final isNowVoided =
             normalized == 'bounced' || normalized == 'cancelled';
 
-        // 1. Reverse prior 'cleared' bank impact if leaving 'cleared'
-        if (oldStatus == 'cleared' &&
-            normalized != 'cleared' &&
-            resolvedAccountId != null) {
-          final reverseBankDelta = isPayable ? amount : -amount;
-          await txn.rawUpdate(
-            'UPDATE payment_accounts SET current_balance = current_balance + ? WHERE id = ?',
-            [reverseBankDelta, resolvedAccountId],
+        // 1. Reverse prior 'cleared' bank & account_transactions impact if leaving 'cleared'
+        if (oldStatus == 'cleared' && normalized != 'cleared') {
+          final reversedLedger = await reverseAccountTransactionsInTxn(
+            txn,
+            transactionPaymentId: transactionId,
           );
+          if (!reversedLedger && resolvedAccountId != null) {
+            final reverseBankDelta = isPayable ? amount : -amount;
+            await txn.rawUpdate(
+              'UPDATE payment_accounts SET current_balance = current_balance + ? WHERE id = ?',
+              [reverseBankDelta, resolvedAccountId],
+            );
+          }
         }
 
-        // 2. Apply new 'cleared' bank impact (+amount for customer cheque, -amount for payable/refund cheque)
+        // 2. Apply new 'cleared' bank & account_transactions impact (+amount for receivable/refund inflow, -amount for payable/refund outflow)
         if (normalized == 'cleared' &&
             oldStatus != 'cleared' &&
             resolvedAccountId != null) {
@@ -274,15 +280,49 @@ class AdvancedFeaturesRepository extends BaseRepository {
             'UPDATE payment_accounts SET current_balance = current_balance + ? WHERE id = ?',
             [clearBankDelta, resolvedAccountId],
           );
+          await recordAccountTransactionInTxn(
+            txn,
+            accountId: resolvedAccountId,
+            type: isPayable ? 'debit' : 'credit',
+            subType: txnType.isNotEmpty ? txnType : 'cheque',
+            amount: amount,
+            refNo: (txnRow['ref_no'] as String?) ??
+                (txnRow['cheque_number'] as String?) ??
+                'CHQ-$transactionId',
+            operationDate: nowIso,
+            note: (txnRow['note'] as String?) ?? 'Cheque cleared',
+            transactionId: parentId,
+            transactionPaymentId: transactionId,
+            createdBy: (txnRow['created_by'] as String?) ?? 'System',
+          );
         }
 
         // 3. Contact balance & invoice/purchase paid_amount transitions between active (pending/cleared) and voided (bounced/cancelled)
+        Future<bool> purchaseAffectsBalance() async {
+          if (txnType != 'purchase') return true;
+          if (parentId == null || parentId <= 0) return true;
+          final pRows = await txn.query(
+            'purchases',
+            columns: ['status', 'is_purchase_order'],
+            where: 'id = ?',
+            whereArgs: [parentId],
+            limit: 1,
+          );
+          if (pRows.isEmpty) return false;
+          final st =
+              (pRows.first['status'] as String? ?? '').trim().toLowerCase();
+          final isPo = (pRows.first['is_purchase_order'] as num?)?.toInt() == 1;
+          return !isPo && (st == 'received' || st == 'partial');
+        }
+
         if (!wasVoided && isNowVoided) {
           if (contactId != null &&
               contactId > 0 &&
               txnType != 'expense' &&
+              txnType != 'expense_refund' &&
               txnType != 'sale_return' &&
-              (isReceivable || isPayable)) {
+              (isReceivable || isPayable) &&
+              await purchaseAffectsBalance()) {
             final isContactRefund =
                 txnType == 'customer_refund' || txnType == 'supplier_refund';
             await txn.rawUpdate(
@@ -339,7 +379,9 @@ class AdvancedFeaturesRepository extends BaseRepository {
                 whereArgs: [parentId],
               );
             }
-          } else if (txnType == 'expense' && parentId != null && parentId > 0) {
+          } else if ((txnType == 'expense' || txnType == 'expense_refund') &&
+              parentId != null &&
+              parentId > 0) {
             final eRows = await txn.query('expenses',
                 where: 'id = ?', whereArgs: [parentId], limit: 1);
             if (eRows.isNotEmpty) {
@@ -364,11 +406,15 @@ class AdvancedFeaturesRepository extends BaseRepository {
           if (contactId != null &&
               contactId > 0 &&
               txnType != 'expense' &&
+              txnType != 'expense_refund' &&
               txnType != 'sale_return' &&
-              (isReceivable || isPayable)) {
+              (isReceivable || isPayable) &&
+              await purchaseAffectsBalance()) {
+            final isContactRefund =
+                txnType == 'customer_refund' || txnType == 'supplier_refund';
             await txn.rawUpdate(
-              'UPDATE contacts SET balance = balance - ? WHERE id = ?',
-              [amount, contactId],
+              'UPDATE contacts SET balance = balance + ? WHERE id = ?',
+              [isContactRefund ? amount : -amount, contactId],
             );
           }
           if (txnType == 'sale' && parentId != null && parentId > 0) {
@@ -420,7 +466,9 @@ class AdvancedFeaturesRepository extends BaseRepository {
                 whereArgs: [parentId],
               );
             }
-          } else if (txnType == 'expense' && parentId != null && parentId > 0) {
+          } else if ((txnType == 'expense' || txnType == 'expense_refund') &&
+              parentId != null &&
+              parentId > 0) {
             final eRows = await txn.query('expenses',
                 where: 'id = ?', whereArgs: [parentId], limit: 1);
             if (eRows.isNotEmpty) {

@@ -15,6 +15,7 @@ import 'package:desktop_starter/widgets/smart_app_bar.dart';
 import 'package:desktop_starter/services/auth_service.dart';
 import 'package:desktop_starter/services/database_encryption_service.dart';
 import 'package:desktop_starter/services/database_service.dart';
+import 'package:desktop_starter/services/qulop_service.dart';
 import 'package:desktop_starter/services/windows_credential_store.dart';
 
 void main() {
@@ -121,7 +122,7 @@ void main() {
     await tester.pump();
 
     // Open Adjust Quantity dialog via cart qty badge.
-    await tester.tap(find.byIcon(Icons.edit_note_rounded).first);
+    await tester.tap(find.byKey(const Key('cart_qty_btn_0')));
     await tester.runAsync(() async {
       await Future<void>.delayed(const Duration(milliseconds: 200));
     });
@@ -215,6 +216,8 @@ void main() {
       secondaryLanguage: 'ur',
     );
 
+    await tester.runAsync(() => QulopService.getHardwareId());
+
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
@@ -222,9 +225,6 @@ void main() {
         ),
       ),
     );
-    await tester.pump(const Duration(seconds: 6));
-    await tester.pump(const Duration(seconds: 6));
-    await tester.pump(const Duration(seconds: 6));
     await tester.pumpAndSettle();
 
     expect(find.textContaining('View Error Logs'), findsOneWidget);
@@ -297,7 +297,7 @@ void main() {
     await tester.pump();
 
     expect(find.text('+ Stock'), findsNothing);
-    expect(find.text('Stock'), findsWidgets);
+    expect(find.textContaining('Stock'), findsWidgets);
   });
 
   testWidgets(

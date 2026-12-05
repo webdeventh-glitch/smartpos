@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:ffi/ffi.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 import '../models/business_settings.dart';
 import 'app_logger.dart';
 
@@ -105,6 +106,14 @@ class UrduKeyboardService {
   /// updates immediately between `EN` and `اردو`.
   static void ensureOsLayoutSyncListener() {
     if (!Platform.isWindows || _osSyncTimer != null) return;
+    try {
+      final bindingName = WidgetsBinding.instance.runtimeType.toString();
+      if (bindingName.contains('TestWidgetsFlutterBinding')) {
+        return;
+      }
+    } catch (_) {
+      return;
+    }
     _osSyncTimer = Timer.periodic(const Duration(milliseconds: 500), (_) {
       if (!hasInstalledUrduLayout) return;
       final osUrdu = isOsUrduLayoutActive;
@@ -112,6 +121,11 @@ class UrduKeyboardService {
         phoneticModeOverrideNotifier.value = osUrdu;
       }
     });
+  }
+
+  static void stopOsLayoutSyncListener() {
+    _osSyncTimer?.cancel();
+    _osSyncTimer = null;
   }
 
   /// Returns `true` if Urdu (`LANGID 0x0420`) is in the installed Windows

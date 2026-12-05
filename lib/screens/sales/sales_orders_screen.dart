@@ -458,10 +458,12 @@ class _SalesOrdersScreenState extends State<SalesOrdersScreen> {
     double computePlannedTotal() {
       double invoiceSubtotal = 0.0;
       double invoiceTax = 0.0;
+      final selectedItems = <SaleItem>[];
       for (final item in pendingItems) {
         final q = InputValidators.parseAmount(qtyCtrls[item.id!]!.text);
         final clamped = q.clamp(0.0, item.remainingQuantity);
         if (clamped <= 0) continue;
+        selectedItems.add(item);
         final ratio = item.quantity > 0 ? (clamped / item.quantity) : 0.0;
         final lineSub =
             double.parse((item.unitPrice * clamped).toStringAsFixed(2));
@@ -493,10 +495,19 @@ class _SalesOrdersScreenState extends State<SalesOrdersScreen> {
           double.parse((order.discount * orderScale).toStringAsFixed(2));
       final taxableBase =
           (invoiceSubtotal - invoiceOrderDiscount).clamp(0.0, double.infinity);
+      final isTaxInclusiveOrder = selectedItems.isNotEmpty &&
+          selectedItems.every((it) => it.taxInclusive);
       if (invoiceTax <= 0.0001) {
         if (order.taxRate > 0) {
-          invoiceTax = double.parse(
-              (taxableBase * (order.taxRate / 100.0)).toStringAsFixed(2));
+          invoiceTax = isTaxInclusiveOrder
+              ? double.parse(
+                  (taxableBase -
+                          (taxableBase / (1.0 + (order.taxRate / 100.0))))
+                      .toStringAsFixed(2),
+                )
+              : double.parse(
+                  (taxableBase * (order.taxRate / 100.0)).toStringAsFixed(2),
+                );
         } else if (order.taxAmount > 0) {
           invoiceTax =
               double.parse((order.taxAmount * orderScale).toStringAsFixed(2));
@@ -506,7 +517,10 @@ class _SalesOrdersScreenState extends State<SalesOrdersScreen> {
           order.orderStatus.trim().isEmpty || order.orderStatus == 'ordered';
       final invoiceShipping = isFirstConversion ? order.shipping : 0.0;
       return double.parse(
-        (invoiceSubtotal - invoiceOrderDiscount + invoiceTax + invoiceShipping)
+        (invoiceSubtotal -
+                invoiceOrderDiscount +
+                (isTaxInclusiveOrder ? 0.0 : invoiceTax) +
+                invoiceShipping)
             .clamp(0.0, double.infinity)
             .toStringAsFixed(2),
       );

@@ -69,11 +69,11 @@ void main() {
     expect(find.text('Reports'), findsWidgets);
     expect(find.text('Settings'), findsOneWidget);
 
-    // Verify Dashboard Content (Screenshot 1)
+    // Verify Dashboard Content (Privacy-first operational metrics)
     expect(find.textContaining('(Admin)'), findsOneWidget);
-    expect(find.textContaining('Total Sales Revenue'), findsWidgets);
-    expect(find.textContaining('Total Purchases'), findsWidgets);
-    expect(find.textContaining('Sales & Revenue Velocity'), findsWidgets);
+    expect(find.textContaining('Total Stock Quantity'), findsWidgets);
+    expect(find.textContaining('Low Stock Products'), findsWidgets);
+    expect(find.textContaining('Sales Last 30 Days'), findsWidgets);
 
     // Click on POS button in Header (navigates to POS terminal Screenshot 2)
     await tester.tap(find.text('POS'));

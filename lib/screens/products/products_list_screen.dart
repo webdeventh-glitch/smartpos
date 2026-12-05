@@ -2121,7 +2121,7 @@ class _ProductsListScreenState extends State<ProductsListScreen> {
                                                   child: Container(
                                                     padding: const EdgeInsets
                                                         .symmetric(
-                                                        horizontal: 6,
+                                                        horizontal: 4,
                                                         vertical: 3),
                                                     decoration: BoxDecoration(
                                                       color: const Color(
@@ -2148,18 +2148,23 @@ class _ProductsListScreenState extends State<ProductsListScreen> {
                                                                 0xFF059669)),
                                                         const SizedBox(
                                                             width: 2),
-                                                        Text(
-                                                            PosLocalization.tr(
-                                                                'Stock',
-                                                                settings: widget
-                                                                    .settings),
-                                                            style: const TextStyle(
-                                                                fontSize: 10,
-                                                                fontWeight:
-                                                                    FontWeight
-                                                                        .bold,
-                                                                color: Color(
-                                                                    0xFF059669))),
+                                                        Flexible(
+                                                          child: Text(
+                                                              PosLocalization.tr(
+                                                                  'Stock',
+                                                                  settings: widget
+                                                                      .settings),
+                                                              overflow:
+                                                                  TextOverflow
+                                                                      .ellipsis,
+                                                              style: const TextStyle(
+                                                                  fontSize: 10,
+                                                                  fontWeight:
+                                                                      FontWeight
+                                                                          .bold,
+                                                                  color: Color(
+                                                                      0xFF059669))),
+                                                        ),
                                                       ],
                                                     ),
                                                   ),

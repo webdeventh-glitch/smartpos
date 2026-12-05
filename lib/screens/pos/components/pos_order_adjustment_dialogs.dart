@@ -283,7 +283,7 @@ class PosOrderAdjustmentDialogs {
           }
           final newTotal = (cart.subtotal -
                   calcDiscAmt +
-                  (cart.isTaxInclusive ? 0.0 : cart.orderTax) +
+                  cart.exclusiveOrderTax +
                   cart.shippingCharge)
               .clamp(0.0, double.infinity);
 
@@ -1445,7 +1445,8 @@ class PosOrderAdjustmentDialogs {
     if (!context.mounted) return;
 
     final cartSnap = ref.read(cartProvider);
-    final taxableBase = cartSnap.taxableSubtotal;
+    final isEffectiveInclusive = cartSnap.effectiveIsTaxInclusive;
+    final taxableBase = cartSnap.grossAfterDiscount;
     final controller = TextEditingController(
         text: ref.read(cartProvider).orderTax > 0
             ? ref.read(cartProvider).orderTax.toStringAsFixed(2)
@@ -1500,7 +1501,7 @@ class PosOrderAdjustmentDialogs {
                           onSelected: (_) {
                             final Map<String, double> bd;
                             final double tot;
-                            if (cartSnap.isTaxInclusive) {
+                            if (isEffectiveInclusive) {
                               tot = eff > 0
                                   ? Money.round2(
                                       taxableBase * eff / (100.0 + eff))
@@ -1559,7 +1560,7 @@ class PosOrderAdjustmentDialogs {
                               style: const TextStyle(fontSize: 11)),
                           selected: selected,
                           onSelected: (_) {
-                            final amt = cartSnap.isTaxInclusive
+                            final amt = isEffectiveInclusive
                                 ? (r.amount > 0
                                     ? Money.round2(taxableBase *
                                         r.amount /

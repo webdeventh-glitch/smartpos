@@ -969,7 +969,9 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
       if (excludeIndex != null && i == excludeIndex) continue;
       final it = _cart[i];
       if (it.product.id == productId && it.variationId == variationId) {
-        sum += it.quantity * it.unitMultiplier;
+        final effectiveQty =
+            it.quantity > 0 ? (it.quantity + it.bonusQuantity) : it.quantity;
+        sum += effectiveQty * it.unitMultiplier;
       }
     }
     return sum;
@@ -993,7 +995,12 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
       excludeIndex: index,
     );
     final mult = newMultiplier > 0 ? newMultiplier : 1.0;
-    final neededBase = otherBase + (newQty * mult);
+    final effectiveBonus = item.manualBonusOverride
+        ? item.bonusQuantity
+        : (widget.settings.enableBonusSystem && newQty > 0
+            ? item.product.calculateAutoBonus(newQty)
+            : 0.0);
+    final neededBase = otherBase + ((newQty + effectiveBonus) * mult);
     if (neededBase > maxStock + 0.0001) {
       final availStr = maxStock == maxStock.roundToDouble()
           ? maxStock.toInt().toString()
@@ -1332,10 +1339,14 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
     if (!mounted) return;
     final labelName =
         chosen != null ? '${product.name} (${chosen.name})' : product.name;
+    final addBonus = widget.settings.enableBonusSystem
+        ? product.calculateAutoBonus(1.0)
+        : 0.0;
     final alreadyInCart = _cartBaseQtyFor(product, chosen);
     if (!widget.settings.allowOverselling &&
         product.manageStock &&
-        (effectiveStock <= 0 || alreadyInCart + 1.0 > effectiveStock)) {
+        (effectiveStock <= 0 ||
+            alreadyInCart + 1.0 + addBonus > effectiveStock)) {
       AppToast.of(context).showSnackBar(
         SnackBar(
           content: Text(
@@ -2125,7 +2136,13 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
             item.product.id == product.id &&
             item.variationId == variation?.id)
         .fold<double>(
-            0.0, (sum, item) => sum + (item.quantity * item.unitMultiplier));
+            0.0,
+            (sum, item) =>
+                sum +
+                ((item.quantity > 0
+                        ? (item.quantity + item.bonusQuantity)
+                        : item.quantity) *
+                    item.unitMultiplier));
   }
 
   void _tryIncrementCartItem(int index) {
@@ -2135,7 +2152,15 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
         item.product.manageStock &&
         !item.isReturnItem) {
       final step = (item.quantity < 1 && item.quantity >= 0.25) ? 0.25 : 1.0;
-      final addBase = step * item.unitMultiplier;
+      final nextQty = item.quantity + step;
+      final nextBonus = item.manualBonusOverride
+          ? item.bonusQuantity
+          : (widget.settings.enableBonusSystem && nextQty > 0
+              ? item.product.calculateAutoBonus(nextQty)
+              : 0.0);
+      final addBase =
+          ((nextQty + nextBonus) - (item.quantity + item.bonusQuantity)) *
+              item.unitMultiplier;
       final maxStock = _maxStockForCartItem(item);
       final existingBase = _cartBaseQtyForId(item.product.id, item.variationId);
       if (existingBase + addBase > maxStock + 0.0001) {
@@ -2252,10 +2277,14 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
     if (!mounted) return;
     final labelName =
         chosen != null ? '${product.name} (${chosen.name})' : product.name;
+    final addBonus = widget.settings.enableBonusSystem
+        ? product.calculateAutoBonus(qty)
+        : 0.0;
     final alreadyInCart = _cartBaseQtyFor(product, chosen);
     if (!widget.settings.allowOverselling &&
         product.manageStock &&
-        (effectiveStock <= 0 || alreadyInCart + qty > effectiveStock)) {
+        (effectiveStock <= 0 ||
+            alreadyInCart + qty + addBonus > effectiveStock)) {
       AppToast.of(context).showSnackBar(
         SnackBar(
           content: Text(
@@ -2946,7 +2975,7 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
 
       if (redeemedPoints > 0 || earnedPoints > 0) {
         final loyaltySummary =
-            'Loyalty Rewards: ${redeemedPoints > 0 ? "Redeemed ${redeemedPoints.toInt()} pts (-${CurrencyFormatter.exact((loyaltyDiscount).toDouble(), currency: widget.settings.currencySymbol)}). " : ""}Earned +${earnedPoints.toInt()} pts';
+            'Loyalty Rewards: ${redeemedPoints > 0 ? "Redeemed ${redeemedPoints.round()} pts (-${CurrencyFormatter.exact((loyaltyDiscount).toDouble(), currency: widget.settings.currencySymbol)}). " : ""}Earned +${earnedPoints.round()} pts';
         note = note.isEmpty ? loyaltySummary : '$note • $loyaltySummary';
       }
       if (isNegativeExchange && exchangeRefundAmt > 0) {
@@ -4418,6 +4447,12 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
             .cast<TaxGroup?>()
             .firstOrNull
         : null;
+    final loadedTaxRate = (loadedTaxGroup == null && sale.taxRate > 0)
+        ? _taxRates
+            .where((r) => (r.amount - sale.taxRate).abs() < 0.01)
+            .cast<TaxRate?>()
+            .firstOrNull
+        : null;
     Contact? matchedCustomer;
     if (_customers.isNotEmpty && sale.customerId != null) {
       matchedCustomer = _customers.cast<Contact?>().firstWhere(
@@ -4441,6 +4476,7 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
               loadedItems.every((i) => i.taxInclusive),
           activeCustomerGroup: matchedGroup,
           selectedTaxGroup: loadedTaxGroup,
+          selectedTaxRate: loadedTaxRate,
           availableTaxRates: _taxRates,
           taxBreakdown: sale.taxBreakdownMap,
         );

@@ -1,124 +1,200 @@
-# SmartPOS v1.3.1+6 — Full Audit Report & Phased Improvement Plan
+# SmartPOS v1.3.2+7 — Updated Audit & Phased Implementation Plan
 
 > [!NOTE]
-> **Release Baseline Completed:** Version bumped to **`1.3.1+6`** (with v1.3.0 privacy/cheque receipts + v1.3.1 Urdu translations, Quick Add dialogs, Jameel Noori scaling, custom `ui_font_scale` setting, and RTL table column alignment), Flutter Windows Release + Portable ZIP + Inno Setup Installer rebuilt and pushed cleanly.
+> **Updated Release Baseline (`v1.3.2+7` — Commit `06dc3ec`, local ahead of `origin/main`):**
+> - **v1.3.0 / v1.3.1+6:** Privacy toggles, Cheque/Bank receipts, Urdu UI/Noto+Jameel Noori fonts, `ui_font_scale` (schema v35), Quick Add Customer/Supplier Urdu dialogs, RTL table column alignment.
+> - **v1.3.2+7 (Latest Completed Changes):**
+>   - ✅ **Self-Healing DB Migration (v36):** `DatabaseSchema.ensureCoreLedgerColumns` + `SalesRepository.createSale` single retry if legacy DBs miss `representative_name` / ledger columns.
+>   - ✅ **POS Cash Sale & AppBar Reliability:** `_showCashSaleConfirmDialog` double-submit (`submitted`) guard, compact checkout error snackbars, and `SmartAppBar` user pill Nastaliq height fix (`BoxConstraints(minHeight: 38)`).
+>   - ✅ **Zero-Installer Update Package (`SmartPOS_Update_v*.zip` / `.spup`):** Mandatory pre-update backup (DB + media + current app binaries + rollback guard) in `BackupUpdateService`, `SoftwareUpdateBackupTab`, and `installer/build_package.ps1`.
+>   - ✅ **RTL Cart Stepper Border Fix:** Clipped rounded stepper borders cleanly in `pos_cart_pane.dart`, `add_product_screen.dart`, and `add_expense_screen.dart`.
+>   - ✅ **Complete Printable, PDF, Thermal ESC/POS, Reports & WhatsApp Urdu i18n:** Fixed `I18nExtra.dictionaries` getter for Hot Reload, localized `ReceiptDialog`, `PdfExportService`, `PrintService`, `ThermalPrinterService`, `WhatsAppCloudService`, stripped `TAX` when `enableTax == false` in `PrintDocumentConfig.headingFor`, and removed Nastaliq italic styling (`fontStyle: FontStyle.italic`).
+>   - ✅ **Smart Primary + Category-Filtered Secondary Units:** Enabled selecting same-family primary units (e.g., `Kilogram (Kg)` for `Gram (g)` and vice versa) with automatic standard conversion pre-fill (`1000` / `0.001`), filtered out unrelated unit families (`Meter`, `Roll`, `Coil`, `Sheet`, `Liter` hidden on `Weight` products), and added Unit Family/Category selector in `UnitsScreen`.
+>   - ✅ **Verified Builds Generated:** `SmartPOS.exe`, `dist/SmartPOS_Portable_v1.3.2.zip` (50.1 MB), `dist/SmartPOS_Update_v1.3.2.zip` (50.1 MB), and `dist/SmartPOS_Enterprise_Setup_v1.3.2.exe` (30.51 MB).
 >
-> **Audit Scope:** Static analysis (`dart analyze` = 0 issues), full test suite run (`flutter test --no-pub -j 1`: **455 passed, 21 failed** across all test files), and full code-level review across POS/Sales/Returns, Purchases/Inventory/Finance/Reports, Sync/MySQL/LAN/Auth/Update, Business Modules, and UI/i18n.
+> **Current Test Health (Post-Phase 1):**
+> - `flutter analyze --no-fatal-infos --no-fatal-warnings` = **0 issues**
+> - **Phase 1 Complete (`167/167` tests passing across 27 files):** All Phase 1.0 timer/lifecycle/overflow blockers, Phase 1.1 POS/Cart/Return/SO/Loyalty fixes, and Phase 1.2 Purchase/AVCO/Trial Balance/Report/Cheque/Ledger fixes are verified green (`test/phase1_financial_calculations_test.dart` + full regression & widget suites).
 
 ---
 
-## Audit Executive Summary
+## Feasibility & Execution Schedule ("Can We Finish Today?")
+
+| Sprint | Scope | Est. Quota / Effort | Status |
+|---|---|---|---|
+| **Sprint 1** | **Test Rescue** + **Phase 1: Critical POS, Return, AVCO, Trial Balance & Cheque Calculation Fixes** | Completed | ✅ **Completed (`167/167` green)** |
+| **Sprint 2** | **Phase 2: RBAC Fail-Closed, 16-Table MySQL Parity, LAN `/orders` & Cloud Sync + POS Edit/SKU Guards** | ~3–4 hours | ⏳ Next |
+| **Sprint 3** | **Phase 3 (Auto-Update / MySQL Backup UI) + Phase 6: Granular License-Driven Major Module Control ("Stock-Only" / Pay-Per-Module)** | ~3–4 hours | ⏳ Planned |
+| **Sprint 4** | **Phase 4 (12 Modules + Exports + Smart Automation) + Phase 5 (UI/i18n/Goldens)** | ~4–6 hours | ⏳ Separate Session |
+| **Sprint 5 (Last)** | **Phase 7: Dual-Engine Installer (Exclusive MySQL / PostgreSQL Selection) & PostgreSQL Parity** | ~4–5 hours | ⏳ Planned (Final Phase) |
+
+---
+
+## Remaining Open Audit Summary
 
 | Domain | Critical Calculation / State Issues | Security, Sync & Schema Issues | UI / Performance / Test Gaps |
 |---|---|---|---|
-| **POS, Sales, Returns & Register** | Multi-unit partial return UI subtraction, per-product vs cart `taxInclusive`, `showOrderTax` double-extraction, SO conversion tax total, loyalty rounding/revocation, bundle batch deductions, negative exchange restore | `_loadResumedSale` + `updateSale` wipes cheque attachments/fields, non-atomic invoice counter, `deleteSale` orphan links & null-register shift drift, `openRegister` COA mutation & auto-close `0.00` | Full `_loadInitialData()` after checkout, `FutureBuilder` in cart unit dropdown, 7+ leaked dialog controllers, `_clearCart` stale fields, `setActiveSettings` `markNeedsBuild` error |
+| **POS, Sales, Returns & Register** | Multi-unit partial return UI subtraction, per-product vs cart `taxInclusive`, `showOrderTax` double-extraction, SO conversion tax total, loyalty rounding/revocation, bundle batch deductions, negative exchange restore | `_loadResumedSale` + `updateSale` wipes cheque attachments/fields, non-atomic invoice counter, `deleteSale` orphan links & null-register shift drift, `openRegister` COA mutation & auto-close `0.00` | Full `_loadInitialData()` after checkout, `FutureBuilder` in cart unit dropdown, leaked dialog controllers, `_clearCart` stale fields, `setActiveSettings` `markNeedsBuild`, **`UrduKeyboardService` pending timer in widget tests** |
 | **Purchases, Inventory, Finance & Reports** | `'partial'` purchase create/revert skipped, AVCO decimal precision & return omission, GRN tax proration mismatch, `supplier_refund` missing in Account Statement, Trial Balance missing `netOutputTax` liability, Annual Closing carry-forward | Cheque bounce/reactivate edge cases (`purchase_return`, `expense_refund`, ordered PO, refund sign inversion), missing `account_transactions` in Sales/Contacts/Expenses, SKU/barcode collision on soft-deleted rows | Missing receipt previews & cheque inputs on Purchases/Expenses, Supplier CRUD/advance visibility, missing CSV/Excel exports & bulk catalog actions |
-| **Sync, MySQL, LAN, Auto-Update & Auth** | LAN `POST /orders` drops tax-inclusive, tiered pricing, bonus qty & batch metadata; `stock_delta` drops SKU/barcode | `BaseRepository.enforceStrictUnauthenticatedRbac` defaults `false`; null-actor UI bypasses; MySQL missing 16 tables + cheque/soft-delete/settings columns; `CloudSyncService` wrong pending count & retry stall | Auto-update installer `skipifsilent` prevents auto-relaunch; MySQL backup/restore missing in UI; dead PostgreSQL engine option; hardcoded `/health` `2.5.0` |
-| **Business Modules, i18n & Test Suite** | Raw SQL mutations bypassing stock/sync/fiscal/expense ledgers in Manufacturing, Repair, HRM Payroll, Restaurant, Poultry (`< 0` flock) | Plaintext WooCommerce `ck`/`cs` keys, unguarded numeric casts, silent form `return`s, `Ready` vs `Ready to Serve` KDS mismatch | 1,524–1,654 missing keys in `ar`/`fa`/`ps`/`es`/`nl`; Dark Mode & `RenderFlex` overflows; **21 failing tests** across existing suite |
+| **Sync, MySQL, LAN, Auto-Update & Auth** | LAN `POST /orders` drops tax-inclusive, tiered pricing, bonus qty & batch metadata; `stock_delta` drops SKU/barcode | `BaseRepository.enforceStrictUnauthenticatedRbac` defaults `false`; null-actor UI bypasses; MySQL missing 16 tables + cheque/soft-delete/settings columns; `CloudSyncService` wrong pending count & retry stall | Auto-update `.exe` installer `skipifsilent` prevents auto-relaunch; `webpixels.net` startup badge; MySQL backup/restore missing in UI; dead PostgreSQL engine option; hardcoded `/health` `2.5.0` |
+| **Business Modules, i18n & Test Suite** | Raw SQL mutations bypassing stock/sync/fiscal/expense ledgers in Manufacturing, Repair, HRM Payroll, Restaurant, Poultry (`< 0` flock) | Plaintext WooCommerce `ck`/`cs` keys, unguarded numeric casts, silent form `return`s, `Ready` vs `Ready to Serve` KDS mismatch | Missing keys in `ar`/`fa`/`ps`/`es`/`nl` (Urdu is 100% caught up); remaining `AboutDeveloperDialog` / `PosTerminalScreen` / Dark Mode polish; **18 remaining failing tests** |
 
 ---
 
-## Phase 1: Critical Calculation, Accounting, Print & Stock Integrity Fixes (Highest Priority)
+## Phase 1: ✅ Critical Calculation, Accounting & Stock Integrity Fixes + Test Rescue (Completed)
 
 > [!CAUTION]
-> Fix these financial, tax, stock, and print bugs first before feature expansion.
+> Prioritize financial, tax, stock math, and shared widget test blockers first so every calculation is verified green before touching sync/modules.
+
+### 1.0 Shared Test & Lifecycle Unblockers (Immediate First Step)
+1. **Fix `UrduKeyboardService` Timer Leak & `PosLocalization.setActiveSettings` `markNeedsBuild`**:
+   - Ensure `UrduKeyboardService.ensureOsLayoutSyncListener` cancels cleanly in widget/app teardown or skips starting an unbounded periodic `Timer` under Flutter test bindings (`WidgetsBinding.instance` / explicit `stopOsLayoutSyncListener()`), resolving multiple `timersPending` failures (`bonus_system_and_disable_send_token_test`, etc.).
+   - Defer `PosLocalization.setActiveSettings` / `SettingsNotifier.setSettings` notifications safely when invoked during child `initState` (`system_recheck_regression_test.dart`).
+   - Fix `AboutDeveloperDialog` & `PosTerminalScreen` 1280×720 bilingual overflows and verify `license_module_enforcement_test` / `pos_widget_test` / `phase2` / `phase3` / `phase5` / `phase7` / `phase8`.
 
 ### 1.1 POS, Cart, Returns & Sales Orders Calculations
 1. **Fix Multi-Unit Partial Return UI Math** — `lib/screens/returns/sales_return_dialog.dart:211-215`:
-   - `_computeReturnedQuantitiesBySaleItem` (`lib/repositories/sales_repository.dart:2938-3000`) returns **base units**, while `SalesReturnDialog` subtracts it from pack/sold `i.quantity`. Divide `alreadyReturnedByItem[i.id!]` by `i.unitMultiplier` (or compare in base units) so multi-unit partial returns work accurately.
+   - `_computeReturnedQuantitiesBySaleItem` (`lib/repositories/sales_repository.dart:2938-3000`) returns **base units**, while `SalesReturnDialog` subtracts it from pack/sold `i.quantity`. Divide `alreadyReturnedByItem[i.id!]` by `i.unitMultiplier` so multi-unit partial returns calculate remaining returnable qty accurately.
 2. **Unify Per-Product & Cart Tax-Inclusive Math + `loadFromSaved`** — `lib/providers/cart_provider.dart:87-93, 430, 805-839`, `lib/repositories/sales_repository.dart:341-349, 1186-1194`:
    - Ensure `CartState.grandTotal` and `SalesRepository.createSale` / `updateSale` evaluate per-line `taxInclusive` consistently instead of `.every((i) => i.taxInclusive)` diverging from `state.isTaxInclusive`.
-   - Add `selectedTaxRate` restoration parameter to `CartNotifier.loadFromSaved` (`cart_provider.dart:805-839`) so resumed drafts/quotations/invoices preserve single-rate tax selections.
+   - Restore `selectedTaxRate` inside `CartNotifier.loadFromSaved` so resumed drafts/quotations/invoices preserve single-rate tax selections.
 3. **Fix Order Tax Modal Double-Extraction & Sales Order Conversion Total**:
    - `lib/screens/pos/components/pos_order_adjustment_dialogs.dart:1447-1567` (`showOrderTax`): Use `cartSnap.grossAfterDiscount` instead of `cartSnap.taxableSubtotal` when computing tax-inclusive preview.
-   - `lib/screens/sales/sales_orders_screen.dart:508-512` (`computePlannedTotal`): Subtract/skip `invoiceTax` when order items are `taxInclusive`, matching `SalesRepository.convertSalesOrderToInvoice` (`sales_repository.dart:2291-2298`).
+   - `lib/screens/sales/sales_orders_screen.dart:508-512` (`computePlannedTotal`): Subtract/skip `invoiceTax` when order items are `taxInclusive`, matching `SalesRepository.convertSalesOrderToInvoice`.
 4. **Fix Bonus Qty Cart Guard, Bundle Batch Deductions & Negative Exchange Restores**:
-   - `lib/screens/pos/pos_terminal_screen.dart:964-1007, 1335-1338, 2121-2141, 2255-2258`: Include `bonusQuantity` (`(quantity + bonusQuantity) * unitMultiplier`) in all cart stock-check helpers so checkout never fails unexpectedly.
+   - `lib/screens/pos/pos_terminal_screen.dart:964-1007, 1335-1338, 2121-2141, 2255-2258`: Include `bonusQuantity` (`(quantity + bonusQuantity) * unitMultiplier`) in all cart stock-check helpers.
    - `lib/repositories/sales_repository.dart:1325-1377, 1867-1876, 2464-2473`: Deduct `product_serials_batches` against bundle component `subProdId`s (not parent bundle ID), and add negative-exchange batch restoration (`baseDeduction < 0`) to `updateSale`.
    - `lib/models/sale_return.dart:48-52`: Fix `invoiceMaxExShipping == 0` fallback (`double.infinity`) and negative/zero net exchange bounds.
 5. **Fix Loyalty Rounding, Multi-Return Revocation & Returned Output Tax Ratio**:
-   - Align `payment_modal.dart:1175-1179` and `pos_terminal_screen.dart:2949` to use `.round()` consistently, and track cumulative returned points in `activity_logs` / `sale_returns` rather than flooring independently per partial return (`sales_repository.dart:3265-3277`).
-   - `lib/repositories/report_repository.dart:489-511` (`_getReturnedOutputTax`): Use `(s.totalAmount - s.shipping)` in denominator when prorating returned output tax so shipping does not understate refunded tax.
+   - Align `payment_modal.dart:1175-1179` and `pos_terminal_screen.dart:2949` to use `.round()` consistently, and track cumulative returned points in `activity_logs` / `sale_returns` rather than flooring independently per partial return.
+   - `lib/repositories/report_repository.dart:489-511` (`_getReturnedOutputTax`): Use `(s.totalAmount - s.shipping)` in denominator when prorating returned output tax.
 
 ### 1.2 Purchases, AVCO, Accounting, Cheques & Reports Calculations
 1. **Fix `'partial'` Purchase Status & `received -> partial -> received` Transitions**:
    - `lib/repositories/purchase_repository.dart:1081, 1108, 1322-1519`: Support `'partial'` receiving cleanly on create/status transitions, revert partial stock/payable when moving `partial -> pending/ordered`, and clear/recompute `received_quantity` when reverting from `'received'`.
 2. **Reconcile AVCO Precision, Purchase Return Valuation & GRN Tax Proration**:
-   - `lib/repositories/purchase_repository.dart:764-775, 1096-1099, 2263-2314, 2454-2456`: Standardize 4-decimal base-unit AVCO rounding, revert AVCO on `addPurchaseReturn` (and credit open cash register on cash purchase returns matching `purchase_return_screen.dart:439`), and align GRN tax proration (`purchase_orders_screen.dart:449-453` vs `purchase_repository.dart:2536-2555`).
+   - `lib/repositories/purchase_repository.dart:764-775, 1096-1099, 2263-2314, 2454-2456`: Standardize 4-decimal base-unit AVCO rounding, revert AVCO on `addPurchaseReturn` (and credit open cash register on cash purchase returns), and align GRN tax proration (`purchase_orders_screen.dart` vs `purchase_repository.dart`).
 3. **Fix Payment Account Reconciliation, Trial Balance, Annual Closing & Reports**:
    - `lib/repositories/accounting_repository.dart:658-666, 1483-1538`: Include `'supplier_refund'` in `isDeposit` inside `getPaymentAccountStatement` / `reconcilePaymentAccountsFromLedger`.
-   - `accounting_repository.dart:799-955` (`getFinancialTrialBalance`): Add `netOutputTax` (`Tax Payable`) to `totalLiabilities` so `Assets = Liabilities + Equity` balances accurately; incorporate `product_serials_batches` / variation purchase prices and JV nominal accounts; update `accounting_crm_screen.dart:118-132, 640` to verify live equality dynamically.
-   - `accounting_repository.dart:1412-1478` (`closeFinancialYear`) & `annual_closing_screen.dart:46-65, 145, 248-265`: Post retained-earnings carry-forward entry, fix `_resolveFiscalStartDate` to honor `settings.startDate`, and dynamically compute fiscal year title.
-   - `report_repository.dart:91-209, 678-835, 771, 1008`: Multiply `si.quantity * si.unit_multiplier` in `topSellingProducts` / `getTopSellingProducts`, query `product_serials_batches` for multi-lot `getStockExpiryReport`, subtract `purchase_returns` in `getComprehensiveBusinessReport`, and align `item.netTaxAmount` in `convertSalesOrderToInvoice`.
+   - `accounting_repository.dart:799-955` (`getFinancialTrialBalance`): Add `netOutputTax` (`Tax Payable`) to `totalLiabilities` so `Assets = Liabilities + Equity` balances accurately; incorporate `product_serials_batches` / variation purchase prices and JV nominal accounts; update `accounting_crm_screen.dart` to verify live equality dynamically.
+   - `accounting_repository.dart:1412-1478` (`closeFinancialYear`) & `annual_closing_screen.dart`: Post retained-earnings carry-forward entry, fix `_resolveFiscalStartDate` to honor `settings.startDate`, and dynamically compute fiscal year title.
+   - `report_repository.dart`: Multiply `si.quantity * si.unit_multiplier` in top-selling queries, query `product_serials_batches` for multi-lot `getStockExpiryReport`, subtract `purchase_returns` in `getComprehensiveBusinessReport`, and align `item.netTaxAmount` in `convertSalesOrderToInvoice`.
 4. **Fix Cheque State Machine Edge Cases & Unified `account_transactions` Logging**:
    - `lib/repositories/advanced_features_repository.dart:162-373`: Handle `'purchase_return'` / `'expense_refund'`, avoid adding payable balance on bounce of `'ordered'`/`'pending'` POs, check `isContactRefund` when re-activating bounced cheques, and log `account_transactions` on cheque clear/reversal.
-   - Ensure Sales, Contacts, and Expenses log `account_transactions` consistently via `recordAccountTransactionInTxn`, fix `deletePaymentTransaction` for `'expense'`/`'expense_refund'` (`contacts_repository.dart:702-897`), and default `Expense.fromMap` `paid_amount` safely (`lib/models/expense.dart:53-55`).
-5. **Fix Print Template Heading & Quotation Bugs (Detected by Test Suite)**:
-   - `lib/services/print_service.dart`: Strip `'TAX'` from `resolveInvoiceHeading` and A4 bill headers when `settings.enableTax == false` (`form_validation_and_printing_test.dart`), and include `'COMMERCIAL QUOTATION'` in quotation HTML (`universal_printing_verification_test.dart`).
+   - Ensure Sales, Contacts, and Expenses log `account_transactions` consistently via `recordAccountTransactionInTxn`, fix `deletePaymentTransaction` for `'expense'`/`'expense_refund'`, and default `Expense.fromMap` `paid_amount` safely.
 
 ---
 
-## Phase 2: Security, RBAC, MySQL Schema Parity & Sync/LAN Hardening
+## Phase 2: Security, RBAC, MySQL Schema Parity & Sync/LAN Hardening (Session 2)
 
 1. **Enforce Strict RBAC & Security Controls**:
    - Enable `BaseRepository.enforceStrictUnauthenticatedRbac = true` at startup in `lib/main.dart` (with `runWithSystemServiceAuth` reserved for system background/LAN tasks).
-   - Fail closed when `AuthService.currentUser == null` in `UserManagementScreen` (`L1686`) and `HrmEmployeeScreen` (`L2260-2261`).
-   - Enforce `AuthService.validatePasswordStrength()` in `saveHrmStaffWithOptionalLogin` (`auth_repository.dart:816, 868`), save `cleanName` in `UserManagementScreen` (`L816-871`), wrap `_showPermissionsDialog` in `try/catch`, and enqueue `sync_queue` items on User CRUD.
-   - Encrypt WooCommerce API credentials (`ck`/`cs`) at rest (`woocommerce_sync_screen.dart:92-93`) and propagate `BusinessModulesHubScreen` toggles back to `MainShell`.
-2. **Close SQLite ↔ MySQL Schema & Sync Parity Gaps** (`lib/services/database_schema.dart` vs `lib/services/mysql_service.dart`):
+   - Fail closed when `AuthService.currentUser == null` in `UserManagementScreen` and `HrmEmployeeScreen`.
+   - Enforce `AuthService.validatePasswordStrength()` in `saveHrmStaffWithOptionalLogin`, save `cleanName` in `UserManagementScreen`, wrap `_showPermissionsDialog` in `try/catch`, and enqueue `sync_queue` items on User CRUD.
+   - Encrypt WooCommerce API credentials (`ck`/`cs`) at rest (`woocommerce_sync_screen.dart`) and propagate `BusinessModulesHubScreen` toggles back to `MainShell`.
+2. **Close SQLite ↔ MySQL Schema & Sync Parity Gaps** (`database_schema.dart` vs `mysql_service.dart`):
    - Add missing MySQL tables (`roles`, `role_permissions`, `activity_log`, `product_locations`, `module_records`, `expense_categories`, `cash_register_movements`, `product_group_prices`, `narcotic_prescriptions`, `commission_agents`, `account_transactions`, `sms_gateways`, `message_logs`, `ai_settings`, `tax_groups`, `schema_migrations`).
-   - Add missing columns in MySQL: `payment_transactions` (`account_id`, `cheque_*`, `expense_id`, `cash_register_id`), `contact_payments` (`cheque_*`), `purchases` (17 missing columns), `products`/`sales` missing v4–v33 & `deleted_at`/`by`/`reason` columns, `payment_accounts.is_closed`, `cash_registers.total_cash_in/out`, return item columns, `financial_years.receivables/payables`, and `business_settings` Urdu/font/backup columns in `extraBusinessSettingsColumns`.
-   - Fix `_applyPayloadToMySql` (include `barcode`/`category_name`/`brand_name`/`unit` on `'product'` update, plus add `'payment_transaction'` & `'contact_payment'` handlers) and `pullDataFromMySql` (`packSize`, `bonusMinQty`, `bonusQty`).
+   - Add missing columns in MySQL (`payment_transactions`, `contact_payments`, `purchases`, `products`/`sales` v4–v36 & soft-delete columns, `payment_accounts.is_closed`, `cash_registers.total_cash_in/out`, return items, `financial_years`, `business_settings` Urdu/font/backup columns).
+   - Fix `_applyPayloadToMySql` (`barcode`/`category_name`/`brand_name`/`unit` + `'payment_transaction'` / `'contact_payment'` handlers) and `pullDataFromMySql` (`packSize`, `bonusMinQty`, `bonusQty`).
 3. **Harden Cloud Sync & LAN Realtime Protocol**:
-   - Switch `CloudSyncService` & `CloudSyncScreen` from `getPendingSyncCount()` to `getPendingCloudSyncCount()` (`sync_repository.dart:137-147`); preserve `'mysql_synced'` on retry, populate `next_retry_at`, and prevent single failing batch from stalling the queue (`cloud_sync_service.dart:295-317`).
-   - Upgrade LAN `POST /orders` (`lan_realtime_service.dart:537-580`, `local_api_service.dart:848-1025`) to transmit & validate `bonus_quantity`, `tax_inclusive`, `tax_rate`, `batch_number`, `expiry_date`, `loyalty_*`, `cheque_*`, `commission_*`, `isTaxInclusive` on `/drafts`, `sku`/`barcode` on `stock_delta`, dynamic `BackupUpdateService.currentAppVersion` on `/health`, and fix Waiter HTML currency/button recovery.
+   - Switch `CloudSyncService` & `CloudSyncScreen` to `getPendingCloudSyncCount()`; preserve `'mysql_synced'` on retry, populate `next_retry_at`, prevent single failing batch queue stalls.
+   - Upgrade LAN `POST /orders` to transmit & validate `bonus_quantity`, `tax_inclusive`, `tax_rate`, `batch_number`, `expiry_date`, `loyalty_*`, `cheque_*`, `commission_*`, `isTaxInclusive` on `/drafts`, `sku`/`barcode` on `stock_delta`, dynamic `BackupUpdateService.currentAppVersion` on `/health`, and fix Waiter HTML currency/button recovery.
 4. **Fix POS Sale Edit Data Loss, Cash Register Accounting & SKU Collision Guards**:
-   - Preserve `representativeName`, `commissionAgent`, `sellingPriceGroupPrices`, prior `cheque*`/`documentPath`, and `payment_transactions` on `_loadResumedSale` + `updateSale` (`pos_terminal_screen.dart:4371-4428`, `sales_repository.dart:1146-1152`).
-   - Allocate invoice numbers inside the `createSale` DB transaction to avoid skipped sequences, clear/revert quotation & SO links in `deleteSale`, and block `deleteSale` null-register fallback from mutating unrelated open shifts (`sales_repository.dart:1484-1648`).
-   - Stop `RegisterRepository.openRegister` from mutating `payment_accounts.opening_balance`, compute closing balance properly when auto-closing stale shifts, pass post-close `CashRegister` to Z-Report (`register_details_dialog.dart:339-353`), and normalize date-only strings in `_cashRefunds`/`_cashExpenses` queries.
+   - Preserve `representativeName`, `commissionAgent`, `sellingPriceGroupPrices`, prior `cheque*`/`documentPath`, and `payment_transactions` on `_loadResumedSale` + `updateSale`.
+   - Allocate invoice numbers inside the `createSale` DB transaction, clear/revert quotation & SO links in `deleteSale`, and block `deleteSale` null-register fallback from mutating unrelated open shifts.
+   - Stop `RegisterRepository.openRegister` from mutating `payment_accounts.opening_balance`, compute closing balance properly when auto-closing stale shifts, pass post-close `CashRegister` to Z-Report, and normalize date-only strings in `_cashRefunds`/`_cashExpenses`.
    - Fix `addProductWithVariations` (`ConflictAlgorithm.abort` + `deleted_at IS NULL`), `bulkUpdateProductPrices` (`deleted_at IS NULL`), and `import_products_screen.dart` SKU collision/branch/`sync_queue` handling.
 
 ---
 
-## Phase 3: Auto-Update (`webpixels.net`), Database Engine & Backup/Restore Improvements
+## Phase 3: Auto-Update (`webpixels.net`), Database Engine & Backup/Restore Improvements (Session 3)
 
-1. **Make In-App Auto-Update Truly Seamless (`backup_update_service.dart`, `installer/smartpos_setup.iss`)**:
-   - Remove `skipifsilent` (or add silent post-install relaunch script) at `installer/smartpos_setup.iss:60` so SmartPOS automatically restarts after `/VERYSILENT` upgrade.
-   - Pre-configure default `https://webpixels.net/updates/smartpos/version.json` fallback (still editable in `SoftwareUpdateBackupTab`) + optional non-blocking background update check badge on startup.
-   - Add SHA-256 verification option / `.zip` portable extraction support in `applyOfflineUpdatePackage` (`backup_update_service.dart:1549-1600`) so offline `.zip` packages actually apply updates instead of only running DB migration.
-2. **MySQL Backup UI & Remove Dead PostgreSQL Option**:
-   - Wire `BackupUpdateService.createMySqlSqlBackup` / `restoreMySqlSqlBackup` into `SoftwareUpdateBackupTab` when `primaryDbType == 'mysql'`, and verify `mysqldump.exe`/`mysql.exe` availability in `_resolveMySqlCliTool` (`backup_update_service.dart:931-939`).
-   - Remove or mark "Coming Soon (Disabled)" the non-functional **PostgreSQL Server** card in `database_purge_tab.dart:842-896` so users cannot save an unsupported DB mode.
+1. **Complete Online Auto-Update & Silent EXE Relaunch** (`backup_update_service.dart`, `installer/smartpos_setup.iss`):
+   - *(Note: Zero-Installer `.zip` / `.spup` offline updater is already completed in v1.3.2+7.)*
+   - Remove `skipifsilent` (or add silent post-install relaunch script) at `installer/smartpos_setup.iss:60` so SmartPOS automatically restarts after `/VERYSILENT` EXE upgrade.
+   - Pre-configure default `https://webpixels.net/updates/smartpos/version.json` fallback + optional non-blocking background update check badge on startup + optional SHA-256 verification.
+2. **MySQL Backup UI & Temporary PostgreSQL Notice**:
+   - Wire `BackupUpdateService.createMySqlSqlBackup` / `restoreMySqlSqlBackup` into `SoftwareUpdateBackupTab` when `primaryDbType == 'mysql'`, and verify `mysqldump.exe`/`mysql.exe` availability in `_resolveMySqlCliTool`.
+   - Mark the **PostgreSQL Server** card as *"Coming Soon (Phase 7)"* in `database_purge_tab.dart` until Phase 7 delivers full Embedded PostgreSQL + `PostgresService` parity.
 
 ---
 
-## Phase 4: Business Modules Hardening & High-Value Feature Enhancements
+## Phase 4: Business Modules Hardening & High-Value Feature Enhancements (Session 3–4)
 
 1. **Harden All 12 Business Module Screens**:
-   - Wrap payroll disbursal + expense + loan deduction in an atomic DB transaction (`hrm_employee_screen.dart:1964-2073`); route Manufacturing production runs & overhead (`manufacturing_screen.dart:876-988`) and Repair spare parts (`repair_service_screen.dart:1238-1258`) through proper inventory/expense repositories with branch stock checks, non-negative guards, and `sync_queue` entries.
-   - Fix `Ready` vs `'Ready to Serve'` KDS status mismatch (`kitchen_display_system_screen.dart:170, 696`), add negative-flock/split/guest/fee/date guards & visible inline validation across `restaurant_cafe_screen.dart`, `fruit_mandi_screen.dart`, `gym_fitness_screen.dart`, `hotel_management_screen.dart`, `poultry_business_screen.dart`, and paginate `woocommerce_sync_screen.dart` (`> 50` SKUs).
+   - Wrap payroll disbursal + expense + loan deduction in an atomic DB transaction (`hrm_employee_screen.dart`); route Manufacturing production runs & overhead (`manufacturing_screen.dart`) and Repair spare parts (`repair_service_screen.dart`) through proper inventory/expense repositories with branch stock checks, non-negative guards, and `sync_queue` entries.
+   - Fix `Ready` vs `'Ready to Serve'` KDS status mismatch (`kitchen_display_system_screen.dart`), add negative-flock/split/guest/fee/date guards & visible inline validation across `restaurant_cafe_screen.dart`, `fruit_mandi_screen.dart`, `gym_fitness_screen.dart`, `hotel_management_screen.dart`, `poultry_business_screen.dart`, and paginate `woocommerce_sync_screen.dart` (`> 50` SKUs).
 2. **Finance, Receipt & Export Feature Gaps**:
-   - Add **Cheque details** & **Attach/Preview Receipt** UI across `purchases_list_screen.dart` (installment history + `updatePurchasePayment`/`deletePurchasePayment`), `add_purchase_screen.dart` (native file picker), `expenses_screen.dart` / `add_expense_screen.dart` (clickable `showChequeAttachmentPreviewDialog`), and `cheque_management_screen.dart` (voucher print/PDF + `'cancelled'` & `cleared -> bounced` transitions).
-   - Add `sync_queue` enqueue on `AccountingRepository.updatePaymentAccountBalances` (`accounting_repository.dart:1576-1584`).
+   - Add **Cheque details** & **Attach/Preview Receipt** UI across `purchases_list_screen.dart`, `add_purchase_screen.dart`, `expenses_screen.dart` / `add_expense_screen.dart`, and `cheque_management_screen.dart`.
+   - Add `sync_queue` enqueue on `AccountingRepository.updatePaymentAccountBalances`.
    - Upgrade `suppliers_screen.dart` with Edit/Delete, search, pagination, negative advance balance display, and CSV/Excel export; add CSV/Excel exports across `ReportsScreen`, `ProductsListScreen`, `PurchasesListScreen`, `ExpensesScreen`, `ChequeManagementScreen`, and `PaymentAccountsScreen`; add bulk category/brand/tax/status/delete actions in `ProductsListScreen`.
-3. **Smart Retail & Wholesale Automation (from Roadmap)**:
-   - **Smart Unit & Category Auto-Inference** (`SmartUnitService`) for `AddProductScreen`/`AddProductDialog` (English/Urdu/Roman Urdu product names -> suggested unit with 1-click override).
+3. **Smart Retail & Wholesale Automation**:
+   - *(Unit family filtering & primary-to-secondary unit conversions completed in v1.3.2+7.)*
+   - **Smart Product Name -> Unit Auto-Inference** (`SmartUnitService`) for `AddProductScreen`/`AddProductDialog` (English/Urdu/Roman Urdu product names -> suggested base unit with 1-click override).
    - **Weighing Scale COM/USB Reader & Embedded Barcode Parser (`20 AAAAA WWWWW C`)** for loose weighed items.
    - **Quantity-Tiered Wholesale Pricing & Loss-Prevention Margin Guard** in POS cart.
    - **Predictive Stock Velocity & 1-Click Supplier PO Generation** + **Khata Credit Health Score & WhatsApp Reminder Chasing**.
 
 ---
 
-## Phase 5: UI/UX Polish, Bilingual i18n, Dark Mode, Performance & 100% Green Test Suite
+## Phase 5: UI/UX Performance Polish, Remaining Languages & Full Green Suite (Session 4+)
 
-1. **Fix Performance & Lifecycle Bugs**:
-   - Fix `PosLocalization.setActiveSettings` triggering `markNeedsBuild` during child `initState` (`system_recheck_regression_test.dart`).
-   - Replace full `_loadInitialData()` reload after checkout (`pos_terminal_screen.dart:3146`) with targeted stock/customer delta refresh; remove `FutureBuilder` inside `_buildCartItemUnitDropdown` (`L1064-1067`); dispose all leaked `TextEditingController`s across POS/Sales dialogs; reset all promo/discount/agent/walk-in controllers in `_clearCart()` (`L4486-4531`); move `ref.listen(cartProvider, ...)` side-effects cleanly without redundant post-frame dispatches.
-2. **Fix Remaining `RenderFlex` Overflows & Dark Mode Contrast**:
-   - Fix `AboutDeveloperDialog` and `PosTerminalScreen` 1280×720 bilingual Grid/List overflows (`pos_widget_test.dart`), plus unbounded `Row`s / fixed grids across `accounting_crm_screen.dart`, `repair_service_screen.dart`, `manufacturing_screen.dart`, `restaurant_cafe_screen.dart`, `hrm_employee_screen.dart`, `user_management_screen.dart`, and `business_modules_hub_screen.dart`.
+1. **Fix Remaining POS Performance Bugs**:
+   - Replace full `_loadInitialData()` reload after checkout (`pos_terminal_screen.dart:3146`) with targeted stock/customer delta refresh; remove `FutureBuilder` inside `_buildCartItemUnitDropdown`; dispose leaked `TextEditingController`s across POS/Sales dialogs; reset all promo/discount/agent/walk-in controllers in `_clearCart()`; clean up `ref.listen(cartProvider, ...)` side-effects.
+2. **UI Layout & Dark Mode Contrast**:
+   - Fix remaining unbounded `Row`s / fixed grids across `accounting_crm_screen.dart`, `repair_service_screen.dart`, `manufacturing_screen.dart`, `restaurant_cafe_screen.dart`, `hrm_employee_screen.dart`, `user_management_screen.dart`, and `business_modules_hub_screen.dart`.
    - Replace hardcoded light surface colors in `ai_settings_tab.dart`, `locations_tab.dart`, `tax_rates_tab.dart`, and `database_purge_tab.dart` with theme-aware `AppColorTokens`.
-3. **Complete Multilingual Dictionaries & Localization**:
-   - Fill remaining missing keys in `ur` (3), `ar` (1,524), `fa` (1,532), `ps` (1,586), `es` (1,654), and `nl` (1,654) in `lib/services/i18n/`, and wrap hardcoded strings in Business Modules and `LicenseManagementTab`.
-4. **Resolve All 21 Failing Tests & Regenerate Goldens** (Target: `476/476` = 100% pass):
-   - Sync version & privacy assertions in `ui_ux_whatsapp_and_denominations_test.dart` (`v1.3.0`), `smart_pos_widget_test.dart`, and update `phase8_golden_ui_test.dart` golden PNGs (`--update-goldens`).
-   - Diagnose and fix all remaining failures in `bonus_system_and_disable_send_token_test.dart` (3), `form_validation_and_printing_test.dart` (1), `license_module_enforcement_test.dart` (1), `phase2_architecture_and_riverpod_test.dart` (1), `phase3_features_test.dart` (1), `phase5_catalog_images_variations_pagination_test.dart` (1), `phase7_ux_polish_performance_test.dart` (1), `phase8_e2e_and_scale_test.dart` (1), `phase8_pos_terminal_toggles_widget_test.dart` (1), `pos_stock_sync_regression_test.dart` (1), `pos_widget_test.dart` (4), `system_recheck_regression_test.dart` (1), and `universal_printing_verification_test.dart` (1).
+3. **Remaining Non-Urdu Languages**:
+   - *(Urdu `ur` is 100% caught up across UI, printables, PDF, thermal & reports.)*
+   - Fill remaining missing keys in `ar` (~1,524), `fa` (~1,532), `ps` (~1,586), `es` (~1,654), and `nl` (~1,654) in `lib/services/i18n/`, and wrap hardcoded strings in Business Modules and `LicenseManagementTab`.
+4. **Regenerate Goldens & Achieve 100% Green Full Suite**:
+   - Update `phase8_golden_ui_test.dart` golden PNGs (`--update-goldens`) after UI/layout fixes and verify entire `flutter test --no-pub -j 1` passes 100%.
+
+---
+
+## Phase 6: Granular License-Driven Major Module Control (Pay-Per-Module & "Stock-Only" Editions)
+
+> [!IMPORTANT]
+> Today, commercial feature gating (`BusinessSettings.commercialFeatureKeys`) covers add-ons (`expenses`, `returns`, `print_labels`, `wholesale_tools`, `variations`, `stock_transfers`, `stock_audit`, `fiscal_closing`, `accounting_crm`, `hrm`, `messaging`, `fiscal_tax`, `multi_currency`, `multi_language`, `lan_counter`, `cloud_sync`, `cloud_backup`, `woocommerce`, `advanced_reports`), **while core modules (`POS/Sales`, `Purchases`, `Products & Stock`, `Customers/Suppliers`, `Payment Accounts/Cheques`, and vertical industry modules)** remain unconditionally unlocked. Phase 6 makes **every major & minor module cryptographically controllable from the ECDSA-signed license key**.
+
+1. **Extend Signed License Payload & Commercial Feature Keys** (`lib/models/business_settings.dart`, `lib/services/qulop_service.dart`):
+   - Add core module keys to `BusinessSettings`:
+     - `moduleInventory` (`'inventory'` — Products, Categories, Brands, Units, Warranties, Stock Adjustments)
+     - `modulePosSales` (`'pos_sales'` — POS Terminal, Sales Invoices, Quotations, Sales Orders, Quick Sell)
+     - `modulePurchases` (`'purchases'` — Purchases, Purchase Orders, GRNs, Add Purchase)
+     - `moduleContacts` (`'contacts'` — Customers, Suppliers, Khata Ledger Payments)
+     - `modulePaymentAccounts` (`'payment_accounts'` — Cash & Bank Accounts, Fund Transfers, Cheque Management)
+   - Also allow optional explicit license gating for vertical modules (`restaurant`, `repair`, `hotel`, `gym`, `manufacturing`, `fruit_mandi`, `poultry`) when issuing Custom (`pkgCustom`) packages.
+   - **Backward Compatibility Guarantee**: Legacy `Starter` / `Standard` / `Pro` license keys issued before this change automatically retain all core modules (`inventory`, `pos_sales`, `purchases`, `contacts`, `payment_accounts`). Only explicit `pkgCustom` (Custom / Pay-Per-Module) keys — or v2 custom payloads — enforce strict opt-in per core module (`f` list in ECDSA-signed `QulopService` payload).
+2. **Hardened Software-Side Blocking & Upgrade Enforcement** (`lib/navigation/route_permissions.dart`, `lib/widgets/smart_sidebar.dart`, `lib/screens/main_shell.dart`, `lib/screens/settings/module_settings_screen.dart`, `lib/screens/dashboard/dashboard_screen.dart`):
+   - **Sidebar & Quick Actions**: Hide or lock unlicensed major modules (`Sales/POS`, `Purchases`, `Products & Stock`, `Contacts`, `Expenses`, `Payment Accounts`, etc.) cleanly; adapt `DashboardScreen` KPI cards and Quick Action buttons so a **"Stock Management Only"** license never shows dead POS/Profit/Expense cards or crashes on navigation.
+   - **Route Guard & Deep-Link Blocking**: Enforce `QulopStatus.isFeatureLicensed(...)` inside `RoutePermissions.isModuleEnabledForRoute` and `MainShell` for every core & commercial route (`/pos`, `/sales`, `/purchases`, `/products`, `/customers`, `/suppliers`, `/expenses`, `/payment-accounts`, `/cheques`, `/reports`, vertical modules). Direct navigation or shortcuts into an unlicensed module display a **"Locked by License — Renew / Upgrade Key Required"** screen instead of opening the module.
+   - **Fail-Closed Dynamic Landing Route**: If `pos_sales` is disabled by license (e.g., Inventory-only or Purchase+Inventory client), `LoginScreen` / `MainShell` falls back to Dashboard or `/products` instead of opening `/pos`.
+   - **Settings Toggle Lock**: In `ModuleSettingsScreen` (`_toggleModule`) and `BusinessModulesHubScreen`, any module disabled in the license key displays a 🔒 **License Required** badge and cannot be re-enabled locally; tapping it prompts for a renewed/upgraded license key.
+3. **Seamless Upgrade / Module Add-On via Renewed License Key** (`lib/services/qulop_service.dart`, `lib/screens/settings/components/license_management_tab.dart`, `tool/license_generator_main.dart`):
+   - **Vendor License Generator (`tool/license_generator_main.dart`)**:
+     - Organize `"Toggleable Modules"` into **Major Core Modules** (`Inventory & Stock`, `POS & Sales`, `Purchases`, `Customers & Suppliers`, `Expenses`, `Returns`, `Payment Accounts & Cheques`) + **Add-On & Industry Modules**.
+     - Add 1-click vendor presets: **"Stock Management Only"**, **"Stock + Purchase Only"**, **"Retail POS Core (No Expenses)"**, **"Full Suite"**, plus existing `Starter`/`Standard`/`Pro`/`Enterprise`.
+     - Re-issuing / renewing an existing customer record (`VendorLicenseRegistryService` renewal flow) lets you tick the newly paid modules (e.g., adding `Sales` or `Expenses` later) and generate an upgraded key (`renewalNumber + 1`) bound to the client's existing HWID.
+   - **Client App Activation**: Entering the renewed key in **Settings -> License** runs `QulopService.applyLicenseToSettings(..., unlockNewlyLicensedFeatures: true)`, immediately unlocking the newly paid modules in the sidebar, dashboard, routes, and database settings without losing any existing stock or ledger data.
+4. **Automated Tests** (`test/license_module_enforcement_test.dart`):
+   - Test **"Stock Management Only"** (`inventory` + `stock_transfers` + `stock_audit` only): verify `pos_sales`, `purchases`, `expenses`, `returns`, `contacts` are blocked across `BusinessSettings.isModuleEnabled`, `RoutePermissions`, `ModuleSettingsScreen`, and sidebar/dashboard, while Inventory works end-to-end.
+   - Test **"Upgrade Renewal Flow"**: apply a renewed ECDSA-signed key adding `pos_sales` & `expenses` to an existing Hardware ID and verify they unlock automatically while unpaid modules stay locked.
+   - Test backward compatibility of existing `Starter` / `Standard` / `Pro` / `Enterprise` keys.
+
+---
+
+## Phase 7: Dual-Engine Installer (Exclusive MySQL / PostgreSQL Selection) & PostgreSQL Parity (Last Phase)
+
+1. **Exclusive Single-Engine Installer Packaging (`installer/smartpos_setup.iss`, `installer/setup_embedded_db.ps1`)**:
+   - Bundle portable PostgreSQL Windows binaries (`postgres.exe`, `initdb.exe`, `pg_ctl.exe`, `pg_dump.exe`, `pg_restore.exe`, `lib/`, `share/`) under `Release/engine/pgsql/` alongside existing `Release/engine/mysql/`.
+   - Add Inno Setup `Exclusive` `[Components]` (radio selection) during installation:
+     - **SQLite Standalone** *(no central DB engine extracted on target PC)*
+     - **Embedded MySQL / MariaDB** *(extracts only `engine\mysql\*`, opens port `3307`)*
+     - **Embedded PostgreSQL** *(extracts only `engine\pgsql\*`, opens port `5433`)*
+   - Ensure the setup `.exe` contains both engines compressed, **but extracts strictly the single selected engine** onto the client's disk and records the chosen engine preset so First-Time Setup Wizard pre-selects it automatically.
+   - Keep zero-installer updater packages (`SmartPOS_Update_v*.zip` / `.spup`) safe by preserving the client's installed `engine/` folder untouched during upgrades.
+2. **PostgreSQL Driver, Embedded Lifecycle & Schema Sync Parity (`pubspec.yaml`, `PostgresService`)**:
+   - Add the `postgres` Dart package and implement `PostgresService` mirroring finalized `MySqlService` schema parity (55+ tables in PostgreSQL SQL dialect: `GENERATED BY DEFAULT AS IDENTITY`, `BOOLEAN`/`SMALLINT`, `ON CONFLICT DO UPDATE`, push/pull sync, and embedded `initdb` / `pg_ctl` start-stop lifecycle).
+   - Wire `pg_dump.exe` / `psql.exe` / `pg_restore.exe` into `BackupUpdateService` (`SoftwareUpdateBackupTab`) when `primaryDbType == 'postgresql'`.
+   - Unlock the **PostgreSQL Server** option in `SetupWizardScreen` and `DatabasePurgeTab`, auto-detecting whether `engine/pgsql` or `engine/mysql` exists on disk (plus External PostgreSQL server connection support).

@@ -80,14 +80,53 @@ class CartState {
   double get grossAfterDiscount =>
       Money.clampNonNegative(salesSubtotal - calculatedDiscount);
 
-  double get taxableSubtotal => isTaxInclusive
-      ? Money.clampNonNegative(grossAfterDiscount - orderTax)
-      : grossAfterDiscount;
+  bool get hasPositiveItems => items.any((i) => i.quantity > 0);
+  bool get allPositiveItemsTaxInclusive =>
+      hasPositiveItems &&
+      items.where((i) => i.quantity > 0).every((i) => i.taxInclusive);
+  bool get effectiveIsTaxInclusive =>
+      isTaxInclusive || allPositiveItemsTaxInclusive;
+
+  /// Portion of [orderTax] added on top of item prices (non-inclusive lines).
+  double get exclusiveOrderTax {
+    final totalTaxPaisa = Money.toPaisa(orderTax);
+    if (totalTaxPaisa <= 0) return 0.0;
+    if (isTaxInclusive) return 0.0;
+    final posItems = items.where((i) => i.quantity > 0).toList();
+    if (posItems.isEmpty) return orderTax;
+    if (posItems.every((i) => i.taxInclusive)) return 0.0;
+    if (posItems.every((i) => !i.taxInclusive)) return orderTax;
+
+    final netTaxSumPaisa =
+        posItems.fold<int>(0, (s, i) => s + Money.toPaisa(i.netTaxAmount));
+    if (netTaxSumPaisa > 0 && (netTaxSumPaisa - totalTaxPaisa).abs() <= 5) {
+      return Money.fromPaisa(
+        posItems
+            .where((i) => !i.taxInclusive)
+            .fold<int>(0, (s, i) => s + Money.toPaisa(i.netTaxAmount)),
+      );
+    }
+    final posSubPaisa =
+        posItems.fold<int>(0, (s, i) => s + Money.toPaisa(i.subtotal));
+    if (posSubPaisa <= 0) return orderTax;
+    final exclSubPaisa = posItems
+        .where((i) => !i.taxInclusive)
+        .fold<int>(0, (s, i) => s + Money.toPaisa(i.subtotal));
+    return Money.fromPaisa(
+        ((totalTaxPaisa * exclSubPaisa) / posSubPaisa).round());
+  }
+
+  /// Portion of [orderTax] already embedded inside tax-inclusive item prices.
+  double get inclusiveOrderTax =>
+      Money.clampNonNegative(orderTax - exclusiveOrderTax);
+
+  double get taxableSubtotal =>
+      Money.clampNonNegative(grossAfterDiscount - inclusiveOrderTax);
 
   double get grandTotal {
     final netPaisa = Money.toPaisa(subtotal) -
         Money.toPaisa(calculatedDiscount) +
-        (isTaxInclusive ? 0 : Money.toPaisa(orderTax)) +
+        Money.toPaisa(exclusiveOrderTax) +
         Money.toPaisa(shippingCharge);
     return Money.fromPaisa(netPaisa);
   }
@@ -207,59 +246,158 @@ class CartNotifier extends Notifier<CartState> {
     return Money.round2(basePrice * mult);
   }
 
-  CartState _recomputeAutoTax(CartState candidate) {
-    final grossBase = candidate.grossAfterDiscount;
-    if (candidate.selectedTaxGroup != null && _cachedTaxRates.isNotEmpty) {
-      if (candidate.isTaxInclusive) {
-        final effRate =
-            candidate.selectedTaxGroup!.computeEffectiveRate(_cachedTaxRates);
-        final exTaxBase = effRate > 0
-            ? Money.round2(grossBase / (1.0 + effRate / 100.0))
-            : grossBase;
-        final total = Money.clampNonNegative(grossBase - exTaxBase);
-        final breakdown = Map<String, double>.from(
-          candidate.selectedTaxGroup!
-              .calculateBreakdown(exTaxBase, _cachedTaxRates),
-        );
-        if (breakdown.isNotEmpty) {
-          final sumBk =
-              breakdown.values.fold<int>(0, (s, v) => s + Money.toPaisa(v));
-          final diff = Money.toPaisa(total) - sumBk;
-          if (diff != 0) {
-            final lastKey = breakdown.keys.last;
-            breakdown[lastKey] =
-                Money.fromPaisa(Money.toPaisa(breakdown[lastKey]!) + diff);
-          }
+  ({double tax, Map<String, double> breakdown}) _computeGroupTaxForBase(
+    TaxGroup group,
+    double base, {
+    required bool inclusive,
+  }) {
+    if (base <= 0) return (tax: 0.0, breakdown: const {});
+    if (inclusive) {
+      final effRate = group.computeEffectiveRate(_cachedTaxRates);
+      final exTaxBase =
+          effRate > 0 ? Money.round2(base / (1.0 + effRate / 100.0)) : base;
+      final total = Money.clampNonNegative(base - exTaxBase);
+      final breakdown = Map<String, double>.from(
+        group.calculateBreakdown(exTaxBase, _cachedTaxRates),
+      );
+      if (breakdown.isNotEmpty) {
+        final sumBk =
+            breakdown.values.fold<int>(0, (s, v) => s + Money.toPaisa(v));
+        final diff = Money.toPaisa(total) - sumBk;
+        if (diff != 0) {
+          final lastKey = breakdown.keys.last;
+          breakdown[lastKey] =
+              Money.fromPaisa(Money.toPaisa(breakdown[lastKey]!) + diff);
         }
-        return candidate.copyWith(
-          orderTax: total,
-          taxBreakdown: Map<String, double>.unmodifiable(breakdown),
+      }
+      return (tax: total, breakdown: breakdown);
+    }
+    return (
+      tax: group.calculateTotalTax(base, _cachedTaxRates),
+      breakdown: group.calculateBreakdown(base, _cachedTaxRates),
+    );
+  }
+
+  ({CartState state, double? inclTax, double? exclTax})
+      _recomputeAutoTaxDetailed(CartState candidate) {
+    final grossBase = candidate.grossAfterDiscount;
+    final posItems = candidate.items.where((i) => i.quantity > 0).toList();
+    final hasMixedInclusivity = !candidate.isTaxInclusive &&
+        posItems.any((i) => i.taxInclusive) &&
+        posItems.any((i) => !i.taxInclusive);
+    final useInclusive = candidate.effectiveIsTaxInclusive;
+
+    double inclusiveProportion() {
+      final posSub = posItems.fold<double>(0.0, (s, i) => s + i.subtotal);
+      if (posSub <= 0) return 0.0;
+      final inclSub = posItems
+          .where((i) => i.taxInclusive)
+          .fold<double>(0.0, (s, i) => s + i.subtotal);
+      return (inclSub / posSub).clamp(0.0, 1.0);
+    }
+
+    if (candidate.selectedTaxGroup != null && _cachedTaxRates.isNotEmpty) {
+      final g = candidate.selectedTaxGroup!;
+      if (hasMixedInclusivity) {
+        final inclBase = Money.round2(grossBase * inclusiveProportion());
+        final exclBase = Money.clampNonNegative(grossBase - inclBase);
+        final inclRes = _computeGroupTaxForBase(g, inclBase, inclusive: true);
+        final exclRes = _computeGroupTaxForBase(g, exclBase, inclusive: false);
+        final merged = <String, double>{};
+        for (final entry in inclRes.breakdown.entries) {
+          merged[entry.key] =
+              Money.round2((merged[entry.key] ?? 0.0) + entry.value);
+        }
+        for (final entry in exclRes.breakdown.entries) {
+          merged[entry.key] =
+              Money.round2((merged[entry.key] ?? 0.0) + entry.value);
+        }
+        return (
+          state: candidate.copyWith(
+            orderTax: Money.round2(inclRes.tax + exclRes.tax),
+            taxBreakdown: Map<String, double>.unmodifiable(merged),
+          ),
+          inclTax: inclRes.tax,
+          exclTax: exclRes.tax,
         );
       }
-      final breakdown = candidate.selectedTaxGroup!
-          .calculateBreakdown(grossBase, _cachedTaxRates);
-      final total = candidate.selectedTaxGroup!
-          .calculateTotalTax(grossBase, _cachedTaxRates);
-      return candidate.copyWith(
-        orderTax: total,
-        taxBreakdown: Map<String, double>.unmodifiable(breakdown),
+      final res =
+          _computeGroupTaxForBase(g, grossBase, inclusive: useInclusive);
+      return (
+        state: candidate.copyWith(
+          orderTax: res.tax,
+          taxBreakdown: Map<String, double>.unmodifiable(res.breakdown),
+        ),
+        inclTax: useInclusive ? res.tax : 0.0,
+        exclTax: useInclusive ? 0.0 : res.tax,
       );
     }
     if (candidate.selectedTaxRate != null) {
       final r = candidate.selectedTaxRate!;
-      final amt = candidate.isTaxInclusive
+      if (hasMixedInclusivity) {
+        final inclBase = Money.round2(grossBase * inclusiveProportion());
+        final exclBase = Money.clampNonNegative(grossBase - inclBase);
+        final inclAmt = r.amount > 0
+            ? Money.round2(inclBase * r.amount / (100.0 + r.amount))
+            : 0.0;
+        final exclAmt = Money.round2(exclBase * (r.amount / 100.0));
+        final amt = Money.round2(inclAmt + exclAmt);
+        return (
+          state: candidate.copyWith(
+            orderTax: amt,
+            taxBreakdown: Map<String, double>.unmodifiable({
+              '${r.name} (${r.amount}%)': amt,
+            }),
+          ),
+          inclTax: inclAmt,
+          exclTax: exclAmt,
+        );
+      }
+      final amt = useInclusive
           ? (r.amount > 0
               ? Money.round2(grossBase * r.amount / (100.0 + r.amount))
               : 0.0)
           : Money.round2(grossBase * (r.amount / 100.0));
-      return candidate.copyWith(
-        orderTax: amt,
-        taxBreakdown: Map<String, double>.unmodifiable({
-          '${r.name} (${r.amount}%)': amt,
-        }),
+      return (
+        state: candidate.copyWith(
+          orderTax: amt,
+          taxBreakdown: Map<String, double>.unmodifiable({
+            '${r.name} (${r.amount}%)': amt,
+          }),
+        ),
+        inclTax: useInclusive ? amt : 0.0,
+        exclTax: useInclusive ? 0.0 : amt,
       );
     }
-    return candidate;
+    return (state: candidate, inclTax: null, exclTax: null);
+  }
+
+  void _allocateTaxGroupToLines(
+    List<CartItem> items,
+    List<int> indices,
+    int totalTaxPaisa,
+  ) {
+    if (indices.isEmpty) return;
+    final groupSubPaisa = indices.fold<int>(
+        0, (s, idx) => s + Money.toPaisa(items[idx].subtotal));
+    int allocated = 0;
+    for (int k = 0; k < indices.length; k++) {
+      final idx = indices[k];
+      if (k == indices.length - 1) {
+        final rem = totalTaxPaisa - allocated;
+        items[idx].netTaxAmount = Money.fromPaisa(
+            (rem < 0 ? 0 : rem) + Money.toPaisa(items[idx].taxAmount));
+      } else {
+        final share = groupSubPaisa > 0
+            ? ((totalTaxPaisa * Money.toPaisa(items[idx].subtotal)) /
+                    groupSubPaisa)
+                .round()
+            : 0;
+        allocated += share;
+        items[idx].netTaxAmount =
+            Money.fromPaisa(share + Money.toPaisa(items[idx].taxAmount));
+      }
+    }
   }
 
   void _commit(
@@ -274,13 +412,15 @@ class CartNotifier extends Notifier<CartState> {
       }
       _redoStack.clear();
     }
-    final prepared = recomputeTax ? _recomputeAutoTax(nextState) : nextState;
+    final detailed = recomputeTax
+        ? _recomputeAutoTaxDetailed(nextState)
+        : (state: nextState, inclTax: null, exclTax: null);
+    final prepared = detailed.state;
     final clonedItems = prepared.items.map((e) => e.clone()).toList();
     final posSubPaisa = clonedItems
         .where((i) => i.quantity > 0)
         .fold<int>(0, (s, i) => s + Money.toPaisa(i.subtotal));
     final orderTaxPaisa = Money.toPaisa(prepared.orderTax);
-    int allocatedTaxPaisa = 0;
     final positiveIndices = <int>[];
     for (int i = 0; i < clonedItems.length; i++) {
       if (prepared.isTaxInclusive) {
@@ -292,20 +432,23 @@ class CartNotifier extends Notifier<CartState> {
         clonedItems[i].netTaxAmount = clonedItems[i].taxAmount;
       }
     }
-    for (int k = 0; k < positiveIndices.length; k++) {
-      final idx = positiveIndices[k];
-      if (k == positiveIndices.length - 1) {
-        final rem = orderTaxPaisa - allocatedTaxPaisa;
-        clonedItems[idx].netTaxAmount = Money.fromPaisa(
-            (rem < 0 ? 0 : rem) + Money.toPaisa(clonedItems[idx].taxAmount));
+    if (positiveIndices.isNotEmpty) {
+      final inclIndices = positiveIndices
+          .where((idx) => clonedItems[idx].taxInclusive)
+          .toList();
+      final exclIndices = positiveIndices
+          .where((idx) => !clonedItems[idx].taxInclusive)
+          .toList();
+      if (detailed.inclTax != null &&
+          detailed.exclTax != null &&
+          inclIndices.isNotEmpty &&
+          exclIndices.isNotEmpty) {
+        _allocateTaxGroupToLines(
+            clonedItems, inclIndices, Money.toPaisa(detailed.inclTax!));
+        _allocateTaxGroupToLines(
+            clonedItems, exclIndices, Money.toPaisa(detailed.exclTax!));
       } else {
-        final share =
-            ((orderTaxPaisa * Money.toPaisa(clonedItems[idx].subtotal)) /
-                    posSubPaisa)
-                .round();
-        allocatedTaxPaisa += share;
-        clonedItems[idx].netTaxAmount =
-            Money.fromPaisa(share + Money.toPaisa(clonedItems[idx].taxAmount));
+        _allocateTaxGroupToLines(clonedItems, positiveIndices, orderTaxPaisa);
       }
     }
     state = prepared.copyWith(
@@ -812,12 +955,16 @@ class CartNotifier extends Notifier<CartState> {
     bool? isTaxInclusive,
     CustomerGroup? activeCustomerGroup,
     TaxGroup? selectedTaxGroup,
+    TaxRate? selectedTaxRate,
     List<TaxRate>? availableTaxRates,
     Map<String, double> taxBreakdown = const {},
   }) {
     if (availableTaxRates != null) {
       _cachedTaxRates = List<TaxRate>.unmodifiable(availableTaxRates);
     }
+    final TaxGroup? effectiveGroup = selectedTaxGroup;
+    final TaxRate? effectiveRate =
+        effectiveGroup == null ? selectedTaxRate : null;
     _commit(
       CartState(
         items: items.map((e) => e.clone()).toList(),
@@ -830,11 +977,12 @@ class CartNotifier extends Notifier<CartState> {
             (items.isNotEmpty && items.every((i) => i.taxInclusive)),
         wholesaleDiscountPercent: state.wholesaleDiscountPercent,
         activeCustomerGroup: activeCustomerGroup,
-        selectedTaxGroup: selectedTaxGroup,
+        selectedTaxGroup: effectiveGroup,
+        selectedTaxRate: effectiveRate,
         taxBreakdown: Map<String, double>.unmodifiable(taxBreakdown),
         enableBonusSystem: state.enableBonusSystem,
       ),
-      recomputeTax: selectedTaxGroup != null,
+      recomputeTax: effectiveGroup != null || effectiveRate != null,
     );
   }
 

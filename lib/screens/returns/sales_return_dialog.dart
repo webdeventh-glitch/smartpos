@@ -209,8 +209,10 @@ class _SalesReturnDialogState extends State<SalesReturnDialog> {
       _refundMethod = autoRefundMethod;
       _invoiceSearchCtrl.text = canonicalSale.invoiceNo;
       _itemSelections = items.where((i) => i.quantity > 0).map((i) {
-        final prevRet =
+        final prevRetBase =
             (i.id != null) ? (alreadyReturnedByItem[i.id!] ?? 0.0) : 0.0;
+        final unitMult = i.unitMultiplier > 0 ? i.unitMultiplier : 1.0;
+        final prevRet = prevRetBase / unitMult;
         final remaining =
             (i.quantity - prevRet).clamp(0.0, i.quantity).toDouble();
         final netUnit = SaleReturn.calculateLineRefundableUnitPrice(

@@ -115,6 +115,17 @@ class _AccountingCrmScreenState extends State<AccountingCrmScreen>
         'balance': tb['inventoryValuation'] as double? ?? 0.0,
       });
 
+      // 1025: Supplier Advances (if > 0)
+      final supAdv = tb['supplierAdvances'] as double? ?? 0.0;
+      if (supAdv > 0.005) {
+        coa.add({
+          'code': '1025',
+          'name': 'Supplier Prepayments / Advances',
+          'type': 'Asset',
+          'balance': supAdv,
+        });
+      }
+
       // 2001: Accounts Payable
       coa.add({
         'code': '2001',
@@ -122,6 +133,34 @@ class _AccountingCrmScreenState extends State<AccountingCrmScreen>
         'type': 'Liability',
         'balance': tb['accountsPayable'] as double? ?? 0.0,
       });
+
+      // 2002: Tax Payable (Net Output Tax)
+      coa.add({
+        'code': '2002',
+        'name': 'Tax Payable (Net Output Tax)',
+        'type': 'Liability',
+        'balance': tb['netOutputTax'] as double? ?? 0.0,
+      });
+
+      // 2003+: Customer Advances & Accrued Expenses (if non-zero)
+      final custAdv = tb['customerAdvances'] as double? ?? 0.0;
+      if (custAdv > 0.005) {
+        coa.add({
+          'code': '2003',
+          'name': 'Customer Advances / Credits',
+          'type': 'Liability',
+          'balance': custAdv,
+        });
+      }
+      final accExp = tb['accruedExpenses'] as double? ?? 0.0;
+      if (accExp > 0.005) {
+        coa.add({
+          'code': '2004',
+          'name': 'Accrued / Unpaid Expenses',
+          'type': 'Liability',
+          'balance': accExp,
+        });
+      }
 
       // 3001: Owner Equity
       coa.add({
@@ -154,6 +193,21 @@ class _AccountingCrmScreenState extends State<AccountingCrmScreen>
         'type': 'Expense',
         'balance': tb['operatingExpenses'] as double? ?? 0.0,
       });
+
+      // 6001+: Nominal JV Accounts
+      final nomList = (tb['nominalJournalAccounts'] as List?)
+              ?.cast<Map<String, dynamic>>() ??
+          const <Map<String, dynamic>>[];
+      int nomCode = 6001;
+      for (final nom in nomList) {
+        coa.add({
+          'code': '$nomCode',
+          'name': '${nom['name']} (JV Ledger)',
+          'type': 'Journal',
+          'balance': (nom['balance'] as num?)?.toDouble() ?? 0.0,
+        });
+        nomCode++;
+      }
 
       if (mounted) {
         setState(() {
@@ -619,33 +673,50 @@ class _AccountingCrmScreenState extends State<AccountingCrmScreen>
                           netProfit >= 0 ? const Color(0xFF059669) : Colors.red,
                           isDark),
                       const SizedBox(width: 14),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 12, vertical: 8),
-                        decoration: BoxDecoration(
-                          color:
-                              const Color(0xFF10B981).withValues(alpha: 0.12),
-                          borderRadius: BorderRadius.circular(8),
-                          border: Border.all(
-                              color: const Color(0xFF10B981)
-                                  .withValues(alpha: 0.3)),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const Icon(Icons.verified_rounded,
-                                size: 16, color: Color(0xFF10B981)),
-                            const SizedBox(width: 6),
-                            Text(
-                              PosLocalization.tr('A = L + E Verified',
-                                  settings: widget.settings),
-                              style: const TextStyle(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.bold,
-                                  color: Color(0xFF059669)),
+                      Builder(
+                        builder: (context) {
+                          final eqDiff =
+                              totalAssets - (totalLiabilities + ownerEquity);
+                          final isBalanced = eqDiff.abs() < 0.01;
+                          final badgeColor = isBalanced
+                              ? const Color(0xFF10B981)
+                              : const Color(0xFFF59E0B);
+                          final textColor = isBalanced
+                              ? const Color(0xFF059669)
+                              : const Color(0xFFB45309);
+                          return Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 12, vertical: 8),
+                            decoration: BoxDecoration(
+                              color: badgeColor.withValues(alpha: 0.12),
+                              borderRadius: BorderRadius.circular(8),
+                              border: Border.all(
+                                  color: badgeColor.withValues(alpha: 0.3)),
                             ),
-                          ],
-                        ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                    isBalanced
+                                        ? Icons.verified_rounded
+                                        : Icons.warning_amber_rounded,
+                                    size: 16,
+                                    color: badgeColor),
+                                const SizedBox(width: 6),
+                                Text(
+                                  isBalanced
+                                      ? PosLocalization.tr('A = L + E Verified',
+                                          settings: widget.settings)
+                                      : '${PosLocalization.tr('Out of Balance', settings: widget.settings)}: ${CurrencyFormatter.exact(eqDiff, currency: currency)}',
+                                  style: TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.bold,
+                                      color: textColor),
+                                ),
+                              ],
+                            ),
+                          );
+                        },
                       ),
                     ],
                   ),

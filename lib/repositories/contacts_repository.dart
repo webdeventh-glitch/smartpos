@@ -356,6 +356,7 @@ class ContactsRepository extends BaseRepository implements IContactsRepository {
       final methodKey = paymentMethod.toLowerCase();
       final isCheque = methodKey == 'cheque';
       final isReceive = transactionType == 'customer_payment' ||
+          transactionType == 'supplier_refund' ||
           transactionType == 'contact_payment';
       final isSupplier = contact.type.toLowerCase() == 'supplier';
       // Customer: receive reduces AR (-amt), pay/refund reduces credit (+amt).
@@ -450,7 +451,7 @@ class ContactsRepository extends BaseRepository implements IContactsRepository {
         if (documentPath.isNotEmpty) 'document_path': documentPath,
       });
 
-      await txn.insert('payment_transactions', {
+      final ptId = await txn.insert('payment_transactions', {
         'transaction_type': transactionType,
         'parent_id': paymentId,
         'contact_id': contactId,
@@ -470,6 +471,21 @@ class ContactsRepository extends BaseRepository implements IContactsRepository {
         'cheque_status': isCheque ? 'pending' : '',
         'document_path': documentPath,
       });
+      if (!isCheque && resolvedAccountId != null && resolvedAccountId > 0) {
+        await recordAccountTransactionInTxn(
+          txn,
+          accountId: resolvedAccountId,
+          type: isReceive ? 'credit' : 'debit',
+          subType: transactionType,
+          amount: amount,
+          refNo: actualRef,
+          operationDate: nowStr,
+          note: actualNote,
+          transactionId: paymentId,
+          transactionPaymentId: ptId,
+          createdBy: createdBy,
+        );
+      }
     });
     dbService.invalidateReportCache();
   }
@@ -571,10 +587,11 @@ class ContactsRepository extends BaseRepository implements IContactsRepository {
 
       // Record in payment_transactions table for unified ledger history
       final nowStr = DateTime.now().toIso8601String();
+      final opDate = payment.date.isNotEmpty ? payment.date : nowStr;
       final txnType = isSupplier
           ? (isReceive ? 'supplier_refund' : 'supplier_payment')
           : (isReceive ? 'customer_payment' : 'customer_refund');
-      await txn.insert('payment_transactions', {
+      final ptId = await txn.insert('payment_transactions', {
         'transaction_type': txnType,
         'parent_id': paymentId,
         'contact_id': payment.contactId,
@@ -583,7 +600,7 @@ class ContactsRepository extends BaseRepository implements IContactsRepository {
         'amount': payment.amount,
         if (resolvedAccountId != null) 'account_id': resolvedAccountId,
         'account_name': resolvedAccountName,
-        'transaction_date': payment.date.isNotEmpty ? payment.date : nowStr,
+        'transaction_date': opDate,
         'ref_no': payment.refNo,
         'note': txnNote,
         'created_by': 'Cashier',
@@ -598,6 +615,21 @@ class ContactsRepository extends BaseRepository implements IContactsRepository {
             : '',
         'document_path': payment.documentPath ?? '',
       });
+      if (!isCheque && resolvedAccountId != null && resolvedAccountId > 0) {
+        await recordAccountTransactionInTxn(
+          txn,
+          accountId: resolvedAccountId,
+          type: isReceive ? 'credit' : 'debit',
+          subType: txnType,
+          amount: payment.amount,
+          refNo: payment.refNo,
+          operationDate: opDate,
+          note: txnNote,
+          transactionId: paymentId,
+          transactionPaymentId: ptId,
+          createdBy: 'Cashier',
+        );
+      }
 
       return paymentId;
     });
@@ -880,6 +912,26 @@ class ContactsRepository extends BaseRepository implements IContactsRepository {
               {'paid_amount': nextPaid, 'payment_status': nextStatus},
               where: 'id = ?',
               whereArgs: [parentId],
+            );
+          }
+        } else if (type == 'expense' || type == 'expense_refund') {
+          final targetExpId = (row['expense_id'] as num?)?.toInt() ?? parentId;
+          final eRows = await txn.query('expenses',
+              where: 'id = ?', whereArgs: [targetExpId], limit: 1);
+          if (eRows.isNotEmpty) {
+            final total = (eRows.first['amount'] as num?)?.toDouble() ?? 0.0;
+            final paid =
+                (eRows.first['paid_amount'] as num?)?.toDouble() ?? 0.0;
+            final nextPaid = double.parse(
+                (paid - amount).clamp(0.0, total).toStringAsFixed(2));
+            final nextStatus = (nextPaid * 100).round() >= (total * 100).round()
+                ? 'paid'
+                : (nextPaid > 0 ? 'partial' : 'due');
+            await txn.update(
+              'expenses',
+              {'paid_amount': nextPaid, 'payment_status': nextStatus},
+              where: 'id = ?',
+              whereArgs: [targetExpId],
             );
           }
         } else if (type == 'customer_payment' ||

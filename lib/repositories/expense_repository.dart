@@ -137,6 +137,7 @@ class ExpenseRepository extends BaseRepository {
       if (!preserveInstallments) {
         if (prevTxns.isNotEmpty) {
           for (final pt in prevTxns) {
+            final ptId = (pt['id'] as num?)?.toInt();
             final ptAmt = (pt['amount'] as num?)?.toDouble() ?? 0.0;
             final ptMethod = (pt['payment_method'] as String? ?? 'cash');
             final ptChqStatus =
@@ -146,6 +147,12 @@ class ExpenseRepository extends BaseRepository {
                 ptChqStatus == 'cancelled') {
               continue;
             }
+            final reversedLedger = ptId != null &&
+                ptId > 0 &&
+                await reverseAccountTransactionsInTxn(
+                  txn,
+                  transactionPaymentId: ptId,
+                );
             final ptRegId = (pt['cash_register_id'] as int?) ?? origRegisterId;
             final ptAccId = pt['account_id'] as int?;
             final ptAccName = pt['account_name'] as String?;
@@ -159,6 +166,7 @@ class ExpenseRepository extends BaseRepository {
                 preferredAccountId: ptAccId,
                 accountNameHint: ptAccName,
                 skipBalanceMutationForCheque: false,
+                skipAccountMutation: reversedLedger,
               );
             }
           }
@@ -262,6 +270,7 @@ class ExpenseRepository extends BaseRepository {
       );
       if (txns.isNotEmpty) {
         for (final pt in txns) {
+          final ptId = (pt['id'] as num?)?.toInt();
           final ptAmt = (pt['amount'] as num?)?.toDouble() ?? 0.0;
           final ptMethod = (pt['payment_method'] as String? ?? 'cash');
           final ptChqStatus =
@@ -271,6 +280,12 @@ class ExpenseRepository extends BaseRepository {
               ptChqStatus == 'cancelled') {
             continue;
           }
+          final reversedLedger = ptId != null &&
+              ptId > 0 &&
+              await reverseAccountTransactionsInTxn(
+                txn,
+                transactionPaymentId: ptId,
+              );
           final ptRegId = (pt['cash_register_id'] as int?) ?? origRegisterId;
           final ptAccId = pt['account_id'] as int?;
           final ptAccName = pt['account_name'] as String?;
@@ -284,6 +299,7 @@ class ExpenseRepository extends BaseRepository {
               preferredAccountId: ptAccId,
               accountNameHint: ptAccName,
               skipBalanceMutationForCheque: false,
+              skipAccountMutation: reversedLedger,
             );
           }
         }
@@ -565,6 +581,7 @@ class ExpenseRepository extends BaseRepository {
     int? preferredAccountId,
     String? accountNameHint,
     bool skipBalanceMutationForCheque = true,
+    bool skipAccountMutation = false,
   }) async {
     if (Money.lte(amount, 0.0)) {
       return (null, accountNameHint ?? 'Cash Register');
@@ -589,6 +606,9 @@ class ExpenseRepository extends BaseRepository {
           [delta],
         );
       }
+    }
+    if (skipAccountMutation) {
+      return (preferredAccountId, accountNameHint ?? 'Cash Register');
     }
     return adjustPaymentAccountBalance(
       txn,
@@ -618,8 +638,10 @@ class ExpenseRepository extends BaseRepository {
             ? expense.contactName
             : expense.category);
     final methodLower = paymentMethod.toLowerCase();
-    await txn.insert('payment_transactions', {
-      'transaction_type': expense.isRefund ? 'expense_refund' : 'expense',
+    final txnType = expense.isRefund ? 'expense_refund' : 'expense';
+    final createdBy = AuthService.currentUser?.name ?? 'Cashier';
+    final ptId = await txn.insert('payment_transactions', {
+      'transaction_type': txnType,
       'parent_id': expenseId,
       'expense_id': expenseId,
       'cash_register_id': cashRegisterId,
@@ -633,8 +655,23 @@ class ExpenseRepository extends BaseRepository {
       'ref_no': expense.refNo,
       'note': note,
       if (methodLower == 'cheque') 'cheque_status': 'pending',
-      'created_by': AuthService.currentUser?.name ?? 'Cashier',
+      'created_by': createdBy,
       'created_at': DateTime.now().toIso8601String(),
     });
+    if (methodLower != 'cheque' && accountId != null && accountId > 0) {
+      await recordAccountTransactionInTxn(
+        txn,
+        accountId: accountId,
+        type: expense.isRefund ? 'credit' : 'debit',
+        subType: txnType,
+        amount: amount,
+        refNo: expense.refNo,
+        operationDate: paidOn,
+        note: note,
+        transactionId: expenseId,
+        transactionPaymentId: ptId,
+        createdBy: createdBy,
+      );
+    }
   }
 }

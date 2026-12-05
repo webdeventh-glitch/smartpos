@@ -719,7 +719,8 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
       return purchaseId;
     });
     notifySyncAndRealtime(
-      stockChanged: purchase.status.trim().toLowerCase() == 'received',
+      stockChanged: purchase.status.trim().toLowerCase() == 'received' ||
+          purchase.status.trim().toLowerCase() == 'partial',
       source: 'purchase_create',
       extra: {'purchaseId': purchaseId},
     );
@@ -766,7 +767,7 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
       final oldLineCost = paidBaseQty * (rawUnitCost / safeMult);
       final prevVal = (curQty * curAvg) - oldLineCost;
       if (prevVal > 0) {
-        final revertedAvg = double.parse((prevVal / remQty).toStringAsFixed(2));
+        final revertedAvg = double.parse((prevVal / remQty).toStringAsFixed(4));
         await txn.rawUpdate(
           'UPDATE $table SET purchase_price = ? WHERE id = ?',
           [revertedAvg, keyId],
@@ -1024,7 +1025,7 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
       // Even under FIFO/LIFO, free bonus units dilute the effective cost of this lot
       if (totalAddedBaseQty > paidBaseQty + 0.0001) {
         return double.parse(
-          (incomingCostNumerator / totalAddedBaseQty).toStringAsFixed(2),
+          (incomingCostNumerator / totalAddedBaseQty).toStringAsFixed(4),
         );
       }
       return baseUnitCost;
@@ -1065,7 +1066,7 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
     if (totalQty <= 0) return baseUnitCost;
     return double.parse(
       (((oldQty * oldCost) + incomingCostNumerator) / totalQty)
-          .toStringAsFixed(2),
+          .toStringAsFixed(4),
     );
   }
 
@@ -1078,7 +1079,10 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
     String bankName = '',
     String chequeDueDate = '',
   }) async {
-    final isReceived = purchase.status.trim().toLowerCase() == 'received';
+    final statusLower = purchase.status.trim().toLowerCase();
+    final isReceived = statusLower == 'received';
+    final isPartial = statusLower == 'partial';
+    final applyStock = isReceived || isPartial;
     final affectedProductIds = <int>{};
     final useWeightedAverageCost = await _isAvcoEnabled(txn);
 
@@ -1086,16 +1090,21 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
       final productId = await _resolvePurchaseProductId(txn, item);
       final variationId = item['variation_id'] as int?;
       final qty = (item['quantity'] as num).toDouble();
-      final bonusQty = (item['bonus_quantity'] as num?)?.toDouble() ?? 0.0;
+      final rawRecvQty = (item['received_quantity'] as num?)?.toDouble() ?? 0.0;
+      final effectiveQty =
+          isReceived ? qty : (isPartial ? rawRecvQty.clamp(0.0, qty) : 0.0);
+      final rawBonusQty = (item['bonus_quantity'] as num?)?.toDouble() ?? 0.0;
+      final bonusQty = isReceived
+          ? rawBonusQty
+          : (isPartial && qty > 0 ? rawBonusQty * (effectiveQty / qty) : 0.0);
       final unitMult = (item['unit_multiplier'] as num?)?.toDouble() ?? 1.0;
       final safeMult = unitMult > 0 ? unitMult : 1.0;
-      final paidBaseQty = qty * safeMult;
-      final stockDelta = (qty + bonusQty) * safeMult;
+      final paidBaseQty = effectiveQty * safeMult;
+      final stockDelta = (effectiveQty + bonusQty) * safeMult;
       final unitCost = (item['purchase_price'] as num?)?.toDouble() ??
           (item['unit_cost'] as num?)?.toDouble();
       final baseUnitCost = unitCost != null
-          ? double.parse(
-              (unitCost / safeMult).toStringAsFixed(safeMult > 1 ? 4 : 2))
+          ? double.parse((unitCost / safeMult).toStringAsFixed(4))
           : null;
       final sellingPrice = (item['selling_price'] as num?)?.toDouble();
       final batchNo =
@@ -1105,7 +1114,7 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
           (item['expiry_date'] ?? item['exp_date'])?.toString().trim();
 
       if (productId != null) {
-        if (isReceived) {
+        if (applyStock && stockDelta > 0) {
           affectedProductIds.add(productId);
           final resolvedCost = await _computeIncomingUnitCost(
             txn,
@@ -1186,8 +1195,10 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
         final endSerial = item['end_serial'] as String? ?? '';
         final warrantyMonths = (item['warranty_months'] as num?)?.toInt() ?? 0;
         final safeLocId = purchase.locationId > 0 ? purchase.locationId : 1;
+        final batchLineInStock = applyStock && stockDelta > 0;
         final batchPurchaseCost = (unitCost != null && stockDelta > 0)
-            ? double.parse((((qty * unitCost) / stockDelta)).toStringAsFixed(4))
+            ? double.parse(
+                ((effectiveQty * unitCost) / stockDelta).toStringAsFixed(4))
             : (baseUnitCost ?? unitCost ?? 0.0);
 
         if (serialsList.isNotEmpty) {
@@ -1212,12 +1223,12 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
               'manufacturing_date': mfgDate ?? '',
               'expiry_date': expDate ?? '',
               'warranty_months': warrantyMonths,
-              'status': isReceived ? 'in_stock' : purchase.status,
+              'status': batchLineInStock ? 'in_stock' : purchase.status,
               'purchase_id': purchaseId,
               'location_id': safeLocId,
               'purchase_price': batchPurchaseCost,
               'selling_price': sellingPrice ?? 0.0,
-              'quantity': isReceived ? 1.0 : 0.0,
+              'quantity': batchLineInStock ? 1.0 : 0.0,
               'notes': (startSerial.isNotEmpty && endSerial.isNotEmpty)
                   ? 'Lot: $batchNo ($startSerial - $endSerial)'
                   : 'Recorded via Purchase ${purchase.refNo}',
@@ -1242,12 +1253,12 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
             'manufacturing_date': mfgDate ?? '',
             'expiry_date': expDate ?? '',
             'warranty_months': warrantyMonths,
-            'status': isReceived ? 'in_stock' : purchase.status,
+            'status': batchLineInStock ? 'in_stock' : purchase.status,
             'purchase_id': purchaseId,
             'location_id': safeLocId,
             'purchase_price': batchPurchaseCost,
             'selling_price': sellingPrice ?? 0.0,
-            'quantity': isReceived ? stockDelta : 0.0,
+            'quantity': batchLineInStock ? stockDelta : 0.0,
             'notes': (startSerial.isNotEmpty && endSerial.isNotEmpty)
                 ? 'Lot Range: $startSerial - $endSerial'
                 : 'Recorded via Purchase ${purchase.refNo}',
@@ -1257,8 +1268,11 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
       }
     }
 
-    // Update supplier khata balance if goods are received and due amount remains
-    if (isReceived && purchase.supplierId != null && purchase.dueAmount > 0) {
+    // Update supplier khata balance if goods are received/partial (non-PO) and due amount remains
+    if (applyStock &&
+        !purchase.isPurchaseOrder &&
+        purchase.supplierId != null &&
+        purchase.dueAmount > 0) {
       await txn.rawUpdate(
         'UPDATE contacts SET balance = balance + ? WHERE id = ?',
         [purchase.dueAmount, purchase.supplierId],
@@ -1312,9 +1326,13 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
       final locId = purchase.locationId > 0 ? purchase.locationId : 1;
       final affectedProductIds = <int>{};
 
-      // 1. Transitioning TO received from non-received:
-      if (oldStatus != 'received' && normalizedNewStatus == 'received') {
+      // 1. Transitioning TO received or partial from non-received:
+      if (oldStatus != 'received' &&
+          (normalizedNewStatus == 'received' ||
+              (normalizedNewStatus == 'partial' && oldStatus != 'partial'))) {
         final useAvco = await _isAvcoEnabled(txn);
+        final isToReceived = normalizedNewStatus == 'received';
+        bool anyReceivedApplied = false;
         for (final item in items) {
           final productId = await _resolvePurchaseProductId(txn, item);
           final variationId = item['variation_id'] as int?;
@@ -1322,20 +1340,28 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
           final alreadyRecv = oldStatus == 'partial'
               ? ((item['received_quantity'] as num?)?.toDouble() ?? 0.0)
               : 0.0;
-          final remainingQty =
-              (qty - alreadyRecv).clamp(0.0, double.infinity).toDouble();
-          final bonusQty = alreadyRecv > 0
-              ? 0.0
-              : ((item['bonus_quantity'] as num?)?.toDouble() ?? 0.0);
+          final desiredRecv = isToReceived
+              ? (qty - alreadyRecv).clamp(0.0, double.infinity).toDouble()
+              : ((item['received_quantity'] as num?)?.toDouble() ?? 0.0)
+                  .clamp(0.0, qty)
+                  .toDouble();
+          if (desiredRecv <= 0) {
+            if (isToReceived) item['received_quantity'] = qty;
+            continue;
+          }
+          anyReceivedApplied = true;
+          final rawBonus = (item['bonus_quantity'] as num?)?.toDouble() ?? 0.0;
+          final bonusQty = qty > 0
+              ? rawBonus * (desiredRecv / qty)
+              : (alreadyRecv > 0 ? 0.0 : rawBonus);
           final unitMult = (item['unit_multiplier'] as num?)?.toDouble() ?? 1.0;
           final safeMult = unitMult > 0 ? unitMult : 1.0;
-          final paidBaseQty = remainingQty * safeMult;
-          final stockDelta = (remainingQty + bonusQty) * safeMult;
+          final paidBaseQty = desiredRecv * safeMult;
+          final stockDelta = (desiredRecv + bonusQty) * safeMult;
           final rawUnitCost = (item['purchase_price'] as num?)?.toDouble() ??
               (item['unit_cost'] as num?)?.toDouble();
           final rawBaseCost = rawUnitCost != null
-              ? double.parse((rawUnitCost / safeMult)
-                  .toStringAsFixed(safeMult > 1 ? 4 : 2))
+              ? double.parse((rawUnitCost / safeMult).toStringAsFixed(4))
               : null;
           final sellingPrice = (item['selling_price'] as num?)?.toDouble();
           final batchNo =
@@ -1397,7 +1423,9 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
                 delta: stockDelta,
               );
             }
-            item['received_quantity'] = qty;
+            if (isToReceived) {
+              item['received_quantity'] = qty;
+            }
 
             if (expDate != null && expDate.isNotEmpty) {
               if (batchNo != null && batchNo.isNotEmpty) {
@@ -1434,17 +1462,21 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
 
         // Activate serial entries (quantity = 1.0 per serial) & remaining non-serial rows
         // without resurrecting already-sold/returned batch rows (`quantity <= 0`).
-        await txn.rawUpdate(
-          'UPDATE product_serials_batches '
-          'SET status = CASE WHEN quantity > 0 OR COALESCE(serial_number_1, \'\') != \'\' OR COALESCE(serial_number_2, \'\') != \'\' THEN \'in_stock\' ELSE status END, '
-          'quantity = CASE WHEN COALESCE(serial_number_1, \'\') != \'\' OR COALESCE(serial_number_2, \'\') != \'\' THEN 1.0 ELSE quantity END, '
-          'location_id = CASE WHEN COALESCE(location_id, 0) <= 0 THEN ? ELSE location_id END '
-          'WHERE purchase_id = ?',
-          [locId, purchaseId],
-        );
+        if (isToReceived || anyReceivedApplied) {
+          await txn.rawUpdate(
+            'UPDATE product_serials_batches '
+            'SET status = CASE WHEN quantity > 0 OR COALESCE(serial_number_1, \'\') != \'\' OR COALESCE(serial_number_2, \'\') != \'\' THEN \'in_stock\' ELSE status END, '
+            'quantity = CASE WHEN COALESCE(serial_number_1, \'\') != \'\' OR COALESCE(serial_number_2, \'\') != \'\' THEN 1.0 ELSE quantity END, '
+            'location_id = CASE WHEN COALESCE(location_id, 0) <= 0 THEN ? ELSE location_id END '
+            'WHERE purchase_id = ?',
+            [locId, purchaseId],
+          );
+        }
 
         // Add due amount to supplier balance (skip if PO already billed via partial GRNs)
         if (!purchase.isPurchaseOrder &&
+            oldStatus != 'partial' &&
+            (isToReceived || anyReceivedApplied) &&
             purchase.supplierId != null &&
             purchase.dueAmount > 0) {
           await txn.rawUpdate(
@@ -1453,29 +1485,69 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
           );
         }
       }
-      // 2. Transitioning FROM received to non-received:
-      else if (oldStatus == 'received' && normalizedNewStatus != 'received') {
+      // 2. Transitioning FROM received/partial to non-received:
+      else if ((oldStatus == 'received' || oldStatus == 'partial') &&
+          normalizedNewStatus != 'received') {
         await _assertPurchaseStockReversible(
           txn,
           purchase: purchase,
           oldItems: items,
           actionLabel: 'revert status of',
         );
+        // When reverting received -> partial on a PO, recompute received_quantity from active child GRNs if any
+        final Map<String, double> grnQtyByKey = {};
+        if (oldStatus == 'received' && normalizedNewStatus == 'partial') {
+          final childGrns = await txn.query(
+            'purchases',
+            columns: ['items_json'],
+            where:
+                "po_id = ? AND deleted_at IS NULL AND status IN ('received', 'partial')",
+            whereArgs: [purchaseId],
+          );
+          for (final grn in childGrns) {
+            final raw = grn['items_json'] as String? ?? '[]';
+            try {
+              final decoded =
+                  (jsonDecode(raw) as List).cast<Map<String, dynamic>>();
+              for (final gi in decoded) {
+                final pid = gi['product_id'];
+                final vid = gi['variation_id'];
+                final k = '$pid|${vid ?? ''}';
+                grnQtyByKey[k] = (grnQtyByKey[k] ?? 0.0) +
+                    ((gi['quantity'] as num?)?.toDouble() ?? 0.0);
+              }
+            } catch (_) {}
+          }
+        }
         final useAvcoRevert = await _isAvcoEnabled(txn);
         for (final item in items) {
           final productId = await _resolvePurchaseProductId(txn, item);
           final variationId = item['variation_id'] as int?;
           final qty = (item['quantity'] as num?)?.toDouble() ?? 1.0;
-          final bonusQty = (item['bonus_quantity'] as num?)?.toDouble() ?? 0.0;
+          final key = '${item['product_id'] ?? productId}|${variationId ?? ''}';
+          final double targetKeptQty =
+              (oldStatus == 'received' && normalizedNewStatus == 'partial')
+                  ? (grnQtyByKey[key] ?? 0.0).clamp(0.0, qty).toDouble()
+                  : 0.0;
+          final prevAppliedQty = oldStatus == 'partial'
+              ? ((item['received_quantity'] as num?)?.toDouble() ?? 0.0)
+                  .clamp(0.0, qty)
+                  .toDouble()
+              : qty;
+          final revertQty =
+              (prevAppliedQty - targetKeptQty).clamp(0.0, qty).toDouble();
+          final rawBonus = (item['bonus_quantity'] as num?)?.toDouble() ?? 0.0;
+          final bonusQty = qty > 0 ? rawBonus * (revertQty / qty) : 0.0;
           final unitMult = (item['unit_multiplier'] as num?)?.toDouble() ?? 1.0;
           final safeMult = unitMult > 0 ? unitMult : 1.0;
-          final paidBaseQty = qty * safeMult;
-          final stockDelta = (qty + bonusQty) * safeMult;
+          final paidBaseQty = revertQty * safeMult;
+          final stockDelta = (revertQty + bonusQty) * safeMult;
           final rawUnitCost = (item['purchase_price'] as num?)?.toDouble() ??
               (item['unit_cost'] as num?)?.toDouble();
-          if (productId != null) {
+          item['received_quantity'] = targetKeptQty;
+          if (productId != null && stockDelta > 0) {
             affectedProductIds.add(productId);
-            if (useAvcoRevert && stockDelta > 0) {
+            if (useAvcoRevert) {
               await _revertAvcoContributionInTxn(
                 txn,
                 productId: productId,
@@ -1501,14 +1573,17 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
           }
         }
 
-        // Deactivate serial/batch entries and zero out their available quantity
-        await txn.rawUpdate(
-          'UPDATE product_serials_batches SET status = ?, quantity = 0.0 WHERE purchase_id = ?',
-          [normalizedNewStatus, purchaseId],
-        );
+        // Deactivate serial/batch entries and zero out their available quantity when reverting completely
+        if (normalizedNewStatus != 'partial' || grnQtyByKey.isEmpty) {
+          await txn.rawUpdate(
+            'UPDATE product_serials_batches SET status = ?, quantity = 0.0 WHERE purchase_id = ?',
+            [normalizedNewStatus, purchaseId],
+          );
+        }
 
         // Revert supplier balance without erasing advance credit
         if (!purchase.isPurchaseOrder &&
+            (normalizedNewStatus != 'partial' || grnQtyByKey.isEmpty) &&
             purchase.supplierId != null &&
             purchase.dueAmount > 0) {
           await txn.rawUpdate(
@@ -2186,6 +2261,7 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
         'items_json': jsonEncode(pr.items.map((i) => i.toMap()).toList()),
       };
       final id = await txn.insert('purchase_returns', map);
+      final useAvcoOnReturn = await _isAvcoEnabled(txn);
       final affectedProductIds = <int>{};
       for (final item in pr.items) {
         final itemMap = item.toMap();
@@ -2195,6 +2271,18 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
         final mult = item.unitMultiplier > 0 ? item.unitMultiplier : 1.0;
         final deductBaseQty = item.quantity * mult;
         affectedProductIds.add(item.productId);
+
+        if (useAvcoOnReturn && deductBaseQty > 0 && item.unitPrice > 0) {
+          await _revertAvcoContributionInTxn(
+            txn,
+            productId: item.productId,
+            variationId: item.variationId,
+            paidBaseQty: deductBaseQty,
+            stockDelta: deductBaseQty,
+            rawUnitCost: item.unitPrice,
+            safeMult: mult,
+          );
+        }
 
         // Deduct returned quantity from branch location stock AND global/variation stock
         await adjustLocationStock(
@@ -2296,6 +2384,30 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
           'created_by': 'System',
           'created_at': nowStr,
         });
+        if (resolvedMethod == 'cash') {
+          final openRegRows = await txn.query(
+            'cash_registers',
+            columns: ['id'],
+            where: "status = 'open'",
+            orderBy: 'id DESC',
+            limit: 1,
+          );
+          if (openRegRows.isNotEmpty) {
+            final regId = openRegRows.first['id'] as int;
+            await txn.rawUpdate(
+              'UPDATE cash_registers SET total_cash_in = COALESCE(total_cash_in, 0.0) + ? WHERE id = ?',
+              [pr.refundAmount, regId],
+            );
+            await txn.insert('cash_register_movements', {
+              'cash_register_id': regId,
+              'type': 'cash_in',
+              'amount': pr.refundAmount,
+              'reason': returnNote,
+              'created_by': 'System',
+              'created_at': nowStr,
+            });
+          }
+        }
         if (!isCheque && acctId != null && acctId > 0) {
           await recordAccountTransactionInTxn(
             txn,
@@ -2452,7 +2564,7 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
         final productId = await _resolvePurchaseProductId(txn, line);
         final variationId = line['variation_id'] as int?;
         final rawBaseCost = unitCost > 0
-            ? double.parse((unitCost / safeMult).toStringAsFixed(2))
+            ? double.parse((unitCost / safeMult).toStringAsFixed(4))
             : null;
         if (productId != null) {
           affectedProductIds.add(productId);

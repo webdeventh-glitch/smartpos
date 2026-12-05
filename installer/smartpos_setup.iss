@@ -3,7 +3,7 @@
 
 #define MyAppName "Smart POS Enterprise"
 #ifndef MyAppVersion
-#define MyAppVersion "1.3.2"
+#define MyAppVersion "1.3.3"
 #endif
 #define MyAppPublisher "Webdeventh"
 #define MyAppURL "https://webpixels.net"

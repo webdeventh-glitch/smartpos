@@ -45,11 +45,20 @@ class SaleReturn {
     final rawRefundableTotal = item.taxInclusive
         ? lineAfterAllDisc
         : (lineAfterAllDisc + allocatedTax);
+    // On exchange invoices (containing negative return lines), totalAmount is net of
+    // those returned items; restore the exchange credit so positive items retain their
+    // true paid value while still enforcing order-level discounts and shipping exclusions.
+    final negativeExchangeCredit =
+        allItems.where((it) => it.quantity < 0).fold<double>(0.0, (sum, it) {
+      final lineCredit =
+          it.subtotal.abs() + (it.taxInclusive ? 0.0 : it.taxAmount.abs());
+      return sum + lineCredit;
+    });
     final invoiceMaxExShipping =
-        (sale.totalAmount - sale.shipping).clamp(0.0, double.infinity);
-    final lineRefundableTotal = invoiceMaxExShipping > 0
-        ? rawRefundableTotal.clamp(0.0, invoiceMaxExShipping)
-        : rawRefundableTotal.clamp(0.0, double.infinity);
+        (sale.totalAmount - sale.shipping + negativeExchangeCredit)
+            .clamp(0.0, double.infinity);
+    final lineRefundableTotal =
+        rawRefundableTotal.clamp(0.0, invoiceMaxExShipping);
     return double.parse(
         (lineRefundableTotal / item.quantity).toStringAsFixed(4));
   }

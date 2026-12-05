@@ -289,475 +289,492 @@ class PosTopBar extends StatelessWidget {
                 ),
               ],
 
-              const Spacer(),
+              const SizedBox(width: 8),
 
               // Clean De-congested Header Action Bar
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    _topIconBtn(
-                      icon: Icons.chevron_left,
-                      onTap: () {
-                        if (onBackToDashboard != null) {
-                          onBackToDashboard!();
-                        } else {
-                          Navigator.of(context).maybePop();
-                        }
-                      },
-                      color: const Color(0xFF4F46E5),
-                      tooltip: PosLocalization.tr('Back to Dashboard',
-                          settings: settings),
-                      isDark: isDark,
-                    ),
-
-                    // Suspended / Parked Bills with Counter Badge
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 3),
-                      child: Tooltip(
-                        message: PosLocalization.trParams(
-                          'Suspended Bills ({count} held) [F4]',
-                          {'count': '$parkedCount'},
-                          settings: settings,
+              Expanded(
+                child: Align(
+                  alignment: AlignmentDirectional.centerEnd,
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        _topIconBtn(
+                          icon: Icons.chevron_left,
+                          onTap: () {
+                            if (onBackToDashboard != null) {
+                              onBackToDashboard!();
+                            } else {
+                              Navigator.of(context).maybePop();
+                            }
+                          },
+                          color: const Color(0xFF4F46E5),
+                          tooltip: PosLocalization.tr('Back to Dashboard',
+                              settings: settings),
+                          isDark: isDark,
                         ),
-                        child: InkWell(
-                          onTap: onOpenParkedSales,
-                          borderRadius: BorderRadius.circular(6),
-                          child: Container(
-                            height: 30,
-                            padding: EdgeInsets.symmetric(
-                                horizontal: parkedCount > 0 ? 8 : 6),
-                            decoration: BoxDecoration(
-                              color: parkedCount > 0
-                                  ? (isDark
-                                      ? const Color(0xFF451A03)
-                                      : const Color(0xFFFEF3C7))
-                                  : (isDark
-                                      ? const Color(0xFF1E293B)
-                                      : Colors.white),
-                              borderRadius: BorderRadius.circular(6),
-                              border: Border.all(
-                                color: parkedCount > 0
-                                    ? const Color(0xFFD97706)
-                                    : (isDark
-                                        ? const Color(0xFF334155)
-                                        : const Color(0xFFE2E8F0)),
-                              ),
+
+                        // Suspended / Parked Bills with Counter Badge
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 3),
+                          child: Tooltip(
+                            message: PosLocalization.trParams(
+                              'Suspended Bills ({count} held) [F4]',
+                              {'count': '$parkedCount'},
+                              settings: settings,
                             ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(
-                                  Icons.pause_circle_outline_rounded,
-                                  size: 15,
+                            child: InkWell(
+                              onTap: onOpenParkedSales,
+                              borderRadius: BorderRadius.circular(6),
+                              child: Container(
+                                height: 30,
+                                padding: EdgeInsets.symmetric(
+                                    horizontal: parkedCount > 0 ? 8 : 6),
+                                decoration: BoxDecoration(
                                   color: parkedCount > 0
-                                      ? const Color(0xFFD97706)
+                                      ? (isDark
+                                          ? const Color(0xFF451A03)
+                                          : const Color(0xFFFEF3C7))
                                       : (isDark
-                                          ? const Color(0xFF94A3B8)
-                                          : const Color(0xFF475569)),
-                                ),
-                                if (parkedCount > 0) ...[
-                                  const SizedBox(width: 4),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                        horizontal: 5, vertical: 1),
-                                    decoration: BoxDecoration(
-                                      color: const Color(0xFFD97706),
-                                      borderRadius: BorderRadius.circular(10),
-                                    ),
-                                    child: Text(
-                                      '$parkedCount',
-                                      style: const TextStyle(
-                                        fontSize: 10,
-                                        fontWeight: FontWeight.w900,
-                                        color: Colors.white,
-                                      ),
-                                    ),
+                                          ? const Color(0xFF1E293B)
+                                          : Colors.white),
+                                  borderRadius: BorderRadius.circular(6),
+                                  border: Border.all(
+                                    color: parkedCount > 0
+                                        ? const Color(0xFFD97706)
+                                        : (isDark
+                                            ? const Color(0xFF334155)
+                                            : const Color(0xFFE2E8F0)),
                                   ),
-                                ],
-                              ],
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      Icons.pause_circle_outline_rounded,
+                                      size: 15,
+                                      color: parkedCount > 0
+                                          ? const Color(0xFFD97706)
+                                          : (isDark
+                                              ? const Color(0xFF94A3B8)
+                                              : const Color(0xFF475569)),
+                                    ),
+                                    if (parkedCount > 0) ...[
+                                      const SizedBox(width: 4),
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                            horizontal: 5, vertical: 1),
+                                        decoration: BoxDecoration(
+                                          color: const Color(0xFFD97706),
+                                          borderRadius:
+                                              BorderRadius.circular(10),
+                                        ),
+                                        child: Text(
+                                          '$parkedCount',
+                                          style: const TextStyle(
+                                            fontSize: 10,
+                                            fontWeight: FontWeight.w900,
+                                            color: Colors.white,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ],
+                                ),
+                              ),
                             ),
                           ),
                         ),
-                      ),
-                    ),
 
-                    _topIconBtn(
-                      icon: Icons.price_check_rounded,
-                      onTap: onOpenPriceCheck,
-                      color: const Color(0xFF0284C7),
-                      tooltip:
-                          '${PosLocalization.tr('Quick Price & Stock Check', settings: settings)} [Ctrl+L]',
-                      isDark: isDark,
-                    ),
-
-                    _topIconBtn(
-                      icon: Icons.assignment_return_outlined,
-                      onTap: () => showDialog(
-                        context: context,
-                        builder: (_) => SalesReturnDialog(
-                          settings: settings,
-                          locationId: selectedLocationId,
-                          onReturnSuccess: onLoadInitialData,
+                        _topIconBtn(
+                          icon: Icons.price_check_rounded,
+                          onTap: onOpenPriceCheck,
+                          color: const Color(0xFF0284C7),
+                          tooltip:
+                              '${PosLocalization.tr('Quick Price & Stock Check', settings: settings)} [Ctrl+L]',
+                          isDark: isDark,
                         ),
-                      ),
-                      color: const Color(0xFFEF4444),
-                      tooltip: PosLocalization.tr('Sales Return / Refund',
-                          settings: settings),
-                      isDark: isDark,
-                    ),
 
-                    _topIconBtn(
-                      icon: Icons.account_balance_wallet_outlined,
-                      onTap: () => showDialog(
-                        context: context,
-                        builder: (_) =>
-                            RegisterDetailsDialog(settings: settings),
-                      ),
-                      color: const Color(0xFF10B981),
-                      tooltip: PosLocalization.tr('Cash Register Details [F10]',
-                          settings: settings),
-                      isDark: isDark,
-                    ),
-
-                    if (showProductPanel)
-                      _topIconBtn(
-                        icon: isGridView
-                            ? Icons.view_list_rounded
-                            : Icons.grid_view_rounded,
-                        onTap: onToggleProductLayout,
-                        tooltip: isGridView
-                            ? PosLocalization.tr('Switch to List View [F5]',
-                                settings: settings)
-                            : PosLocalization.tr('Switch to Grid View [F5]',
-                                settings: settings),
-                        color: const Color(0xFF4F46E5),
-                        isDark: isDark,
-                      ),
-
-                    // Show / Hide Product Catalog Panel (keeps exact tooltip for tests)
-                    _topIconBtn(
-                      icon: showProductPanel
-                          ? Icons.view_sidebar_rounded
-                          : Icons.view_sidebar_outlined,
-                      onTap: onToggleProductPanelVisibility,
-                      tooltip: showProductPanel
-                          ? PosLocalization.tr(
-                              'Hide Product Panel (Full-Width Cart + Barcode)',
-                              settings: settings)
-                          : PosLocalization.tr('Show Product Grid / List Panel',
+                        _topIconBtn(
+                          icon: Icons.assignment_return_outlined,
+                          onTap: () => showDialog(
+                            context: context,
+                            builder: (_) => SalesReturnDialog(
+                              settings: settings,
+                              locationId: selectedLocationId,
+                              onReturnSuccess: onLoadInitialData,
+                            ),
+                          ),
+                          color: const Color(0xFFEF4444),
+                          tooltip: PosLocalization.tr('Sales Return / Refund',
                               settings: settings),
-                      color: showProductPanel
-                          ? const Color(0xFF0D9488)
-                          : const Color(0xFF4F46E5),
-                      isDark: isDark,
-                    ),
+                          isDark: isDark,
+                        ),
 
-                    if (settings.isLanSecondaryTerminal ||
-                        LocalApiService.instance.isRunning) ...[
-                      const SizedBox(width: 4),
-                      Tooltip(
-                        message: settings.isLanSecondaryTerminal
-                            ? (lanWsConnected
-                                ? PosLocalization.trParams(
-                                    'LAN Live Sync Connected ({host}:{port})',
+                        _topIconBtn(
+                          icon: Icons.account_balance_wallet_outlined,
+                          onTap: () => showDialog(
+                            context: context,
+                            builder: (_) =>
+                                RegisterDetailsDialog(settings: settings),
+                          ),
+                          color: const Color(0xFF10B981),
+                          tooltip: PosLocalization.tr(
+                              'Cash Register Details [F10]',
+                              settings: settings),
+                          isDark: isDark,
+                        ),
+
+                        if (showProductPanel)
+                          _topIconBtn(
+                            icon: isGridView
+                                ? Icons.view_list_rounded
+                                : Icons.grid_view_rounded,
+                            onTap: onToggleProductLayout,
+                            tooltip: isGridView
+                                ? PosLocalization.tr('Switch to List View [F5]',
+                                    settings: settings)
+                                : PosLocalization.tr('Switch to Grid View [F5]',
+                                    settings: settings),
+                            color: const Color(0xFF4F46E5),
+                            isDark: isDark,
+                          ),
+
+                        // Show / Hide Product Catalog Panel (keeps exact tooltip for tests)
+                        _topIconBtn(
+                          icon: showProductPanel
+                              ? Icons.view_sidebar_rounded
+                              : Icons.view_sidebar_outlined,
+                          onTap: onToggleProductPanelVisibility,
+                          tooltip: showProductPanel
+                              ? PosLocalization.tr(
+                                  'Hide Product Panel (Full-Width Cart + Barcode)',
+                                  settings: settings)
+                              : PosLocalization.tr(
+                                  'Show Product Grid / List Panel',
+                                  settings: settings),
+                          color: showProductPanel
+                              ? const Color(0xFF0D9488)
+                              : const Color(0xFF4F46E5),
+                          isDark: isDark,
+                        ),
+
+                        if (settings.isLanSecondaryTerminal ||
+                            LocalApiService.instance.isRunning) ...[
+                          const SizedBox(width: 4),
+                          Tooltip(
+                            message: settings.isLanSecondaryTerminal
+                                ? (lanWsConnected
+                                    ? PosLocalization.trParams(
+                                        'LAN Live Sync Connected ({host}:{port})',
+                                        {
+                                          'host': settings.serverHost,
+                                          'port': '${settings.serverPort}',
+                                        },
+                                        settings: settings,
+                                      )
+                                    : PosLocalization.trParams(
+                                        'LAN Offline / Reconnecting to {host}',
+                                        {'host': settings.serverHost},
+                                        settings: settings,
+                                      ))
+                                : PosLocalization.trParams(
+                                    'LAN Multi-Counter Hub Active ({count} counters live)',
                                     {
-                                      'host': settings.serverHost,
-                                      'port': '${settings.serverPort}',
+                                      'count':
+                                          '${LocalApiService.instance.connectedClientCount}',
                                     },
                                     settings: settings,
-                                  )
-                                : PosLocalization.trParams(
-                                    'LAN Offline / Reconnecting to {host}',
-                                    {'host': settings.serverHost},
-                                    settings: settings,
-                                  ))
-                            : PosLocalization.trParams(
-                                'LAN Multi-Counter Hub Active ({count} counters live)',
-                                {
-                                  'count':
-                                      '${LocalApiService.instance.connectedClientCount}',
-                                },
-                                settings: settings,
-                              ),
-                        child: Container(
-                          height: 28,
-                          padding: const EdgeInsets.symmetric(horizontal: 7),
-                          decoration: BoxDecoration(
-                            color: (settings.isLanSecondaryTerminal
-                                    ? lanWsConnected
-                                    : true)
-                                ? const Color(0xFF10B981)
-                                    .withValues(alpha: 0.14)
-                                : const Color(0xFFF59E0B)
-                                    .withValues(alpha: 0.16),
-                            borderRadius: BorderRadius.circular(6),
-                            border: Border.all(
-                              color: (settings.isLanSecondaryTerminal
-                                      ? lanWsConnected
-                                      : true)
-                                  ? const Color(0xFF10B981)
-                                  : const Color(0xFFF59E0B),
-                            ),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(
-                                Icons.hub_rounded,
-                                size: 12,
+                                  ),
+                            child: Container(
+                              height: 28,
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 7),
+                              decoration: BoxDecoration(
                                 color: (settings.isLanSecondaryTerminal
                                         ? lanWsConnected
                                         : true)
                                     ? const Color(0xFF10B981)
-                                    : const Color(0xFFD97706),
-                              ),
-                              const SizedBox(width: 4),
-                              Text(
-                                settings.isLanSecondaryTerminal
-                                    ? (lanWsConnected ? 'LAN' : 'SYNC')
-                                    : 'HUB',
-                                style: TextStyle(
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.w800,
+                                        .withValues(alpha: 0.14)
+                                    : const Color(0xFFF59E0B)
+                                        .withValues(alpha: 0.16),
+                                borderRadius: BorderRadius.circular(6),
+                                border: Border.all(
                                   color: (settings.isLanSecondaryTerminal
                                           ? lanWsConnected
                                           : true)
                                       ? const Color(0xFF10B981)
-                                      : const Color(0xFFD97706),
+                                      : const Color(0xFFF59E0B),
                                 ),
                               ),
-                            ],
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    Icons.hub_rounded,
+                                    size: 12,
+                                    color: (settings.isLanSecondaryTerminal
+                                            ? lanWsConnected
+                                            : true)
+                                        ? const Color(0xFF10B981)
+                                        : const Color(0xFFD97706),
+                                  ),
+                                  const SizedBox(width: 4),
+                                  Text(
+                                    settings.isLanSecondaryTerminal
+                                        ? (lanWsConnected ? 'LAN' : 'SYNC')
+                                        : 'HUB',
+                                    style: TextStyle(
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.w800,
+                                      color: (settings.isLanSecondaryTerminal
+                                              ? lanWsConnected
+                                              : true)
+                                          ? const Color(0xFF10B981)
+                                          : const Color(0xFFD97706),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
                           ),
-                        ),
-                      ),
-                    ],
+                        ],
 
-                    const SizedBox(width: 4),
+                        const SizedBox(width: 4),
 
-                    // Compact "More Tools" menu replaces overflowed duplicate buttons
-                    PopupMenuButton<String>(
-                      tooltip: PosLocalization.tr('More POS Tools & Shortcuts',
-                          settings: settings),
-                      color: isDark ? const Color(0xFF1E293B) : Colors.white,
-                      offset: const Offset(0, 36),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(10),
-                        side: BorderSide(color: borderColor),
-                      ),
-                      onSelected: (value) {
-                        switch (value) {
-                          case 'reset':
-                            onClearCart();
-                            break;
-                          case 'recent':
-                            onOpenRecentTransactions();
-                            break;
-                          case 'expense':
-                            showDialog(
-                              context: context,
-                              builder: (_) =>
-                                  AddExpenseDialog(settings: settings),
-                            );
-                            break;
-                          case 'calc':
-                            showDialog(
-                              context: context,
-                              builder: (_) => const CalculatorDialog(),
-                            );
-                            break;
-                          case 'display':
-                            onOpenCustomerFacingDisplay();
-                            break;
-                          case 'drawer':
-                            onOpenCashDrawer();
-                            break;
-                          case 'fullscreen':
-                            onToggleFullscreen();
-                            break;
-                          case 'shortcuts':
-                            onShowShortcuts();
-                            break;
-                        }
-                      },
-                      itemBuilder: (_) => [
-                        PopupMenuItem(
-                          value: 'recent',
-                          child: Row(
-                            children: [
-                              const Icon(Icons.history_rounded,
-                                  size: 16, color: Color(0xFF4F46E5)),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                  child: Text(PosLocalization.tr('Recent Sales',
-                                      settings: settings))),
-                              _posShortcutBadge('F9', isDark: isDark),
-                            ],
+                        // Compact "More Tools" menu replaces overflowed duplicate buttons
+                        PopupMenuButton<String>(
+                          tooltip: PosLocalization.tr(
+                              'More POS Tools & Shortcuts',
+                              settings: settings),
+                          color:
+                              isDark ? const Color(0xFF1E293B) : Colors.white,
+                          offset: const Offset(0, 36),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10),
+                            side: BorderSide(color: borderColor),
                           ),
-                        ),
-                        PopupMenuItem(
-                          value: 'expense',
-                          child: Row(
-                            children: [
-                              const Icon(Icons.add_card_rounded,
-                                  size: 16, color: Color(0xFFEF4444)),
-                              const SizedBox(width: 10),
-                              Text(PosLocalization.tr('Add Expense',
-                                  settings: settings)),
-                            ],
-                          ),
-                        ),
-                        PopupMenuItem(
-                          value: 'calc',
-                          child: Row(
-                            children: [
-                              const Icon(Icons.calculate_outlined,
-                                  size: 16, color: Color(0xFF4F46E5)),
-                              const SizedBox(width: 10),
-                              Text(PosLocalization.tr('Calculator',
-                                  settings: settings)),
-                            ],
-                          ),
-                        ),
-                        PopupMenuItem(
-                          value: 'display',
-                          child: Row(
-                            children: [
-                              const Icon(Icons.desktop_windows_outlined,
-                                  size: 16, color: Color(0xFF0D9488)),
-                              const SizedBox(width: 10),
-                              Text(PosLocalization.tr('Customer Facing Display',
-                                  settings: settings)),
-                            ],
-                          ),
-                        ),
-                        PopupMenuItem(
-                          value: 'drawer',
-                          child: Row(
-                            children: [
-                              const Icon(Icons.point_of_sale_rounded,
-                                  size: 16, color: Color(0xFF10B981)),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                  child: Text(PosLocalization.tr(
-                                      'Open Cash Drawer',
-                                      settings: settings))),
-                              _posShortcutBadge('Ctrl+D', isDark: isDark),
-                            ],
-                          ),
-                        ),
-                        PopupMenuItem(
-                          value: 'fullscreen',
-                          child: Row(
-                            children: [
-                              Icon(
-                                  isFullscreen
-                                      ? Icons.fullscreen_exit
-                                      : Icons.fullscreen,
-                                  size: 16,
-                                  color: textSecondary),
-                              const SizedBox(width: 10),
-                              Text(isFullscreen
-                                  ? PosLocalization.tr('Exit Fullscreen',
-                                      settings: settings)
-                                  : PosLocalization.tr('Fullscreen Mode',
+                          onSelected: (value) {
+                            switch (value) {
+                              case 'reset':
+                                onClearCart();
+                                break;
+                              case 'recent':
+                                onOpenRecentTransactions();
+                                break;
+                              case 'expense':
+                                showDialog(
+                                  context: context,
+                                  builder: (_) =>
+                                      AddExpenseDialog(settings: settings),
+                                );
+                                break;
+                              case 'calc':
+                                showDialog(
+                                  context: context,
+                                  builder: (_) => const CalculatorDialog(),
+                                );
+                                break;
+                              case 'display':
+                                onOpenCustomerFacingDisplay();
+                                break;
+                              case 'drawer':
+                                onOpenCashDrawer();
+                                break;
+                              case 'fullscreen':
+                                onToggleFullscreen();
+                                break;
+                              case 'shortcuts':
+                                onShowShortcuts();
+                                break;
+                            }
+                          },
+                          itemBuilder: (_) => [
+                            PopupMenuItem(
+                              value: 'recent',
+                              child: Row(
+                                children: [
+                                  const Icon(Icons.history_rounded,
+                                      size: 16, color: Color(0xFF4F46E5)),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                      child: Text(PosLocalization.tr(
+                                          'Recent Sales',
+                                          settings: settings))),
+                                  _posShortcutBadge('F9', isDark: isDark),
+                                ],
+                              ),
+                            ),
+                            PopupMenuItem(
+                              value: 'expense',
+                              child: Row(
+                                children: [
+                                  const Icon(Icons.add_card_rounded,
+                                      size: 16, color: Color(0xFFEF4444)),
+                                  const SizedBox(width: 10),
+                                  Text(PosLocalization.tr('Add Expense',
                                       settings: settings)),
-                            ],
+                                ],
+                              ),
+                            ),
+                            PopupMenuItem(
+                              value: 'calc',
+                              child: Row(
+                                children: [
+                                  const Icon(Icons.calculate_outlined,
+                                      size: 16, color: Color(0xFF4F46E5)),
+                                  const SizedBox(width: 10),
+                                  Text(PosLocalization.tr('Calculator',
+                                      settings: settings)),
+                                ],
+                              ),
+                            ),
+                            PopupMenuItem(
+                              value: 'display',
+                              child: Row(
+                                children: [
+                                  const Icon(Icons.desktop_windows_outlined,
+                                      size: 16, color: Color(0xFF0D9488)),
+                                  const SizedBox(width: 10),
+                                  Text(PosLocalization.tr(
+                                      'Customer Facing Display',
+                                      settings: settings)),
+                                ],
+                              ),
+                            ),
+                            PopupMenuItem(
+                              value: 'drawer',
+                              child: Row(
+                                children: [
+                                  const Icon(Icons.point_of_sale_rounded,
+                                      size: 16, color: Color(0xFF10B981)),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                      child: Text(PosLocalization.tr(
+                                          'Open Cash Drawer',
+                                          settings: settings))),
+                                  _posShortcutBadge('Ctrl+D', isDark: isDark),
+                                ],
+                              ),
+                            ),
+                            PopupMenuItem(
+                              value: 'fullscreen',
+                              child: Row(
+                                children: [
+                                  Icon(
+                                      isFullscreen
+                                          ? Icons.fullscreen_exit
+                                          : Icons.fullscreen,
+                                      size: 16,
+                                      color: textSecondary),
+                                  const SizedBox(width: 10),
+                                  Text(isFullscreen
+                                      ? PosLocalization.tr('Exit Fullscreen',
+                                          settings: settings)
+                                      : PosLocalization.tr('Fullscreen Mode',
+                                          settings: settings)),
+                                ],
+                              ),
+                            ),
+                            PopupMenuItem(
+                              value: 'reset',
+                              child: Row(
+                                children: [
+                                  const Icon(Icons.restart_alt_rounded,
+                                      size: 16, color: Color(0xFFEF4444)),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                      child: Text(PosLocalization.tr(
+                                          'Reset / Clear Cart',
+                                          settings: settings))),
+                                  _posShortcutBadge('F8', isDark: isDark),
+                                ],
+                              ),
+                            ),
+                            const PopupMenuDivider(),
+                            PopupMenuItem(
+                              value: 'shortcuts',
+                              child: Row(
+                                children: [
+                                  const Icon(Icons.keyboard_outlined,
+                                      size: 16, color: Color(0xFF4F46E5)),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                      child: Text(PosLocalization.tr(
+                                          'Shortcuts',
+                                          settings: settings))),
+                                  _posShortcutBadge('F1', isDark: isDark),
+                                ],
+                              ),
+                            ),
+                          ],
+                          child: Container(
+                            height: 30,
+                            padding: const EdgeInsets.symmetric(horizontal: 9),
+                            decoration: BoxDecoration(
+                              color: isDark
+                                  ? const Color(0xFF1E293B)
+                                  : Colors.white,
+                              borderRadius: BorderRadius.circular(6),
+                              border: Border.all(color: borderColor),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(Icons.apps_rounded,
+                                    size: 15, color: textPrimary),
+                                const SizedBox(width: 5),
+                                Text(
+                                  PosLocalization.tr('Tools',
+                                      settings: settings),
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: textPrimary,
+                                  ),
+                                ),
+                                const SizedBox(width: 2),
+                                Icon(Icons.arrow_drop_down,
+                                    size: 16, color: textSecondary),
+                              ],
+                            ),
                           ),
                         ),
-                        PopupMenuItem(
-                          value: 'reset',
-                          child: Row(
-                            children: [
-                              const Icon(Icons.restart_alt_rounded,
-                                  size: 16, color: Color(0xFFEF4444)),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                  child: Text(PosLocalization.tr(
-                                      'Reset / Clear Cart',
-                                      settings: settings))),
-                              _posShortcutBadge('F8', isDark: isDark),
-                            ],
-                          ),
-                        ),
-                        const PopupMenuDivider(),
-                        PopupMenuItem(
-                          value: 'shortcuts',
-                          child: Row(
-                            children: [
-                              const Icon(Icons.keyboard_outlined,
-                                  size: 16, color: Color(0xFF4F46E5)),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                  child: Text(PosLocalization.tr('Shortcuts',
-                                      settings: settings))),
-                              _posShortcutBadge('F1', isDark: isDark),
-                            ],
+                        const SizedBox(width: 4),
+                        Tooltip(
+                          message: PosLocalization.tr(
+                              'Keyboard Shortcuts Guide [F1]',
+                              settings: settings),
+                          child: InkWell(
+                            onTap: onShowShortcuts,
+                            borderRadius: BorderRadius.circular(6),
+                            child: Container(
+                              height: 30,
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 8),
+                              decoration: BoxDecoration(
+                                color: isDark
+                                    ? const Color(0xFF334155)
+                                    : const Color(0xFF1E293B),
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const Icon(Icons.keyboard_outlined,
+                                      size: 14, color: Colors.white),
+                                  const SizedBox(width: 4),
+                                  _posShortcutBadge('F1',
+                                      onSolid: true, isDark: isDark),
+                                ],
+                              ),
+                            ),
                           ),
                         ),
                       ],
-                      child: Container(
-                        height: 30,
-                        padding: const EdgeInsets.symmetric(horizontal: 9),
-                        decoration: BoxDecoration(
-                          color:
-                              isDark ? const Color(0xFF1E293B) : Colors.white,
-                          borderRadius: BorderRadius.circular(6),
-                          border: Border.all(color: borderColor),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(Icons.apps_rounded,
-                                size: 15, color: textPrimary),
-                            const SizedBox(width: 5),
-                            Text(
-                              PosLocalization.tr('Tools', settings: settings),
-                              style: TextStyle(
-                                fontSize: 11.5,
-                                fontWeight: FontWeight.w700,
-                                color: textPrimary,
-                              ),
-                            ),
-                            const SizedBox(width: 2),
-                            Icon(Icons.arrow_drop_down,
-                                size: 16, color: textSecondary),
-                          ],
-                        ),
-                      ),
                     ),
-                    const SizedBox(width: 4),
-                    Tooltip(
-                      message: PosLocalization.tr(
-                          'Keyboard Shortcuts Guide [F1]',
-                          settings: settings),
-                      child: InkWell(
-                        onTap: onShowShortcuts,
-                        borderRadius: BorderRadius.circular(6),
-                        child: Container(
-                          height: 30,
-                          padding: const EdgeInsets.symmetric(horizontal: 8),
-                          decoration: BoxDecoration(
-                            color: isDark
-                                ? const Color(0xFF334155)
-                                : const Color(0xFF1E293B),
-                            borderRadius: BorderRadius.circular(6),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              const Icon(Icons.keyboard_outlined,
-                                  size: 14, color: Colors.white),
-                              const SizedBox(width: 4),
-                              _posShortcutBadge('F1',
-                                  onSolid: true, isDark: isDark),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
+                  ),
                 ),
               ),
             ],

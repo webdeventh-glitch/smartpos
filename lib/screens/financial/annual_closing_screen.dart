@@ -44,11 +44,6 @@ class _AnnualClosingScreenState extends State<AnnualClosingScreen> {
   }
 
   DateTime _resolveFiscalStartDate(String raw) {
-    final fyByMonth = widget.settings.fiscalYearStartDate();
-    if (widget.settings.financialYearStartMonth.trim().toLowerCase() !=
-        'january') {
-      return fyByMonth;
-    }
     final clean = raw.trim();
     final iso = DateTime.tryParse(clean);
     if (iso != null) return DateTime(iso.year, iso.month, iso.day);
@@ -61,7 +56,7 @@ class _AnnualClosingScreenState extends State<AnnualClosingScreen> {
         return DateTime(y, m, d);
       }
     }
-    return fyByMonth;
+    return widget.settings.fiscalYearStartDate();
   }
 
   Future<void> _loadData() async {
@@ -141,8 +136,11 @@ class _AnnualClosingScreenState extends State<AnnualClosingScreen> {
     if (_isClosingYear) return;
     final netProfit = _currNetProfit;
     final currency = widget.settings.currencySymbol;
+    final fyStartDate = _resolveFiscalStartDate(widget.settings.startDate);
     final currentYear = DateTime.now().year;
-    final yearTitle = 'Fiscal Year $currentYear';
+    final yearTitle = fyStartDate.year < currentYear
+        ? 'Fiscal Year ${fyStartDate.year}-$currentYear'
+        : 'Fiscal Year ${fyStartDate.year}';
 
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final confirm = await showDialog<bool>(

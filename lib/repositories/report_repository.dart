@@ -87,12 +87,38 @@ class ReportRepository extends BaseRepository {
     }).toList();
   }
 
-  /// Ultimate POS Stock Expiry & Batch Traceability Report
+  /// Ultimate POS Stock Expiry & Batch Traceability Report (multi-lot batches + legacy products)
   Future<List<Map<String, dynamic>>> getStockExpiryReport({
     String? filter,
     String? searchQuery,
   }) async {
-    final rows = await db.rawQuery('''
+    final batchRows = await db.rawQuery('''
+      SELECT 
+        p.id as product_id,
+        p.name as product_name,
+        p.sku,
+        p.barcode,
+        b.batch_number as batch_number,
+        b.expiry_date as expiry_date,
+        b.quantity as stock_quantity,
+        CASE WHEN COALESCE(b.purchase_price, 0) > 0 THEN b.purchase_price ELSE p.purchase_price END as purchase_price,
+        CASE WHEN COALESCE(b.selling_price, 0) > 0 THEN b.selling_price ELSE p.selling_price END as selling_price,
+        c.name as category_name
+      FROM product_serials_batches b
+      JOIN products p ON b.product_id = p.id
+      LEFT JOIN categories c ON p.category_id = c.id
+      WHERE p.deleted_at IS NULL
+        AND b.status = 'in_stock'
+        AND COALESCE(b.quantity, 0) > 0
+        AND b.expiry_date IS NOT NULL
+        AND TRIM(b.expiry_date) != ''
+      ORDER BY p.name ASC, b.id ASC
+    ''');
+    final batchedProductIds = <int>{
+      for (final r in batchRows)
+        if (r['product_id'] != null) (r['product_id'] as num).toInt(),
+    };
+    final legacyRows = await db.rawQuery('''
       SELECT 
         p.id as product_id,
         p.name as product_name,
@@ -112,6 +138,13 @@ class ReportRepository extends BaseRepository {
         AND p.stock_quantity > 0
       ORDER BY p.name ASC
     ''');
+    final rows = <Map<String, dynamic>>[
+      ...batchRows,
+      for (final r in legacyRows)
+        if (!batchedProductIds
+            .contains((r['product_id'] as num?)?.toInt() ?? -1))
+          r,
+    ];
 
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
@@ -494,8 +527,8 @@ class ReportRepository extends BaseRepository {
       final hasRange = startDay != null && endDay != null;
       final res = await db.rawQuery(
         'SELECT COALESCE(SUM('
-        'CASE WHEN COALESCE(s.total_amount, 0) > 0 '
-        'THEN sr.total_amount * (COALESCE(s.tax_amount, 0) / s.total_amount) '
+        'CASE WHEN (COALESCE(s.total_amount, 0) - COALESCE(s.shipping, 0)) > 0 '
+        'THEN sr.total_amount * (COALESCE(s.tax_amount, 0) / (COALESCE(s.total_amount, 0) - COALESCE(s.shipping, 0))) '
         'ELSE 0 END), 0.0) as ret_tax '
         'FROM sale_returns sr '
         'LEFT JOIN sales s ON sr.sale_id = s.id '
@@ -721,20 +754,47 @@ class ReportRepository extends BaseRepository {
     final netSalesExTax = (netSales - netOutputTax).clamp(0.0, double.infinity);
     final grossProfit = netSalesExTax - cogs;
 
-    // 3. Purchases Summary & Real Input Tax (exclude unconverted/converted PO headers, include received & partial)
+    // 3. Purchases Summary & Real Input Tax (exclude unconverted/converted PO headers, include received & partial, net of purchase_returns)
     final purchasesRes = await db.rawQuery(
       "SELECT COUNT(*) as po_count, SUM(total_amount) as total_purchases, SUM(paid_amount) as total_paid, SUM(MAX(total_amount - paid_amount, 0)) as total_due, SUM(tax_amount) as input_tax FROM purchases p WHERE p.deleted_at IS NULL AND COALESCE(p.is_purchase_order, 0) = 0 AND p.status IN ('received', 'partial')$purchasesDateClause",
       purchasesArgs,
     );
     final poCount = (purchasesRes.first['po_count'] as int?) ?? 0;
-    final totalPurchases =
+    final grossPurchases =
         (purchasesRes.first['total_purchases'] as num?)?.toDouble() ?? 0.0;
     final totalPaidPurchases =
         (purchasesRes.first['total_paid'] as num?)?.toDouble() ?? 0.0;
     final totalDuePurchases =
         (purchasesRes.first['total_due'] as num?)?.toDouble() ?? 0.0;
-    final inputTax =
+    final grossInputTax =
         (purchasesRes.first['input_tax'] as num?)?.toDouble() ?? 0.0;
+    double purchaseReturnsTotal = 0.0;
+    double returnedInputTax = 0.0;
+    try {
+      final prRes = await db.rawQuery(
+        expStartDay != null && expEndDay != null
+            ? 'SELECT COALESCE(SUM(pr.total_amount), 0.0) as total_pr, '
+                'COALESCE(SUM(CASE WHEN COALESCE(p.total_amount, 0) > 0 '
+                'THEN pr.total_amount * (COALESCE(p.tax_amount, 0) / p.total_amount) ELSE 0 END), 0.0) as pr_tax '
+                'FROM purchase_returns pr LEFT JOIN purchases p ON pr.purchase_id = p.id '
+                'WHERE substr(pr.date, 1, 10) >= ? AND substr(pr.date, 1, 10) <= ?'
+            : 'SELECT COALESCE(SUM(pr.total_amount), 0.0) as total_pr, '
+                'COALESCE(SUM(CASE WHEN COALESCE(p.total_amount, 0) > 0 '
+                'THEN pr.total_amount * (COALESCE(p.tax_amount, 0) / p.total_amount) ELSE 0 END), 0.0) as pr_tax '
+                'FROM purchase_returns pr LEFT JOIN purchases p ON pr.purchase_id = p.id',
+        expStartDay != null && expEndDay != null
+            ? [expStartDay, expEndDay]
+            : const [],
+      );
+      purchaseReturnsTotal =
+          (prRes.first['total_pr'] as num?)?.toDouble() ?? 0.0;
+      returnedInputTax = (prRes.first['pr_tax'] as num?)?.toDouble() ?? 0.0;
+    } catch (_) {}
+    final totalPurchases = (grossPurchases - purchaseReturnsTotal)
+        .clamp(0.0, double.infinity)
+        .toDouble();
+    final inputTax =
+        (grossInputTax - returnedInputTax).clamp(0.0, grossInputTax).toDouble();
 
     // 4. Expenses Summary & Breakdown (subtracting expense refunds)
     final expRes = await db.rawQuery(
@@ -766,9 +826,9 @@ class ReportRepository extends BaseRepository {
     final netProfit = grossProfit - totalExpenses - shrinkage.netLoss;
     final netTaxPayable = netOutputTax - inputTax;
 
-    // 6. Top 50 Best-Selling / Trending Products
+    // 6. Top 50 Best-Selling / Trending Products (in base units)
     final topProductsRes = await db.rawQuery(
-      "SELECT COALESCE(si.product_id, p.id, 0) as product_id, si.product_name, p.sku, SUM(si.quantity) as total_qty, SUM(si.subtotal) as total_rev FROM sale_items si JOIN sales s ON si.sale_id = s.id LEFT JOIN products p ON si.product_id = p.id WHERE s.deleted_at IS NULL AND s.sale_status = 'final'$salesDateClause GROUP BY si.product_id, si.product_name, p.sku ORDER BY total_qty DESC LIMIT 50",
+      "SELECT COALESCE(si.product_id, p.id, 0) as product_id, si.product_name, p.sku, SUM(si.quantity * (CASE WHEN si.unit_multiplier > 0 THEN si.unit_multiplier ELSE 1.0 END)) as total_qty, SUM(si.subtotal) as total_rev FROM sale_items si JOIN sales s ON si.sale_id = s.id LEFT JOIN products p ON si.product_id = p.id WHERE s.deleted_at IS NULL AND s.sale_status = 'final'$salesDateClause GROUP BY si.product_id, si.product_name, p.sku ORDER BY total_qty DESC LIMIT 50",
       salesArgs,
     );
     final topSellingProducts = topProductsRes
@@ -832,6 +892,8 @@ class ReportRepository extends BaseRepository {
       'cogs': cogs,
       'grossProfit': grossProfit,
       'poCount': poCount,
+      'grossPurchases': grossPurchases,
+      'totalPurchaseReturn': purchaseReturnsTotal,
       'totalPurchases': totalPurchases,
       'totalPaidPurchases': totalPaidPurchases,
       'totalDuePurchases': totalDuePurchases,
@@ -1006,7 +1068,7 @@ class ReportRepository extends BaseRepository {
     final rows = await db.rawQuery('''
       SELECT 
         si.product_name,
-        SUM(si.quantity) as total_qty,
+        SUM(si.quantity * (CASE WHEN si.unit_multiplier > 0 THEN si.unit_multiplier ELSE 1.0 END)) as total_qty,
         SUM(si.subtotal) as total_revenue
       FROM sale_items si
       JOIN sales s ON si.sale_id = s.id

@@ -539,13 +539,19 @@ class _AboutDeveloperDialogState extends State<AboutDeveloperDialog> {
                                         size: 15,
                                         color: Color(0xFFEF4444),
                                       ),
-                                      label: Text(
-                                        PosLocalization.tr('View Error Logs',
-                                            settings: widget.settings),
-                                        style: const TextStyle(
-                                          fontSize: 11.5,
-                                          fontWeight: FontWeight.bold,
-                                          color: Color(0xFFEF4444),
+                                      label: ConstrainedBox(
+                                        constraints:
+                                            const BoxConstraints(maxWidth: 460),
+                                        child: Text(
+                                          PosLocalization.tr('View Error Logs',
+                                              settings: widget.settings),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                            fontSize: 11.5,
+                                            fontWeight: FontWeight.bold,
+                                            color: Color(0xFFEF4444),
+                                          ),
                                         ),
                                       ),
                                       onPressed: () =>
@@ -570,20 +576,26 @@ class _AboutDeveloperDialogState extends State<AboutDeveloperDialog> {
                                             ? const Color(0xFF10B981)
                                             : const Color(0xFF4F46E5),
                                       ),
-                                      label: Text(
-                                        _copied
-                                            ? PosLocalization.tr(
-                                                'Copied Diagnostic Info',
-                                                settings: widget.settings)
-                                            : PosLocalization.tr(
-                                                'Copy Diagnostic Info for Support',
-                                                settings: widget.settings),
-                                        style: TextStyle(
-                                          fontSize: 11.5,
-                                          fontWeight: FontWeight.bold,
-                                          color: _copied
-                                              ? const Color(0xFF10B981)
-                                              : const Color(0xFF4F46E5),
+                                      label: ConstrainedBox(
+                                        constraints:
+                                            const BoxConstraints(maxWidth: 460),
+                                        child: Text(
+                                          _copied
+                                              ? PosLocalization.tr(
+                                                  'Copied Diagnostic Info',
+                                                  settings: widget.settings)
+                                              : PosLocalization.tr(
+                                                  'Copy Diagnostic Info for Support',
+                                                  settings: widget.settings),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            fontSize: 11.5,
+                                            fontWeight: FontWeight.bold,
+                                            color: _copied
+                                                ? const Color(0xFF10B981)
+                                                : const Color(0xFF4F46E5),
+                                          ),
                                         ),
                                       ),
                                       onPressed: _copyDiagnostics,

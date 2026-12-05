@@ -479,7 +479,12 @@ void main() {
     await tester.pump();
 
     // Enter unmatched search query so empty-result overlay appears
-    final searchField = find.byType(TextField).first;
+    final searchField = find.byWidgetPredicate(
+      (w) =>
+          w is TextField &&
+          (w.decoration?.hintText?.contains('Scan barcode / search item') ??
+              false),
+    );
     await tester.enterText(searchField, 'sdfl');
     await tester.pump();
     await tester.runAsync(() async {
@@ -588,7 +593,12 @@ void main() {
     });
     await tester.pump();
 
-    final productFieldFinder = find.byType(TextField).first;
+    final productFieldFinder = find.byWidgetPredicate(
+      (w) =>
+          w is TextField &&
+          (w.decoration?.hintText?.contains('Scan barcode / search item') ??
+              false),
+    );
     final productFocusNode =
         tester.widget<TextField>(productFieldFinder).focusNode!;
     expect(productFocusNode.hasFocus, isTrue);

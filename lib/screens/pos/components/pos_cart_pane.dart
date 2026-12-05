@@ -1349,6 +1349,7 @@ class PosCartPane extends ConsumerWidget {
                                             ),
                                             // Clickable Qty Display
                                             InkWell(
+                                              key: Key('cart_qty_btn_$index'),
                                               onTap: () {
                                                 onSelectCartItem?.call(index);
                                                 onOpenQuantityDialog(

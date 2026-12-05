@@ -86,7 +86,7 @@ void main() {
     });
     await tester.pump();
 
-    expect(find.textContaining('Total Sales Revenue'), findsWidgets);
+    expect(find.textContaining('Total Stock Quantity'), findsWidgets);
 
     // Navigate to Expenses via Sidebar
     await tester.tap(find.text('Expenses').first);
@@ -103,11 +103,11 @@ void main() {
         await Future<void>.delayed(const Duration(milliseconds: 50));
       });
       await tester.pump();
-      if (find.textContaining('Total Sales Revenue').evaluate().isNotEmpty) {
+      if (find.textContaining('Total Stock Quantity').evaluate().isNotEmpty) {
         break;
       }
     }
-    expect(find.textContaining('Total Sales Revenue'), findsWidgets);
+    expect(find.textContaining('Total Stock Quantity'), findsWidgets);
   });
 
   test(

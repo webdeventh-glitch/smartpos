@@ -446,11 +446,19 @@ class _PurchaseOrdersScreenState extends State<PurchaseOrdersScreen> {
       final ratio = poTotalGoodsSubtotal > 0
           ? (s / poTotalGoodsSubtotal).clamp(0.0, 1.0)
           : 0.0;
-      final net = s -
-          (po.discountAmount * ratio) +
-          (po.taxAmount * ratio) +
-          (po.shippingCharges * ratio) +
-          (po.additionalExpenses * ratio);
+      final proratedDisc =
+          double.parse((po.discountAmount * ratio).toStringAsFixed(2));
+      final netAfterDisc = (s - proratedDisc).clamp(0.0, double.infinity);
+      final proratedTax = po.taxRate > 0
+          ? double.parse(
+              (netAfterDisc * (po.taxRate / 100.0)).toStringAsFixed(2))
+          : double.parse((po.taxAmount * ratio).toStringAsFixed(2));
+      final proratedShipping =
+          double.parse((po.shippingCharges * ratio).toStringAsFixed(2));
+      final proratedAddExp =
+          double.parse((po.additionalExpenses * ratio).toStringAsFixed(2));
+      final net =
+          netAfterDisc + proratedTax + proratedShipping + proratedAddExp;
       return net > 0 ? double.parse(net.toStringAsFixed(2)) : 0.0;
     }
 

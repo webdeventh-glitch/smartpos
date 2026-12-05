@@ -156,8 +156,11 @@ class Expense {
   factory Expense.fromMap(Map<String, dynamic> map) {
     final total = (map['amount'] as num).toDouble();
     final rawPaid = map['paid_amount'];
-    final paid = rawPaid != null ? (rawPaid as num).toDouble() : total;
     final status = (map['payment_status'] as String?)?.trim();
+    final statusLower = (status ?? '').toLowerCase();
+    final paid = rawPaid != null
+        ? (rawPaid as num).toDouble()
+        : ((statusLower == 'due' || statusLower == 'partial') ? 0.0 : total);
     return Expense(
       id: map['id'] as int?,
       locationId: (map['location_id'] as num?)?.toInt() ?? 1,

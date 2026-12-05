@@ -660,6 +660,7 @@ class AccountingRepository extends BaseRepository {
       final isDeposit = type == 'sale' ||
           type == 'customer_payment' ||
           type == 'contact_payment' ||
+          type == 'supplier_refund' ||
           type == 'deposit' ||
           type == 'journal_debit' ||
           type == 'expense_refund' ||
@@ -841,11 +842,60 @@ class AccountingRepository extends BaseRepository {
     final accruedExpenses =
         (unpaidExpRows.first['accrued_exp'] as num?)?.toDouble() ?? 0.0;
 
-    // 5. Inventory Valuation (Stock Quantity * Purchase Price, managed stock only)
-    final invRows = await db.rawQuery(
-        "SELECT SUM(stock_quantity * purchase_price) as stock_val FROM products WHERE deleted_at IS NULL AND COALESCE(manage_stock, 1) != 0 AND stock_quantity > 0");
-    final inventoryValuation =
-        (invRows.first['stock_val'] as num?)?.toDouble() ?? 0.0;
+    // 5. Inventory Valuation (variations & tracked active batches first, fallback to product purchase_price)
+    final prodRows = await db.rawQuery(
+      "SELECT id, stock_quantity, purchase_price FROM products WHERE deleted_at IS NULL AND COALESCE(manage_stock, 1) != 0 AND stock_quantity > 0",
+    );
+    final varValRows = await db.rawQuery(
+      "SELECT v.product_id, COALESCE(SUM(CASE WHEN v.stock_quantity > 0 THEN v.stock_quantity * v.purchase_price ELSE 0 END), 0.0) as var_val "
+      "FROM variations v JOIN products p ON v.product_id = p.id "
+      "WHERE p.deleted_at IS NULL AND COALESCE(p.manage_stock, 1) != 0 "
+      "GROUP BY v.product_id",
+    );
+    final varValByProd = <int, double>{
+      for (final r in varValRows)
+        if (r['product_id'] != null)
+          (r['product_id'] as int): (r['var_val'] as num?)?.toDouble() ?? 0.0,
+    };
+    final batchValRows = await db.rawQuery(
+      "SELECT product_id, COALESCE(SUM(quantity), 0.0) as batch_qty, "
+      "COALESCE(SUM(quantity * purchase_price), 0.0) as batch_val "
+      "FROM product_serials_batches "
+      "WHERE status = 'in_stock' AND COALESCE(quantity, 0) > 0 AND COALESCE(purchase_price, 0) > 0 "
+      "GROUP BY product_id",
+    );
+    final batchByProd = <int, ({double qty, double val})>{
+      for (final r in batchValRows)
+        if (r['product_id'] != null)
+          (r['product_id'] as int): (
+            qty: (r['batch_qty'] as num?)?.toDouble() ?? 0.0,
+            val: (r['batch_val'] as num?)?.toDouble() ?? 0.0,
+          ),
+    };
+    double inventoryValuation = 0.0;
+    for (final p in prodRows) {
+      final pid = p['id'] as int?;
+      if (pid == null) continue;
+      final stockQty = (p['stock_quantity'] as num?)?.toDouble() ?? 0.0;
+      final baseCost = (p['purchase_price'] as num?)?.toDouble() ?? 0.0;
+      if (varValByProd.containsKey(pid)) {
+        inventoryValuation += varValByProd[pid]!;
+        continue;
+      }
+      final b = batchByProd[pid];
+      if (b != null && b.qty > 0) {
+        if (b.qty <= stockQty + 0.0001) {
+          final unbatched = (stockQty - b.qty).clamp(0.0, stockQty);
+          inventoryValuation += b.val + (unbatched * baseCost);
+        } else {
+          final weightedBatchAvg = b.val / b.qty;
+          inventoryValuation += stockQty * weightedBatchAvg;
+        }
+      } else {
+        inventoryValuation += stockQty * baseCost;
+      }
+    }
+    inventoryValuation = Money.round2(inventoryValuation);
 
     // 6. Net Sales Revenue Ex-Tax (Gross Final Sales minus Sale Returns minus Net Output Tax)
     final salesRows = await db.rawQuery(
@@ -860,8 +910,8 @@ class AccountingRepository extends BaseRepository {
     try {
       final retRows = await db.rawQuery(
           'SELECT COALESCE(SUM(sr.total_amount), 0.0) as total_ret, '
-          'COALESCE(SUM(CASE WHEN COALESCE(s.total_amount, 0) > 0 '
-          'THEN sr.total_amount * (COALESCE(s.tax_amount, 0) / s.total_amount) ELSE 0 END), 0.0) as ret_tax '
+          'COALESCE(SUM(CASE WHEN (COALESCE(s.total_amount, 0) - COALESCE(s.shipping, 0)) > 0 '
+          'THEN sr.total_amount * (COALESCE(s.tax_amount, 0) / (COALESCE(s.total_amount, 0) - COALESCE(s.shipping, 0))) ELSE 0 END), 0.0) as ret_tax '
           'FROM sale_returns sr LEFT JOIN sales s ON sr.sale_id = s.id');
       retRev = (retRows.first['total_ret'] as num?)?.toDouble() ?? 0.0;
       retTax = (retRows.first['ret_tax'] as num?)?.toDouble() ?? 0.0;
@@ -920,16 +970,38 @@ class AccountingRepository extends BaseRepository {
         supplierAdvances +
         inventoryValuation;
 
-    // 10. Total Liabilities (include customer advances & unpaid accrued expenses)
+    // 10. Total Liabilities (include customer advances, unpaid accrued expenses & net output tax payable)
     final totalLiabilities =
-        accountsPayable + customerAdvances + accruedExpenses;
+        accountsPayable + customerAdvances + accruedExpenses + netOutputTax;
+
+    // 10b. Nominal Journal Voucher accounts (non-bank/cash accounts posted via JVs)
+    final jvNomRows = await db.rawQuery(
+      "SELECT TRIM(COALESCE(contact_name, account_name, '')) as nom_name, "
+      "SUM(CASE WHEN transaction_type = 'journal_debit' THEN amount ELSE 0 END) as dr_amt, "
+      "SUM(CASE WHEN transaction_type = 'journal_credit' THEN amount ELSE 0 END) as cr_amt "
+      "FROM payment_transactions "
+      "WHERE transaction_type IN ('journal_debit', 'journal_credit') AND account_id IS NULL "
+      "GROUP BY LOWER(TRIM(COALESCE(contact_name, account_name, '')))",
+    );
+    final nominalJournalAccounts = jvNomRows
+        .where((r) => ((r['nom_name'] as String?) ?? '').isNotEmpty)
+        .map((r) {
+      final dr = (r['dr_amt'] as num?)?.toDouble() ?? 0.0;
+      final cr = (r['cr_amt'] as num?)?.toDouble() ?? 0.0;
+      return {
+        'name': (r['nom_name'] as String).trim(),
+        'debit': Money.round2(dr),
+        'credit': Money.round2(cr),
+        'balance': Money.round2(dr - cr),
+      };
+    }).toList();
 
     // 11. Gross & Net Profit = Net Revenue (Ex-Tax) - COGS - Expenses - Shrinkage
     final grossProfit = salesRevenue - cogsTotal;
     final netProfit = grossProfit - expensesTotal - shrinkageLoss;
 
     // 12. Owner Equity = Assets - Liabilities
-    final equity = totalAssets - totalLiabilities;
+    final equity = Money.round2(totalAssets - totalLiabilities);
 
     return {
       'cashInHand': openCash,
@@ -951,6 +1023,7 @@ class AccountingRepository extends BaseRepository {
       'grossProfit': grossProfit,
       'netProfit': netProfit,
       'ownerEquity': equity,
+      'nominalJournalAccounts': nominalJournalAccounts,
     };
   }
 
@@ -1430,6 +1503,46 @@ class AccountingRepository extends BaseRepository {
       }
 
       final id = await txn.insert('financial_years', fy.toMap());
+
+      // Post closing Retained Earnings carry-forward double entry
+      if (fy.netProfit.abs() > 0.005) {
+        final carryAmt = Money.round2(fy.netProfit.abs());
+        final isProfit = fy.netProfit > 0;
+        final debitAcct =
+            isProfit ? 'Closing Income Summary' : 'Retained Earnings';
+        final creditAcct =
+            isProfit ? 'Retained Earnings' : 'Closing Income Summary';
+        final nowStr = DateTime.now().toIso8601String();
+        final ref = 'FYC-$id';
+        await txn.insert('payment_transactions', {
+          'transaction_type': 'journal_debit',
+          'parent_id': id,
+          'contact_id': 0,
+          'contact_name': debitAcct,
+          'payment_method': 'voucher',
+          'amount': carryAmt,
+          'account_name': debitAcct,
+          'transaction_date': lockDate,
+          'ref_no': ref,
+          'note': 'Year-End Retained Earnings Closing (${fy.yearTitle})',
+          'created_by': fy.closedBy.isNotEmpty ? fy.closedBy : 'System',
+          'created_at': nowStr,
+        });
+        await txn.insert('payment_transactions', {
+          'transaction_type': 'journal_credit',
+          'parent_id': id,
+          'contact_id': 0,
+          'contact_name': creditAcct,
+          'payment_method': 'voucher',
+          'amount': carryAmt,
+          'account_name': creditAcct,
+          'transaction_date': lockDate,
+          'ref_no': ref,
+          'note': 'Year-End Retained Earnings Closing (${fy.yearTitle})',
+          'created_by': fy.closedBy.isNotEmpty ? fy.closedBy : 'System',
+          'created_at': nowStr,
+        });
+      }
 
       // Compute next fiscal start date from configured financial_year_start_month
       final bsRows = await txn.query(
