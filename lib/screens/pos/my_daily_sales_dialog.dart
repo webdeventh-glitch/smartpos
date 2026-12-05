@@ -420,43 +420,57 @@ class _MyDailySalesDialogState extends State<MyDailySalesDialog> {
                                   headingRowHeight: 36,
                                   dataRowMinHeight: 36,
                                   dataRowMaxHeight: 44,
-                                  columns: const [
+                                  columns: [
                                     DataColumn(
-                                        label: Text('Invoice #',
-                                            style: TextStyle(
+                                        label: Text(
+                                            PosLocalization.tr('Invoice #',
+                                                settings: widget.settings),
+                                            style: const TextStyle(
                                                 fontWeight: FontWeight.bold,
                                                 fontSize: 11.5))),
                                     DataColumn(
-                                        label: Text('Time',
-                                            style: TextStyle(
+                                        label: Text(
+                                            PosLocalization.tr('Time',
+                                                settings: widget.settings),
+                                            style: const TextStyle(
                                                 fontWeight: FontWeight.bold,
                                                 fontSize: 11.5))),
                                     DataColumn(
-                                        label: Text('Customer',
-                                            style: TextStyle(
+                                        label: Text(
+                                            PosLocalization.tr('Customer',
+                                                settings: widget.settings),
+                                            style: const TextStyle(
                                                 fontWeight: FontWeight.bold,
                                                 fontSize: 11.5))),
                                     DataColumn(
-                                        label: Text('Method',
-                                            style: TextStyle(
-                                                fontWeight: FontWeight.bold,
-                                                fontSize: 11.5))),
-                                    DataColumn(
-                                        numeric: true,
-                                        label: Text('Total',
-                                            style: TextStyle(
-                                                fontWeight: FontWeight.bold,
-                                                fontSize: 11.5))),
-                                    DataColumn(
-                                        numeric: true,
-                                        label: Text('Paid',
-                                            style: TextStyle(
+                                        label: Text(
+                                            PosLocalization.tr('Method',
+                                                settings: widget.settings),
+                                            style: const TextStyle(
                                                 fontWeight: FontWeight.bold,
                                                 fontSize: 11.5))),
                                     DataColumn(
                                         numeric: true,
-                                        label: Text('Due',
-                                            style: TextStyle(
+                                        label: Text(
+                                            PosLocalization.tr('Total',
+                                                settings: widget.settings),
+                                            style: const TextStyle(
+                                                fontWeight: FontWeight.bold,
+                                                fontSize: 11.5))),
+                                    DataColumn(
+                                        numeric: true,
+                                        label: Text(
+                                            PosLocalization.tr('Paid',
+                                                settings: widget.settings),
+                                            style: const TextStyle(
+                                                fontWeight: FontWeight.bold,
+                                                fontSize: 11.5))),
+                                    DataColumn(
+                                        numeric: true,
+                                        label: Text(
+                                            PosLocalization.tr('Due',
+                                                settings: widget.settings),
+                                            style: const TextStyle(
                                                 fontWeight: FontWeight.bold,
                                                 fontSize: 11.5))),
                                   ],

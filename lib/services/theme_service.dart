@@ -108,7 +108,12 @@ class ThemeService {
   static const Color _brandSeed = Color(0xFF4F46E5);
   static const Color _brandSecondary = Color(0xFF10B981);
 
-  static TextTheme _buildTextTheme(Color primary, Color secondary) {
+  static TextTheme _buildTextTheme(
+    Color primary,
+    Color secondary, {
+    String? fontFamily,
+    List<String>? fontFallback,
+  }) {
     const tabular = [FontFeature.tabularFigures()];
     return TextTheme(
       headlineMedium: TextStyle(
@@ -116,49 +121,67 @@ class ThemeService {
         fontWeight: FontWeight.w800,
         color: primary,
         letterSpacing: -0.3,
+        fontFamily: fontFamily,
+        fontFamilyFallback: fontFallback,
       ),
       titleLarge: TextStyle(
         fontSize: 18,
         fontWeight: FontWeight.w700,
         color: primary,
         letterSpacing: -0.2,
+        fontFamily: fontFamily,
+        fontFamilyFallback: fontFallback,
       ),
       titleMedium: TextStyle(
         fontSize: 15,
         fontWeight: FontWeight.w700,
         color: primary,
+        fontFamily: fontFamily,
+        fontFamilyFallback: fontFallback,
       ),
       titleSmall: TextStyle(
         fontSize: 13,
         fontWeight: FontWeight.w600,
         color: primary,
+        fontFamily: fontFamily,
+        fontFamilyFallback: fontFallback,
       ),
       bodyLarge: TextStyle(
         fontSize: 14,
         color: primary,
         fontFeatures: tabular,
+        fontFamily: fontFamily,
+        fontFamilyFallback: fontFallback,
       ),
       bodyMedium: TextStyle(
         fontSize: 13,
         color: primary,
         fontFeatures: tabular,
+        fontFamily: fontFamily,
+        fontFamilyFallback: fontFallback,
       ),
       bodySmall: TextStyle(
         fontSize: 12,
         color: secondary,
         fontFeatures: tabular,
+        fontFamily: fontFamily,
+        fontFamilyFallback: fontFallback,
       ),
       labelLarge: TextStyle(
         fontSize: 13,
         fontWeight: FontWeight.w600,
         color: primary,
         fontFeatures: tabular,
+        fontFamily: fontFamily,
+        fontFamilyFallback: fontFallback,
       ),
       labelMedium: TextStyle(
         fontSize: 11.5,
         fontWeight: FontWeight.w600,
         color: secondary,
         fontFeatures: tabular,
+        fontFamily: fontFamily,
+        fontFamilyFallback: fontFallback,
       ),
     );
   }
@@ -200,17 +223,21 @@ class ThemeService {
       textTheme: _buildTextTheme(
         AppColorTokens.light.textPrimary,
         AppColorTokens.light.textSecondary,
+        fontFamily: fontFamily,
+        fontFallback: fontFallback,
       ),
       extensions: const <ThemeExtension<dynamic>>[AppColorTokens.light],
-      appBarTheme: const AppBarTheme(
+      appBarTheme: AppBarTheme(
         backgroundColor: Colors.white,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
-        iconTheme: IconThemeData(color: Color(0xFF1E293B)),
+        iconTheme: const IconThemeData(color: Color(0xFF1E293B)),
         titleTextStyle: TextStyle(
-          color: Color(0xFF0F172A),
+          color: const Color(0xFF0F172A),
           fontSize: 16,
           fontWeight: FontWeight.w800,
+          fontFamily: fontFamily,
+          fontFamilyFallback: fontFallback,
         ),
       ),
       cardTheme: CardThemeData(
@@ -412,17 +439,24 @@ class ThemeService {
       fontFamilyFallback: fontFallback,
       scaffoldBackgroundColor: darkBg,
       colorScheme: scheme,
-      textTheme: _buildTextTheme(darkText, darkSubtext),
+      textTheme: _buildTextTheme(
+        darkText,
+        darkSubtext,
+        fontFamily: fontFamily,
+        fontFallback: fontFallback,
+      ),
       extensions: const <ThemeExtension<dynamic>>[AppColorTokens.dark],
-      appBarTheme: const AppBarTheme(
+      appBarTheme: AppBarTheme(
         backgroundColor: darkSurface,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
-        iconTheme: IconThemeData(color: darkText),
+        iconTheme: const IconThemeData(color: darkText),
         titleTextStyle: TextStyle(
           color: darkText,
           fontSize: 16,
           fontWeight: FontWeight.w800,
+          fontFamily: fontFamily,
+          fontFamilyFallback: fontFallback,
         ),
       ),
       cardTheme: CardThemeData(

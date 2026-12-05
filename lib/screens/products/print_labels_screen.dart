@@ -618,7 +618,9 @@ class _PrintLabelsScreenState extends State<PrintLabelsScreen> {
                         borderRadius: BorderRadius.circular(8)),
                   ),
                   icon: const Icon(Icons.print_rounded, size: 18),
-                  label: Text('Print $totalLabelsToPrint Labels',
+                  label: Text(
+                      PosLocalization.trParams('Print {count} Labels',
+                          {'count': '$totalLabelsToPrint'}),
                       style: const TextStyle(fontWeight: FontWeight.w700)),
                   onPressed: totalLabelsToPrint == 0
                       ? null
@@ -1037,7 +1039,9 @@ class _PrintLabelsScreenState extends State<PrintLabelsScreen> {
                             const SizedBox(width: 8),
                             Flexible(
                               child: Text(
-                                'Live Print Preview ($_paperSize)',
+                                PosLocalization.trParams(
+                                    'Live Print Preview ({size})',
+                                    {'size': _paperSize}),
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
                                     fontSize: 15,
@@ -1058,7 +1062,9 @@ class _PrintLabelsScreenState extends State<PrintLabelsScreen> {
                           border: Border.all(color: borderColor),
                         ),
                         child: Text(
-                          '$totalLabelsToPrint Sticker Labels to print',
+                          PosLocalization.trParams(
+                              '{count} Sticker Labels to print',
+                              {'count': '$totalLabelsToPrint'}),
                           style: TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.bold,
@@ -1167,7 +1173,12 @@ class _PrintLabelsScreenState extends State<PrintLabelsScreen> {
                                   if (_showPrice) ...[
                                     const SizedBox(height: 2),
                                     Text(
-                                      'Price: ${CurrencyFormatter.exact((p.sellingPrice).toDouble(), currency: currency)}',
+                                      PosLocalization.trParams(
+                                          'Price: {price}', {
+                                        'price': CurrencyFormatter.exact(
+                                            (p.sellingPrice).toDouble(),
+                                            currency: currency)
+                                      }),
                                       style: const TextStyle(
                                           fontSize: 12,
                                           fontWeight: FontWeight.w900,

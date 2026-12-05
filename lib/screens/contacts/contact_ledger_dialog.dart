@@ -304,7 +304,8 @@ class _ContactLedgerDialogState extends State<ContactLedgerDialog> {
                             borderRadius: BorderRadius.circular(8)),
                       ),
                       icon: const Icon(Icons.share_rounded, size: 16),
-                      label: const Text('Copy / Share Statement'),
+                      label: Text(PosLocalization.tr('Copy / Share Statement',
+                          settings: widget.settings)),
                       onPressed: _copyStatementToClipboard,
                     ),
                     if (!(isCustomer && contact.isWalkIn)) ...[
@@ -317,8 +318,11 @@ class _ContactLedgerDialogState extends State<ContactLedgerDialog> {
                               borderRadius: BorderRadius.circular(8)),
                         ),
                         icon: const Icon(Icons.payments_rounded, size: 16),
-                        label: Text(
-                            isCustomer ? 'Receive Payment' : 'Pay Supplier'),
+                        label: Text(isCustomer
+                            ? PosLocalization.tr('Receive Payment',
+                                settings: widget.settings)
+                            : PosLocalization.tr('Pay Supplier',
+                                settings: widget.settings)),
                         onPressed: _openQuickPaymentModal,
                       ),
                     ],
@@ -334,7 +338,8 @@ class _ContactLedgerDialogState extends State<ContactLedgerDialog> {
                               borderRadius: BorderRadius.circular(8)),
                         ),
                         icon: const FaIcon(FontAwesomeIcons.whatsapp, size: 15),
-                        label: const Text('WhatsApp Reminder'),
+                        label: Text(PosLocalization.tr('WhatsApp Reminder',
+                            settings: widget.settings)),
                         onPressed: () {
                           showDialog(
                             context: context,
@@ -384,9 +389,9 @@ class _ContactLedgerDialogState extends State<ContactLedgerDialog> {
             // Date Filters Row
             Row(
               children: [
-                const Text('Period: ',
-                    style:
-                        TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                Text(PosLocalization.tr('Period: ', settings: widget.settings),
+                    style: const TextStyle(
+                        fontSize: 12, fontWeight: FontWeight.bold)),
                 const SizedBox(width: 8),
                 _filterChip('All Time', 'all', isDark),
                 const SizedBox(width: 6),
@@ -528,40 +533,55 @@ class _ContactLedgerDialogState extends State<ContactLedgerDialog> {
                                     ? const Color(0xFF0F172A)
                                     : const Color(0xFFEDE9FE)),
                                 columnSpacing: 16,
-                                columns: const [
+                                columns: [
                                   DataColumn(
-                                      label: Text('DATE',
-                                          style: TextStyle(
+                                      label: Text(
+                                          PosLocalization.tr('DATE',
+                                              settings: widget.settings),
+                                          style: const TextStyle(
                                               fontWeight: FontWeight.bold,
                                               fontSize: 11))),
                                   DataColumn(
-                                      label: Text('TYPE',
-                                          style: TextStyle(
+                                      label: Text(
+                                          PosLocalization.tr('TYPE',
+                                              settings: widget.settings),
+                                          style: const TextStyle(
                                               fontWeight: FontWeight.bold,
                                               fontSize: 11))),
                                   DataColumn(
-                                      label: Text('REF / INVOICE #',
-                                          style: TextStyle(
+                                      label: Text(
+                                          PosLocalization.tr('REF / INVOICE #',
+                                              settings: widget.settings),
+                                          style: const TextStyle(
                                               fontWeight: FontWeight.bold,
                                               fontSize: 11))),
                                   DataColumn(
-                                      label: Text('NARRATION / DESCRIPTION',
-                                          style: TextStyle(
+                                      label: Text(
+                                          PosLocalization.tr(
+                                              'NARRATION / DESCRIPTION',
+                                              settings: widget.settings),
+                                          style: const TextStyle(
                                               fontWeight: FontWeight.bold,
                                               fontSize: 11))),
                                   DataColumn(
-                                      label: Text('DEBIT (DR)',
-                                          style: TextStyle(
+                                      label: Text(
+                                          PosLocalization.tr('DEBIT (DR)',
+                                              settings: widget.settings),
+                                          style: const TextStyle(
                                               fontWeight: FontWeight.bold,
                                               fontSize: 11))),
                                   DataColumn(
-                                      label: Text('CREDIT (CR)',
-                                          style: TextStyle(
+                                      label: Text(
+                                          PosLocalization.tr('CREDIT (CR)',
+                                              settings: widget.settings),
+                                          style: const TextStyle(
                                               fontWeight: FontWeight.bold,
                                               fontSize: 11))),
                                   DataColumn(
-                                      label: Text('RUNNING BALANCE',
-                                          style: TextStyle(
+                                      label: Text(
+                                          PosLocalization.tr('RUNNING BALANCE',
+                                              settings: widget.settings),
+                                          style: const TextStyle(
                                               fontWeight: FontWeight.bold,
                                               fontSize: 11))),
                                 ],
@@ -654,7 +674,7 @@ class _ContactLedgerDialogState extends State<ContactLedgerDialog> {
   Widget _filterChip(String label, String value, bool isDark) {
     final selected = _dateFilter == value;
     return ChoiceChip(
-      label: Text(label,
+      label: Text(PosLocalization.tr(label, settings: widget.settings),
           style: TextStyle(
               fontSize: 11,
               fontWeight: selected ? FontWeight.bold : FontWeight.normal)),
@@ -697,7 +717,7 @@ class _ContactLedgerDialogState extends State<ContactLedgerDialog> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(title,
+            Text(PosLocalization.tr(title, settings: widget.settings),
                 style: TextStyle(
                     fontSize: 11,
                     fontWeight: FontWeight.w600,
@@ -711,7 +731,7 @@ class _ContactLedgerDialogState extends State<ContactLedgerDialog> {
                   fontSize: 16, fontWeight: FontWeight.w900, color: color),
             ),
             const SizedBox(height: 2),
-            Text(subtitle,
+            Text(PosLocalization.tr(subtitle, settings: widget.settings),
                 style: const TextStyle(fontSize: 10, color: Colors.grey),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis),

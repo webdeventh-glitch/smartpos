@@ -28,11 +28,12 @@ class LocationsTab extends StatelessWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Expanded(
+              Expanded(
                 child: Text(
-                  'Business Branches & Warehouses',
+                  PosLocalization.tr('Business Branches & Warehouses'),
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                  style: const TextStyle(
+                      fontSize: 16, fontWeight: FontWeight.bold),
                 ),
               ),
               const SizedBox(width: 12),
@@ -45,7 +46,7 @@ class LocationsTab extends StatelessWidget {
                   ),
                 ),
                 icon: const Icon(Icons.add_business, size: 18),
-                label: const Text('Add Location'),
+                label: Text(PosLocalization.tr('Add Location')),
                 onPressed: () => _showLocationFormDialog(context),
               ),
             ],
@@ -201,7 +202,7 @@ class LocationsTab extends StatelessWidget {
                     ),
                     const SizedBox(width: 6),
                     Text(
-                      loc.isActive ? 'Active' : 'Inactive',
+                      PosLocalization.tr(loc.isActive ? 'Active' : 'Inactive'),
                       style: TextStyle(
                         color: loc.isActive
                             ? const Color(0xFF16A34A)
@@ -285,8 +286,9 @@ class LocationsTab extends StatelessWidget {
               const SizedBox(width: 10),
               Text(
                 isEdit
-                    ? 'Edit Location: ${existing.name}'
-                    : 'Add Business Location / Branch',
+                    ? PosLocalization.trParams(
+                        'Edit Location: {name}', {'name': existing.name})
+                    : PosLocalization.tr('Add Business Location / Branch'),
                 style: const TextStyle(
                   fontWeight: FontWeight.bold,
                   fontSize: 18,
@@ -307,10 +309,11 @@ class LocationsTab extends StatelessWidget {
                         child: TextField(
                           controller: nameCtrl,
                           inputFormatters: InputValidators.titleCaseFormatters,
-                          decoration: const InputDecoration(
-                            labelText: 'Location / Branch Name *',
+                          decoration: InputDecoration(
+                            labelText:
+                                PosLocalization.tr('Location / Branch Name *'),
                             isDense: true,
-                            border: OutlineInputBorder(),
+                            border: const OutlineInputBorder(),
                           ),
                         ),
                       ),
@@ -319,10 +322,10 @@ class LocationsTab extends StatelessWidget {
                         flex: 1,
                         child: TextField(
                           controller: locIdCtrl,
-                          decoration: const InputDecoration(
-                            labelText: 'Location ID *',
+                          decoration: InputDecoration(
+                            labelText: PosLocalization.tr('Location ID *'),
                             isDense: true,
-                            border: OutlineInputBorder(),
+                            border: const OutlineInputBorder(),
                           ),
                         ),
                       ),
@@ -335,10 +338,11 @@ class LocationsTab extends StatelessWidget {
                         child: TextField(
                           controller: landmarkCtrl,
                           inputFormatters: InputValidators.titleCaseFormatters,
-                          decoration: const InputDecoration(
-                            labelText: 'Landmark / Area / Street',
+                          decoration: InputDecoration(
+                            labelText:
+                                PosLocalization.tr('Landmark / Area / Street'),
                             isDense: true,
-                            border: OutlineInputBorder(),
+                            border: const OutlineInputBorder(),
                           ),
                         ),
                       ),
@@ -347,10 +351,10 @@ class LocationsTab extends StatelessWidget {
                         child: TextField(
                           controller: cityCtrl,
                           inputFormatters: InputValidators.titleCaseFormatters,
-                          decoration: const InputDecoration(
-                            labelText: 'City *',
+                          decoration: InputDecoration(
+                            labelText: PosLocalization.tr('City *'),
                             isDense: true,
-                            border: OutlineInputBorder(),
+                            border: const OutlineInputBorder(),
                           ),
                         ),
                       ),
@@ -362,10 +366,10 @@ class LocationsTab extends StatelessWidget {
                       Expanded(
                         child: TextField(
                           controller: stateCtrl,
-                          decoration: const InputDecoration(
-                            labelText: 'State / Province',
+                          decoration: InputDecoration(
+                            labelText: PosLocalization.tr('State / Province'),
                             isDense: true,
-                            border: OutlineInputBorder(),
+                            border: const OutlineInputBorder(),
                           ),
                         ),
                       ),
@@ -373,10 +377,10 @@ class LocationsTab extends StatelessWidget {
                       Expanded(
                         child: TextField(
                           controller: countryCtrl,
-                          decoration: const InputDecoration(
-                            labelText: 'Country',
+                          decoration: InputDecoration(
+                            labelText: PosLocalization.tr('Country'),
                             isDense: true,
-                            border: OutlineInputBorder(),
+                            border: const OutlineInputBorder(),
                           ),
                         ),
                       ),
@@ -384,10 +388,10 @@ class LocationsTab extends StatelessWidget {
                       Expanded(
                         child: TextField(
                           controller: zipCtrl,
-                          decoration: const InputDecoration(
-                            labelText: 'Zip / Postal Code',
+                          decoration: InputDecoration(
+                            labelText: PosLocalization.tr('Zip / Postal Code'),
                             isDense: true,
-                            border: OutlineInputBorder(),
+                            border: const OutlineInputBorder(),
                           ),
                         ),
                       ),
@@ -401,11 +405,12 @@ class LocationsTab extends StatelessWidget {
                           controller: mobileCtrl,
                           keyboardType: TextInputType.phone,
                           inputFormatters: InputValidators.phoneFormatters,
-                          decoration: const InputDecoration(
-                            labelText: 'Contact Mobile / Phone',
+                          decoration: InputDecoration(
+                            labelText:
+                                PosLocalization.tr('Contact Mobile / Phone'),
                             hintText: '0300 1234567 / +92 3...',
                             isDense: true,
-                            border: OutlineInputBorder(),
+                            border: const OutlineInputBorder(),
                           ),
                         ),
                       ),
@@ -415,10 +420,10 @@ class LocationsTab extends StatelessWidget {
                           controller: emailCtrl,
                           keyboardType: TextInputType.emailAddress,
                           inputFormatters: InputValidators.emailFormatters,
-                          decoration: const InputDecoration(
-                            labelText: 'Email Address',
+                          decoration: InputDecoration(
+                            labelText: PosLocalization.tr('Email Address'),
                             isDense: true,
-                            border: OutlineInputBorder(),
+                            border: const OutlineInputBorder(),
                           ),
                         ),
                       ),
@@ -430,20 +435,20 @@ class LocationsTab extends StatelessWidget {
                       Expanded(
                         child: TextField(
                           controller: schemeCtrl,
-                          decoration: const InputDecoration(
-                            labelText:
-                                'Invoice Scheme / Prefix (e.g. INV-, BL1-)',
+                          decoration: InputDecoration(
+                            labelText: PosLocalization.tr(
+                                'Invoice Scheme / Prefix (e.g. INV-, BL1-)'),
                             isDense: true,
-                            border: OutlineInputBorder(),
+                            border: const OutlineInputBorder(),
                           ),
                         ),
                       ),
                       const SizedBox(width: 16),
                       Row(
                         children: [
-                          const Text(
-                            'Active Status:',
-                            style: TextStyle(
+                          Text(
+                            PosLocalization.tr('Active Status:'),
+                            style: const TextStyle(
                               fontWeight: FontWeight.bold,
                               fontSize: 13,
                             ),
@@ -456,7 +461,9 @@ class LocationsTab extends StatelessWidget {
                                 setDlgState(() => isActive = val),
                           ),
                           Text(
-                            isActive ? 'Active' : 'Inactive',
+                            isActive
+                                ? PosLocalization.tr('Active')
+                                : PosLocalization.tr('Inactive'),
                             style: TextStyle(
                               color: isActive ? Colors.green : Colors.red,
                               fontWeight: FontWeight.bold,
@@ -470,23 +477,25 @@ class LocationsTab extends StatelessWidget {
                     const SizedBox(height: 16),
                     const Divider(),
                     const SizedBox(height: 8),
-                    const Align(
+                    Align(
                       alignment: Alignment.centerLeft,
                       child: Text(
-                        'Default Payment Accounts (Ultimate POS)',
-                        style: TextStyle(
+                        PosLocalization.tr(
+                            'Default Payment Accounts (Ultimate POS)'),
+                        style: const TextStyle(
                           fontWeight: FontWeight.bold,
                           fontSize: 13,
                         ),
                       ),
                     ),
                     const SizedBox(height: 4),
-                    const Align(
+                    Align(
                       alignment: Alignment.centerLeft,
                       child: Text(
-                        'Auto-selects the default Payment Account on Purchase & Payment forms for each payment method.',
-                        style:
-                            TextStyle(fontSize: 11, color: Color(0xFF64748B)),
+                        PosLocalization.tr(
+                            'Auto-selects the default Payment Account on Purchase & Payment forms for each payment method.'),
+                        style: const TextStyle(
+                            fontSize: 11, color: Color(0xFF64748B)),
                       ),
                     ),
                     const SizedBox(height: 10),
@@ -504,14 +513,15 @@ class LocationsTab extends StatelessWidget {
                               ? defaultMap[entry.$1]
                               : null,
                           decoration: InputDecoration(
-                            labelText: entry.$2,
+                            labelText: PosLocalization.tr(entry.$2),
                             isDense: true,
                             border: const OutlineInputBorder(),
                           ),
                           items: [
-                            const DropdownMenuItem<int?>(
+                            DropdownMenuItem<int?>(
                               value: null,
-                              child: Text('Auto / Method Default'),
+                              child: Text(
+                                  PosLocalization.tr('Auto / Method Default')),
                             ),
                             ...paymentAccounts.map(
                               (a) => DropdownMenuItem<int?>(
@@ -534,7 +544,7 @@ class LocationsTab extends StatelessWidget {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx),
-              child: const Text('Cancel'),
+              child: Text(PosLocalization.tr('Cancel')),
             ),
             ElevatedButton(
               style: ElevatedButton.styleFrom(
@@ -620,7 +630,9 @@ class LocationsTab extends StatelessWidget {
                   );
                 }
               },
-              child: Text(isEdit ? 'Save Changes' : 'Add Location'),
+              child: Text(isEdit
+                  ? PosLocalization.tr('Save Changes')
+                  : PosLocalization.tr('Add Location')),
             ),
           ],
         ),
@@ -690,15 +702,17 @@ class LocationsTab extends StatelessWidget {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text('Delete Location "${loc.name}"?'),
+        title: Text(PosLocalization.trParams(
+            'Delete Location "{name}"?', {'name': loc.name})),
         content: Text(
-          'Are you sure you want to delete "${loc.name}" (ID: ${loc.locationId})?\n\n'
-          'Past transactions associated with this location will retain their history, but new transactions cannot be assigned to this branch.',
+          PosLocalization.trParams(
+              'Are you sure you want to delete "{name}" (ID: {id})?\n\nPast transactions associated with this location will retain their history, but new transactions cannot be assigned to this branch.',
+              {'name': loc.name, 'id': loc.locationId}),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancel'),
+            child: Text(PosLocalization.tr('Cancel')),
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
@@ -706,7 +720,7 @@ class LocationsTab extends StatelessWidget {
               foregroundColor: Colors.white,
             ),
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Delete Location'),
+            child: Text(PosLocalization.tr('Delete Location')),
           ),
         ],
       ),

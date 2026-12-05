@@ -1004,8 +1004,9 @@ class _ProductDetailDialogState extends State<ProductDetailDialog> {
                       borderRadius: BorderRadius.circular(6)),
                 ),
                 icon: const Icon(Icons.print_rounded, size: 18),
-                label: const Text('Print',
-                    style: TextStyle(fontWeight: FontWeight.w700)),
+                label: Text(
+                    PosLocalization.tr('Print', settings: widget.settings),
+                    style: const TextStyle(fontWeight: FontWeight.w700)),
                 onPressed: () {
                   final html = PrintService.generateProductDetailHtml(
                     product: p,
@@ -1038,8 +1039,10 @@ class _ProductDetailDialogState extends State<ProductDetailDialog> {
                         borderRadius: BorderRadius.circular(6)),
                   ),
                   icon: const Icon(Icons.qr_code_2_rounded, size: 17),
-                  label: const Text('Print Labels',
-                      style: TextStyle(fontWeight: FontWeight.w600)),
+                  label: Text(
+                      PosLocalization.tr('Print Labels',
+                          settings: widget.settings),
+                      style: const TextStyle(fontWeight: FontWeight.w600)),
                   onPressed: () {
                     _closeView();
                     widget.onPrintLabels!();
@@ -1059,8 +1062,10 @@ class _ProductDetailDialogState extends State<ProductDetailDialog> {
                         borderRadius: BorderRadius.circular(6)),
                   ),
                   icon: const Icon(Icons.edit_outlined, size: 17),
-                  label: const Text('Edit Product',
-                      style: TextStyle(fontWeight: FontWeight.w700)),
+                  label: Text(
+                      PosLocalization.tr('Edit Product',
+                          settings: widget.settings),
+                      style: const TextStyle(fontWeight: FontWeight.w700)),
                   onPressed: () {
                     _closeView();
                     widget.onEdit!();

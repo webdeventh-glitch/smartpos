@@ -267,7 +267,8 @@ class _DemandListEditorDialogState extends State<DemandListEditorDialog> {
                         style: TextStyle(fontSize: 12.5, color: textPrimary),
                         decoration: InputDecoration(
                           isDense: true,
-                          hintText: 'Add extra product to demand...',
+                          hintText: PosLocalization.tr(
+                              'Add extra product to demand...'),
                           prefixIcon:
                               const Icon(Icons.add_box_outlined, size: 17),
                           contentPadding: const EdgeInsets.symmetric(
@@ -285,8 +286,9 @@ class _DemandListEditorDialogState extends State<DemandListEditorDialog> {
                       style: TextStyle(fontSize: 12.5, color: textPrimary),
                       decoration: InputDecoration(
                         isDense: true,
-                        labelText: 'Supplier / Party (Optional)',
-                        hintText: 'e.g. Longi Distributor',
+                        labelText:
+                            PosLocalization.tr('Supplier / Party (Optional)'),
+                        hintText: PosLocalization.tr('e.g. Longi Distributor'),
                         contentPadding: const EdgeInsets.symmetric(
                             horizontal: 10, vertical: 9),
                         border: OutlineInputBorder(
@@ -295,16 +297,18 @@ class _DemandListEditorDialogState extends State<DemandListEditorDialog> {
                     ),
                   ),
                   ChoiceChip(
-                    label: const Text('Supplier Quote Pending (TBD)',
-                        style: TextStyle(
+                    label: Text(
+                        PosLocalization.tr('Supplier Quote Pending (TBD)'),
+                        style: const TextStyle(
                             fontSize: 11.5, fontWeight: FontWeight.w600)),
                     selected: !_prefillLastCost,
                     onSelected: (_) => _applyCostMode(false),
                   ),
                   if (_canViewCost)
                     ChoiceChip(
-                      label: const Text('Pre-fill Last Purchase Cost',
-                          style: TextStyle(
+                      label: Text(
+                          PosLocalization.tr('Pre-fill Last Purchase Cost'),
+                          style: const TextStyle(
                               fontSize: 11.5, fontWeight: FontWeight.w600)),
                       selected: _prefillLastCost,
                       onSelected: (_) => _applyCostMode(true),
@@ -318,7 +322,8 @@ class _DemandListEditorDialogState extends State<DemandListEditorDialog> {
                 child: _drafts.isEmpty
                     ? Center(
                         child: Text(
-                          'No products in demand queue. Search above to add items.',
+                          PosLocalization.tr(
+                              'No products in demand queue. Search above to add items.'),
                           style: TextStyle(color: textSecondary, fontSize: 13),
                         ),
                       )
@@ -335,40 +340,45 @@ class _DemandListEditorDialogState extends State<DemandListEditorDialog> {
                               dataRowMinHeight: 52,
                               dataRowMaxHeight: 60,
                               columnSpacing: 18,
-                              columns: const [
+                              columns: [
                                 DataColumn(
-                                    label: Text('Product',
-                                        style: TextStyle(
+                                    label: Text(PosLocalization.tr('Product'),
+                                        style: const TextStyle(
                                             fontWeight: FontWeight.bold,
                                             fontSize: 12))),
                                 DataColumn(
-                                    label: Text('Stock Status',
-                                        style: TextStyle(
-                                            fontWeight: FontWeight.bold,
-                                            fontSize: 12))),
-                                DataColumn(
-                                    numeric: true,
-                                    label: Text('Min Alert',
-                                        style: TextStyle(
-                                            fontWeight: FontWeight.bold,
-                                            fontSize: 12))),
-                                DataColumn(
-                                    label: Text('Demand Qty *',
-                                        style: TextStyle(
-                                            fontWeight: FontWeight.bold,
-                                            fontSize: 12))),
-                                DataColumn(
-                                    label: Text('Upcoming Unit Cost',
-                                        style: TextStyle(
+                                    label: Text(
+                                        PosLocalization.tr('Stock Status'),
+                                        style: const TextStyle(
                                             fontWeight: FontWeight.bold,
                                             fontSize: 12))),
                                 DataColumn(
                                     numeric: true,
-                                    label: Text('Est. Total',
-                                        style: TextStyle(
+                                    label: Text(PosLocalization.tr('Min Alert'),
+                                        style: const TextStyle(
                                             fontWeight: FontWeight.bold,
                                             fontSize: 12))),
                                 DataColumn(
+                                    label: Text(
+                                        PosLocalization.tr('Demand Qty *'),
+                                        style: const TextStyle(
+                                            fontWeight: FontWeight.bold,
+                                            fontSize: 12))),
+                                DataColumn(
+                                    label: Text(
+                                        PosLocalization.tr(
+                                            'Upcoming Unit Cost'),
+                                        style: const TextStyle(
+                                            fontWeight: FontWeight.bold,
+                                            fontSize: 12))),
+                                DataColumn(
+                                    numeric: true,
+                                    label: Text(
+                                        PosLocalization.tr('Est. Total'),
+                                        style: const TextStyle(
+                                            fontWeight: FontWeight.bold,
+                                            fontSize: 12))),
+                                const DataColumn(
                                     label: Text('',
                                         style: TextStyle(
                                             fontWeight: FontWeight.bold,
@@ -567,7 +577,21 @@ class _DemandListEditorDialogState extends State<DemandListEditorDialog> {
                 runSpacing: 10,
                 children: [
                   Text(
-                    'Active Items: $activeItems • Total Units: ${totalUnits == totalUnits.roundToDouble() ? totalUnits.toStringAsFixed(0) : totalUnits.toStringAsFixed(2)} • Budget: ${quotedItems == 0 ? 'Pending Supplier Quote' : CurrencyFormatter.exact(totalQuotedBudget, currency: cur)}',
+                    PosLocalization.trParams(
+                      'Active Items: {items} • Total Units: {units} • Budget: {budget}',
+                      {
+                        'items': '$activeItems',
+                        'units': totalUnits == totalUnits.roundToDouble()
+                            ? totalUnits.toStringAsFixed(0)
+                            : totalUnits.toStringAsFixed(2),
+                        'budget': quotedItems == 0
+                            ? PosLocalization.tr('Pending Supplier Quote',
+                                settings: widget.settings)
+                            : CurrencyFormatter.exact(totalQuotedBudget,
+                                currency: cur),
+                      },
+                      settings: widget.settings,
+                    ),
                     style: TextStyle(
                         fontSize: 12.5,
                         fontWeight: FontWeight.bold,

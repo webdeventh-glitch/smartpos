@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../widgets/app_toast.dart';
+import '../../widgets/cheque_attachment_picker.dart';
 import '../../core/money.dart';
 import '../../models/business_settings.dart';
 import '../../services/auth_service.dart';
@@ -64,6 +65,8 @@ class _PaymentModalState extends State<PaymentModal> {
   final TextEditingController _chequeBankController = TextEditingController();
   final TextEditingController _chequeDueDateController =
       TextEditingController();
+  String _chequeDocumentPath = '';
+  String _bankReceiptPath = '';
 
   bool _isSplitMode = false;
   bool _isSubmittingPayment = false;
@@ -467,8 +470,11 @@ class _PaymentModalState extends State<PaymentModal> {
         splitTenders.add({'method': 'card', 'amount': cardCents / 100.0});
       }
       if (bankCents > 0) {
-        splitTenders
-            .add({'method': 'bank_transfer', 'amount': bankCents / 100.0});
+        splitTenders.add({
+          'method': 'bank_transfer',
+          'amount': bankCents / 100.0,
+          if (_bankReceiptPath.isNotEmpty) 'documentPath': _bankReceiptPath,
+        });
       }
 
       _isSubmittingPayment = true;
@@ -480,6 +486,7 @@ class _PaymentModalState extends State<PaymentModal> {
         'paidAmount': effectivePaid,
         'paymentStatus': paymentStatus,
         'splitTenders': splitTenders,
+        'paymentDocumentPath': _bankReceiptPath,
         'supervisorApproved': _isSupervisorApproved,
         'redeemedLoyaltyPoints': _redeemLoyalty ? _loyaltyDiscount : 0.0,
         'loyaltyDiscount': _redeemLoyalty ? _loyaltyDiscount : 0.0,
@@ -611,6 +618,13 @@ class _PaymentModalState extends State<PaymentModal> {
     final returnedTendered = isCreditSale ? 0.0 : _tendered;
     final returnedChange = isCreditSale ? 0.0 : _changeReturn;
 
+    final isBankOrWallet = _selectedMethod == 'bank_transfer' ||
+        _selectedMethod == 'easypaisa' ||
+        _selectedMethod == 'jazzcash';
+    final activeDocPath = _selectedMethod == 'cheque'
+        ? _chequeDocumentPath
+        : (isBankOrWallet ? _bankReceiptPath : '');
+
     _isSubmittingPayment = true;
     Navigator.of(context).pop({
       'isSplit': false,
@@ -631,10 +645,13 @@ class _PaymentModalState extends State<PaymentModal> {
           {
             'method': _selectedMethod,
             'amount': paid,
+            if (activeDocPath.isNotEmpty) 'documentPath': activeDocPath,
             if (_selectedMethod == 'cheque') ...{
               'chequeNumber': _chequeNoController.text.trim(),
               'bankName': _chequeBankController.text.trim(),
               'chequeDueDate': _chequeDueDateController.text.trim(),
+              if (_chequeDocumentPath.isNotEmpty)
+                'chequeDocumentPath': _chequeDocumentPath,
             },
           },
       ],
@@ -645,6 +662,9 @@ class _PaymentModalState extends State<PaymentModal> {
       'chequeDueDate': _selectedMethod == 'cheque'
           ? _chequeDueDateController.text.trim()
           : '',
+      'chequeDocumentPath':
+          _selectedMethod == 'cheque' ? _chequeDocumentPath : '',
+      'paymentDocumentPath': activeDocPath,
       'customWalkInName': _walkInNameCtrl.text.trim(),
       'representativeName': _representativeCtrl.text.trim(),
       'note': isForeign
@@ -1898,15 +1918,17 @@ class _PaymentModalState extends State<PaymentModal> {
                 // Cash Input
                 Row(
                   children: [
-                    const SizedBox(
+                    SizedBox(
                       width: 130,
                       child: Row(
                         children: [
-                          Icon(Icons.payments_outlined,
+                          const Icon(Icons.payments_outlined,
                               size: 18, color: Colors.green),
-                          SizedBox(width: 8),
-                          Text('Cash:',
-                              style: TextStyle(
+                          const SizedBox(width: 8),
+                          Text(
+                              PosLocalization.tr('Cash:',
+                                  settings: widget.settings),
+                              style: const TextStyle(
                                   fontWeight: FontWeight.bold, fontSize: 13)),
                         ],
                       ),
@@ -1938,15 +1960,17 @@ class _PaymentModalState extends State<PaymentModal> {
                 // Card Input
                 Row(
                   children: [
-                    const SizedBox(
+                    SizedBox(
                       width: 130,
                       child: Row(
                         children: [
-                          Icon(Icons.credit_card_outlined,
+                          const Icon(Icons.credit_card_outlined,
                               size: 18, color: Colors.indigo),
-                          SizedBox(width: 8),
-                          Text('Card / POS:',
-                              style: TextStyle(
+                          const SizedBox(width: 8),
+                          Text(
+                              PosLocalization.tr('Card / POS:',
+                                  settings: widget.settings),
+                              style: const TextStyle(
                                   fontWeight: FontWeight.bold, fontSize: 13)),
                         ],
                       ),
@@ -1978,15 +2002,17 @@ class _PaymentModalState extends State<PaymentModal> {
                 // Bank Transfer Input
                 Row(
                   children: [
-                    const SizedBox(
+                    SizedBox(
                       width: 130,
                       child: Row(
                         children: [
-                          Icon(Icons.account_balance_outlined,
+                          const Icon(Icons.account_balance_outlined,
                               size: 18, color: Colors.teal),
-                          SizedBox(width: 8),
-                          Text('Bank / Online:',
-                              style: TextStyle(
+                          const SizedBox(width: 8),
+                          Text(
+                              PosLocalization.tr('Bank / Online:',
+                                  settings: widget.settings),
+                              style: const TextStyle(
                                   fontWeight: FontWeight.bold, fontSize: 13)),
                         ],
                       ),
@@ -2014,6 +2040,17 @@ class _PaymentModalState extends State<PaymentModal> {
                     ),
                   ],
                 ),
+                if (_splitBank > 0) ...[
+                  const SizedBox(height: 10),
+                  ChequeAttachmentPicker(
+                    documentPath: _bankReceiptPath,
+                    settings: widget.settings,
+                    buttonLabel: 'Attach Bank / Transfer Receipt (Optional)',
+                    previewTooltip: 'Preview Receipt',
+                    onChanged: (path) =>
+                        setState(() => _bankReceiptPath = path),
+                  ),
+                ],
                 const SizedBox(height: 14),
 
                 // Split Summary Box
@@ -2076,8 +2113,10 @@ class _PaymentModalState extends State<PaymentModal> {
                                 _applyFiftyFiftySplit(payableTotal);
                               });
                             },
-                            child: const Text('Split 50/50',
-                                style: TextStyle(fontSize: 11)),
+                            child: Text(
+                                PosLocalization.tr('Split 50/50',
+                                    settings: widget.settings),
+                                style: const TextStyle(fontSize: 11)),
                           ),
                           ElevatedButton(
                             style: ElevatedButton.styleFrom(
@@ -2096,8 +2135,10 @@ class _PaymentModalState extends State<PaymentModal> {
                                     rem.toStringAsFixed(2);
                               });
                             },
-                            child: const Text('Card = Remaining',
-                                style: TextStyle(fontSize: 11)),
+                            child: Text(
+                                PosLocalization.tr('Card = Remaining',
+                                    settings: widget.settings),
+                                style: const TextStyle(fontSize: 11)),
                           ),
                         ],
                       ),
@@ -2165,6 +2206,14 @@ class _PaymentModalState extends State<PaymentModal> {
                     ],
                   ),
                 ),
+                const SizedBox(height: 10),
+                ChequeAttachmentPicker(
+                  documentPath: _bankReceiptPath,
+                  settings: widget.settings,
+                  buttonLabel: 'Attach Bank / Transfer Receipt (Optional)',
+                  previewTooltip: 'Preview Receipt',
+                  onChanged: (path) => setState(() => _bankReceiptPath = path),
+                ),
               ],
 
               if (!_isSplitMode && _selectedMethod == 'cheque') ...[
@@ -2192,7 +2241,8 @@ class _PaymentModalState extends State<PaymentModal> {
                                 ? Colors.white
                                 : const Color(0xFF0F172A)),
                         decoration: InputDecoration(
-                          hintText: 'Cheque No.',
+                          hintText: PosLocalization.tr('Cheque No.',
+                              settings: widget.settings),
                           isDense: true,
                           filled: true,
                           fillColor:
@@ -2217,7 +2267,8 @@ class _PaymentModalState extends State<PaymentModal> {
                                 ? Colors.white
                                 : const Color(0xFF0F172A)),
                         decoration: InputDecoration(
-                          hintText: 'Bank Name',
+                          hintText: PosLocalization.tr('Bank Name',
+                              settings: widget.settings),
                           isDense: true,
                           filled: true,
                           fillColor:
@@ -2242,7 +2293,8 @@ class _PaymentModalState extends State<PaymentModal> {
                                 ? Colors.white
                                 : const Color(0xFF0F172A)),
                         decoration: InputDecoration(
-                          hintText: 'Due YYYY-MM-DD',
+                          hintText: PosLocalization.tr('Due YYYY-MM-DD',
+                              settings: widget.settings),
                           isDense: true,
                           filled: true,
                           fillColor:
@@ -2259,11 +2311,20 @@ class _PaymentModalState extends State<PaymentModal> {
                     ),
                   ],
                 ),
+                const SizedBox(height: 10),
+                ChequeAttachmentPicker(
+                  documentPath: _chequeDocumentPath,
+                  settings: widget.settings,
+                  onChanged: (path) =>
+                      setState(() => _chequeDocumentPath = path),
+                ),
               ],
 
               const SizedBox(height: 16),
               Text(
-                'PARTY SALESMAN / HANDOVER TO (AUDIT — OPTIONAL)',
+                PosLocalization.tr(
+                    'PARTY SALESMAN / HANDOVER TO (AUDIT — OPTIONAL)',
+                    settings: widget.settings),
                 style: TextStyle(
                   fontSize: 11,
                   fontWeight: FontWeight.w700,
@@ -2282,8 +2343,9 @@ class _PaymentModalState extends State<PaymentModal> {
                 decoration: InputDecoration(
                   prefixIcon: const Icon(Icons.assignment_ind_outlined,
                       size: 18, color: Color(0xFF0D9488)),
-                  hintText:
+                  hintText: PosLocalization.tr(
                       'e.g. Bilal (Party Salesman / Receiver collecting bill)',
+                      settings: widget.settings),
                   hintStyle: TextStyle(
                       fontSize: 13,
                       color: isDark
@@ -2304,7 +2366,8 @@ class _PaymentModalState extends State<PaymentModal> {
 
               const SizedBox(height: 14),
               Text(
-                'PAYMENT REFERENCE / NOTE (OPTIONAL)',
+                PosLocalization.tr('PAYMENT REFERENCE / NOTE (OPTIONAL)',
+                    settings: widget.settings),
                 style: TextStyle(
                   fontSize: 11,
                   fontWeight: FontWeight.w700,
@@ -2321,8 +2384,9 @@ class _PaymentModalState extends State<PaymentModal> {
                     fontSize: 13,
                     color: isDark ? Colors.white : const Color(0xFF0F172A)),
                 decoration: InputDecoration(
-                  hintText:
+                  hintText: PosLocalization.tr(
                       'e.g. Card Auth #98124, Bank Ref PK9921, or Cheque #00452',
+                      settings: widget.settings),
                   hintStyle: TextStyle(
                       fontSize: 13,
                       color: isDark
@@ -2361,8 +2425,9 @@ class _PaymentModalState extends State<PaymentModal> {
                           borderRadius: BorderRadius.circular(8)),
                     ),
                     onPressed: () => Navigator.of(context).pop(),
-                    child: const Text('Cancel',
-                        style: TextStyle(
+                    child: Text(
+                        PosLocalization.tr('Cancel', settings: widget.settings),
+                        style: const TextStyle(
                             fontWeight: FontWeight.w600, fontSize: 13)),
                   ),
                   const SizedBox(width: 12),

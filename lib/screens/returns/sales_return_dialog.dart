@@ -926,7 +926,7 @@ class _SalesReturnDialogState extends State<SalesReturnDialog> {
             Expanded(
               flex: 3,
               child: SearchableDropdownField<Sale>(
-                label: 'Select Sale Bill / Invoice *',
+                label: PosLocalization.tr('Select Sale Bill / Invoice *'),
                 selectedItem: _selectedSale,
                 items: _recentSales,
                 labelBuilder: (s) =>
@@ -934,8 +934,9 @@ class _SalesReturnDialogState extends State<SalesReturnDialog> {
                 filter: (s, q) =>
                     s.invoiceNo.toLowerCase().contains(q) ||
                     s.customerName.toLowerCase().contains(q),
-                placeholder: 'Search & select invoice...',
-                searchHint: 'Search by invoice no or customer...',
+                placeholder: PosLocalization.tr('Search & select invoice...'),
+                searchHint:
+                    PosLocalization.tr('Search by invoice no or customer...'),
                 prefixIcon: Icons.receipt_outlined,
                 height: 40,
                 onChanged: (sale) {
@@ -952,11 +953,11 @@ class _SalesReturnDialogState extends State<SalesReturnDialog> {
                     child: TextField(
                       controller: _invoiceSearchCtrl,
                       style: const TextStyle(fontSize: 12),
-                      decoration: const InputDecoration(
-                        hintText: 'Search Invoice No...',
+                      decoration: InputDecoration(
+                        hintText: PosLocalization.tr('Search Invoice No...'),
                         isDense: true,
-                        contentPadding:
-                            EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                        contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 10, vertical: 10),
                       ),
                       onSubmitted: _searchAndSelectInvoice,
                     ),
@@ -971,7 +972,8 @@ class _SalesReturnDialogState extends State<SalesReturnDialog> {
                     ),
                     onPressed: () =>
                         _searchAndSelectInvoice(_invoiceSearchCtrl.text),
-                    child: const Text('Find', style: TextStyle(fontSize: 12)),
+                    child: Text(PosLocalization.tr('Find'),
+                        style: const TextStyle(fontSize: 12)),
                   ),
                 ],
               ),
@@ -1050,8 +1052,9 @@ class _SalesReturnDialogState extends State<SalesReturnDialog> {
                       visualDensity: VisualDensity.compact,
                     ),
                     icon: const Icon(Icons.select_all_rounded, size: 14),
-                    label: const Text('Return Full Bill (Pura Bill)',
-                        style: TextStyle(
+                    label: Text(
+                        PosLocalization.tr('Return Full Bill (Pura Bill)'),
+                        style: const TextStyle(
                             fontSize: 11, fontWeight: FontWeight.bold)),
                     onPressed: () => _selectAllItems(true),
                   ),
@@ -1063,8 +1066,8 @@ class _SalesReturnDialogState extends State<SalesReturnDialog> {
                       visualDensity: VisualDensity.compact,
                     ),
                     onPressed: () => _selectAllItems(false),
-                    child:
-                        const Text('Clear All', style: TextStyle(fontSize: 11)),
+                    child: Text(PosLocalization.tr('Clear All'),
+                        style: const TextStyle(fontSize: 11)),
                   ),
                 ],
               ),
@@ -1094,36 +1097,36 @@ class _SalesReturnDialogState extends State<SalesReturnDialog> {
                     borderRadius:
                         const BorderRadius.vertical(top: Radius.circular(8)),
                   ),
-                  child: const Row(
+                  child: Row(
                     children: [
                       SizedBox(
                           width: 40,
-                          child: Text('Return',
-                              style: TextStyle(
+                          child: Text(PosLocalization.tr('Return'),
+                              style: const TextStyle(
                                   fontSize: 11, fontWeight: FontWeight.bold))),
                       Expanded(
                           flex: 4,
-                          child: Text('Product / Item',
-                              style: TextStyle(
+                          child: Text(PosLocalization.tr('Product / Item'),
+                              style: const TextStyle(
                                   fontSize: 11, fontWeight: FontWeight.bold))),
                       Expanded(
                           flex: 2,
-                          child: Text('Sold Qty & Price',
-                              style: TextStyle(
+                          child: Text(PosLocalization.tr('Sold Qty & Price'),
+                              style: const TextStyle(
                                   fontSize: 11, fontWeight: FontWeight.bold))),
                       Expanded(
                           flex: 3,
                           child: Center(
-                              child: Text('Return Quantity',
-                                  style: TextStyle(
+                              child: Text(PosLocalization.tr('Return Quantity'),
+                                  style: const TextStyle(
                                       fontSize: 11,
                                       fontWeight: FontWeight.bold)))),
                       Expanded(
                           flex: 2,
                           child: Align(
                               alignment: Alignment.centerRight,
-                              child: Text('Refund Subtotal',
-                                  style: TextStyle(
+                              child: Text(PosLocalization.tr('Refund Subtotal'),
+                                  style: const TextStyle(
                                       fontSize: 11,
                                       fontWeight: FontWeight.bold)))),
                     ],
@@ -1382,7 +1385,7 @@ class _SalesReturnDialogState extends State<SalesReturnDialog> {
           children: [
             Expanded(
               child: SearchableDropdownField<Contact>(
-                label: 'Customer (Walk-in or Registered)',
+                label: PosLocalization.tr('Customer (Walk-in or Registered)'),
                 selectedItem: _customers.contains(_manualCustomer)
                     ? _manualCustomer
                     : null,
@@ -1392,12 +1395,12 @@ class _SalesReturnDialogState extends State<SalesReturnDialog> {
                 filter: (c, q) =>
                     c.name.toLowerCase().contains(q) ||
                     c.phone.toLowerCase().contains(q),
-                placeholder: 'Walk-in Customer (No Khata)',
-                searchHint: 'Search customer...',
+                placeholder: PosLocalization.tr('Walk-in Customer (No Khata)'),
+                searchHint: PosLocalization.tr('Search customer...'),
                 prefixIcon: Icons.person_outline_rounded,
                 height: 40,
                 allowClear: true,
-                clearLabel: 'Walk-in Customer (No Khata)',
+                clearLabel: PosLocalization.tr('Walk-in Customer (No Khata)'),
                 onChanged: (v) => setState(() => _manualCustomer = v),
               ),
             ),
@@ -1405,9 +1408,11 @@ class _SalesReturnDialogState extends State<SalesReturnDialog> {
             Expanded(
               child: TextFormField(
                 controller: _manualInvoiceNoCtrl,
-                decoration: const InputDecoration(
-                  labelText: 'Invoice / Slip Ref (Optional)',
-                  hintText: 'Leave blank if no invoice (NO-INV)',
+                decoration: InputDecoration(
+                  labelText:
+                      PosLocalization.tr('Invoice / Slip Ref (Optional)'),
+                  hintText:
+                      PosLocalization.tr('Leave blank if no invoice (NO-INV)'),
                   isDense: true,
                 ),
               ),
@@ -1424,7 +1429,8 @@ class _SalesReturnDialogState extends State<SalesReturnDialog> {
               child: TextField(
                 controller: _manualScanCtrl,
                 decoration: InputDecoration(
-                  labelText: 'Scan Barcode / Type SKU & Press Enter',
+                  labelText: PosLocalization.tr(
+                      'Scan Barcode / Type SKU & Press Enter'),
                   isDense: true,
                   prefixIcon:
                       const Icon(Icons.qr_code_scanner_rounded, size: 18),
@@ -1445,7 +1451,7 @@ class _SalesReturnDialogState extends State<SalesReturnDialog> {
                 children: [
                   Expanded(
                     child: SearchableDropdownField<Product>(
-                      label: 'Or Pick Product *',
+                      label: PosLocalization.tr('Or Pick Product *'),
                       selectedItem: _manualProduct,
                       items: _allProducts,
                       labelBuilder: (p) =>
@@ -1457,8 +1463,9 @@ class _SalesReturnDialogState extends State<SalesReturnDialog> {
                           p.name.toLowerCase().contains(q) ||
                           p.sku.toLowerCase().contains(q) ||
                           p.barcode.toLowerCase().contains(q),
-                      placeholder: 'Search & select product...',
-                      searchHint: 'Search product...',
+                      placeholder:
+                          PosLocalization.tr('Search & select product...'),
+                      searchHint: PosLocalization.tr('Search product...'),
                       prefixIcon: Icons.inventory_2_outlined,
                       height: 40,
                       onChanged: (p) => setState(() => _manualProduct = p),
@@ -1473,7 +1480,8 @@ class _SalesReturnDialogState extends State<SalesReturnDialog> {
                           horizontal: 12, vertical: 10),
                     ),
                     icon: const Icon(Icons.add, size: 16),
-                    label: const Text('Add', style: TextStyle(fontSize: 12)),
+                    label: Text(PosLocalization.tr('Add'),
+                        style: const TextStyle(fontSize: 12)),
                     onPressed: _manualProduct == null
                         ? null
                         : () => _addProductToManualBasket(_manualProduct!),
@@ -1494,12 +1502,13 @@ class _SalesReturnDialogState extends State<SalesReturnDialog> {
                     isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0)),
           ),
           child: _manualReturnItems.isEmpty
-              ? const Padding(
-                  padding: EdgeInsets.all(24),
+              ? Padding(
+                  padding: const EdgeInsets.all(24),
                   child: Center(
                     child: Text(
-                      'Scan product barcode or select items above to return without an invoice.',
-                      style: TextStyle(fontSize: 12, color: Colors.grey),
+                      PosLocalization.tr(
+                          'Scan product barcode or select items above to return without an invoice.'),
+                      style: const TextStyle(fontSize: 12, color: Colors.grey),
                     ),
                   ),
                 )
@@ -1515,36 +1524,36 @@ class _SalesReturnDialogState extends State<SalesReturnDialog> {
                         borderRadius: const BorderRadius.vertical(
                             top: Radius.circular(8)),
                       ),
-                      child: const Row(
+                      child: Row(
                         children: [
                           Expanded(
                               flex: 4,
-                              child: Text('Product',
-                                  style: TextStyle(
+                              child: Text(PosLocalization.tr('Product'),
+                                  style: const TextStyle(
                                       fontSize: 11,
                                       fontWeight: FontWeight.bold))),
                           Expanded(
                               flex: 3,
                               child: Center(
-                                  child: Text('Return Qty',
-                                      style: TextStyle(
+                                  child: Text(PosLocalization.tr('Return Qty'),
+                                      style: const TextStyle(
                                           fontSize: 11,
                                           fontWeight: FontWeight.bold)))),
                           Expanded(
                               flex: 2,
-                              child: Text('Unit Price',
-                                  style: TextStyle(
+                              child: Text(PosLocalization.tr('Unit Price'),
+                                  style: const TextStyle(
                                       fontSize: 11,
                                       fontWeight: FontWeight.bold))),
                           Expanded(
                               flex: 2,
                               child: Align(
                                   alignment: Alignment.centerRight,
-                                  child: Text('Refund',
-                                      style: TextStyle(
+                                  child: Text(PosLocalization.tr('Refund'),
+                                      style: const TextStyle(
                                           fontSize: 11,
                                           fontWeight: FontWeight.bold)))),
-                          SizedBox(width: 36),
+                          const SizedBox(width: 36),
                         ],
                       ),
                     ),
@@ -1733,12 +1742,14 @@ class _SalesReturnDialogState extends State<SalesReturnDialog> {
                 child: SmartMenuDropdown<String>(
                   value: _refundMethod,
                   items: const ['cash', 'credit_note', 'bank'],
-                  decoration: const InputDecoration(
-                      labelText: 'Refund Payment Mode', isDense: true),
+                  decoration: InputDecoration(
+                      labelText: PosLocalization.tr('Refund Payment Mode'),
+                      isDense: true),
                   labelBuilder: (val) => switch (val) {
-                    'credit_note' => 'Credit Note (Customer Balance)',
-                    'bank' => 'Bank / Digital Transfer',
-                    _ => 'Cash Refund (Paid Out)',
+                    'credit_note' =>
+                      PosLocalization.tr('Credit Note (Customer Balance)'),
+                    'bank' => PosLocalization.tr('Bank / Digital Transfer'),
+                    _ => PosLocalization.tr('Cash Refund (Paid Out)'),
                   },
                   onChanged: (v) => setState(() => _refundMethod = v),
                 ),
@@ -1747,9 +1758,10 @@ class _SalesReturnDialogState extends State<SalesReturnDialog> {
               Expanded(
                 child: TextFormField(
                   controller: _reasonCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'Reason for Return',
-                    hintText: 'e.g. Expired, customer return, defective',
+                  decoration: InputDecoration(
+                    labelText: PosLocalization.tr('Reason for Return'),
+                    hintText: PosLocalization.tr(
+                        'e.g. Expired, customer return, defective'),
                     isDense: true,
                   ),
                 ),
@@ -1758,9 +1770,10 @@ class _SalesReturnDialogState extends State<SalesReturnDialog> {
               Expanded(
                 child: TextFormField(
                   controller: _representativeCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'Returned By / Handover (Salesman)',
-                    hintText: 'e.g. Bilal (Party Salesman)',
+                  decoration: InputDecoration(
+                    labelText:
+                        PosLocalization.tr('Returned By / Handover (Salesman)'),
+                    hintText: PosLocalization.tr('e.g. Bilal (Party Salesman)'),
                     isDense: true,
                   ),
                 ),

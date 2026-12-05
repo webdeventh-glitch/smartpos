@@ -597,8 +597,10 @@ class _AddProductDialogState extends State<AddProductDialog> {
                                 selectedItem: _selectedCategory,
                                 items: _categories,
                                 labelBuilder: (c) => c.name,
-                                placeholder: 'Select Category...',
-                                searchHint: 'Search category...',
+                                placeholder:
+                                    PosLocalization.tr('Select Category...'),
+                                searchHint:
+                                    PosLocalization.tr('Search category...'),
                                 prefixIcon: Icons.category_outlined,
                                 height: 40,
                                 allowClear: true,
@@ -613,8 +615,10 @@ class _AddProductDialogState extends State<AddProductDialog> {
                                 selectedItem: _selectedBrand,
                                 items: _brands,
                                 labelBuilder: (b) => b.name,
-                                placeholder: 'Select Brand...',
-                                searchHint: 'Search brand...',
+                                placeholder:
+                                    PosLocalization.tr('Select Brand...'),
+                                searchHint:
+                                    PosLocalization.tr('Search brand...'),
                                 prefixIcon: Icons.branding_watermark_outlined,
                                 height: 40,
                                 allowClear: true,

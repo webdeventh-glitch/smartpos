@@ -422,6 +422,171 @@ class DatabaseSchema {
         'confirm_before_cash_sale_setting',
       );
     }
+    if (fromVersion < 33 && toVersion >= 33) {
+      await ensureBusinessSettingsColumns(db);
+      await _recordMigration(
+        db,
+        33,
+        'ensure_all_business_settings_columns',
+      );
+    }
+    if (fromVersion < 34 && toVersion >= 34) {
+      await _addColumnIfMissing(
+        db,
+        'payment_transactions',
+        'document_path',
+        "TEXT DEFAULT ''",
+      );
+      await _recordMigration(
+        db,
+        34,
+        'payment_transaction_document_path',
+      );
+    }
+  }
+
+  static const Map<String, String> _businessSettingsColumnDefinitions = {
+    'phone': 'TEXT',
+    'email': 'TEXT',
+    'address': 'TEXT',
+    'invoice_prefix': 'TEXT',
+    'receipt_footer': 'TEXT',
+    'purchase_key': 'TEXT',
+    'business_type': "TEXT DEFAULT 'general'",
+    'drug_license_no': 'TEXT',
+    'dl_warrantor': 'TEXT',
+    'time_zone': 'TEXT',
+    'currency_placement': 'TEXT',
+    'financial_year_start_month': 'TEXT',
+    'stock_accounting_method': 'TEXT',
+    'transaction_edit_days': 'INTEGER DEFAULT 30',
+    'date_format': 'TEXT',
+    'time_format': 'TEXT',
+    'currency_precision': 'INTEGER DEFAULT 2',
+    'quantity_precision': 'INTEGER DEFAULT 2',
+    'default_profit_percent': 'REAL DEFAULT 25.0',
+    'start_date': 'TEXT',
+    'is_configured': 'INTEGER DEFAULT 0',
+    'logo_path': 'TEXT',
+    'trial_start_date': 'TEXT',
+    'enabled_modules': 'TEXT',
+    'setup_disabled_modules': 'TEXT',
+    'sync_mode': "TEXT DEFAULT 'offline'",
+    'sync_server_url': 'TEXT',
+    'sync_api_key': 'TEXT',
+    'sync_branch_id': 'INTEGER DEFAULT 1',
+    'sync_auto_interval_minutes': 'INTEGER DEFAULT 5',
+    'last_sync_timestamp': 'TEXT',
+    'login_banner_path': "TEXT DEFAULT ''",
+    'login_side_title': "TEXT DEFAULT ''",
+    'login_side_subtitle': "TEXT DEFAULT ''",
+    'tax_number': 'TEXT',
+    'hardware_id': 'TEXT',
+    'deployment_mode': "TEXT DEFAULT 'offline_server'",
+    'server_host': "TEXT DEFAULT '127.0.0.1'",
+    'server_port': 'INTEGER DEFAULT 8080',
+    'primary_db_type': "TEXT DEFAULT 'mysql'",
+    'auto_start_embedded_server': 'INTEGER DEFAULT 1',
+    'embedded_server_port': 'INTEGER DEFAULT 3307',
+    'db_host': "TEXT DEFAULT 'localhost'",
+    'db_port': 'INTEGER DEFAULT 3307',
+    'db_name': "TEXT DEFAULT 'smartpos'",
+    'db_user': "TEXT DEFAULT 'root'",
+    'db_password': 'TEXT',
+    'industry_presets': "TEXT DEFAULT 'retail_supermarket'",
+    'receipt_paper_size': "TEXT DEFAULT '80mm'",
+    'receipt_header_tagline': "TEXT DEFAULT 'Wholesale & Retail Distributor'",
+    'receipt_header_note': "TEXT DEFAULT 'Welcome to our store!'",
+    'receipt_return_policy':
+        "TEXT DEFAULT 'Goods once sold can only be exchanged within 7 days with original receipt.'",
+    'show_logo_on_receipt': 'INTEGER DEFAULT 1',
+    'show_barcode_on_receipt': 'INTEGER DEFAULT 1',
+    'show_qr_on_receipt': 'INTEGER DEFAULT 1',
+    'show_customer_balance_on_receipt': 'INTEGER DEFAULT 1',
+    'show_tax_breakdown_on_receipt': 'INTEGER DEFAULT 1',
+    'show_cashier_name_on_receipt': 'INTEGER DEFAULT 1',
+    'invoice_print_copies': 'INTEGER DEFAULT 1',
+    'multi_currency_enabled': 'INTEGER DEFAULT 1',
+    'exchange_rates_json': "TEXT DEFAULT ''",
+    'custom_rates_json': "TEXT DEFAULT ''",
+    'last_rates_sync': "TEXT DEFAULT ''",
+    'invoice_layout_design': "TEXT DEFAULT 'detailed'",
+    'show_batch_on_invoice': 'INTEGER DEFAULT 1',
+    'show_expiry_on_invoice': 'INTEGER DEFAULT 1',
+    'show_brand_on_invoice': 'INTEGER DEFAULT 1',
+    'show_sku_on_invoice': 'INTEGER DEFAULT 1',
+    'show_warranty_on_invoice': 'INTEGER DEFAULT 1',
+    'show_total_in_words': 'INTEGER DEFAULT 1',
+    'enable_pos_sounds': 'INTEGER DEFAULT 1',
+    'primary_language': "TEXT DEFAULT 'en'",
+    'total_in_words_language': "TEXT DEFAULT 'ur'",
+    'enable_secondary_language': 'INTEGER DEFAULT 0',
+    'secondary_language': "TEXT DEFAULT 'ur'",
+    'urdu_font_family': "TEXT DEFAULT 'system'",
+    'secondary_font_scale': 'REAL DEFAULT 0.82',
+    'auto_urdu_keyboard': 'INTEGER DEFAULT 0',
+    'print_config_json': "TEXT DEFAULT ''",
+    'invoice_heading': "TEXT DEFAULT 'TAX INVOICE'",
+    'session_timeout_minutes': 'INTEGER DEFAULT 480',
+    'auto_print_receipt': 'INTEGER DEFAULT 0',
+    'auto_print_kot': 'INTEGER DEFAULT 0',
+    'default_printer_id': 'INTEGER',
+    'default_invoice_layout_id': 'INTEGER',
+    'auto_backup_enabled': 'INTEGER DEFAULT 0',
+    'backup_frequency': "TEXT DEFAULT 'daily'",
+    'backup_interval_hours': 'INTEGER DEFAULT 24',
+    'backup_retention_count': 'INTEGER DEFAULT 10',
+    'last_auto_backup_at': "TEXT DEFAULT ''",
+    'custom_backup_dir': "TEXT DEFAULT ''",
+    'touch_friendly_mode': 'INTEGER DEFAULT 0',
+    'keyboard_shortcuts_json': "TEXT DEFAULT ''",
+    'allow_overselling': 'INTEGER DEFAULT 0',
+    'show_pos_product_panel': 'INTEGER DEFAULT 1',
+    'compact_pos_product_list': 'INTEGER DEFAULT 1',
+    'auto_focus_barcode_search': 'INTEGER DEFAULT 1',
+    'confirm_before_cancel_sale': 'INTEGER DEFAULT 1',
+    'confirm_before_cash_sale': 'INTEGER DEFAULT 1',
+    'enable_counter_token_queue': 'INTEGER DEFAULT 0',
+    'enable_bonus_system': 'INTEGER DEFAULT 1',
+    'enable_voice_search': 'INTEGER DEFAULT 0',
+    'fiscal_compliance_mode': "TEXT DEFAULT 'none'",
+    'fbr_pos_id': "TEXT DEFAULT ''",
+    'zatca_vat_number': "TEXT DEFAULT ''",
+    'whatsapp_cloud_token': "TEXT DEFAULT ''",
+    'whatsapp_phone_number_id': "TEXT DEFAULT ''",
+    'auto_send_whatsapp_receipt': 'INTEGER DEFAULT 0',
+    'pos_default_print_format': "TEXT DEFAULT 'thermal'",
+    'default_barcode_type': "TEXT DEFAULT 'Code 128 (C128)'",
+    'prompt_walkin_customer_name': 'INTEGER DEFAULT 0',
+    'enable_card_payment': 'INTEGER DEFAULT 0',
+    'enable_easypaisa': 'INTEGER DEFAULT 1',
+    'enable_jazzcash': 'INTEGER DEFAULT 1',
+    'enable_bank_transfer': 'INTEGER DEFAULT 1',
+    'enable_credit_sale': 'INTEGER DEFAULT 1',
+    'enable_cheque_payment': 'INTEGER DEFAULT 1',
+    'enable_tax': 'INTEGER DEFAULT 1',
+    'tax_inclusive_pricing': 'INTEGER DEFAULT 0',
+    'blind_register_closing': 'INTEGER DEFAULT 0',
+    'fiscal_lock_date': "TEXT DEFAULT ''",
+  };
+
+  /// Ensures every column expected by [BusinessSettings] exists in `business_settings`.
+  /// Uses a single PRAGMA table_info lookup so up-to-date databases incur minimal overhead.
+  static Future<void> ensureBusinessSettingsColumns(DatabaseExecutor db) async {
+    if (!await _tableExists(db, 'business_settings')) return;
+    final info = await db.rawQuery('PRAGMA table_info(business_settings)');
+    final existing = info.map((c) => c['name']?.toString()).toSet();
+    for (final entry in _businessSettingsColumnDefinitions.entries) {
+      if (!existing.contains(entry.key)) {
+        AppLogger.info(
+          'DatabaseMigration',
+          'Adding missing business_settings.${entry.key} (${entry.value})',
+        );
+        await db.execute(
+          'ALTER TABLE business_settings ADD COLUMN ${entry.key} ${entry.value}',
+        );
+      }
+    }
   }
 
   static Future<void> _applyV28UltimatePosPurchaseAccounting(
@@ -1505,6 +1670,8 @@ class DatabaseSchema {
         db, 'payment_transactions', 'cheque_status', "TEXT DEFAULT ''");
     await _addColumnIfMissing(
         db, 'payment_transactions', 'cheque_cleared_at', "TEXT DEFAULT ''");
+    await _addColumnIfMissing(
+        db, 'payment_transactions', 'document_path', "TEXT DEFAULT ''");
     await _addColumnIfMissing(
         db, 'contact_payments', 'cheque_number', "TEXT DEFAULT ''");
     await _addColumnIfMissing(
@@ -3078,7 +3245,8 @@ class DatabaseSchema {
         bank_name TEXT DEFAULT '',
         cheque_due_date TEXT DEFAULT '',
         cheque_status TEXT DEFAULT '',
-        cheque_cleared_at TEXT DEFAULT ''
+        cheque_cleared_at TEXT DEFAULT '',
+        document_path TEXT DEFAULT ''
       );
     ''');
 
@@ -4688,6 +4856,7 @@ class DatabaseSchema {
         cheque_due_date TEXT DEFAULT '',
         cheque_status TEXT DEFAULT '',
         cheque_cleared_at TEXT DEFAULT '',
+        document_path TEXT DEFAULT '',
         expense_id INTEGER,
         cash_register_id INTEGER
       )

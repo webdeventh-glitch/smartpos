@@ -3,6 +3,7 @@ import '../../../widgets/app_toast.dart';
 import 'package:intl/intl.dart';
 import '../../../models/models.dart';
 import '../../../services/database_service.dart';
+import '../../../services/localization_service.dart';
 import '../../../widgets/product_thumbnail.dart';
 import '../../../widgets/universal_print_preview_dialog.dart';
 import '../../../utils/currency_formatter.dart';
@@ -102,10 +103,11 @@ class PosVariationPharmaDialogs {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text(
-                        'Under DRAP & Pharmacy Narcotic Control Rules, recording prescribing physician & patient identification is mandatory for dispensing the following controlled items:',
-                        style:
-                            TextStyle(fontSize: 12, color: Color(0xFF991B1B)),
+                      Text(
+                        PosLocalization.tr(
+                            'Under DRAP & Pharmacy Narcotic Control Rules, recording prescribing physician & patient identification is mandatory for dispensing the following controlled items:'),
+                        style: const TextStyle(
+                            fontSize: 12, color: Color(0xFF991B1B)),
                       ),
                       const SizedBox(height: 6),
                       ...controlledItems.map((c) => Text(
@@ -122,10 +124,11 @@ class PosVariationPharmaDialogs {
                       flex: 2,
                       child: TextField(
                         controller: docNameCtrl,
-                        decoration: const InputDecoration(
-                          labelText: 'Prescribing Doctor Name *',
-                          hintText: 'e.g. Dr. Aamir Khan',
-                          border: OutlineInputBorder(),
+                        decoration: InputDecoration(
+                          labelText:
+                              PosLocalization.tr('Prescribing Doctor Name *'),
+                          hintText: PosLocalization.tr('e.g. Dr. Aamir Khan'),
+                          border: const OutlineInputBorder(),
                           isDense: true,
                         ),
                       ),
@@ -134,10 +137,10 @@ class PosVariationPharmaDialogs {
                     Expanded(
                       child: TextField(
                         controller: docLicCtrl,
-                        decoration: const InputDecoration(
-                          labelText: 'PMDC / Medical Reg #',
+                        decoration: InputDecoration(
+                          labelText: PosLocalization.tr('PMDC / Medical Reg #'),
                           hintText: 'e.g. PMDC-48291',
-                          border: OutlineInputBorder(),
+                          border: const OutlineInputBorder(),
                           isDense: true,
                         ),
                       ),
@@ -147,10 +150,11 @@ class PosVariationPharmaDialogs {
                 const SizedBox(height: 12),
                 TextField(
                   controller: clinicCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'Clinic / Hospital Name',
-                    hintText: 'e.g. Shifa Hospital / City Clinic',
-                    border: OutlineInputBorder(),
+                  decoration: InputDecoration(
+                    labelText: PosLocalization.tr('Clinic / Hospital Name'),
+                    hintText:
+                        PosLocalization.tr('e.g. Shifa Hospital / City Clinic'),
+                    border: const OutlineInputBorder(),
                     isDense: true,
                   ),
                 ),
@@ -160,9 +164,9 @@ class PosVariationPharmaDialogs {
                     Expanded(
                       child: TextField(
                         controller: patientNameCtrl,
-                        decoration: const InputDecoration(
-                          labelText: 'Patient Full Name *',
-                          border: OutlineInputBorder(),
+                        decoration: InputDecoration(
+                          labelText: PosLocalization.tr('Patient Full Name *'),
+                          border: const OutlineInputBorder(),
                           isDense: true,
                         ),
                       ),
@@ -171,10 +175,11 @@ class PosVariationPharmaDialogs {
                     Expanded(
                       child: TextField(
                         controller: patientCnicCtrl,
-                        decoration: const InputDecoration(
-                          labelText: 'Patient CNIC / National ID',
+                        decoration: InputDecoration(
+                          labelText:
+                              PosLocalization.tr('Patient CNIC / National ID'),
                           hintText: 'e.g. 37405-1234567-1',
-                          border: OutlineInputBorder(),
+                          border: const OutlineInputBorder(),
                           isDense: true,
                         ),
                       ),
@@ -187,10 +192,11 @@ class PosVariationPharmaDialogs {
                     Expanded(
                       child: TextField(
                         controller: patientPhoneCtrl,
-                        decoration: const InputDecoration(
-                          labelText: 'Patient Contact Phone',
+                        decoration: InputDecoration(
+                          labelText:
+                              PosLocalization.tr('Patient Contact Phone'),
                           hintText: 'e.g. +92 300 1234567',
-                          border: OutlineInputBorder(),
+                          border: const OutlineInputBorder(),
                           isDense: true,
                         ),
                       ),
@@ -199,10 +205,10 @@ class PosVariationPharmaDialogs {
                     Expanded(
                       child: TextField(
                         controller: prescDateCtrl,
-                        decoration: const InputDecoration(
-                          labelText: 'Prescription Date',
+                        decoration: InputDecoration(
+                          labelText: PosLocalization.tr('Prescription Date'),
                           hintText: 'YYYY-MM-DD',
-                          border: OutlineInputBorder(),
+                          border: const OutlineInputBorder(),
                           isDense: true,
                         ),
                       ),
@@ -216,7 +222,7 @@ class PosVariationPharmaDialogs {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, null),
-            child: const Text('Cancel Sale'),
+            child: Text(PosLocalization.tr('Cancel Sale')),
           ),
           ElevatedButton.icon(
             style: ElevatedButton.styleFrom(
@@ -224,13 +230,14 @@ class PosVariationPharmaDialogs {
               foregroundColor: Colors.white,
             ),
             icon: const Icon(Icons.verified_user_rounded, size: 16),
-            label: const Text('Authorize & Dispense'),
+            label: Text(PosLocalization.tr('Authorize & Dispense')),
             onPressed: () {
               if (docNameCtrl.text.trim().isEmpty ||
                   patientNameCtrl.text.trim().isEmpty) {
                 AppToast.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('Doctor Name and Patient Name are required!'),
+                  SnackBar(
+                    content: Text(PosLocalization.tr(
+                        'Doctor Name and Patient Name are required!')),
                     backgroundColor: Colors.red,
                   ),
                 );
@@ -321,7 +328,7 @@ class PosVariationPharmaDialogs {
                       foregroundColor: Colors.white,
                     ),
                     icon: const Icon(Icons.print_rounded, size: 16),
-                    label: const Text('Export / Print Report'),
+                    label: Text(PosLocalization.tr('Export / Print Report')),
                     onPressed: displayed.isEmpty
                         ? null
                         : () {
@@ -377,8 +384,8 @@ class PosVariationPharmaDialogs {
                   children: [
                     TextField(
                       decoration: InputDecoration(
-                        labelText:
-                            'Search by Patient, Doctor, Medicine or Invoice #',
+                        labelText: PosLocalization.tr(
+                            'Search by Patient, Doctor, Medicine or Invoice #'),
                         prefixIcon: const Icon(Icons.search),
                         border: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(10)),
@@ -389,25 +396,35 @@ class PosVariationPharmaDialogs {
                     const SizedBox(height: 12),
                     Expanded(
                       child: displayed.isEmpty
-                          ? const Center(
+                          ? Center(
                               child: Text(
-                                  'No controlled drug dispensations recorded yet.',
-                                  style: TextStyle(color: Colors.grey)))
+                                  PosLocalization.tr(
+                                      'No controlled drug dispensations recorded yet.'),
+                                  style: const TextStyle(color: Colors.grey)))
                           : SingleChildScrollView(
                               scrollDirection: Axis.vertical,
                               child: SingleChildScrollView(
                                 scrollDirection: Axis.horizontal,
                                 child: DataTable(
-                                  columns: const [
-                                    DataColumn(label: Text('Date & Time')),
-                                    DataColumn(label: Text('Invoice #')),
-                                    DataColumn(label: Text('Drug / Qty')),
+                                  columns: [
                                     DataColumn(
-                                        label: Text('Patient Name & CNIC')),
+                                        label: Text(
+                                            PosLocalization.tr('Date & Time'))),
                                     DataColumn(
-                                        label: Text('Doctor Name & Reg #')),
+                                        label: Text(
+                                            PosLocalization.tr('Invoice #'))),
                                     DataColumn(
-                                        label: Text('Clinic / Hospital')),
+                                        label: Text(
+                                            PosLocalization.tr('Drug / Qty'))),
+                                    DataColumn(
+                                        label: Text(PosLocalization.tr(
+                                            'Patient Name & CNIC'))),
+                                    DataColumn(
+                                        label: Text(PosLocalization.tr(
+                                            'Doctor Name & Reg #'))),
+                                    DataColumn(
+                                        label: Text(PosLocalization.tr(
+                                            'Clinic / Hospital'))),
                                   ],
                                   rows: displayed.map((r) {
                                     return DataRow(

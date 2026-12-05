@@ -217,8 +217,8 @@ class _InventoryAuditScreenState extends State<InventoryAuditScreen>
                             borderRadius: BorderRadius.circular(8)),
                       ),
                       icon: const Icon(Icons.qr_code_scanner_rounded, size: 18),
-                      label: const Text('Barcode Stock-Take',
-                          style: TextStyle(fontWeight: FontWeight.bold)),
+                      label: Text(PosLocalization.tr('Barcode Stock-Take'),
+                          style: const TextStyle(fontWeight: FontWeight.bold)),
                       onPressed: () {
                         _tabController.animateTo(4);
                         WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -269,11 +269,16 @@ class _InventoryAuditScreenState extends State<InventoryAuditScreen>
             Row(
               children: [
                 _metricCard(
-                  title: 'Total Stock In Hand',
-                  value: '${totalUnits.toInt()} Units',
+                  title: PosLocalization.tr('Total Stock In Hand'),
+                  value: PosLocalization.trParams(
+                      '{count} Units', {'count': '${totalUnits.toInt()}'}),
                   subtitle: canViewCost
-                      ? '${CurrencyFormatter.exact((totalValuation).toDouble(), currency: currency)} Cost Value'
-                      : 'Active catalog stock units',
+                      ? PosLocalization.trParams('{val} Cost Value', {
+                          'val': CurrencyFormatter.exact(
+                              (totalValuation).toDouble(),
+                              currency: currency)
+                        })
+                      : PosLocalization.tr('Active catalog stock units'),
                   icon: Icons.inventory_2_rounded,
                   color: const Color(0xFF4F46E5),
                   bgColor: const Color(0xFFEEF2FF),

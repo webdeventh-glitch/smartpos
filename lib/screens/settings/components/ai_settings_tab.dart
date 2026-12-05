@@ -82,21 +82,25 @@ class _AiSettingsTabState extends State<AiSettingsTab>
                       color: Colors.white, size: 32),
                 ),
                 const SizedBox(width: 16),
-                const Expanded(
+                Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Smart POS AI Business Advisor & Intelligence',
-                        style: TextStyle(
+                        PosLocalization.tr(
+                            'Smart POS AI Business Advisor & Intelligence',
+                            settings: widget.settings),
+                        style: const TextStyle(
                             color: Colors.white,
                             fontSize: 18,
                             fontWeight: FontWeight.bold),
                       ),
-                      SizedBox(height: 4),
+                      const SizedBox(height: 4),
                       Text(
-                        'Bring Your Own (BYO) API Key: Connect Google Gemini (100% Free) or OpenAI GPT-4o to analyze financial turnover, predict inventory reorders, and guide staff in Roman Urdu.',
-                        style: TextStyle(
+                        PosLocalization.tr(
+                            'Bring Your Own (BYO) API Key: Connect Google Gemini (100% Free) or OpenAI GPT-4o to analyze financial turnover, predict inventory reorders, and guide staff in Roman Urdu.',
+                            settings: widget.settings),
+                        style: const TextStyle(
                             color: Colors.white70, fontSize: 13, height: 1.3),
                       ),
                     ],
@@ -123,13 +127,17 @@ class _AiSettingsTabState extends State<AiSettingsTab>
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      const Text('AI Engine Configuration',
-                          style: TextStyle(
+                      Text(
+                          PosLocalization.tr('AI Engine Configuration',
+                              settings: widget.settings),
+                          style: const TextStyle(
                               fontSize: 16, fontWeight: FontWeight.bold)),
                       Row(
                         children: [
-                          const Text('Enable AI Integration:',
-                              style: TextStyle(
+                          Text(
+                              PosLocalization.tr('Enable AI Integration:',
+                                  settings: widget.settings),
+                              style: const TextStyle(
                                   fontWeight: FontWeight.bold, fontSize: 13)),
                           const SizedBox(width: 8),
                           Switch(
@@ -147,9 +155,11 @@ class _AiSettingsTabState extends State<AiSettingsTab>
                     ],
                   ),
                   const SizedBox(height: 16),
-                  const Text('Select AI Model Provider:',
-                      style:
-                          TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                  Text(
+                      PosLocalization.tr('Select AI Model Provider:',
+                          settings: widget.settings),
+                      style: const TextStyle(
+                          fontWeight: FontWeight.bold, fontSize: 13)),
                   const SizedBox(height: 8),
                   Row(
                     children: [
@@ -268,9 +278,12 @@ class _AiSettingsTabState extends State<AiSettingsTab>
                       _aiSettings = _aiSettings.copyWith(apiKey: val.trim());
                     },
                     decoration: InputDecoration(
-                      labelText: _aiSettings.provider == 'gemini'
-                          ? 'Google Gemini API Key *'
-                          : 'OpenAI Secret API Key *',
+                      labelText: PosLocalization.tr(
+                        _aiSettings.provider == 'gemini'
+                            ? 'Google Gemini API Key *'
+                            : 'OpenAI Secret API Key *',
+                        settings: widget.settings,
+                      ),
                       border: const OutlineInputBorder(),
                       prefixIcon: const Icon(Icons.key_rounded),
                       suffixIcon: IconButton(
@@ -280,9 +293,12 @@ class _AiSettingsTabState extends State<AiSettingsTab>
                         onPressed: () =>
                             setState(() => _obscureAiKey = !_obscureAiKey),
                       ),
-                      helperText: _aiSettings.provider == 'gemini'
-                          ? 'Get your free key in 30 seconds from: https://aistudio.google.com/app/apikey'
-                          : 'From your OpenAI account platform: https://platform.openai.com/api-keys',
+                      helperText: PosLocalization.tr(
+                        _aiSettings.provider == 'gemini'
+                            ? 'Get your free key in 30 seconds from: https://aistudio.google.com/app/apikey'
+                            : 'From your OpenAI account platform: https://platform.openai.com/api-keys',
+                        settings: widget.settings,
+                      ),
                     ),
                   ),
                   const SizedBox(height: 16),
@@ -323,8 +339,11 @@ class _AiSettingsTabState extends State<AiSettingsTab>
                               horizontal: 24, vertical: 14),
                         ),
                         icon: const Icon(Icons.save_rounded, size: 18),
-                        label: const Text('Save AI Credentials',
-                            style: TextStyle(fontWeight: FontWeight.bold)),
+                        label: Text(
+                            PosLocalization.tr('Save AI Credentials',
+                                settings: widget.settings),
+                            style:
+                                const TextStyle(fontWeight: FontWeight.bold)),
                         onPressed: () async {
                           final messenger = AppToast.of(context);
                           final key = _aiApiKeyCtrl.text.trim();
@@ -334,10 +353,11 @@ class _AiSettingsTabState extends State<AiSettingsTab>
                           if (!mounted) return;
                           setState(() => _aiSettings = updated);
                           messenger.showSnackBar(
-                            const SnackBar(
-                                content: Text(
-                                    'AI Assistant settings saved successfully!'),
-                                backgroundColor: Color(0xFF10B981)),
+                            SnackBar(
+                                content: Text(PosLocalization.tr(
+                                    'AI Assistant settings saved successfully!',
+                                    settings: widget.settings)),
+                                backgroundColor: const Color(0xFF10B981)),
                           );
                         },
                       ),
@@ -348,9 +368,11 @@ class _AiSettingsTabState extends State<AiSettingsTab>
                               horizontal: 20, vertical: 14),
                         ),
                         icon: const Icon(Icons.network_check_rounded, size: 18),
-                        label: Text(_isTestingAi
-                            ? 'Connecting to AI...'
-                            : 'Test AI Connection'),
+                        label: Text(PosLocalization.tr(
+                            _isTestingAi
+                                ? 'Connecting to AI...'
+                                : 'Test AI Connection',
+                            settings: widget.settings)),
                         onPressed: _isTestingAi
                             ? null
                             : () async {
@@ -358,9 +380,10 @@ class _AiSettingsTabState extends State<AiSettingsTab>
                                 final key = _aiApiKeyCtrl.text.trim();
                                 if (key.isEmpty) {
                                   messenger.showSnackBar(
-                                    const SnackBar(
-                                        content: Text(
-                                            'Please enter an API key first!'),
+                                    SnackBar(
+                                        content: Text(PosLocalization.tr(
+                                            'Please enter an API key first!',
+                                            settings: widget.settings)),
                                         backgroundColor: Colors.orange),
                                   );
                                   return;
@@ -421,33 +444,48 @@ class _AiSettingsTabState extends State<AiSettingsTab>
                       ? const Color(0xFF334155)
                       : const Color(0xFFCBD5E1)),
             ),
-            child: const Column(
+            child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(
                   children: [
-                    Icon(Icons.help_outline_rounded,
+                    const Icon(Icons.help_outline_rounded,
                         color: Color(0xFF4F46E5), size: 20),
-                    SizedBox(width: 8),
-                    Text('How to get a 100% FREE Google Gemini API Key:',
-                        style: TextStyle(
+                    const SizedBox(width: 8),
+                    Text(
+                        PosLocalization.tr(
+                            'How to get a 100% FREE Google Gemini API Key:',
+                            settings: widget.settings),
+                        style: const TextStyle(
                             fontWeight: FontWeight.bold, fontSize: 14)),
                   ],
                 ),
-                SizedBox(height: 8),
+                const SizedBox(height: 8),
                 Text(
-                    '1. Go to Google AI Studio: https://aistudio.google.com/app/apikey in your browser.',
-                    style: TextStyle(fontSize: 12)),
-                Text('2. Sign in with any standard Gmail / Google account.',
-                    style: TextStyle(fontSize: 12)),
-                Text('3. Click the blue button: "Create API key".',
-                    style: TextStyle(fontSize: 12)),
+                    PosLocalization.tr(
+                        '1. Go to Google AI Studio: https://aistudio.google.com/app/apikey in your browser.',
+                        settings: widget.settings),
+                    style: const TextStyle(fontSize: 12)),
                 Text(
-                    '4. Copy your key, paste it into the box above, and click "Save AI Credentials".',
-                    style: TextStyle(fontSize: 12)),
+                    PosLocalization.tr(
+                        '2. Sign in with any standard Gmail / Google account.',
+                        settings: widget.settings),
+                    style: const TextStyle(fontSize: 12)),
                 Text(
-                    '5. You will get 15 free AI requests every minute with zero billing required!',
-                    style: TextStyle(
+                    PosLocalization.tr(
+                        '3. Click the blue button: "Create API key".',
+                        settings: widget.settings),
+                    style: const TextStyle(fontSize: 12)),
+                Text(
+                    PosLocalization.tr(
+                        '4. Copy your key, paste it into the box above, and click "Save AI Credentials".',
+                        settings: widget.settings),
+                    style: const TextStyle(fontSize: 12)),
+                Text(
+                    PosLocalization.tr(
+                        '5. You will get 15 free AI requests every minute with zero billing required!',
+                        settings: widget.settings),
+                    style: const TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.bold,
                         color: Color(0xFF059669))),

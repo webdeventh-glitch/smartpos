@@ -39,7 +39,7 @@ class PosOrderAdjustmentDialogs {
             const Icon(Icons.grid_view_outlined,
                 color: Color(0xFF4F46E5), size: 20),
             const SizedBox(width: 8),
-            Text('Filter by Category',
+            Text(PosLocalization.tr('Filter by Category'),
                 style: TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.bold,
@@ -60,7 +60,7 @@ class PosOrderAdjustmentDialogs {
               ListTile(
                 leading:
                     const Icon(Icons.all_inclusive, color: Color(0xFF4F46E5)),
-                title: Text('All Categories',
+                title: Text(PosLocalization.tr('All Categories'),
                     style: TextStyle(
                         fontWeight: FontWeight.bold,
                         fontSize: 13,
@@ -137,7 +137,7 @@ class PosOrderAdjustmentDialogs {
             const Icon(Icons.branding_watermark_outlined,
                 color: Color(0xFF4F46E5), size: 20),
             const SizedBox(width: 8),
-            Text('Filter by Brand',
+            Text(PosLocalization.tr('Filter by Brand'),
                 style: TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.bold,
@@ -158,7 +158,7 @@ class PosOrderAdjustmentDialogs {
               ListTile(
                 leading:
                     const Icon(Icons.all_inclusive, color: Color(0xFF4F46E5)),
-                title: Text('All Brands',
+                title: Text(PosLocalization.tr('All Brands'),
                     style: TextStyle(
                         fontWeight: FontWeight.bold,
                         fontSize: 13,
@@ -312,7 +312,9 @@ class PosOrderAdjustmentDialogs {
                       size: 20),
                 ),
                 const SizedBox(width: 10),
-                Text('Order Discount System',
+                Text(
+                    PosLocalization.tr('Order Discount System',
+                        settings: settings),
                     style: TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.bold,
@@ -331,7 +333,7 @@ class PosOrderAdjustmentDialogs {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('Discount Type',
+                  Text(PosLocalization.tr('Discount Type', settings: settings),
                       style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.bold,
@@ -598,8 +600,10 @@ class PosOrderAdjustmentDialogs {
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            const Text('New Total Payable:',
-                                style: TextStyle(
+                            Text(
+                                PosLocalization.tr('New Total Payable:',
+                                    settings: settings),
+                                style: const TextStyle(
                                     fontSize: 13,
                                     fontWeight: FontWeight.bold,
                                     color: Color(0xFF16A34A))),
@@ -628,7 +632,8 @@ class PosOrderAdjustmentDialogs {
                   Navigator.pop(ctx);
                   AppToast.of(context).showSnackBar(
                     SnackBar(
-                      content: const Text('Discount removed.'),
+                      content: Text(PosLocalization.tr('Discount removed.',
+                          settings: settings)),
                       backgroundColor: isDark
                           ? const Color(0xFF334155)
                           : const Color(0xFF475569),
@@ -636,8 +641,9 @@ class PosOrderAdjustmentDialogs {
                     ),
                   );
                 },
-                child: const Text('Clear Discount',
-                    style: TextStyle(
+                child: Text(
+                    PosLocalization.tr('Clear Discount', settings: settings),
+                    style: const TextStyle(
                         color: Color(0xFFEF4444), fontWeight: FontWeight.bold)),
               ),
               ElevatedButton(
@@ -928,14 +934,16 @@ class PosOrderAdjustmentDialogs {
                           decoration: BoxDecoration(
                               color: const Color(0xFFFEF3C7),
                               borderRadius: BorderRadius.circular(4)),
-                          child: const Row(
+                          child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              Icon(Icons.lock_rounded,
+                              const Icon(Icons.lock_rounded,
                                   size: 10, color: Color(0xFFD97706)),
-                              SizedBox(width: 3),
-                              Text('Locked by Owner',
-                                  style: TextStyle(
+                              const SizedBox(width: 3),
+                              Text(
+                                  PosLocalization.tr('Locked by Owner',
+                                      settings: settings),
+                                  style: const TextStyle(
                                       fontSize: 10,
                                       fontWeight: FontWeight.bold,
                                       color: Color(0xFFD97706))),
@@ -988,14 +996,17 @@ class PosOrderAdjustmentDialogs {
                         borderRadius: BorderRadius.circular(8),
                         border: Border.all(color: const Color(0xFFFECACA)),
                       ),
-                      child: const Row(
+                      child: Row(
                         children: [
-                          Icon(Icons.lock_outline, color: Colors.red, size: 16),
-                          SizedBox(width: 8),
+                          const Icon(Icons.lock_outline,
+                              color: Colors.red, size: 16),
+                          const SizedBox(width: 8),
                           Expanded(
                             child: Text(
-                              'Discounts are restricted for this account by the Business Owner.',
-                              style: TextStyle(
+                              PosLocalization.tr(
+                                  'Discounts are restricted for this account by the Business Owner.',
+                                  settings: settings),
+                              style: const TextStyle(
                                   fontSize: 11,
                                   color: Colors.red,
                                   fontWeight: FontWeight.bold),
@@ -1008,13 +1019,18 @@ class PosOrderAdjustmentDialogs {
                     // Discount Type
                     Row(
                       children: [
-                        Text('Discount Type',
+                        Text(
+                            PosLocalization.tr('Discount Type',
+                                settings: settings),
                             style: TextStyle(
                                 fontSize: 12,
                                 fontWeight: FontWeight.bold,
                                 color: textSecondary)),
                         const SizedBox(width: 16),
-                        Text('Max Limit: ${maxDiscPercent.toStringAsFixed(0)}%',
+                        Text(
+                            PosLocalization.trParams('Max Limit: {max}%',
+                                {'max': maxDiscPercent.toStringAsFixed(0)},
+                                settings: settings),
                             style: const TextStyle(
                                 fontSize: 10,
                                 fontWeight: FontWeight.bold,
@@ -1447,7 +1463,9 @@ class PosOrderAdjustmentDialogs {
           backgroundColor: cardBg,
           shape:
               RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-          title: Text('Order Tax & Compound Tax Groups',
+          title: Text(
+              PosLocalization.tr('Order Tax & Compound Tax Groups',
+                  settings: settings),
               style: TextStyle(
                   fontWeight: FontWeight.bold,
                   fontSize: 16,
@@ -1521,7 +1539,9 @@ class PosOrderAdjustmentDialogs {
                     const SizedBox(height: 12),
                   ],
                   if (activeTaxRates.isNotEmpty) ...[
-                    Text('Single Tax Rates:',
+                    Text(
+                        PosLocalization.tr('Single Tax Rates:',
+                            settings: settings),
                         style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.bold,
@@ -1667,7 +1687,7 @@ class PosOrderAdjustmentDialogs {
                 }
                 Navigator.pop(ctx);
               },
-              child: const Text('Apply Tax'),
+              child: Text(PosLocalization.tr('Apply Tax', settings: settings)),
             ),
           ],
         ),
@@ -1699,14 +1719,18 @@ class PosOrderAdjustmentDialogs {
       builder: (ctx) => AlertDialog(
         backgroundColor: cardBg,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        title: Text('Shipping & Delivery Charges',
+        title: Text(
+            PosLocalization.tr('Shipping & Delivery Charges',
+                settings: settings),
             style: TextStyle(
                 fontWeight: FontWeight.bold, fontSize: 16, color: textPrimary)),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Enter Delivery / Shipping Charge:',
+            Text(
+                PosLocalization.tr('Enter Delivery / Shipping Charge:',
+                    settings: settings),
                 style: TextStyle(fontSize: 12, color: textSecondary)),
             const SizedBox(height: 8),
             TextField(
@@ -1737,7 +1761,7 @@ class PosOrderAdjustmentDialogs {
               ref.read(cartProvider.notifier).setShippingCharge(0.0);
               Navigator.pop(ctx);
             },
-            child: const Text('Clear'),
+            child: Text(PosLocalization.tr('Clear', settings: settings)),
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
@@ -1750,7 +1774,7 @@ class PosOrderAdjustmentDialogs {
                   .setShippingCharge(parsed < 0.0 ? 0.0 : parsed);
               Navigator.pop(ctx);
             },
-            child: const Text('Save'),
+            child: Text(PosLocalization.tr('Save', settings: settings)),
           ),
         ],
       ),

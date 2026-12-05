@@ -728,8 +728,8 @@ class _UnitsScreenState extends State<UnitsScreen> {
                           borderRadius: BorderRadius.circular(8)),
                     ),
                     icon: const Icon(Icons.add_rounded, size: 18),
-                    label: const Text('Add Unit',
-                        style: TextStyle(fontWeight: FontWeight.w700)),
+                    label: Text(PosLocalization.tr('Add Unit'),
+                        style: const TextStyle(fontWeight: FontWeight.w700)),
                     onPressed: () => _openUnitDialog(),
                   ),
               ],
@@ -760,8 +760,8 @@ class _UnitsScreenState extends State<UnitsScreen> {
                         _currentPage = 1;
                       }),
                       decoration: InputDecoration(
-                        hintText:
-                            'Search measurement units by name or short code...',
+                        hintText: PosLocalization.tr(
+                            'Search measurement units by name or short code...'),
                         hintStyle: TextStyle(
                             fontSize: 13,
                             color: isDark
@@ -812,7 +812,8 @@ class _UnitsScreenState extends State<UnitsScreen> {
                               : const Color(0xFFC7D2FE)),
                     ),
                     child: Text(
-                      '${filtered.length} Units available',
+                      PosLocalization.trParams('{count} Units available',
+                          {'count': '${filtered.length}'}),
                       style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.bold,
@@ -832,7 +833,8 @@ class _UnitsScreenState extends State<UnitsScreen> {
               children: [
                 ChoiceChip(
                   selected: _roleFilter == 'all',
-                  label: Text('All Units (${_units.length})'),
+                  label: Text(PosLocalization.trParams(
+                      'All Units ({count})', {'count': '${_units.length}'})),
                   onSelected: (_) => setState(() {
                     _roleFilter = 'all';
                     _currentPage = 1;
@@ -840,7 +842,8 @@ class _UnitsScreenState extends State<UnitsScreen> {
                 ),
                 ChoiceChip(
                   selected: _roleFilter == UnitRole.base,
-                  label: Text('Base Units ($baseCount)'),
+                  label: Text(PosLocalization.trParams(
+                      'Base Units ({count})', {'count': '$baseCount'})),
                   onSelected: (_) => setState(() {
                     _roleFilter = UnitRole.base;
                     _currentPage = 1;
@@ -848,8 +851,9 @@ class _UnitsScreenState extends State<UnitsScreen> {
                 ),
                 ChoiceChip(
                   selected: _roleFilter == UnitRole.secondary,
-                  label:
-                      Text('Secondary Units — Product-Wise ($secondaryCount)'),
+                  label: Text(PosLocalization.trParams(
+                      'Secondary Units — Product-Wise ({count})',
+                      {'count': '$secondaryCount'})),
                   onSelected: (_) => setState(() {
                     _roleFilter = UnitRole.secondary;
                     _currentPage = 1;

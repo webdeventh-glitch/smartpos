@@ -2541,13 +2541,16 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
             backgroundColor: isDark ? const Color(0xFF1E293B) : Colors.white,
             shape:
                 RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-            title: const Row(
+            title: Row(
               children: [
-                Icon(Icons.restaurant_menu_rounded, color: Color(0xFFEA580C)),
-                SizedBox(width: 10),
-                Text('Order Type, Dining Table & Waiter',
-                    style:
-                        TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+                const Icon(Icons.restaurant_menu_rounded,
+                    color: Color(0xFFEA580C)),
+                const SizedBox(width: 10),
+                Text(
+                    PosLocalization.tr('Order Type, Dining Table & Waiter',
+                        settings: widget.settings),
+                    style: const TextStyle(
+                        fontWeight: FontWeight.w800, fontSize: 16)),
               ],
             ),
             content: SizedBox(
@@ -2557,27 +2560,35 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   SegmentedButton<String>(
-                    segments: const [
+                    segments: [
                       ButtonSegment(
                           value: 'Dine-In',
-                          icon: Icon(Icons.table_restaurant_rounded, size: 16),
-                          label: Text('Dine-In')),
+                          icon: const Icon(Icons.table_restaurant_rounded,
+                              size: 16),
+                          label: Text(PosLocalization.tr('Dine-In',
+                              settings: widget.settings))),
                       ButtonSegment(
                           value: 'Takeaway',
-                          icon: Icon(Icons.takeout_dining_rounded, size: 16),
-                          label: Text('Takeaway')),
+                          icon: const Icon(Icons.takeout_dining_rounded,
+                              size: 16),
+                          label: Text(PosLocalization.tr('Takeaway',
+                              settings: widget.settings))),
                       ButtonSegment(
                           value: 'Delivery',
-                          icon: Icon(Icons.delivery_dining_rounded, size: 16),
-                          label: Text('Delivery')),
+                          icon: const Icon(Icons.delivery_dining_rounded,
+                              size: 16),
+                          label: Text(PosLocalization.tr('Delivery',
+                              settings: widget.settings))),
                     ],
                     selected: {tempMode},
                     onSelectionChanged: (s) => setDlg(() => tempMode = s.first),
                   ),
                   if (tempMode == 'Dine-In') ...[
                     const SizedBox(height: 14),
-                    const Text('Select Table',
-                        style: TextStyle(
+                    Text(
+                        PosLocalization.tr('Select Table',
+                            settings: widget.settings),
+                        style: const TextStyle(
                             fontSize: 12, fontWeight: FontWeight.bold)),
                     const SizedBox(height: 8),
                     Wrap(
@@ -2796,6 +2807,7 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
     String chequeNumber = '',
     String bankName = '',
     String chequeDueDate = '',
+    String chequeDocumentPath = '',
     String? representativeName,
   }) async {
     if (_isSubmittingCheckout) return;
@@ -3009,6 +3021,7 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
           chequeNumber: chequeNumber,
           bankName: bankName,
           chequeDueDate: chequeDueDate,
+          chequeDocumentPath: chequeDocumentPath,
           pointsRedeemed: redeemedPoints.round(),
           pointsEarned: earnedPoints.round(),
           netExchangeRefund: exchangeRefundAmt,
@@ -3035,6 +3048,7 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
             chequeNumber: chequeNumber,
             bankName: bankName,
             chequeDueDate: chequeDueDate,
+            chequeDocumentPath: chequeDocumentPath,
             pointsRedeemed: redeemedPoints.round(),
             pointsEarned: earnedPoints.round(),
             enforceStock: false,
@@ -3061,6 +3075,7 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
             chequeNumber: chequeNumber,
             bankName: bankName,
             chequeDueDate: chequeDueDate,
+            chequeDocumentPath: chequeDocumentPath,
             pointsRedeemed: redeemedPoints.round(),
             pointsEarned: earnedPoints.round(),
             enforceStock: !widget.settings.allowOverselling,
@@ -3085,6 +3100,7 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
           chequeNumber: chequeNumber,
           bankName: bankName,
           chequeDueDate: chequeDueDate,
+          chequeDocumentPath: chequeDocumentPath,
           pointsRedeemed: redeemedPoints.round(),
           pointsEarned: earnedPoints.round(),
           enforceStock: !widget.settings.allowOverselling,
@@ -3527,8 +3543,10 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
                       runSpacing: 6,
                       children: [
                         ActionChip(
-                          label: const Text('Exact',
-                              style: TextStyle(
+                          label: Text(
+                              PosLocalization.tr('Exact',
+                                  settings: widget.settings),
+                              style: const TextStyle(
                                   fontSize: 11, fontWeight: FontWeight.bold)),
                           onPressed: () => setQuickAmount(total),
                         ),
@@ -3547,7 +3565,9 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Text('Change Return:',
+                        Text(
+                            PosLocalization.tr('Change Return:',
+                                settings: widget.settings),
                             style: TextStyle(
                                 fontSize: 12.5,
                                 fontWeight: FontWeight.w600,
@@ -3569,7 +3589,9 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
               actions: [
                 TextButton(
                   onPressed: () => Navigator.pop(ctx),
-                  child: Text('Cancel [Esc]',
+                  child: Text(
+                      PosLocalization.tr('Cancel [Esc]',
+                          settings: widget.settings),
                       style: TextStyle(color: textSecondary)),
                 ),
                 ElevatedButton.icon(
@@ -3581,7 +3603,8 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
                   ),
                   onPressed: submitConfirm,
                   icon: const Icon(Icons.check_circle_rounded, size: 18),
-                  label: const Text('Confirm & Pay [Enter / F2]'),
+                  label: Text(PosLocalization.tr('Confirm & Pay [Enter / F2]',
+                      settings: widget.settings)),
                 ),
               ],
             ),
@@ -4089,6 +4112,9 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
         chequeNumber: (result['chequeNumber'] as String?) ?? '',
         bankName: (result['bankName'] as String?) ?? '',
         chequeDueDate: (result['chequeDueDate'] as String?) ?? '',
+        chequeDocumentPath: (result['paymentDocumentPath'] as String?) ??
+            (result['chequeDocumentPath'] as String?) ??
+            '',
         representativeName: result['representativeName'] as String?,
       );
     }
@@ -4943,6 +4969,8 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
                               child: TextField(
                                 focusNode: _customerSearchFocusNode,
                                 autofocus: true,
+                                inputFormatters:
+                                    InputValidators.urduPhoneticFormatters,
                                 style:
                                     TextStyle(fontSize: 13, color: textPrimary),
                                 decoration: InputDecoration(
@@ -5181,19 +5209,25 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
-                'Optionally enter customer name, phone, or address to print on receipt/bill without registering a khata account.',
-                style: TextStyle(fontSize: 13, color: Colors.grey),
+              Text(
+                PosLocalization.tr(
+                    'Optionally enter customer name, phone, or address to print on receipt/bill without registering a khata account.',
+                    settings: widget.settings),
+                style: const TextStyle(fontSize: 13, color: Colors.grey),
               ),
               const SizedBox(height: 12),
               TextField(
                 controller: textCtrl,
                 autofocus: true,
-                decoration: const InputDecoration(
-                  labelText: 'Customer Name (Optional)',
-                  hintText: 'e.g. Haji Aslam, Ahmed Solar, etc.',
-                  prefixIcon: Icon(Icons.person),
-                  border: OutlineInputBorder(),
+                inputFormatters: InputValidators.titleCaseFormatters,
+                decoration: InputDecoration(
+                  labelText: PosLocalization.tr('Customer Name (Optional)',
+                      settings: widget.settings),
+                  hintText: PosLocalization.tr(
+                      'e.g. Haji Aslam, Ahmed Solar, etc.',
+                      settings: widget.settings),
+                  prefixIcon: const Icon(Icons.person),
+                  border: const OutlineInputBorder(),
                 ),
                 onSubmitted: (_) => applyFields(ctx),
               ),
@@ -5201,22 +5235,26 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
               TextField(
                 controller: phoneCtrl,
                 keyboardType: TextInputType.phone,
-                decoration: const InputDecoration(
-                  labelText: 'Phone Number (Optional)',
+                decoration: InputDecoration(
+                  labelText: PosLocalization.tr('Phone Number (Optional)',
+                      settings: widget.settings),
                   hintText: 'e.g. 0300-1234567',
-                  prefixIcon: Icon(Icons.phone_outlined),
-                  border: OutlineInputBorder(),
+                  prefixIcon: const Icon(Icons.phone_outlined),
+                  border: const OutlineInputBorder(),
                 ),
                 onSubmitted: (_) => applyFields(ctx),
               ),
               const SizedBox(height: 12),
               TextField(
                 controller: addressCtrl,
-                decoration: const InputDecoration(
-                  labelText: 'Address (Optional)',
-                  hintText: 'e.g. Gulberg III, Lahore',
-                  prefixIcon: Icon(Icons.location_on_outlined),
-                  border: OutlineInputBorder(),
+                inputFormatters: InputValidators.titleCaseFormatters,
+                decoration: InputDecoration(
+                  labelText: PosLocalization.tr('Address (Optional)',
+                      settings: widget.settings),
+                  hintText: PosLocalization.tr('e.g. Gulberg III, Lahore',
+                      settings: widget.settings),
+                  prefixIcon: const Icon(Icons.location_on_outlined),
+                  border: const OutlineInputBorder(),
                 ),
                 onSubmitted: (_) => applyFields(ctx),
               ),
@@ -5236,11 +5274,14 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
                 });
                 Navigator.pop(ctx);
               },
-              child: const Text('Clear', style: TextStyle(color: Colors.red)),
+              child: Text(
+                  PosLocalization.tr('Clear', settings: widget.settings),
+                  style: const TextStyle(color: Colors.red)),
             ),
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancel'),
+            child:
+                Text(PosLocalization.tr('Cancel', settings: widget.settings)),
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
@@ -5248,7 +5289,7 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
               foregroundColor: Colors.white,
             ),
             onPressed: () => applyFields(ctx),
-            child: const Text('Apply'),
+            child: Text(PosLocalization.tr('Apply', settings: widget.settings)),
           ),
         ],
       ),
@@ -5649,8 +5690,11 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        const Text('Subtotal',
-                            style: TextStyle(fontSize: 13, color: Colors.grey)),
+                        Text(
+                            PosLocalization.tr('Subtotal',
+                                settings: widget.settings),
+                            style: const TextStyle(
+                                fontSize: 13, color: Colors.grey)),
                         Text(
                             CurrencyFormatter.exact(
                                 (liveCart.subtotal).toDouble(),
@@ -5664,8 +5708,10 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          const Text('Discount',
-                              style: TextStyle(
+                          Text(
+                              PosLocalization.tr('Discount',
+                                  settings: widget.settings),
+                              style: const TextStyle(
                                   fontSize: 13, color: Color(0xFF059669))),
                           Text(
                               '-${CurrencyFormatter.exact((liveCart.calculatedDiscount).toDouble(), currency: currency)}',
@@ -6071,6 +6117,7 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
                   controller: _searchController,
                   focusNode: _searchFocusNode,
                   autofocus: widget.settings.autoFocusBarcodeSearch,
+                  inputFormatters: InputValidators.urduPhoneticFormatters,
                   onSubmitted: (val) {
                     if (_productDropdownOverlay != null &&
                         _searchDropdownArrowUsed) {

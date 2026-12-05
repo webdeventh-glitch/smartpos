@@ -103,11 +103,23 @@ class SmartPosApp extends StatelessWidget {
                       darkTheme: ThemeService.buildDarkTheme(activeSettings),
                       scrollBehavior: ThemeService.scrollBehavior,
                       builder: (context, child) {
-                        return Directionality(
-                          textDirection: PosLocalization.textDirection(
-                            activeSettings?.activePrimaryLanguage,
+                        final mq = MediaQuery.of(context);
+                        final fontScale =
+                            UrduFontService.uiTextScaleFactor(activeSettings);
+                        final baseScale = mq.textScaler.scale(1.0);
+                        return MediaQuery(
+                          data: fontScale == 1.0
+                              ? mq
+                              : mq.copyWith(
+                                  textScaler:
+                                      TextScaler.linear(baseScale * fontScale),
+                                ),
+                          child: Directionality(
+                            textDirection: PosLocalization.textDirection(
+                              activeSettings?.activePrimaryLanguage,
+                            ),
+                            child: child ?? const SizedBox.shrink(),
                           ),
-                          child: child ?? const SizedBox.shrink(),
                         );
                       },
                       home: const _DatabaseInitializer(),

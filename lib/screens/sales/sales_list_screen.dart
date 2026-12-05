@@ -2283,7 +2283,14 @@ class _SalesListScreenState extends State<SalesListScreen> {
                                                     mainAxisSize:
                                                         MainAxisSize.min,
                                                     children: [
-                                                      Text(s.customerName,
+                                                      Text(
+                                                          s.customerName ==
+                                                                  'Walk-in Customer'
+                                                              ? PosLocalization.tr(
+                                                                  'Walk-in Customer',
+                                                                  settings: widget
+                                                                      .settings)
+                                                              : s.customerName,
                                                           style: const TextStyle(
                                                               fontSize: 12,
                                                               fontWeight:
@@ -2365,8 +2372,12 @@ class _SalesListScreenState extends State<SalesListScreen> {
                                                                     0xFFE2E8F0)),
                                                       ),
                                                       child: Text(
-                                                        s.paymentMethod
-                                                            .toUpperCase(),
+                                                        PosLocalization.tr(
+                                                          s.paymentMethod
+                                                              .toUpperCase(),
+                                                          settings:
+                                                              widget.settings,
+                                                        ),
                                                         style: TextStyle(
                                                           fontSize: 11,
                                                           fontWeight:
@@ -2696,80 +2707,94 @@ class _SalesListScreenState extends State<SalesListScreen> {
                   }
                 },
                 items: [
-                  const SmartPopupMenuItem(
+                  SmartPopupMenuItem(
                       value: 'view',
                       icon: Icons.visibility_outlined,
-                      label: 'View'),
+                      label: PosLocalization.tr('View',
+                          settings: widget.settings)),
                   if (canEdit && widget.onResumeInPos != null)
-                    const SmartPopupMenuItem(
+                    SmartPopupMenuItem(
                         value: 'edit',
                         icon: Icons.edit_outlined,
-                        label: 'Edit'),
+                        label: PosLocalization.tr('Edit',
+                            settings: widget.settings)),
                   if (canDel)
-                    const SmartPopupMenuItem(
+                    SmartPopupMenuItem(
                       value: 'delete',
                       icon: Icons.delete_outline,
-                      label: 'Delete',
-                      color: Color(0xFFEF4444),
+                      label: PosLocalization.tr('Delete',
+                          settings: widget.settings),
+                      color: const Color(0xFFEF4444),
                     ),
                   if (canEdit)
-                    const SmartPopupMenuItem(
+                    SmartPopupMenuItem(
                         value: 'edit_shipping',
                         icon: Icons.local_shipping_outlined,
-                        label: 'Edit Shipping'),
-                  const SmartPopupMenuItem(
+                        label: PosLocalization.tr('Edit Shipping',
+                            settings: widget.settings)),
+                  SmartPopupMenuItem(
                       value: 'receipt',
                       icon: Icons.print_outlined,
-                      label: 'Print Invoice'),
-                  const SmartPopupMenuItem(
+                      label: PosLocalization.tr('Print Invoice',
+                          settings: widget.settings)),
+                  SmartPopupMenuItem(
                       value: 'packing_slip',
                       icon: Icons.inventory_2_outlined,
-                      label: 'Packing Slip'),
-                  const SmartPopupMenuItem(
+                      label: PosLocalization.tr('Packing Slip',
+                          settings: widget.settings)),
+                  SmartPopupMenuItem(
                       value: 'delivery_note',
                       icon: Icons.assignment_outlined,
-                      label: 'Delivery Note'),
+                      label: PosLocalization.tr('Delivery Note',
+                          settings: widget.settings)),
                   if (s.dueAmount > 0)
-                    const SmartPopupMenuItem(
+                    SmartPopupMenuItem(
                       value: 'pay_due',
                       icon: Icons.payments_outlined,
-                      label: 'Add / View Payments',
-                      color: Color(0xFF059669),
+                      label: PosLocalization.tr('Add / View Payments',
+                          settings: widget.settings),
+                      color: const Color(0xFF059669),
                       fontWeight: FontWeight.bold,
                     ),
                   if (canReturn)
-                    const SmartPopupMenuItem(
+                    SmartPopupMenuItem(
                       value: 'sell_return',
                       icon: Icons.assignment_return_outlined,
-                      label: 'Sell Return',
-                      color: Color(0xFFDC2626),
+                      label: PosLocalization.tr('Sell Return',
+                          settings: widget.settings),
+                      color: const Color(0xFFDC2626),
                       fontWeight: FontWeight.bold,
                     ),
-                  const SmartPopupMenuItem(
+                  SmartPopupMenuItem(
                       value: 'pdf',
                       icon: Icons.picture_as_pdf_outlined,
-                      label: 'Export PDF Invoice'),
-                  const SmartPopupMenuItem(
+                      label: PosLocalization.tr('Export PDF Invoice',
+                          settings: widget.settings)),
+                  SmartPopupMenuItem(
                       value: 'email',
                       icon: Icons.email_outlined,
-                      label: 'Email PDF Invoice'),
-                  const SmartPopupMenuItem(
+                      label: PosLocalization.tr('Email PDF Invoice',
+                          settings: widget.settings)),
+                  SmartPopupMenuItem(
                     value: 'whatsapp',
                     icon: Icons.chat_rounded,
-                    label: 'Send WhatsApp Bill',
-                    color: Color(0xFF25D366),
+                    label: PosLocalization.tr('Send WhatsApp Bill',
+                        settings: widget.settings),
+                    color: const Color(0xFF25D366),
                     fontWeight: FontWeight.bold,
                   ),
-                  const SmartPopupMenuItem(
+                  SmartPopupMenuItem(
                       value: 'quotation',
                       icon: Icons.description_outlined,
-                      label: 'Print Quotation / Estimate'),
+                      label: PosLocalization.tr('Print Quotation / Estimate',
+                          settings: widget.settings)),
                   if (canDel)
-                    const SmartPopupMenuItem(
+                    SmartPopupMenuItem(
                       value: 'transfer_ledger',
                       icon: Icons.swap_horiz_rounded,
-                      label: 'Transfer to Khata Ledger',
-                      color: Color(0xFF0D9488),
+                      label: PosLocalization.tr('Transfer to Khata Ledger',
+                          settings: widget.settings),
+                      color: const Color(0xFF0D9488),
                       fontWeight: FontWeight.bold,
                     ),
                 ],

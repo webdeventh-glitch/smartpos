@@ -109,7 +109,9 @@ class KotTicketDialog extends StatelessWidget {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Text('Table / Location: $table',
+                      Text(
+                          PosLocalization.trParams(
+                              'Table / Location: {table}', {'table': table}),
                           style: const TextStyle(
                               fontWeight: FontWeight.bold, fontSize: 13)),
                       Container(
@@ -133,9 +135,13 @@ class KotTicketDialog extends StatelessWidget {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Text('Waiter: $waiter',
+                      Text(
+                          PosLocalization.trParams(
+                              'Waiter: {waiter}', {'waiter': waiter}),
                           style: const TextStyle(fontSize: 12)),
-                      Text('Time: $dateStr $timeStr',
+                      Text(
+                          PosLocalization.trParams(
+                              'Time: {dt}', {'dt': '$dateStr $timeStr'}),
                           style: const TextStyle(
                               fontSize: 11, color: Colors.grey)),
                     ],

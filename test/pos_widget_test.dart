@@ -632,6 +632,22 @@ void main() {
     tester.view.physicalSize = const Size(1280, 720);
     await tester.pump();
 
+    // Dashboard shows only the low-stock count and action button, not the full list inline
+    expect(
+        find.text('Inventory Reorder & Low Stock Alerts (1)'), findsOneWidget);
+    expect(find.text('View 1 Low Stock Alert Items'), findsOneWidget);
+    expect(find.text('Low Stock Solar Panel 550W'), findsNothing);
+
+    await tester.ensureVisible(find.text('View 1 Low Stock Alert Items'));
+    await tester.tap(find.text('View 1 Low Stock Alert Items'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Low Stock Inventory (1 Items)'), findsOneWidget);
+    expect(find.text('Low Stock Solar Panel 550W'), findsOneWidget);
+
+    await tester.tap(find.text('Close'));
+    await tester.pumpAndSettle();
+
     // Also test bilingual mode on DashboardScreen
     await tester.pumpWidget(
       MaterialApp(

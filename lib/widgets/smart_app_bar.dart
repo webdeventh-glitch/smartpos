@@ -1427,24 +1427,18 @@ class _SmartAppBarState extends State<SmartAppBar> {
                             valueListenable: UrduKeyboardService
                                 .phoneticModeOverrideNotifier,
                             builder: (context, phoneticOn, _) {
+                              UrduKeyboardService.ensureOsLayoutSyncListener();
                               return Padding(
                                 padding: const EdgeInsets.only(right: 8),
                                 child: Tooltip(
                                   message: PosLocalization.tr(
-                                    'Toggle Urdu / English Typing Mode',
+                                    'Toggle Urdu / English Typing Mode (Win + Space)',
                                     settings: widget.settings,
                                   ),
                                   child: InkWell(
                                     onTap: () {
-                                      final next = !phoneticOn;
-                                      UrduKeyboardService
-                                          .phoneticModeOverrideNotifier
-                                          .value = next;
-                                      if (next) {
-                                        UrduKeyboardService
-                                            .syncKeyboardForSettings(
-                                                widget.settings);
-                                      }
+                                      UrduKeyboardService.toggleWithWinSpace(
+                                          widget.settings);
                                     },
                                     borderRadius: BorderRadius.circular(8),
                                     child: Container(

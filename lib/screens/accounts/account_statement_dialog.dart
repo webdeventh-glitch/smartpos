@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 import '../../models/models.dart';
 import '../../services/database_service.dart';
 import '../../services/localization_service.dart';
+import '../../widgets/cheque_attachment_picker.dart';
 import '../../widgets/responsive_layout_primitives.dart';
 import '../../utils/currency_formatter.dart';
 
@@ -649,10 +650,39 @@ class _AccountStatementDialogState extends State<AccountStatementDialog> {
                 DataCell(
                   Container(
                     constraints: const BoxConstraints(maxWidth: 320),
-                    child: Text(
-                      e.description,
-                      style: const TextStyle(fontSize: 12),
-                      overflow: TextOverflow.ellipsis,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Flexible(
+                          child: Text(
+                            e.description,
+                            style: const TextStyle(fontSize: 12),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        if (e.documentPath.trim().isNotEmpty) ...[
+                          const SizedBox(width: 6),
+                          IconButton(
+                            tooltip: PosLocalization.tr('View Receipt',
+                                settings: widget.settings),
+                            padding: EdgeInsets.zero,
+                            constraints: const BoxConstraints(),
+                            visualDensity: VisualDensity.compact,
+                            onPressed: () => showChequeAttachmentPreviewDialog(
+                              context,
+                              documentPath: e.documentPath,
+                              settings: widget.settings,
+                              title: PosLocalization.tr('Payment Receipt',
+                                  settings: widget.settings),
+                            ),
+                            icon: const Icon(
+                              Icons.receipt_long_outlined,
+                              size: 16,
+                              color: Color(0xFF0038B8),
+                            ),
+                          ),
+                        ],
+                      ],
                     ),
                   ),
                 ),

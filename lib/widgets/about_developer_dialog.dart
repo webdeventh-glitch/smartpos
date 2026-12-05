@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../widgets/app_toast.dart';
 import 'package:flutter/services.dart';
 import '../models/business_settings.dart';
+import '../services/backup_update_service.dart';
 import '../services/localization_service.dart';
 import '../services/qulop_service.dart';
 import 'system_logs_dialog.dart';
@@ -40,7 +41,7 @@ class _AboutDeveloperDialogState extends State<AboutDeveloperDialog> {
   static const String whatsappOnlyRaw = '923201166949';
   static const String emailAddress = 'webdeventh@gmail.com';
   static const String appVersion =
-      'v1.2.0 (Release 2026.12.02 - Enterprise Stable)';
+      'v${BackupUpdateService.currentAppVersion} (Release 2026.12.05 - Enterprise Stable)';
 
   @override
   void initState() {

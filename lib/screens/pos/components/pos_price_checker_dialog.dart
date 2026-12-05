@@ -4,6 +4,7 @@ import '../../../services/auth_service.dart';
 import '../../../services/database_service.dart';
 import '../../../services/localization_service.dart';
 import '../../../utils/currency_formatter.dart';
+import '../../../utils/input_validators.dart';
 
 /// Quick price and stock checker modal helpers for PosTerminalScreen.
 class PosPriceCheckDialogs {
@@ -57,20 +58,24 @@ class PosPriceCheckDialogs {
                           ),
                         ),
                         const SizedBox(width: 10),
-                        const Expanded(
+                        Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                'Quick Price & Stock Check (Ctrl+L)',
-                                style: TextStyle(
+                                PosLocalization.tr(
+                                    'Quick Price & Stock Check (Ctrl+L)',
+                                    settings: settings),
+                                style: const TextStyle(
                                   fontSize: 16,
                                   fontWeight: FontWeight.w800,
                                 ),
                               ),
                               Text(
-                                'Scan barcode or type product name / SKU to verify price & stock',
-                                style: TextStyle(
+                                PosLocalization.tr(
+                                    'Scan barcode or type product name / SKU to verify price & stock',
+                                    settings: settings),
+                                style: const TextStyle(
                                   fontSize: 11,
                                   color: Color(0xFF64748B),
                                 ),
@@ -88,8 +93,11 @@ class PosPriceCheckDialogs {
                     TextField(
                       controller: queryCtrl,
                       autofocus: true,
+                      inputFormatters: InputValidators.urduPhoneticFormatters,
                       decoration: InputDecoration(
-                        hintText: 'Scan barcode or search item...',
+                        hintText: PosLocalization.tr(
+                            'Scan barcode or search item...',
+                            settings: settings),
                         prefixIcon: const Icon(Icons.qr_code_scanner_rounded),
                         isDense: true,
                         border: OutlineInputBorder(
@@ -119,10 +127,12 @@ class PosPriceCheckDialogs {
                     const SizedBox(height: 12),
                     Flexible(
                       child: matches.isEmpty
-                          ? const Center(
+                          ? Center(
                               child: Text(
-                                'No matching item found.',
-                                style: TextStyle(color: Color(0xFF64748B)),
+                                PosLocalization.tr('No matching item found.',
+                                    settings: settings),
+                                style:
+                                    const TextStyle(color: Color(0xFF64748B)),
                               ),
                             )
                           : ListView.separated(
@@ -143,14 +153,35 @@ class PosPriceCheckDialogs {
                                   ),
                                   subtitle: Text(
                                     [
-                                      'SKU: ${p.sku}',
-                                      'Stock: ${p.stockQuantity.toStringAsFixed(1)} ${p.unit}',
+                                      PosLocalization.trParams(
+                                          'SKU: {sku}', {'sku': p.sku},
+                                          settings: settings),
+                                      PosLocalization.trParams(
+                                          'Stock: {qty} {unit}',
+                                          {
+                                            'qty': p.stockQuantity
+                                                .toStringAsFixed(1),
+                                            'unit': p.unit,
+                                          },
+                                          settings: settings),
                                       if (p.batchNumber?.isNotEmpty == true)
-                                        'Batch: ${p.batchNumber}',
+                                        PosLocalization.trParams(
+                                            'Batch: {batch}',
+                                            {'batch': p.batchNumber!},
+                                            settings: settings),
                                       if (p.expiryDate?.isNotEmpty == true)
-                                        'Exp: ${p.expiryDate}',
+                                        PosLocalization.trParams('Exp: {exp}',
+                                            {'exp': p.expiryDate!},
+                                            settings: settings),
                                       if (canViewCost)
-                                        'Cost: ${CurrencyFormatter.exact((p.purchasePrice).toDouble(), currency: currency)}',
+                                        PosLocalization.trParams(
+                                            'Cost: {cost}',
+                                            {
+                                              'cost': CurrencyFormatter.exact(
+                                                  (p.purchasePrice).toDouble(),
+                                                  currency: currency),
+                                            },
+                                            settings: settings),
                                     ].join(' • '),
                                     style: const TextStyle(fontSize: 11),
                                   ),
@@ -251,13 +282,15 @@ class PosPriceCheckDialogs {
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(14),
             ),
-            title: const Row(
+            title: Row(
               children: [
-                Icon(Icons.qr_code_2_rounded, color: Color(0xFF0D9488)),
-                SizedBox(width: 8),
+                const Icon(Icons.qr_code_2_rounded, color: Color(0xFF0D9488)),
+                const SizedBox(width: 8),
                 Text(
-                  'Fast Price & Stock Checker',
-                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                  PosLocalization.tr('Fast Price & Stock Checker',
+                      settings: settings),
+                  style: const TextStyle(
+                      fontSize: 16, fontWeight: FontWeight.bold),
                 ),
               ],
             ),
@@ -270,8 +303,10 @@ class PosPriceCheckDialogs {
                   TextField(
                     controller: codeCtrl,
                     autofocus: true,
+                    inputFormatters: InputValidators.urduPhoneticFormatters,
                     decoration: InputDecoration(
-                      labelText: 'Barcode / SKU / Name',
+                      labelText: PosLocalization.tr('Barcode / SKU / Name',
+                          settings: settings),
                       border: const OutlineInputBorder(),
                       suffixIcon: IconButton(
                         icon: const Icon(Icons.search),

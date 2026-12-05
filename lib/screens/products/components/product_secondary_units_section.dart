@@ -149,7 +149,8 @@ class ProductSecondaryUnitsSection extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'Secondary Units (Product-Wise Packaging & Hierarchy)',
+                          PosLocalization.tr(
+                              'Secondary Units (Product-Wise Packaging & Hierarchy)'),
                           style: TextStyle(
                             fontSize: 13,
                             fontWeight: FontWeight.bold,
@@ -157,7 +158,9 @@ class ProductSecondaryUnitsSection extends StatelessWidget {
                           ),
                         ),
                         Text(
-                          'Base Unit: $baseUnitLabel (1x) • Set custom counts per product (e.g. Pack = 24 Pc, Container = 6 Pack)',
+                          PosLocalization.trParams(
+                              'Base Unit: {unit} (1x) • Set custom counts per product (e.g. Pack = 24 Pc, Container = 6 Pack)',
+                              {'unit': baseUnitLabel}),
                           style: TextStyle(fontSize: 11, color: textSecondary),
                         ),
                       ],
@@ -178,9 +181,10 @@ class ProductSecondaryUnitsSection extends StatelessWidget {
                   ),
                 ),
                 icon: const Icon(Icons.add_rounded, size: 17),
-                label: const Text(
-                  'Add Secondary Unit',
-                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
+                label: Text(
+                  PosLocalization.tr('Add Secondary Unit'),
+                  style: const TextStyle(
+                      fontWeight: FontWeight.bold, fontSize: 12),
                 ),
                 onPressed: () => _openAddOrEditDialog(context),
               ),
@@ -282,7 +286,9 @@ class ProductSecondaryUnitsSection extends StatelessWidget {
           ] else ...[
             const SizedBox(height: 8),
             Text(
-              'No product-specific secondary units added yet. Product will sell in $baseUnitLabel.',
+              PosLocalization.trParams(
+                  'No product-specific secondary units added yet. Product will sell in {unit}.',
+                  {'unit': baseUnitLabel}),
               style: TextStyle(fontSize: 11.5, color: textSecondary),
             ),
           ],
@@ -471,8 +477,9 @@ class _AddOrEditSecondaryUnitDialogState
           Expanded(
             child: Text(
               widget.editIndex == null
-                  ? 'Add Secondary Unit (Product-Wise)'
-                  : 'Edit Secondary Unit: ${existing!.unitName}',
+                  ? PosLocalization.tr('Add Secondary Unit (Product-Wise)')
+                  : PosLocalization.trParams('Edit Secondary Unit: {name}',
+                      {'name': existing!.unitName}),
               style: const TextStyle(
                 fontWeight: FontWeight.bold,
                 fontSize: 16,
@@ -530,7 +537,8 @@ class _AddOrEditSecondaryUnitDialogState
                     const SizedBox(width: 8),
                     Flexible(
                       child: Text(
-                        'Product Base Unit: $baseDisplay',
+                        PosLocalization.trParams(
+                            'Product Base Unit: {unit}', {'unit': baseDisplay}),
                         style: const TextStyle(
                           fontSize: 12.5,
                           fontWeight: FontWeight.bold,
@@ -547,13 +555,13 @@ class _AddOrEditSecondaryUnitDialogState
                 children: [
                   ChoiceChip(
                     selected: !_isCreatingCustom,
-                    label: const Text('Select Secondary Unit'),
+                    label: Text(PosLocalization.tr('Select Secondary Unit')),
                     onSelected: (_) =>
                         setState(() => _isCreatingCustom = false),
                   ),
                   ChoiceChip(
                     selected: _isCreatingCustom,
-                    label: const Text('+ Create New Unit'),
+                    label: Text(PosLocalization.tr('+ Create New Unit')),
                     onSelected: (_) => setState(() => _isCreatingCustom = true),
                   ),
                 ],
@@ -572,9 +580,9 @@ class _AddOrEditSecondaryUnitDialogState
                         ? '${match.actualName} (${match.shortName})'
                         : name;
                   },
-                  decoration: const InputDecoration(
-                    labelText: 'Secondary Unit *',
-                    border: OutlineInputBorder(),
+                  decoration: InputDecoration(
+                    labelText: PosLocalization.tr('Secondary Unit *'),
+                    border: const OutlineInputBorder(),
                     isDense: true,
                   ),
                   onChanged: (val) => setState(() {
@@ -590,9 +598,10 @@ class _AddOrEditSecondaryUnitDialogState
                       child: TextField(
                         controller: _customNameCtrl,
                         onChanged: (_) => setState(() => _errorMsg = null),
-                        decoration: const InputDecoration(
-                          labelText: 'Unit Name (e.g. Container) *',
-                          border: OutlineInputBorder(),
+                        decoration: InputDecoration(
+                          labelText: PosLocalization.tr(
+                              'Unit Name (e.g. Container) *'),
+                          border: const OutlineInputBorder(),
                           isDense: true,
                         ),
                       ),
@@ -602,10 +611,10 @@ class _AddOrEditSecondaryUnitDialogState
                       child: TextField(
                         controller: _customShortCtrl,
                         onChanged: (_) => setState(() => _errorMsg = null),
-                        decoration: const InputDecoration(
-                          labelText: 'Short Code *',
+                        decoration: InputDecoration(
+                          labelText: PosLocalization.tr('Short Code *'),
                           hintText: 'Cnt',
-                          border: OutlineInputBorder(),
+                          border: const OutlineInputBorder(),
                           isDense: true,
                         ),
                       ),
@@ -618,9 +627,10 @@ class _AddOrEditSecondaryUnitDialogState
                   dense: true,
                   contentPadding: EdgeInsets.zero,
                   controlAffinity: ListTileControlAffinity.leading,
-                  title: const Text(
-                    'Also save to Secondary Units catalog for future products',
-                    style: TextStyle(fontSize: 12),
+                  title: Text(
+                    PosLocalization.tr(
+                        'Also save to Secondary Units catalog for future products'),
+                    style: const TextStyle(fontSize: 12),
                   ),
                   onChanged: (v) =>
                       setState(() => _saveToGlobalCatalog = v ?? true),
@@ -637,10 +647,10 @@ class _AddOrEditSecondaryUnitDialogState
                         decimal: true,
                       ),
                       onChanged: (_) => setState(() => _errorMsg = null),
-                      decoration: const InputDecoration(
-                        labelText: 'Count / Quantity *',
+                      decoration: InputDecoration(
+                        labelText: PosLocalization.tr('Count / Quantity *'),
                         hintText: 'e.g. 24, 36, 6',
-                        border: OutlineInputBorder(),
+                        border: const OutlineInputBorder(),
                         isDense: true,
                       ),
                     ),
@@ -652,11 +662,13 @@ class _AddOrEditSecondaryUnitDialogState
                       value: effectiveParent,
                       items: parentOptions,
                       labelBuilder: (opt) => opt == null
-                          ? '$baseDisplay (Base Unit)'
-                          : '$opt (Secondary)',
-                      decoration: const InputDecoration(
-                        labelText: 'Based On Unit *',
-                        border: OutlineInputBorder(),
+                          ? PosLocalization.trParams(
+                              '{base} (Base Unit)', {'base': baseDisplay})
+                          : PosLocalization.trParams(
+                              '{unit} (Secondary)', {'unit': opt}),
+                      decoration: InputDecoration(
+                        labelText: PosLocalization.tr('Based On Unit *'),
+                        border: const OutlineInputBorder(),
                         isDense: true,
                       ),
                       onChanged: (val) => setState(() => _selectedParent = val),
@@ -670,9 +682,10 @@ class _AddOrEditSecondaryUnitDialogState
                 dense: true,
                 contentPadding: EdgeInsets.zero,
                 controlAffinity: ListTileControlAffinity.leading,
-                title: const Text(
-                  'Allow decimal quantities on POS for this secondary unit',
-                  style: TextStyle(fontSize: 12),
+                title: Text(
+                  PosLocalization.tr(
+                      'Allow decimal quantities on POS for this secondary unit'),
+                  style: const TextStyle(fontSize: 12),
                 ),
                 onChanged: (v) => setState(() => _allowDecimal = v ?? false),
               ),
@@ -690,9 +703,27 @@ class _AddOrEditSecondaryUnitDialogState
                 child: Text(
                   parsedQty > 0 && unitName.isNotEmpty
                       ? (effectiveParent == null
-                          ? 'Conversion: 1 $unitName ($shortName) = ${ProductSecondaryUnit.formatQty(effBase)} ${widget.baseShort}'
-                          : 'Conversion: 1 $unitName ($shortName) = ${ProductSecondaryUnit.formatQty(parsedQty)} $parentShort (= ${ProductSecondaryUnit.formatQty(effBase)} ${widget.baseShort} total)')
-                      : 'Enter count (e.g. 24 or 36) to preview base unit total.',
+                          ? PosLocalization.trParams(
+                              'Conversion: 1 {unit} ({short}) = {eff} {base}', {
+                              'unit': unitName,
+                              'short': shortName,
+                              'eff': ProductSecondaryUnit.formatQty(effBase),
+                              'base': widget.baseShort,
+                            })
+                          : PosLocalization.trParams(
+                              'Conversion: 1 {unit} ({short}) = {qty} {parent} (= {eff} {base} total)',
+                              {
+                                  'unit': unitName,
+                                  'short': shortName,
+                                  'qty':
+                                      ProductSecondaryUnit.formatQty(parsedQty),
+                                  'parent': parentShort,
+                                  'eff':
+                                      ProductSecondaryUnit.formatQty(effBase),
+                                  'base': widget.baseShort,
+                                }))
+                      : PosLocalization.tr(
+                          'Enter count (e.g. 24 or 36) to preview base unit total.'),
                   style: const TextStyle(
                     fontSize: 12.5,
                     fontWeight: FontWeight.w700,
@@ -707,7 +738,7 @@ class _AddOrEditSecondaryUnitDialogState
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: const Text('Cancel'),
+          child: Text(PosLocalization.tr('Cancel')),
         ),
         ElevatedButton(
           style: ElevatedButton.styleFrom(
@@ -716,7 +747,8 @@ class _AddOrEditSecondaryUnitDialogState
           ),
           onPressed: () async {
             if (unitName.isEmpty) {
-              setState(() => _errorMsg = 'Secondary unit name is required.');
+              setState(() => _errorMsg =
+                  PosLocalization.tr('Secondary unit name is required.'));
               return;
             }
             if (unitName.toLowerCase() == widget.baseShort.toLowerCase() ||
@@ -726,12 +758,13 @@ class _AddOrEditSecondaryUnitDialogState
                         .first
                         .trim()
                         .toLowerCase()) {
-              setState(() => _errorMsg =
-                  'Secondary unit cannot be the same as Base Unit.');
+              setState(() => _errorMsg = PosLocalization.tr(
+                  'Secondary unit cannot be the same as Base Unit.'));
               return;
             }
             if (parsedQty <= 0) {
-              setState(() => _errorMsg = 'Please enter a valid count > 0.');
+              setState(() => _errorMsg =
+                  PosLocalization.tr('Please enter a valid count > 0.'));
               return;
             }
             final dupIdx = widget.secondaryUnits.indexWhere(
@@ -739,8 +772,9 @@ class _AddOrEditSecondaryUnitDialogState
             );
             if (dupIdx != -1 && dupIdx != widget.editIndex) {
               setState(
-                () => _errorMsg =
-                    '"$unitName" is already added for this product.',
+                () => _errorMsg = PosLocalization.trParams(
+                    '"{name}" is already added for this product.',
+                    {'name': unitName}),
               );
               return;
             }
@@ -751,8 +785,8 @@ class _AddOrEditSecondaryUnitDialogState
               widget.editIndex,
             )) {
               setState(
-                () => _errorMsg =
-                    'Circular parent chain detected. Choose a lower unit.',
+                () => _errorMsg = PosLocalization.tr(
+                    'Circular parent chain detected. Choose a lower unit.'),
               );
               return;
             }
@@ -793,7 +827,9 @@ class _AddOrEditSecondaryUnitDialogState
             widget.onChanged(next);
             if (context.mounted) Navigator.pop(context);
           },
-          child: Text(widget.editIndex == null ? 'Add Unit' : 'Save Changes'),
+          child: Text(widget.editIndex == null
+              ? PosLocalization.tr('Add Unit')
+              : PosLocalization.tr('Save Changes')),
         ),
       ],
     );

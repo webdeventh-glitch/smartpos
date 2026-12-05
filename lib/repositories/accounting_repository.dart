@@ -123,6 +123,7 @@ class AccountingRepository extends BaseRepository {
               'debit': 0.0,
               'credit': ptAmt,
               'id': pt['id'],
+              'documentPath': (pt['document_path'] as String?) ?? '',
             });
           }
         } else if (paid > 0) {
@@ -175,6 +176,7 @@ class AccountingRepository extends BaseRepository {
           'debit': isReceive ? 0.0 : amt,
           'credit': isReceive ? amt : 0.0,
           'id': p['id'],
+          'documentPath': (p['document_path'] as String?) ?? '',
         });
       }
 
@@ -287,6 +289,7 @@ class AccountingRepository extends BaseRepository {
               'debit': ptAmt,
               'credit': 0.0,
               'id': pt['id'],
+              'documentPath': (pt['document_path'] as String?) ?? '',
             });
           }
         } else if (paid > 0 &&
@@ -338,6 +341,7 @@ class AccountingRepository extends BaseRepository {
           'debit': isPay ? amt : 0.0,
           'credit': isPay ? 0.0 : amt,
           'id': p['id'],
+          'documentPath': (p['document_path'] as String?) ?? '',
         });
       }
 
@@ -451,6 +455,7 @@ class AccountingRepository extends BaseRepository {
           credit: cr,
           runningBalance: runningBalance,
           parentId: item['id'] as int?,
+          documentPath: (item['documentPath'] as String?) ?? '',
         ));
       }
     }
@@ -668,6 +673,7 @@ class AccountingRepository extends BaseRepository {
         'debit': isDeposit ? amt : 0.0,
         'credit': isDeposit ? 0.0 : amt,
         'id': t['id'],
+        'documentPath': (t['document_path'] as String?) ?? '',
       });
     }
 
@@ -766,6 +772,7 @@ class AccountingRepository extends BaseRepository {
           credit: cr,
           runningBalance: runningBalance,
           parentId: item['id'] as int?,
+          documentPath: (item['documentPath'] as String?) ?? '',
         ));
       }
     }

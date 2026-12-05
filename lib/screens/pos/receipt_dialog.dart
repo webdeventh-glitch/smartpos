@@ -310,17 +310,20 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
                               borderRadius: BorderRadius.circular(8)),
                         ),
                         icon: const Icon(Icons.copy_rounded, size: 15),
-                        label: const Text('Copy Bill Text',
-                            style: TextStyle(
+                        label: Text(
+                            PosLocalization.tr('Copy Bill Text',
+                                settings: widget.settings),
+                            style: const TextStyle(
                                 fontWeight: FontWeight.bold, fontSize: 12)),
                         onPressed: () {
                           Clipboard.setData(ClipboardData(text: message));
                           AppToast.of(context).showSnackBar(
-                            const SnackBar(
-                              content:
-                                  Text('WhatsApp bill copied to clipboard!'),
-                              backgroundColor: Color(0xFF4F46E5),
-                              duration: Duration(seconds: 2),
+                            SnackBar(
+                              content: Text(PosLocalization.tr(
+                                  'WhatsApp bill copied to clipboard!',
+                                  settings: widget.settings)),
+                              backgroundColor: const Color(0xFF4F46E5),
+                              duration: const Duration(seconds: 2),
                             ),
                           );
                         },
@@ -336,8 +339,10 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
                               borderRadius: BorderRadius.circular(8)),
                         ),
                         icon: const FaIcon(FontAwesomeIcons.whatsapp, size: 16),
-                        label: const Text('Send via WhatsApp',
-                            style: TextStyle(
+                        label: Text(
+                            PosLocalization.tr('Send via WhatsApp',
+                                settings: widget.settings),
+                            style: const TextStyle(
                                 fontWeight: FontWeight.bold, fontSize: 12)),
                         onPressed: () async {
                           var phone =
@@ -1270,9 +1275,10 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
               ],
               Row(
                 children: [
-                  const Text('TOTAL : ',
-                      style:
-                          TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+                  Text(
+                      PosLocalization.tr('TOTAL : ', settings: widget.settings),
+                      style: const TextStyle(
+                          fontWeight: FontWeight.bold, fontSize: 12)),
                   Text(
                     CurrencyFormatter.exact(
                         (widget.sale.totalAmount).toDouble(),
@@ -1292,13 +1298,17 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
         // Numbers of products & Rupees in words
         Row(
           children: [
-            Text('Numbers of Products:  ${items.length}',
+            Text(
+                PosLocalization.trParams('Numbers of Products:  {count}',
+                    {'count': '${items.length}'}, settings: widget.settings),
                 style:
                     const TextStyle(fontWeight: FontWeight.bold, fontSize: 11)),
             const SizedBox(width: 20),
             Expanded(
               child: Text(
-                'Amount in Words: ${_numberToWords(widget.sale.totalAmount)}',
+                PosLocalization.trParams('Amount in Words: {words}',
+                    {'words': _numberToWords(widget.sale.totalAmount)},
+                    settings: widget.settings),
                 style:
                     const TextStyle(fontSize: 11, fontStyle: FontStyle.italic),
                 overflow: TextOverflow.ellipsis,
@@ -1420,8 +1430,11 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Text('Checked By _______________________',
-                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600)),
+              Text(
+                  PosLocalization.tr('Checked By _______________________',
+                      settings: widget.settings),
+                  style: const TextStyle(
+                      fontSize: 11, fontWeight: FontWeight.w600)),
               Directionality(
                 textDirection: PosLocalization.textDirection(
                     widget.settings.activePrimaryLanguage),
@@ -1453,9 +1466,11 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
-                  'TERMS & CONDITIONS :-',
-                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 10),
+                Text(
+                  PosLocalization.tr('TERMS & CONDITIONS :-',
+                      settings: widget.settings),
+                  style: const TextStyle(
+                      fontWeight: FontWeight.bold, fontSize: 10),
                 ),
                 const SizedBox(height: 2),
                 Text(
@@ -1471,19 +1486,24 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
             ),
           ),
           const SizedBox(height: 12),
-          const Row(
+          Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Expanded(
                 child: Text(
-                  'Authorized Signature: _______________________',
-                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
+                  PosLocalization.tr(
+                      'Authorized Signature: _______________________',
+                      settings: widget.settings),
+                  style: const TextStyle(
+                      fontSize: 11, fontWeight: FontWeight.w600),
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
-              SizedBox(width: 8),
-              Text('Customer Receipt Copy',
-                  style: TextStyle(
+              const SizedBox(width: 8),
+              Text(
+                  PosLocalization.tr('Customer Receipt Copy',
+                      settings: widget.settings),
+                  style: const TextStyle(
                       fontWeight: FontWeight.bold,
                       fontSize: 11,
                       color: Color(0xFF4F46E5))),

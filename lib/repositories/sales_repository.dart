@@ -14,6 +14,7 @@ abstract class ISalesRepository {
     String chequeNumber = '',
     String bankName = '',
     String chequeDueDate = '',
+    String chequeDocumentPath = '',
     int pointsRedeemed = 0,
     int pointsEarned = 0,
     bool? enforceStock,
@@ -54,6 +55,7 @@ abstract class ISalesRepository {
     String chequeNumber = '',
     String bankName = '',
     String chequeDueDate = '',
+    String documentPath = '',
   });
   Future<void> transferSaleToCustomer({
     required int saleId,
@@ -287,6 +289,7 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
     String chequeNumber = '',
     String bankName = '',
     String chequeDueDate = '',
+    String chequeDocumentPath = '',
     int pointsRedeemed = 0,
     int pointsEarned = 0,
     bool? enforceStock,
@@ -570,6 +573,7 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
           chequeNumber: chequeNumber,
           bankName: bankName,
           chequeDueDate: chequeDueDate,
+          chequeDocumentPath: chequeDocumentPath,
           nowStr: nowStr,
         );
       }
@@ -763,6 +767,7 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
     String chequeNumber = '',
     String bankName = '',
     String chequeDueDate = '',
+    String chequeDocumentPath = '',
     required String nowStr,
     String? noteOverride,
   }) async {
@@ -795,6 +800,11 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
         final chNo = (st['chequeNumber'] as String?) ?? chequeNumber;
         final chBank = (st['bankName'] as String?) ?? bankName;
         final chDue = (st['chequeDueDate'] as String?) ?? chequeDueDate;
+        final isBankOrWallet =
+            m == 'bank_transfer' || m == 'easypaisa' || m == 'jazzcash';
+        final tenderDoc = (st['documentPath'] as String?) ??
+            (st['chequeDocumentPath'] as String?) ??
+            ((isCheque || isBankOrWallet) ? chequeDocumentPath : '');
         await txn.insert('payment_transactions', {
           'transaction_type': 'sale',
           'parent_id': saleId,
@@ -814,6 +824,7 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
           'bank_name': isCheque ? chBank : '',
           'cheque_due_date': isCheque ? chDue : '',
           'cheque_status': isCheque ? 'pending' : '',
+          'document_path': tenderDoc,
         });
       }
       return;
@@ -857,6 +868,12 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
         'bank_name': isCheque ? bankName : '',
         'cheque_due_date': isCheque ? chequeDueDate : '',
         'cheque_status': isCheque ? 'pending' : '',
+        'document_path': (isCheque ||
+                m == 'bank_transfer' ||
+                m == 'easypaisa' ||
+                m == 'jazzcash')
+            ? chequeDocumentPath
+            : '',
       });
     }
   }
@@ -995,6 +1012,7 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
     String chequeNumber = '',
     String bankName = '',
     String chequeDueDate = '',
+    String chequeDocumentPath = '',
   }) async {
     requirePermission('sale.edit',
         anyOf: const ['sale.create', 'pos.access', 'quotation.manage']);
@@ -1415,6 +1433,7 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
           chequeNumber: chequeNumber,
           bankName: bankName,
           chequeDueDate: chequeDueDate,
+          chequeDocumentPath: chequeDocumentPath,
           nowStr: nowStr,
         );
       }
@@ -2603,6 +2622,7 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
     String chequeNumber = '',
     String bankName = '',
     String chequeDueDate = '',
+    String documentPath = '',
   }) async {
     requirePermission('contact.khata_payment',
         anyOf: const ['sale.edit', 'sale.create', 'pos.access']);
@@ -2710,6 +2730,7 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
         'bank_name': isCheque ? bankName : '',
         'cheque_due_date': isCheque ? chequeDueDate : '',
         'cheque_status': isCheque ? 'pending' : '',
+        'document_path': documentPath,
         'created_by': createdBy,
         'created_at': nowStr,
       });

@@ -649,19 +649,23 @@ class _SoftwareUpdateBackupTabState extends State<SoftwareUpdateBackupTab>
                       ),
                     ),
                     const SizedBox(width: 12),
-                    const Expanded(
+                    Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'AES-256-GCM Encryption & Windows Credential Store',
-                            style: TextStyle(
+                            PosLocalization.tr(
+                                'AES-256-GCM Encryption & Windows Credential Store',
+                                settings: widget.settings),
+                            style: const TextStyle(
                                 fontSize: 15, fontWeight: FontWeight.bold),
                           ),
-                          SizedBox(height: 2),
+                          const SizedBox(height: 2),
                           Text(
-                            'Master key is stored inside Windows Credential Manager (never in plain text files). Backups and stored API/DB secrets are encrypted with AES-256-GCM.',
-                            style: TextStyle(
+                            PosLocalization.tr(
+                                'Master key is stored inside Windows Credential Manager (never in plain text files). Backups and stored API/DB secrets are encrypted with AES-256-GCM.',
+                                settings: widget.settings),
+                            style: const TextStyle(
                                 fontSize: 12, color: Color(0xFF64748B)),
                           ),
                         ],
@@ -676,12 +680,13 @@ class _SoftwareUpdateBackupTabState extends State<SoftwareUpdateBackupTab>
                       child: TextField(
                         controller: _encPassphraseCtrl,
                         obscureText: true,
-                        decoration: const InputDecoration(
-                          labelText:
+                        decoration: InputDecoration(
+                          labelText: PosLocalization.tr(
                               'Optional Custom Encryption Passphrase (min 8 chars)',
+                              settings: widget.settings),
                           isDense: true,
-                          border: OutlineInputBorder(),
-                          prefixIcon: Icon(Icons.key_rounded, size: 18),
+                          border: const OutlineInputBorder(),
+                          prefixIcon: const Icon(Icons.key_rounded, size: 18),
                         ),
                       ),
                     ),
@@ -747,8 +752,10 @@ class _SoftwareUpdateBackupTabState extends State<SoftwareUpdateBackupTab>
                       ),
                       icon: const Icon(Icons.vpn_lock_rounded, size: 16),
                       label: Text(_isUpdatingEncryptionKey
-                          ? 'Updating...'
-                          : 'Set Encryption Key'),
+                          ? PosLocalization.tr('Updating...',
+                              settings: widget.settings)
+                          : PosLocalization.tr('Set Encryption Key',
+                              settings: widget.settings)),
                     ),
                   ],
                 ),
@@ -805,9 +812,11 @@ class _SoftwareUpdateBackupTabState extends State<SoftwareUpdateBackupTab>
                           children: [
                             Row(
                               children: [
-                                const Text(
-                                  'Smart POS Embedded Local REST API Server',
-                                  style: TextStyle(
+                                Text(
+                                  PosLocalization.tr(
+                                      'Smart POS Embedded Local REST API Server',
+                                      settings: widget.settings),
+                                  style: const TextStyle(
                                       fontSize: 16,
                                       fontWeight: FontWeight.bold),
                                 ),
@@ -829,8 +838,10 @@ class _SoftwareUpdateBackupTabState extends State<SoftwareUpdateBackupTab>
                                   ),
                                   child: Text(
                                     serverRunning
-                                        ? '● LIVE ACTIVE'
-                                        : '○ STOPPED',
+                                        ? PosLocalization.tr('● LIVE ACTIVE',
+                                            settings: widget.settings)
+                                        : PosLocalization.tr('○ STOPPED',
+                                            settings: widget.settings),
                                     style: TextStyle(
                                       fontSize: 11,
                                       fontWeight: FontWeight.bold,
@@ -845,8 +856,13 @@ class _SoftwareUpdateBackupTabState extends State<SoftwareUpdateBackupTab>
                             const SizedBox(height: 4),
                             Text(
                               serverRunning
-                                  ? 'Companion Flutter Mobile Apps (Waiter KOT, Field Sales, Live Owner Dashboard) can connect to http://127.0.0.1:$serverPort'
-                                  : 'Local REST Server is inactive. Start the server to accept connections from mobile terminals and LAN clients.',
+                                  ? PosLocalization.trParams(
+                                      'Companion Flutter Mobile Apps (Waiter KOT, Field Sales, Live Owner Dashboard) can connect to http://127.0.0.1:{port}',
+                                      {'port': '$serverPort'},
+                                      settings: widget.settings)
+                                  : PosLocalization.tr(
+                                      'Local REST Server is inactive. Start the server to accept connections from mobile terminals and LAN clients.',
+                                      settings: widget.settings),
                               style: TextStyle(
                                 fontSize: 12,
                                 color: isDark
@@ -880,8 +896,13 @@ class _SoftwareUpdateBackupTabState extends State<SoftwareUpdateBackupTab>
                                     : Icons.play_circle_fill_rounded,
                                 size: 20),
                         label: Text(_isStartingApi
-                            ? 'Switching...'
-                            : (serverRunning ? 'Stop Server' : 'Start Server')),
+                            ? PosLocalization.tr('Switching...',
+                                settings: widget.settings)
+                            : (serverRunning
+                                ? PosLocalization.tr('Stop Server',
+                                    settings: widget.settings)
+                                : PosLocalization.tr('Start Server',
+                                    settings: widget.settings))),
                         onPressed: _isStartingApi ? null : _toggleLocalApi,
                       ),
                     ],
@@ -890,7 +911,9 @@ class _SoftwareUpdateBackupTabState extends State<SoftwareUpdateBackupTab>
                   const Divider(height: 1),
                   const SizedBox(height: 14),
                   Text(
-                    'Active REST Endpoints (Local Wi-Fi Network):',
+                    PosLocalization.tr(
+                        'Active REST Endpoints (Local Wi-Fi Network):',
+                        settings: widget.settings),
                     style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.bold,
@@ -900,30 +923,40 @@ class _SoftwareUpdateBackupTabState extends State<SoftwareUpdateBackupTab>
                     ),
                   ),
                   const SizedBox(height: 8),
-                  const Wrap(
+                  Wrap(
                     spacing: 8,
                     runSpacing: 8,
                     children: [
                       SettingsApiChip(
                           title: 'GET /health',
-                          subtitle: 'System health & DB connectivity',
-                          color: Color(0xFF3B82F6)),
+                          subtitle: PosLocalization.tr(
+                              'System health & DB connectivity',
+                              settings: widget.settings),
+                          color: const Color(0xFF3B82F6)),
                       SettingsApiChip(
                           title: 'GET /products',
-                          subtitle: 'Real-time inventory & stock query',
-                          color: Color(0xFF10B981)),
+                          subtitle: PosLocalization.tr(
+                              'Real-time inventory & stock query',
+                              settings: widget.settings),
+                          color: const Color(0xFF10B981)),
                       SettingsApiChip(
                           title: 'GET /contacts',
-                          subtitle: 'Customer balances & credit ledgers',
-                          color: Color(0xFF8B5CF6)),
+                          subtitle: PosLocalization.tr(
+                              'Customer balances & credit ledgers',
+                              settings: widget.settings),
+                          color: const Color(0xFF8B5CF6)),
                       SettingsApiChip(
                           title: 'GET /reports/summary',
-                          subtitle: 'Owner shift & sales overview',
-                          color: Color(0xFFF59E0B)),
+                          subtitle: PosLocalization.tr(
+                              'Owner shift & sales overview',
+                              settings: widget.settings),
+                          color: const Color(0xFFF59E0B)),
                       SettingsApiChip(
                           title: 'POST /orders',
-                          subtitle: 'Push orders from Waiter KOT/Mobile POS',
-                          color: Color(0xFFEC4899)),
+                          subtitle: PosLocalization.tr(
+                              'Push orders from Waiter KOT/Mobile POS',
+                              settings: widget.settings),
+                          color: const Color(0xFFEC4899)),
                     ],
                   ),
                 ],
@@ -963,17 +996,21 @@ class _SoftwareUpdateBackupTabState extends State<SoftwareUpdateBackupTab>
                                 color: Color(0xFF3B82F6), size: 24),
                           ),
                           const SizedBox(width: 12),
-                          const Expanded(
+                          Expanded(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text('Online Software Update',
-                                    style: TextStyle(
+                                Text(
+                                    PosLocalization.tr('Online Software Update',
+                                        settings: widget.settings),
+                                    style: const TextStyle(
                                         fontSize: 15,
                                         fontWeight: FontWeight.bold)),
                                 Text(
-                                    'Check cloud repository for patches & releases',
-                                    style: TextStyle(
+                                    PosLocalization.tr(
+                                        'Check cloud repository for patches & releases',
+                                        settings: widget.settings),
+                                    style: const TextStyle(
                                         fontSize: 11, color: Colors.grey)),
                               ],
                             ),
@@ -993,8 +1030,10 @@ class _SoftwareUpdateBackupTabState extends State<SoftwareUpdateBackupTab>
                                         strokeWidth: 2, color: Colors.white))
                                 : const Icon(Icons.refresh_rounded, size: 16),
                             label: Text(_isCheckingUpdate
-                                ? 'Checking...'
-                                : 'Check Now'),
+                                ? PosLocalization.tr('Checking...',
+                                    settings: widget.settings)
+                                : PosLocalization.tr('Check Now',
+                                    settings: widget.settings)),
                             onPressed:
                                 _isCheckingUpdate ? null : _checkOnlineUpdates,
                           ),
@@ -1012,8 +1051,10 @@ class _SoftwareUpdateBackupTabState extends State<SoftwareUpdateBackupTab>
                         child: Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            const Text('Installed Version:',
-                                style: TextStyle(
+                            Text(
+                                PosLocalization.tr('Installed Version:',
+                                    settings: widget.settings),
+                                style: const TextStyle(
                                     fontSize: 12, fontWeight: FontWeight.w600)),
                             Container(
                               padding: const EdgeInsets.symmetric(
@@ -1040,7 +1081,9 @@ class _SoftwareUpdateBackupTabState extends State<SoftwareUpdateBackupTab>
                         style: const TextStyle(fontSize: 12),
                         decoration: InputDecoration(
                           isDense: true,
-                          labelText: 'Vendor Update Feed URL (version.json)',
+                          labelText: PosLocalization.tr(
+                              'Vendor Update Feed URL (version.json)',
+                              settings: widget.settings),
                           hintText:
                               'https://yourdomain.com/updates/smartpos/version.json',
                           prefixIcon: const Icon(Icons.link_rounded, size: 18),
@@ -1134,14 +1177,18 @@ class _SoftwareUpdateBackupTabState extends State<SoftwareUpdateBackupTab>
                       const SizedBox(height: 16),
                       const Divider(height: 1),
                       const SizedBox(height: 14),
-                      const Text(
-                        'Offline / Air-Gapped Update (.exe / .pkg / .zip)',
-                        style: TextStyle(
+                      Text(
+                        PosLocalization.tr(
+                            'Offline / Air-Gapped Update (.exe / .pkg / .zip)',
+                            settings: widget.settings),
+                        style: const TextStyle(
                             fontSize: 13, fontWeight: FontWeight.bold),
                       ),
                       const SizedBox(height: 6),
                       Text(
-                        'For high-security air-gapped terminals without internet connection.',
+                        PosLocalization.tr(
+                            'For high-security air-gapped terminals without internet connection.',
+                            settings: widget.settings),
                         style: TextStyle(
                             fontSize: 11,
                             color: isDark
@@ -1157,7 +1204,9 @@ class _SoftwareUpdateBackupTabState extends State<SoftwareUpdateBackupTab>
                               style: const TextStyle(fontSize: 12),
                               decoration: InputDecoration(
                                 isDense: true,
-                                labelText: 'Installer or Package File Path',
+                                labelText: PosLocalization.tr(
+                                    'Installer or Package File Path',
+                                    settings: widget.settings),
                                 prefixIcon: const Icon(Icons.folder_zip_rounded,
                                     size: 18),
                                 suffixIcon: IconButton(
@@ -1199,8 +1248,10 @@ class _SoftwareUpdateBackupTabState extends State<SoftwareUpdateBackupTab>
                             ),
                             icon: const Icon(Icons.install_desktop_rounded,
                                 size: 16),
-                            label: const Text('Apply Package',
-                                style: TextStyle(fontSize: 12)),
+                            label: Text(
+                                PosLocalization.tr('Apply Package',
+                                    settings: widget.settings),
+                                style: const TextStyle(fontSize: 12)),
                             onPressed:
                                 _isApplyingUpdate ? null : _applyOfflineUpdate,
                           ),
@@ -1259,17 +1310,22 @@ class _SoftwareUpdateBackupTabState extends State<SoftwareUpdateBackupTab>
                                 color: Color(0xFF10B981), size: 24),
                           ),
                           const SizedBox(width: 12),
-                          const Expanded(
+                          Expanded(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text('1-Click SQLite Backup & Restore',
-                                    style: TextStyle(
+                                Text(
+                                    PosLocalization.tr(
+                                        '1-Click SQLite Backup & Restore',
+                                        settings: widget.settings),
+                                    style: const TextStyle(
                                         fontSize: 15,
                                         fontWeight: FontWeight.bold)),
                                 Text(
-                                    'Instant safe snapshot with rollback capability',
-                                    style: TextStyle(
+                                    PosLocalization.tr(
+                                        'Instant safe snapshot with rollback capability',
+                                        settings: widget.settings),
+                                    style: const TextStyle(
                                         fontSize: 11, color: Colors.grey)),
                               ],
                             ),
@@ -1288,8 +1344,11 @@ class _SoftwareUpdateBackupTabState extends State<SoftwareUpdateBackupTab>
                                     child: CircularProgressIndicator(
                                         strokeWidth: 2, color: Colors.white))
                                 : const Icon(Icons.save_rounded, size: 16),
-                            label: Text(
-                                _isCreatingBackup ? 'Saving...' : 'Backup Now'),
+                            label: Text(_isCreatingBackup
+                                ? PosLocalization.tr('Saving...',
+                                    settings: widget.settings)
+                                : PosLocalization.tr('Backup Now',
+                                    settings: widget.settings)),
                             onPressed:
                                 _isCreatingBackup ? null : _createInstantBackup,
                           ),
@@ -1316,10 +1375,12 @@ class _SoftwareUpdateBackupTabState extends State<SoftwareUpdateBackupTab>
                                 const Icon(Icons.folder_special_rounded,
                                     size: 18, color: Color(0xFF10B981)),
                                 const SizedBox(width: 8),
-                                const Expanded(
+                                Expanded(
                                   child: Text(
-                                    'Backup Storage Location',
-                                    style: TextStyle(
+                                    PosLocalization.tr(
+                                        'Backup Storage Location',
+                                        settings: widget.settings),
+                                    style: const TextStyle(
                                         fontSize: 13,
                                         fontWeight: FontWeight.bold),
                                   ),
@@ -1336,8 +1397,10 @@ class _SoftwareUpdateBackupTabState extends State<SoftwareUpdateBackupTab>
                                   ),
                                   child: Text(
                                     _customBackupDir.isNotEmpty
-                                        ? 'Custom Folder'
-                                        : 'Default Folder',
+                                        ? PosLocalization.tr('Custom Folder',
+                                            settings: widget.settings)
+                                        : PosLocalization.tr('Default Folder',
+                                            settings: widget.settings),
                                     style: TextStyle(
                                       fontSize: 10,
                                       fontWeight: FontWeight.bold,
@@ -1369,8 +1432,10 @@ class _SoftwareUpdateBackupTabState extends State<SoftwareUpdateBackupTab>
                                   icon: const Icon(
                                       Icons.drive_folder_upload_rounded,
                                       size: 15),
-                                  label: const Text('Change Folder',
-                                      style: TextStyle(fontSize: 11.5)),
+                                  label: Text(
+                                      PosLocalization.tr('Change Folder',
+                                          settings: widget.settings),
+                                      style: const TextStyle(fontSize: 11.5)),
                                 ),
                                 OutlinedButton.icon(
                                   onPressed: _resolvedBackupDirPath.isEmpty
@@ -1380,8 +1445,10 @@ class _SoftwareUpdateBackupTabState extends State<SoftwareUpdateBackupTab>
                                               _resolvedBackupDirPath),
                                   icon: const Icon(Icons.folder_open_rounded,
                                       size: 15),
-                                  label: const Text('Open Folder',
-                                      style: TextStyle(fontSize: 11.5)),
+                                  label: Text(
+                                      PosLocalization.tr('Open Folder',
+                                          settings: widget.settings),
+                                      style: const TextStyle(fontSize: 11.5)),
                                 ),
                                 OutlinedButton.icon(
                                   style: OutlinedButton.styleFrom(
@@ -1392,8 +1459,10 @@ class _SoftwareUpdateBackupTabState extends State<SoftwareUpdateBackupTab>
                                   onPressed: _browseAndRestoreExternalBackup,
                                   icon: const Icon(Icons.restore_page_rounded,
                                       size: 15),
-                                  label: const Text('Restore From File...',
-                                      style: TextStyle(fontSize: 11.5)),
+                                  label: Text(
+                                      PosLocalization.tr('Restore From File...',
+                                          settings: widget.settings),
+                                      style: const TextStyle(fontSize: 11.5)),
                                 ),
                                 if (_customBackupDir.isNotEmpty)
                                   TextButton.icon(
@@ -1401,8 +1470,10 @@ class _SoftwareUpdateBackupTabState extends State<SoftwareUpdateBackupTab>
                                         _updateCustomBackupFolder(''),
                                     icon: const Icon(Icons.restart_alt_rounded,
                                         size: 15),
-                                    label: const Text('Reset Default',
-                                        style: TextStyle(fontSize: 11.5)),
+                                    label: Text(
+                                        PosLocalization.tr('Reset Default',
+                                            settings: widget.settings),
+                                        style: const TextStyle(fontSize: 11.5)),
                                   ),
                               ],
                             ),
@@ -1430,10 +1501,12 @@ class _SoftwareUpdateBackupTabState extends State<SoftwareUpdateBackupTab>
                                 const Icon(Icons.schedule_rounded,
                                     size: 18, color: Color(0xFF4F46E5)),
                                 const SizedBox(width: 8),
-                                const Expanded(
+                                Expanded(
                                   child: Text(
-                                    'Automated Backup Scheduler & Retention',
-                                    style: TextStyle(
+                                    PosLocalization.tr(
+                                        'Automated Backup Scheduler & Retention',
+                                        settings: widget.settings),
+                                    style: const TextStyle(
                                         fontSize: 13,
                                         fontWeight: FontWeight.bold),
                                   ),
@@ -1452,15 +1525,21 @@ class _SoftwareUpdateBackupTabState extends State<SoftwareUpdateBackupTab>
                                   child: SmartMenuDropdown<String>(
                                     value: _backupFrequency,
                                     items: const ['daily', 'weekly', 'custom'],
-                                    decoration: const InputDecoration(
-                                      labelText: 'Frequency',
+                                    decoration: InputDecoration(
+                                      labelText: PosLocalization.tr('Frequency',
+                                          settings: widget.settings),
                                       isDense: true,
-                                      border: OutlineInputBorder(),
+                                      border: const OutlineInputBorder(),
                                     ),
                                     labelBuilder: (val) => switch (val) {
-                                      'weekly' => 'Weekly (7d)',
-                                      'custom' => 'Custom Hours',
-                                      _ => 'Daily (24h)',
+                                      'weekly' => PosLocalization.tr(
+                                          'Weekly (7d)',
+                                          settings: widget.settings),
+                                      'custom' => PosLocalization.tr(
+                                          'Custom Hours',
+                                          settings: widget.settings),
+                                      _ => PosLocalization.tr('Daily (24h)',
+                                          settings: widget.settings),
                                     },
                                     onChanged: (v) =>
                                         setState(() => _backupFrequency = v),
@@ -1473,10 +1552,12 @@ class _SoftwareUpdateBackupTabState extends State<SoftwareUpdateBackupTab>
                                     child: TextField(
                                       controller: _backupIntervalHoursCtrl,
                                       keyboardType: TextInputType.number,
-                                      decoration: const InputDecoration(
-                                        labelText: 'Every (hrs)',
+                                      decoration: InputDecoration(
+                                        labelText: PosLocalization.tr(
+                                            'Every (hrs)',
+                                            settings: widget.settings),
                                         isDense: true,
-                                        border: OutlineInputBorder(),
+                                        border: const OutlineInputBorder(),
                                       ),
                                     ),
                                   ),
@@ -1487,10 +1568,12 @@ class _SoftwareUpdateBackupTabState extends State<SoftwareUpdateBackupTab>
                                   child: TextField(
                                     controller: _backupRetentionCtrl,
                                     keyboardType: TextInputType.number,
-                                    decoration: const InputDecoration(
-                                      labelText: 'Keep Last N',
+                                    decoration: InputDecoration(
+                                      labelText: PosLocalization.tr(
+                                          'Keep Last N',
+                                          settings: widget.settings),
                                       isDense: true,
-                                      border: OutlineInputBorder(),
+                                      border: const OutlineInputBorder(),
                                     ),
                                   ),
                                 ),
@@ -1573,8 +1656,10 @@ class _SoftwareUpdateBackupTabState extends State<SoftwareUpdateBackupTab>
                                           }
                                         },
                                   child: Text(_isSavingBackupSchedule
-                                      ? 'Saving...'
-                                      : 'Save Schedule'),
+                                      ? PosLocalization.tr('Saving...',
+                                          settings: widget.settings)
+                                      : PosLocalization.tr('Save Schedule',
+                                          settings: widget.settings)),
                                 ),
                               ],
                             ),
@@ -1582,7 +1667,12 @@ class _SoftwareUpdateBackupTabState extends State<SoftwareUpdateBackupTab>
                               Padding(
                                 padding: const EdgeInsets.only(top: 6),
                                 child: Text(
-                                  'Last Auto Backup: ${widget.settings.lastAutoBackupAt}',
+                                  PosLocalization.trParams(
+                                      'Last Auto Backup: {time}',
+                                      {
+                                        'time': widget.settings.lastAutoBackupAt
+                                      },
+                                      settings: widget.settings),
                                   style: const TextStyle(
                                       fontSize: 10.5, color: Colors.grey),
                                 ),
@@ -1594,7 +1684,10 @@ class _SoftwareUpdateBackupTabState extends State<SoftwareUpdateBackupTab>
                       Row(
                         children: [
                           Text(
-                            'Stored Database Backups (${_backupFiles.length})',
+                            PosLocalization.trParams(
+                                'Stored Database Backups ({count})',
+                                {'count': '${_backupFiles.length}'},
+                                settings: widget.settings),
                             style: const TextStyle(
                                 fontSize: 12, fontWeight: FontWeight.bold),
                           ),
@@ -1661,7 +1754,9 @@ class _SoftwareUpdateBackupTabState extends State<SoftwareUpdateBackupTab>
                                                 color: Colors.grey),
                                             const SizedBox(height: 8),
                                             Text(
-                                              'No manual backups saved yet.\nClick "Backup Now" to create your first safe snapshot.',
+                                              PosLocalization.tr(
+                                                  'No manual backups saved yet.\nClick "Backup Now" to create your first safe snapshot.',
+                                                  settings: widget.settings),
                                               textAlign: TextAlign.center,
                                               style: TextStyle(
                                                   fontSize: 11,
@@ -1731,8 +1826,11 @@ class _SoftwareUpdateBackupTabState extends State<SoftwareUpdateBackupTab>
                                             ),
                                             onPressed: () =>
                                                 _confirmAndRestoreBackup(item),
-                                            child: const Text('Restore',
-                                                style: TextStyle(fontSize: 11)),
+                                            child: Text(
+                                                PosLocalization.tr('Restore',
+                                                    settings: widget.settings),
+                                                style: const TextStyle(
+                                                    fontSize: 11)),
                                           ),
                                         );
                                       },

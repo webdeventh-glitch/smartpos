@@ -983,7 +983,8 @@ class _HrmEmployeeScreenState extends State<HrmEmployeeScreen>
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancel'),
+            child:
+                Text(PosLocalization.tr('Cancel', settings: widget.settings)),
           ),
           if (curStatus != 'active')
             ElevatedButton(
@@ -1011,7 +1012,8 @@ class _HrmEmployeeScreenState extends State<HrmEmployeeScreen>
                 );
                 await _loadStaff();
               },
-              child: const Text('Restore Active'),
+              child: Text(PosLocalization.tr('Restore Active',
+                  settings: widget.settings)),
             ),
           if (!isSuspended && !isTerm)
             ElevatedButton(
@@ -1039,7 +1041,8 @@ class _HrmEmployeeScreenState extends State<HrmEmployeeScreen>
                 );
                 await _loadStaff();
               },
-              child: const Text('Suspend Temporarily'),
+              child: Text(PosLocalization.tr('Suspend Temporarily',
+                  settings: widget.settings)),
             ),
           if (!isTerm)
             ElevatedButton(
@@ -1067,7 +1070,8 @@ class _HrmEmployeeScreenState extends State<HrmEmployeeScreen>
                 );
                 await _loadStaff();
               },
-              child: const Text('Terminate Employment'),
+              child: Text(PosLocalization.tr('Terminate Employment',
+                  settings: widget.settings)),
             ),
         ],
       ),
@@ -2347,16 +2351,19 @@ class _HrmEmployeeScreenState extends State<HrmEmployeeScreen>
           indicatorColor: const Color(0xFF2563EB),
           unselectedLabelColor:
               isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
-          tabs: const [
+          tabs: [
             Tab(
-                icon: Icon(Icons.people_alt_rounded, size: 18),
-                text: 'Staff & Daily Attendance'),
+                icon: const Icon(Icons.people_alt_rounded, size: 18),
+                text: PosLocalization.tr('Staff & Daily Attendance',
+                    settings: widget.settings)),
             Tab(
-                icon: Icon(Icons.payments_rounded, size: 18),
-                text: 'Monthly Payroll & Salaries'),
+                icon: const Icon(Icons.payments_rounded, size: 18),
+                text: PosLocalization.tr('Monthly Payroll & Salaries',
+                    settings: widget.settings)),
             Tab(
-                icon: Icon(Icons.insights_rounded, size: 18),
-                text: 'Cashier Commission & Sales'),
+                icon: const Icon(Icons.insights_rounded, size: 18),
+                text: PosLocalization.tr('Cashier Commission & Sales',
+                    settings: widget.settings)),
           ],
         ),
         actions: [
@@ -2511,13 +2518,19 @@ class _HrmEmployeeScreenState extends State<HrmEmployeeScreen>
                 Row(
                   children: [
                     Expanded(
-                      child: _buildKpiCard('Total Staff', '$totalStaff',
-                          Icons.group_rounded, const Color(0xFF2563EB), isDark),
+                      child: _buildKpiCard(
+                          PosLocalization.tr('Total Staff',
+                              settings: widget.settings),
+                          '$totalStaff',
+                          Icons.group_rounded,
+                          const Color(0xFF2563EB),
+                          isDark),
                     ),
                     const SizedBox(width: 12),
                     Expanded(
                       child: _buildKpiCard(
-                          'Present Today',
+                          PosLocalization.tr('Present Today',
+                              settings: widget.settings),
                           '$presentCount',
                           Icons.check_circle_rounded,
                           const Color(0xFF10B981),
@@ -2526,7 +2539,8 @@ class _HrmEmployeeScreenState extends State<HrmEmployeeScreen>
                     const SizedBox(width: 12),
                     Expanded(
                       child: _buildKpiCard(
-                          'Absent',
+                          PosLocalization.tr('Absent',
+                              settings: widget.settings),
                           '$absentCount',
                           Icons.cancel_rounded,
                           const Color(0xFFEF4444),
@@ -2535,7 +2549,8 @@ class _HrmEmployeeScreenState extends State<HrmEmployeeScreen>
                     const SizedBox(width: 12),
                     Expanded(
                       child: _buildKpiCard(
-                          'On Leave',
+                          PosLocalization.tr('On Leave',
+                              settings: widget.settings),
                           '$onLeaveCount',
                           Icons.beach_access_rounded,
                           const Color(0xFFF59E0B),
@@ -2544,7 +2559,8 @@ class _HrmEmployeeScreenState extends State<HrmEmployeeScreen>
                     const SizedBox(width: 12),
                     Expanded(
                       child: _buildKpiCard(
-                          'Late / Half Day',
+                          PosLocalization.tr('Late / Half Day',
+                              settings: widget.settings),
                           '$lateCount',
                           Icons.schedule_rounded,
                           const Color(0xFF8B5CF6),
@@ -2746,7 +2762,9 @@ class _HrmEmployeeScreenState extends State<HrmEmployeeScreen>
                                 ],
                               ),
                             ),
-                            DataCell(Text(s['role'] as String? ?? '',
+                            DataCell(Text(
+                                PosLocalization.tr(s['role'] as String? ?? '',
+                                    settings: widget.settings),
                                 style: TextStyle(
                                     fontSize: 12,
                                     color: isDark
@@ -2772,7 +2790,8 @@ class _HrmEmployeeScreenState extends State<HrmEmployeeScreen>
                                         ? '@${username.isNotEmpty ? username : 'active'}'
                                         : (username.isNotEmpty
                                             ? 'OFF (@$username)'
-                                            : 'No Login'),
+                                            : PosLocalization.tr('No Login',
+                                                settings: widget.settings)),
                                     style: TextStyle(
                                       fontSize: 11,
                                       fontWeight: FontWeight.w600,
@@ -2807,7 +2826,8 @@ class _HrmEmployeeScreenState extends State<HrmEmployeeScreen>
                                   borderRadius: BorderRadius.circular(6),
                                 ),
                                 child: Text(
-                                  statusStr,
+                                  PosLocalization.tr(statusStr,
+                                      settings: widget.settings),
                                   style: TextStyle(
                                       fontSize: 10,
                                       fontWeight: FontWeight.bold,
@@ -2836,8 +2856,12 @@ class _HrmEmployeeScreenState extends State<HrmEmployeeScreen>
                                       },
                                       child: Text(
                                           isPresent
-                                              ? 'Mark Absent'
-                                              : 'Mark Present',
+                                              ? PosLocalization.tr(
+                                                  'Mark Absent',
+                                                  settings: widget.settings)
+                                              : PosLocalization.tr(
+                                                  'Mark Present',
+                                                  settings: widget.settings),
                                           style: const TextStyle(fontSize: 11)),
                                     ),
                                     const SizedBox(width: 6),

@@ -12,6 +12,7 @@ class LedgerEntry {
       credit; // Cr (Money out / Payable increased / Liability credited)
   final double runningBalance; // Calculated progressive balance
   final int? parentId;
+  final String documentPath;
 
   LedgerEntry({
     required this.date,
@@ -24,6 +25,7 @@ class LedgerEntry {
     this.credit = 0.0,
     this.runningBalance = 0.0,
     this.parentId,
+    this.documentPath = '',
   });
 
   Map<String, dynamic> toMap() => {
@@ -37,6 +39,7 @@ class LedgerEntry {
         'credit': credit,
         'running_balance': runningBalance,
         if (parentId != null) 'parent_id': parentId,
+        if (documentPath.isNotEmpty) 'document_path': documentPath,
       };
 
   factory LedgerEntry.fromMap(Map<String, dynamic> map) => LedgerEntry(
@@ -50,5 +53,6 @@ class LedgerEntry {
         credit: (map['credit'] as num?)?.toDouble() ?? 0.0,
         runningBalance: (map['running_balance'] as num?)?.toDouble() ?? 0.0,
         parentId: map['parent_id'] as int?,
+        documentPath: map['document_path'] as String? ?? '',
       );
 }

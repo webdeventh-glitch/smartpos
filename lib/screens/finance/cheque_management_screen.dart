@@ -3,7 +3,9 @@ import '../../widgets/app_toast.dart';
 import '../../models/models.dart';
 import '../../services/database_service.dart';
 import '../../services/localization_service.dart';
+import '../../services/regional_data_service.dart';
 import '../../utils/currency_formatter.dart';
+import '../../widgets/cheque_attachment_picker.dart';
 
 /// Step 6.3: Cheque Management Screen (Due dates, Pending / Cleared / Bounced / Overdue workflow).
 class ChequeManagementScreen extends StatefulWidget {
@@ -59,6 +61,29 @@ class _ChequeManagementScreenState extends State<ChequeManagementScreen> {
               'Cheque ${txn.chequeNumber.isNotEmpty ? "#${txn.chequeNumber}" : txn.refNo} marked as ${newStatus.toUpperCase()}'),
           backgroundColor:
               newStatus == 'cleared' ? const Color(0xFF10B981) : Colors.orange,
+        ),
+      );
+    }
+    await _load();
+  }
+
+  Future<void> _attachPhoto(PaymentTransaction txn) async {
+    if (txn.id == null) return;
+    final picked = await NativeFileHelper.pickPaymentDocument();
+    if (picked == null || picked.trim().isEmpty) return;
+    final db = await DatabaseService.initialize();
+    await db.updateChequeDocumentPath(
+      transactionId: txn.id!,
+      documentPath: picked.trim(),
+    );
+    if (mounted) {
+      AppToast.of(context).showSnackBar(
+        SnackBar(
+          content: Text(PosLocalization.tr(
+            'Cheque attachment saved successfully.',
+            settings: widget.settings,
+          )),
+          backgroundColor: const Color(0xFF10B981),
         ),
       );
     }
@@ -320,7 +345,54 @@ class _ChequeManagementScreenState extends State<ChequeManagementScreen> {
                                         style: const TextStyle(
                                             fontWeight: FontWeight.w800,
                                             fontSize: 14)),
-                                    const SizedBox(width: 12),
+                                    const SizedBox(width: 10),
+                                    if (c.documentPath.trim().isNotEmpty)
+                                      OutlinedButton.icon(
+                                        style: OutlinedButton.styleFrom(
+                                          foregroundColor:
+                                              const Color(0xFF0038B8),
+                                          padding: const EdgeInsets.symmetric(
+                                              horizontal: 10, vertical: 8),
+                                        ),
+                                        onPressed: () =>
+                                            showChequeAttachmentPreviewDialog(
+                                          context,
+                                          documentPath: c.documentPath,
+                                          settings: widget.settings,
+                                          title: c.chequeNumber.isNotEmpty
+                                              ? PosLocalization.trParams(
+                                                  'Cheque #{number}',
+                                                  {'number': c.chequeNumber},
+                                                  settings: widget.settings,
+                                                )
+                                              : PosLocalization.tr(
+                                                  'Cheque Attachment',
+                                                  settings: widget.settings,
+                                                ),
+                                        ),
+                                        icon: const Icon(
+                                            Icons.visibility_outlined,
+                                            size: 16),
+                                        label: Text(PosLocalization.tr(
+                                          'View Cheque',
+                                          settings: widget.settings,
+                                        )),
+                                      ),
+                                    IconButton(
+                                      tooltip: PosLocalization.tr(
+                                        c.documentPath.trim().isEmpty
+                                            ? 'Attach Cheque Photo'
+                                            : 'Update Cheque Photo',
+                                        settings: widget.settings,
+                                      ),
+                                      onPressed: () => _attachPhoto(c),
+                                      icon: const Icon(
+                                        Icons.add_a_photo_outlined,
+                                        size: 18,
+                                        color: Color(0xFF64748B),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 4),
                                     if (c.chequeStatus != 'cleared')
                                       ElevatedButton(
                                         style: ElevatedButton.styleFrom(
@@ -329,8 +401,8 @@ class _ChequeManagementScreenState extends State<ChequeManagementScreen> {
                                             foregroundColor: Colors.white),
                                         onPressed: () =>
                                             _changeStatus(c, 'cleared'),
-                                        child:
-                                            Text(PosLocalization.tr('Clear')),
+                                        child: Text(PosLocalization.tr('Clear',
+                                            settings: widget.settings)),
                                       ),
                                     if (c.chequeStatus == 'pending') ...[
                                       const SizedBox(width: 6),
@@ -339,8 +411,9 @@ class _ChequeManagementScreenState extends State<ChequeManagementScreen> {
                                             foregroundColor: Colors.red),
                                         onPressed: () =>
                                             _changeStatus(c, 'bounced'),
-                                        child:
-                                            Text(PosLocalization.tr('Bounced')),
+                                        child: Text(PosLocalization.tr(
+                                            'Bounced',
+                                            settings: widget.settings)),
                                       ),
                                     ],
                                   ],

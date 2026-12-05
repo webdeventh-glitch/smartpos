@@ -503,12 +503,16 @@ class _AccountingCrmScreenState extends State<AccountingCrmScreen>
             const Icon(Icons.account_balance_rounded,
                 color: Color(0xFF4338CA), size: 22),
             const SizedBox(width: 10),
-            Text(
-              'Accounting & Double-Entry Financial Ledger',
-              style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.w800,
-                color: isDark ? Colors.white : const Color(0xFF0F172A),
+            Expanded(
+              child: Text(
+                PosLocalization.tr('Accounting & Double-Entry Financial Ledger',
+                    settings: widget.settings),
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w800,
+                  color: isDark ? Colors.white : const Color(0xFF0F172A),
+                ),
               ),
             ),
           ],
@@ -521,12 +525,14 @@ class _AccountingCrmScreenState extends State<AccountingCrmScreen>
           unselectedLabelColor:
               isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
           tabs: [
-            const Tab(
-                icon: Icon(Icons.account_tree_rounded, size: 18),
-                text: 'Live Chart of Accounts'),
-            const Tab(
-                icon: Icon(Icons.menu_book_rounded, size: 18),
-                text: 'Journal Vouchers Register'),
+            Tab(
+                icon: const Icon(Icons.account_tree_rounded, size: 18),
+                text: PosLocalization.tr('Live Chart of Accounts',
+                    settings: widget.settings)),
+            Tab(
+                icon: const Icon(Icons.menu_book_rounded, size: 18),
+                text: PosLocalization.tr('Journal Vouchers Register',
+                    settings: widget.settings)),
             Tab(
                 icon:
                     const Icon(Icons.account_balance_wallet_outlined, size: 18),
@@ -582,28 +588,32 @@ class _AccountingCrmScreenState extends State<AccountingCrmScreen>
                   child: Row(
                     children: [
                       _kpiEquationCard(
-                          'TOTAL ASSETS',
+                          PosLocalization.tr('TOTAL ASSETS',
+                              settings: widget.settings),
                           CurrencyFormatter.exact((totalAssets).toDouble(),
                               currency: currency),
                           const Color(0xFF10B981),
                           isDark),
                       const SizedBox(width: 12),
                       _kpiEquationCard(
-                          'TOTAL LIABILITIES',
+                          PosLocalization.tr('TOTAL LIABILITIES',
+                              settings: widget.settings),
                           CurrencyFormatter.exact((totalLiabilities).toDouble(),
                               currency: currency),
                           const Color(0xFFEF4444),
                           isDark),
                       const SizedBox(width: 12),
                       _kpiEquationCard(
-                          'OWNER EQUITY',
+                          PosLocalization.tr('OWNER EQUITY',
+                              settings: widget.settings),
                           CurrencyFormatter.exact((ownerEquity).toDouble(),
                               currency: currency),
                           const Color(0xFF3B82F6),
                           isDark),
                       const SizedBox(width: 12),
                       _kpiEquationCard(
-                          'NET PROFIT / LOSS',
+                          PosLocalization.tr('NET PROFIT / LOSS',
+                              settings: widget.settings),
                           CurrencyFormatter.exact((netProfit).toDouble(),
                               currency: currency),
                           netProfit >= 0 ? const Color(0xFF059669) : Colors.red,
@@ -620,15 +630,16 @@ class _AccountingCrmScreenState extends State<AccountingCrmScreen>
                               color: const Color(0xFF10B981)
                                   .withValues(alpha: 0.3)),
                         ),
-                        child: const Row(
+                        child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Icon(Icons.verified_rounded,
+                            const Icon(Icons.verified_rounded,
                                 size: 16, color: Color(0xFF10B981)),
-                            SizedBox(width: 6),
+                            const SizedBox(width: 6),
                             Text(
-                              'A = L + E Verified',
-                              style: TextStyle(
+                              PosLocalization.tr('A = L + E Verified',
+                                  settings: widget.settings),
+                              style: const TextStyle(
                                   fontSize: 11,
                                   fontWeight: FontWeight.bold,
                                   color: Color(0xFF059669)),
@@ -739,7 +750,9 @@ class _AccountingCrmScreenState extends State<AccountingCrmScreen>
                                           borderRadius:
                                               BorderRadius.circular(6),
                                         ),
-                                        child: Text(type,
+                                        child: Text(
+                                            PosLocalization.tr(type,
+                                                settings: widget.settings),
                                             style: TextStyle(
                                                 fontSize: 11,
                                                 fontWeight: FontWeight.bold,

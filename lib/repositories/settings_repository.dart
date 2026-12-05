@@ -1,6 +1,7 @@
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import '../models/models.dart';
 import '../services/database_encryption_service.dart';
+import '../services/database_schema.dart';
 import '../services/qulop_service.dart';
 import 'base_repository.dart';
 
@@ -71,11 +72,24 @@ class SettingsRepository extends BaseRepository {
     }
     final targetId = settings.id != 0 ? settings.id : current.id;
     map['id'] = targetId;
-    final count = await db.update('business_settings', map,
-        where: 'id = ?', whereArgs: [targetId]);
-    if (count == 0) {
-      await db.insert('business_settings', map,
-          conflictAlgorithm: ConflictAlgorithm.replace);
+    Future<void> writeRow() async {
+      final count = await db.update('business_settings', map,
+          where: 'id = ?', whereArgs: [targetId]);
+      if (count == 0) {
+        await db.insert('business_settings', map,
+            conflictAlgorithm: ConflictAlgorithm.replace);
+      }
+    }
+
+    try {
+      await writeRow();
+    } on DatabaseException catch (e) {
+      if (e.toString().toLowerCase().contains('no such column')) {
+        await DatabaseSchema.ensureBusinessSettingsColumns(db);
+        await writeRow();
+      } else {
+        rethrow;
+      }
     }
     await recordActivity(
       action: 'updated',

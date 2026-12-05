@@ -94,9 +94,10 @@ class _TaxRatesTabState extends State<TaxRatesTab>
       widget.onSettingsUpdated(updated);
       if (mounted) {
         AppToast.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Settings saved successfully!'),
-            backgroundColor: Color(0xFF10B981),
+          SnackBar(
+            content: Text(PosLocalization.tr('Settings saved successfully!',
+                settings: widget.settings)),
+            backgroundColor: const Color(0xFF10B981),
             behavior: SnackBarBehavior.floating,
           ),
         );
@@ -128,13 +129,14 @@ class _TaxRatesTabState extends State<TaxRatesTab>
         builder: (ctx, setDlgState) => AlertDialog(
           shape:
               RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-          title: const Row(
+          title: Row(
             children: [
-              Icon(Icons.percent, color: Color(0xFF0038B8)),
-              SizedBox(width: 8),
+              const Icon(Icons.percent, color: Color(0xFF0038B8)),
+              const SizedBox(width: 8),
               Text(
-                'Add Tax Rate',
-                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
+                PosLocalization.tr('Add Tax Rate', settings: widget.settings),
+                style:
+                    const TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
               ),
             ],
           ),
@@ -152,7 +154,8 @@ class _TaxRatesTabState extends State<TaxRatesTab>
                     }
                   },
                   decoration: InputDecoration(
-                    labelText: 'Tax Name (e.g. VAT 10%) *',
+                    labelText: PosLocalization.tr('Tax Name (e.g. VAT 10%) *',
+                        settings: widget.settings),
                     isDense: true,
                     errorText: nameError,
                   ),
@@ -169,7 +172,8 @@ class _TaxRatesTabState extends State<TaxRatesTab>
                     }
                   },
                   decoration: InputDecoration(
-                    labelText: 'Rate Percentage (%) *',
+                    labelText: PosLocalization.tr('Rate Percentage (%) *',
+                        settings: widget.settings),
                     isDense: true,
                     errorText: rateError,
                   ),
@@ -180,7 +184,8 @@ class _TaxRatesTabState extends State<TaxRatesTab>
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx),
-              child: const Text('Cancel'),
+              child:
+                  Text(PosLocalization.tr('Cancel', settings: widget.settings)),
             ),
             ElevatedButton(
               style: ElevatedButton.styleFrom(
@@ -219,7 +224,8 @@ class _TaxRatesTabState extends State<TaxRatesTab>
                   }
                 }
               },
-              child: const Text('Save Tax Rate'),
+              child: Text(PosLocalization.tr('Save Tax Rate',
+                  settings: widget.settings)),
             ),
           ],
         ),
@@ -253,7 +259,11 @@ class _TaxRatesTabState extends State<TaxRatesTab>
                 const Icon(Icons.layers_rounded, color: Color(0xFF4F46E5)),
                 const SizedBox(width: 8),
                 Text(
-                  existing == null ? 'Create Tax Group' : 'Edit Tax Group',
+                  existing == null
+                      ? PosLocalization.tr('Create Tax Group',
+                          settings: widget.settings)
+                      : PosLocalization.tr('Edit Tax Group',
+                          settings: widget.settings),
                   style: const TextStyle(
                     fontWeight: FontWeight.bold,
                     fontSize: 18,
@@ -277,7 +287,9 @@ class _TaxRatesTabState extends State<TaxRatesTab>
                         }
                       },
                       decoration: InputDecoration(
-                        labelText: 'Tax Group Name (e.g. GST + PST Compound) *',
+                        labelText: PosLocalization.tr(
+                            'Tax Group Name (e.g. GST + PST Compound) *',
+                            settings: widget.settings),
                         isDense: true,
                         errorText: nameError,
                       ),
@@ -285,35 +297,45 @@ class _TaxRatesTabState extends State<TaxRatesTab>
                     const SizedBox(height: 12),
                     SwitchListTile.adaptive(
                       contentPadding: EdgeInsets.zero,
-                      title: const Text(
-                        'Compound Calculation (Tax on Tax)',
-                        style: TextStyle(
+                      title: Text(
+                        PosLocalization.tr('Compound Calculation (Tax on Tax)',
+                            settings: widget.settings),
+                        style: const TextStyle(
                           fontSize: 13,
                           fontWeight: FontWeight.w600,
                         ),
                       ),
                       subtitle: Text(
                         isCompound
-                            ? 'Sequential: each subsequent tax applies on (base + previous tax)'
-                            : 'Additive: sub-tax percentages sum independently on base',
+                            ? PosLocalization.tr(
+                                'Sequential: each subsequent tax applies on (base + previous tax)',
+                                settings: widget.settings)
+                            : PosLocalization.tr(
+                                'Additive: sub-tax percentages sum independently on base',
+                                settings: widget.settings),
                         style: const TextStyle(fontSize: 11),
                       ),
                       value: isCompound,
                       onChanged: (v) => setDlgState(() => isCompound = v),
                     ),
                     const Divider(),
-                    const Text(
-                      'Select Component Sub-Taxes (in calculation order):',
-                      style: TextStyle(
+                    Text(
+                      PosLocalization.tr(
+                          'Select Component Sub-Taxes (in calculation order):',
+                          settings: widget.settings),
+                      style: const TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.bold,
                       ),
                     ),
                     const SizedBox(height: 6),
                     if (widget.taxRates.isEmpty)
-                      const Text(
-                        'No tax rates defined yet. Add individual tax rates first.',
-                        style: TextStyle(fontSize: 12, color: Colors.orange),
+                      Text(
+                        PosLocalization.tr(
+                            'No tax rates defined yet. Add individual tax rates first.',
+                            settings: widget.settings),
+                        style:
+                            const TextStyle(fontSize: 12, color: Colors.orange),
                       )
                     else
                       ...widget.taxRates.where((r) => r.id != null).map((r) {
@@ -363,9 +385,10 @@ class _TaxRatesTabState extends State<TaxRatesTab>
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          const Text(
-                            'Effective Combined Rate:',
-                            style: TextStyle(
+                          Text(
+                            PosLocalization.tr('Effective Combined Rate:',
+                                settings: widget.settings),
+                            style: const TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.w600,
                               color: Color(0xFF3730A3),
@@ -389,7 +412,8 @@ class _TaxRatesTabState extends State<TaxRatesTab>
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(ctx),
-                child: const Text('Cancel'),
+                child: Text(
+                    PosLocalization.tr('Cancel', settings: widget.settings)),
               ),
               ElevatedButton(
                 style: ElevatedButton.styleFrom(
@@ -436,7 +460,8 @@ class _TaxRatesTabState extends State<TaxRatesTab>
                     );
                   }
                 },
-                child: const Text('Save Group'),
+                child: Text(PosLocalization.tr('Save Group',
+                    settings: widget.settings)),
               ),
             ],
           );
@@ -480,8 +505,12 @@ class _TaxRatesTabState extends State<TaxRatesTab>
                   Expanded(
                     child: Text(
                       !taxLicensed
-                          ? 'Fiscal Tax / GST module is disabled in your active license. Tax controls are turned off across POS, Purchases, and Bills.'
-                          : 'Tax / GST is currently disabled in Business Settings. Tax controls are hidden across POS, Purchases, and Bills.',
+                          ? PosLocalization.tr(
+                              'Fiscal Tax / GST module is disabled in your active license. Tax controls are turned off across POS, Purchases, and Bills.',
+                              settings: widget.settings)
+                          : PosLocalization.tr(
+                              'Tax / GST is currently disabled in Business Settings. Tax controls are hidden across POS, Purchases, and Bills.',
+                              settings: widget.settings),
                       style: const TextStyle(
                           fontSize: 12.5, fontWeight: FontWeight.w500),
                     ),
@@ -489,13 +518,26 @@ class _TaxRatesTabState extends State<TaxRatesTab>
                   if (taxLicensed)
                     TextButton(
                       onPressed: () async {
-                        final updated =
-                            widget.settings.copyWith(enableTax: true);
-                        await DatabaseService.instance
-                            .updateBusinessSettings(updated);
-                        widget.onSettingsUpdated(updated);
+                        final messenger = AppToast.of(context);
+                        try {
+                          final updated =
+                              widget.settings.copyWith(enableTax: true);
+                          await DatabaseService.instance
+                              .updateBusinessSettings(updated);
+                          widget.onSettingsUpdated(updated);
+                        } catch (e) {
+                          if (mounted) {
+                            messenger.showSnackBar(
+                              SnackBar(
+                                content: Text('Failed to save settings: $e'),
+                                backgroundColor: Colors.red,
+                              ),
+                            );
+                          }
+                        }
                       },
-                      child: const Text('Enable Tax'),
+                      child: Text(PosLocalization.tr('Enable Tax',
+                          settings: widget.settings)),
                     ),
                 ],
               ),
@@ -507,9 +549,11 @@ class _TaxRatesTabState extends State<TaxRatesTab>
             spacing: 12,
             runSpacing: 8,
             children: [
-              const Text(
-                'Tax Rates & Tax Groups',
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+              Text(
+                PosLocalization.tr('Tax Rates & Tax Groups',
+                    settings: widget.settings),
+                style:
+                    const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
               ),
               Wrap(
                 spacing: 8,
@@ -524,7 +568,8 @@ class _TaxRatesTabState extends State<TaxRatesTab>
                       ),
                     ),
                     icon: const Icon(Icons.layers_rounded, size: 18),
-                    label: const Text('Add Tax Group (Compound)'),
+                    label: Text(PosLocalization.tr('Add Tax Group (Compound)',
+                        settings: widget.settings)),
                     onPressed: taxEnabled ? () => _showTaxGroupDialog() : null,
                   ),
                   ElevatedButton.icon(
@@ -536,7 +581,8 @@ class _TaxRatesTabState extends State<TaxRatesTab>
                       ),
                     ),
                     icon: const Icon(Icons.add, size: 18),
-                    label: const Text('Add Tax Rate'),
+                    label: Text(PosLocalization.tr('Add Tax Rate',
+                        settings: widget.settings)),
                     onPressed: taxEnabled ? _showAddTaxDialog : null,
                   ),
                 ],
@@ -578,10 +624,12 @@ class _TaxRatesTabState extends State<TaxRatesTab>
                           ),
                         ),
                         const SizedBox(width: 10),
-                        const Expanded(
+                        Expanded(
                           child: Text(
-                            'Fiscal E-Invoicing Compliance (Saudi ZATCA / Pakistan FBR)',
-                            style: TextStyle(
+                            PosLocalization.tr(
+                                'Fiscal E-Invoicing Compliance (Saudi ZATCA / Pakistan FBR)',
+                                settings: widget.settings),
+                            style: const TextStyle(
                               fontSize: 15,
                               fontWeight: FontWeight.bold,
                             ),
@@ -593,7 +641,8 @@ class _TaxRatesTabState extends State<TaxRatesTab>
                             foregroundColor: Colors.white,
                           ),
                           icon: const Icon(Icons.save_rounded, size: 16),
-                          label: const Text('Save Fiscal Settings'),
+                          label: Text(PosLocalization.tr('Save Fiscal Settings',
+                              settings: widget.settings)),
                           onPressed:
                               _isSavingFiscal ? null : _saveFiscalSettings,
                         ),
@@ -607,17 +656,23 @@ class _TaxRatesTabState extends State<TaxRatesTab>
                           child: SmartMenuDropdown<String>(
                             value: _fiscalComplianceMode,
                             items: const ['none', 'zatca', 'fbr'],
-                            decoration: const InputDecoration(
-                              labelText: 'Fiscal Compliance Mode',
-                              border: OutlineInputBorder(),
+                            decoration: InputDecoration(
+                              labelText: PosLocalization.tr(
+                                  'Fiscal Compliance Mode',
+                                  settings: widget.settings),
+                              border: const OutlineInputBorder(),
                               isDense: true,
                             ),
                             labelBuilder: (val) => switch (val) {
-                              'zatca' =>
-                                'Saudi Arabia — ZATCA Fatoorah (Phase 1 & 2 TLV)',
-                              'fbr' =>
-                                'Pakistan — FBR Digital Invoicing (USIN & QR)',
-                              _ => 'Standard POS (No Fiscal Authority QR)',
+                              'zatca' => PosLocalization.tr(
+                                  'Saudi Arabia — ZATCA Fatoorah (Phase 1 & 2 TLV)',
+                                  settings: widget.settings),
+                              'fbr' => PosLocalization.tr(
+                                  'Pakistan — FBR Digital Invoicing (USIN & QR)',
+                                  settings: widget.settings),
+                              _ => PosLocalization.tr(
+                                  'Standard POS (No Fiscal Authority QR)',
+                                  settings: widget.settings),
                             },
                             onChanged: (val) =>
                                 setState(() => _fiscalComplianceMode = val),
@@ -628,10 +683,12 @@ class _TaxRatesTabState extends State<TaxRatesTab>
                           Expanded(
                             child: TextField(
                               controller: _fbrPosIdCtrl,
-                              decoration: const InputDecoration(
-                                labelText: 'FBR Registered POS ID',
+                              decoration: InputDecoration(
+                                labelText: PosLocalization.tr(
+                                    'FBR Registered POS ID',
+                                    settings: widget.settings),
                                 hintText: 'e.g. 100001',
-                                border: OutlineInputBorder(),
+                                border: const OutlineInputBorder(),
                                 isDense: true,
                               ),
                             ),
@@ -642,10 +699,12 @@ class _TaxRatesTabState extends State<TaxRatesTab>
                           Expanded(
                             child: TextField(
                               controller: _zatcaVatCtrl,
-                              decoration: const InputDecoration(
-                                labelText: 'ZATCA VAT Reg # (15 digits)',
+                              decoration: InputDecoration(
+                                labelText: PosLocalization.tr(
+                                    'ZATCA VAT Reg # (15 digits)',
+                                    settings: widget.settings),
                                 hintText: '300000000000003',
-                                border: OutlineInputBorder(),
+                                border: const OutlineInputBorder(),
                                 isDense: true,
                               ),
                             ),
@@ -676,10 +735,12 @@ class _TaxRatesTabState extends State<TaxRatesTab>
                           ),
                         ),
                         const SizedBox(width: 10),
-                        const Expanded(
+                        Expanded(
                           child: Text(
-                            'Meta WhatsApp Cloud API (Automated Background Receipts)',
-                            style: TextStyle(
+                            PosLocalization.tr(
+                                'Meta WhatsApp Cloud API (Automated Background Receipts)',
+                                settings: widget.settings),
+                            style: const TextStyle(
                               fontSize: 14,
                               fontWeight: FontWeight.bold,
                             ),
@@ -692,7 +753,9 @@ class _TaxRatesTabState extends State<TaxRatesTab>
                               foregroundColor: Colors.white,
                             ),
                             icon: const Icon(Icons.save_rounded, size: 16),
-                            label: const Text('Save WhatsApp Settings'),
+                            label: Text(PosLocalization.tr(
+                                'Save WhatsApp Settings',
+                                settings: widget.settings)),
                             onPressed:
                                 _isSavingFiscal ? null : _saveFiscalSettings,
                           ),
@@ -704,10 +767,12 @@ class _TaxRatesTabState extends State<TaxRatesTab>
                         Expanded(
                           child: TextField(
                             controller: _waPhoneIdCtrl,
-                            decoration: const InputDecoration(
-                              labelText: 'WhatsApp Phone Number ID',
+                            decoration: InputDecoration(
+                              labelText: PosLocalization.tr(
+                                  'WhatsApp Phone Number ID',
+                                  settings: widget.settings),
                               hintText: 'e.g. 104829103859182',
-                              border: OutlineInputBorder(),
+                              border: const OutlineInputBorder(),
                               isDense: true,
                             ),
                           ),
@@ -718,10 +783,12 @@ class _TaxRatesTabState extends State<TaxRatesTab>
                           child: TextField(
                             controller: _waCloudTokenCtrl,
                             obscureText: true,
-                            decoration: const InputDecoration(
-                              labelText: 'Meta Graph Access Token (Bearer)',
+                            decoration: InputDecoration(
+                              labelText: PosLocalization.tr(
+                                  'Meta Graph Access Token (Bearer)',
+                                  settings: widget.settings),
                               hintText: 'EAAG...',
-                              border: OutlineInputBorder(),
+                              border: const OutlineInputBorder(),
                               isDense: true,
                             ),
                           ),
@@ -733,9 +800,10 @@ class _TaxRatesTabState extends State<TaxRatesTab>
                             () => _autoSendWhatsAppReceipt = v ?? false,
                           ),
                         ),
-                        const Text(
-                          'Auto-Send Receipt',
-                          style: TextStyle(fontSize: 12.5),
+                        Text(
+                          PosLocalization.tr('Auto-Send Receipt',
+                              settings: widget.settings),
+                          style: const TextStyle(fontSize: 12.5),
                         ),
                       ],
                     ),
@@ -784,7 +852,9 @@ class _TaxRatesTabState extends State<TaxRatesTab>
                                 ),
                               ),
                               subtitle: Text(
-                                'Percentage: ${tax.amount.toStringAsFixed(1)}%',
+                                PosLocalization.trParams('Percentage: {rate}%',
+                                    {'rate': tax.amount.toStringAsFixed(1)},
+                                    settings: widget.settings),
                               ),
                               trailing: IconButton(
                                 icon: const Icon(
@@ -820,10 +890,12 @@ class _TaxRatesTabState extends State<TaxRatesTab>
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          const Expanded(
+                          Expanded(
                             child: Text(
-                              'Compound & Multi-Component Tax Groups',
-                              style: TextStyle(
+                              PosLocalization.tr(
+                                  'Compound & Multi-Component Tax Groups',
+                                  settings: widget.settings),
+                              style: const TextStyle(
                                 fontSize: 15,
                                 fontWeight: FontWeight.bold,
                               ),
@@ -832,7 +904,9 @@ class _TaxRatesTabState extends State<TaxRatesTab>
                           ),
                           const SizedBox(width: 8),
                           Text(
-                            '${widget.taxGroups.length} group(s)',
+                            PosLocalization.trParams('{count} group(s)',
+                                {'count': '${widget.taxGroups.length}'},
+                                settings: widget.settings),
                             style: const TextStyle(
                               fontSize: 12,
                               color: Color(0xFF64748B),
@@ -848,9 +922,11 @@ class _TaxRatesTabState extends State<TaxRatesTab>
                             borderRadius: BorderRadius.circular(10),
                             border: Border.all(color: const Color(0xFFE2E8F0)),
                           ),
-                          child: const Text(
-                            'No Tax Groups configured. Click "Add Tax Group (Compound)" to combine rates like GST 5% + PST 3%.',
-                            style: TextStyle(
+                          child: Text(
+                            PosLocalization.tr(
+                                'No Tax Groups configured. Click "Add Tax Group (Compound)" to combine rates like GST 5% + PST 3%.',
+                                settings: widget.settings),
+                            style: const TextStyle(
                               fontSize: 12,
                               color: Color(0xFF64748B),
                             ),
@@ -911,8 +987,10 @@ class _TaxRatesTabState extends State<TaxRatesTab>
                                       ),
                                       child: Text(
                                         group.isCompound
-                                            ? 'COMPOUND'
-                                            : 'ADDITIVE',
+                                            ? PosLocalization.tr('COMPOUND',
+                                                settings: widget.settings)
+                                            : PosLocalization.tr('ADDITIVE',
+                                                settings: widget.settings),
                                         style: TextStyle(
                                           fontSize: 10,
                                           fontWeight: FontWeight.bold,
@@ -925,7 +1003,16 @@ class _TaxRatesTabState extends State<TaxRatesTab>
                                   ],
                                 ),
                                 subtitle: Text(
-                                  'Sub-taxes: ${componentsLabel.isEmpty ? "None" : componentsLabel} • Effective: ${eff.toStringAsFixed(2)}%',
+                                  PosLocalization.trParams(
+                                      'Sub-taxes: {items} • Effective: {eff}%',
+                                      {
+                                        'items': componentsLabel.isEmpty
+                                            ? PosLocalization.tr('None',
+                                                settings: widget.settings)
+                                            : componentsLabel,
+                                        'eff': eff.toStringAsFixed(2),
+                                      },
+                                      settings: widget.settings),
                                   style: const TextStyle(fontSize: 12),
                                 ),
                                 trailing: Row(

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../models/models.dart';
 import '../navigation/app_routes.dart';
 import '../services/auth_service.dart';
+import '../services/backup_update_service.dart';
 import '../services/localization_service.dart';
 import '../services/urdu_font_service.dart';
 import '../services/urdu_keyboard_service.dart';
@@ -1445,7 +1446,7 @@ class _SmartSidebarState extends State<SmartSidebar> {
                                           size: 10, color: Color(0xFF4F46E5)),
                                       SizedBox(width: 3),
                                       Text(
-                                        'v1.2',
+                                        'v${BackupUpdateService.currentAppVersion}',
                                         style: TextStyle(
                                           fontSize: 9.5,
                                           fontWeight: FontWeight.bold,

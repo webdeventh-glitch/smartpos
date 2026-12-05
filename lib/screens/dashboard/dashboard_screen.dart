@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import '../../models/models.dart';
@@ -10,7 +11,6 @@ import '../../services/urdu_font_service.dart';
 import '../../widgets/skeleton_loader.dart';
 import '../../widgets/smart_menu_dropdown.dart';
 import '../../widgets/status_pill.dart';
-import '../pos/receipt_dialog.dart';
 import '../pos/register_details_dialog.dart';
 import '../products/demand_list_editor_dialog.dart';
 import '../../utils/currency_formatter.dart';
@@ -35,9 +35,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   Map<String, dynamic> _metrics = {};
   List<Map<String, dynamic>> _salesTrend = [];
   Map<String, double> _paymentBreakdown = {};
-  List<Map<String, dynamic>> _topProducts = [];
   List<Product> _lowStock = [];
-  List<Sale> _recentSales = [];
   Map<String, dynamic> _pendingSalesOrders = {
     'count': 0,
     'totalAmount': 0.0,
@@ -54,7 +52,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
   String _dateFilter = 'This Month';
   DateTime? _customStartDate;
   DateTime? _customEndDate;
-  int _chartMode = 0; // 0 = Revenue, 1 = Orders Count
 
   ({DateTime? start, DateTime? end}) _resolveDateRange() {
     final now = DateTime.now();
@@ -122,13 +119,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         startDate: range.start,
         endDate: range.end,
       );
-      final topProducts = await db.getTopSellingProducts(
-        limit: 5,
-        startDate: range.start,
-        endDate: range.end,
-      );
       final lowStock = await db.getLowStockProducts();
-      final sales = await db.getRecentSales(limit: 6);
       final pendingSo = await db.getPendingSalesOrdersSummary(limit: 4);
       final pendingPo = await db.getPendingPurchaseOrdersSummary(limit: 4);
 
@@ -137,9 +128,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
           _metrics = metrics;
           _salesTrend = trend;
           _paymentBreakdown = paymentBreakdown;
-          _topProducts = topProducts;
           _lowStock = lowStock;
-          _recentSales = sales;
           _pendingSalesOrders = pendingSo;
           _pendingPurchaseOrders = pendingPo;
           _loading = false;
@@ -410,7 +399,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final currency = widget.settings.currencySymbol;
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     if (_loading) {
@@ -421,12 +409,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
       );
     }
 
-    final invoiceDue = (_metrics['invoiceDue'] as double?) ?? 0.0;
-    final totalSellReturn = (_metrics['totalSellReturn'] as double?) ?? 0.0;
-    final purchaseDue = (_metrics['purchaseDue'] as double?) ?? 0.0;
-    final totalPurchaseReturn =
-        (_metrics['totalPurchaseReturn'] as double?) ?? 0.0;
-    final totalExpenses = (_metrics['totalExpenses'] as double?) ?? 0.0;
+    final totalStockUnits =
+        (_metrics['totalStockUnits'] as num?)?.toDouble() ?? 0.0;
+    final outOfStockCount = (_metrics['outOfStockCount'] as int?) ?? 0;
+    final totalInvoices = (_metrics['totalInvoices'] as int?) ?? 0;
+    final totalPurchasesCount = (_metrics['totalPurchasesCount'] as int?) ?? 0;
+    final pendingChequesCount = (_metrics['pendingChequesCount'] as int?) ?? 0;
     final customerCount = (_metrics['customerCount'] as int?) ?? 0;
     final supplierCount = (_metrics['supplierCount'] as int?) ?? 0;
     final totalProducts = (_metrics['totalProducts'] as int?) ?? 0;
@@ -475,22 +463,101 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   Expanded(
                     child: Row(
                       children: [
-                        Flexible(
-                          child: Text(
-                            '${PosLocalization.tr('Welcome', settings: widget.settings)} $userName ($roleTitle)',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              fontSize: 26,
-                              fontWeight: FontWeight.w900,
-                              color: Colors.white,
-                              letterSpacing: -0.5,
-                            ),
+                        Container(
+                          width: 56,
+                          height: 56,
+                          padding: const EdgeInsets.all(6),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(12),
+                            boxShadow: const [
+                              BoxShadow(
+                                color: Color(0x1A000000),
+                                blurRadius: 6,
+                                offset: Offset(0, 2),
+                              ),
+                            ],
+                          ),
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(8),
+                            child: () {
+                              final customLogoPath =
+                                  widget.settings.logoPath.trim();
+                              if (customLogoPath.isNotEmpty &&
+                                  File(customLogoPath).existsSync()) {
+                                return Image.file(
+                                  File(customLogoPath),
+                                  fit: BoxFit.contain,
+                                  errorBuilder: (_, __, ___) => Image.asset(
+                                    'assets/images/smartpos_icon.png',
+                                    fit: BoxFit.contain,
+                                    errorBuilder: (_, __, ___) => const Icon(
+                                      Icons.storefront_rounded,
+                                      color: Color(0xFF0F56B3),
+                                      size: 30,
+                                    ),
+                                  ),
+                                );
+                              }
+                              return Image.asset(
+                                'assets/images/smartpos_icon.png',
+                                fit: BoxFit.contain,
+                                errorBuilder: (_, __, ___) => const Icon(
+                                  Icons.storefront_rounded,
+                                  color: Color(0xFF0F56B3),
+                                  size: 30,
+                                ),
+                              );
+                            }(),
                           ),
                         ),
-                        const SizedBox(width: 8),
-                        const Icon(Icons.waving_hand_rounded,
-                            color: Colors.amberAccent, size: 24),
+                        const SizedBox(width: 16),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                widget.settings.businessName.trim().isNotEmpty
+                                    ? widget.settings.businessName.trim()
+                                    : 'Smart POS System',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 28,
+                                  fontWeight: FontWeight.w900,
+                                  color: Colors.white,
+                                  letterSpacing: -0.5,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Row(
+                                children: [
+                                  Flexible(
+                                    child: Text(
+                                      widget.settings.branchName
+                                              .trim()
+                                              .isNotEmpty
+                                          ? '${widget.settings.branchName.trim()} • ${PosLocalization.tr('Welcome', settings: widget.settings)} $userName ($roleTitle)'
+                                          : '${PosLocalization.tr('Welcome', settings: widget.settings)} $userName ($roleTitle)',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w600,
+                                        color:
+                                            Colors.white.withValues(alpha: 0.9),
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 6),
+                                  const Icon(Icons.waving_hand_rounded,
+                                      color: Colors.amberAccent, size: 16),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
                       ],
                     ),
                   ),
@@ -632,11 +699,77 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   shrinkWrap: true,
                   physics: const NeverScrollableScrollPhysics(),
                   children: [
-                    // 1. Total Customers (replaces Total Sales / Net for business privacy)
+                    // 1. Total Stock Quantity (Inventory-focused, no monetary amounts)
                     _smartPosCard(
-                      icon: Icons.people_alt_outlined,
+                      icon: Icons.layers_outlined,
                       iconColor: const Color(0xFF0284C7),
                       iconBg: const Color(0xFFE0F2FE),
+                      title: PosLocalization.tr('Total Stock Quantity',
+                          settings: widget.settings),
+                      subtitle:
+                          '$totalProducts ${PosLocalization.tr('Products', settings: widget.settings)}',
+                      value: CurrencyFormatter.number(
+                        totalStockUnits,
+                        decimals:
+                            totalStockUnits == totalStockUnits.roundToDouble()
+                                ? 0
+                                : 2,
+                      ),
+                      onTap: () =>
+                          widget.onNavigateToRoute(AppRoute.productsList),
+                    ),
+
+                    // 2. Low Stock Products Count
+                    _smartPosCard(
+                      icon: Icons.warning_amber_rounded,
+                      iconColor: lowStockCount > 0
+                          ? const Color(0xFFD97706)
+                          : const Color(0xFF16A34A),
+                      iconBg: lowStockCount > 0
+                          ? const Color(0xFFFEF3C7)
+                          : const Color(0xFFDCFCE7),
+                      title: PosLocalization.tr('Low Stock Products',
+                          settings: widget.settings),
+                      subtitle: outOfStockCount > 0
+                          ? '$outOfStockCount ${PosLocalization.tr('Out of Stock', settings: widget.settings)}'
+                          : PosLocalization.tr('Click to inspect items',
+                              settings: widget.settings),
+                      value: CurrencyFormatter.count(lowStockCount),
+                      onTap: _showLowStockItemsDialog,
+                    ),
+
+                    // 3. Total Products (SKUs)
+                    _smartPosCard(
+                      icon: Icons.inventory_2_outlined,
+                      iconColor: const Color(0xFF16A34A),
+                      iconBg: const Color(0xFFDCFCE7),
+                      title: PosLocalization.tr('Total Products',
+                          settings: widget.settings),
+                      subtitle: PosLocalization.tr('Active Inventory Items',
+                          settings: widget.settings),
+                      value: CurrencyFormatter.count(totalProducts),
+                      onTap: () =>
+                          widget.onNavigateToRoute(AppRoute.productsList),
+                    ),
+
+                    // 4. Out of Stock Count
+                    _smartPosCard(
+                      icon: Icons.remove_shopping_cart_outlined,
+                      iconColor: const Color(0xFFDC2626),
+                      iconBg: const Color(0xFFFEE2E2),
+                      title: PosLocalization.tr('Out of Stock',
+                          settings: widget.settings),
+                      subtitle: PosLocalization.tr('Zero Stock Items',
+                          settings: widget.settings),
+                      value: CurrencyFormatter.count(outOfStockCount),
+                      onTap: _showLowStockItemsDialog,
+                    ),
+
+                    // 5. Total Customers & Suppliers
+                    _smartPosCard(
+                      icon: Icons.people_alt_outlined,
+                      iconColor: const Color(0xFF4F46E5),
+                      iconBg: const Color(0xFFEEF2FF),
                       title: PosLocalization.tr('Total Customers',
                           settings: widget.settings),
                       subtitle:
@@ -645,121 +778,46 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       onTap: () => widget.onNavigateToRoute(AppRoute.customers),
                     ),
 
-                    // 2. Total Products (replaces Net / Total purchase for business privacy)
+                    // 6. Completed Bills Count
                     _smartPosCard(
-                      icon: Icons.inventory_2_outlined,
-                      iconColor: const Color(0xFF16A34A),
-                      iconBg: const Color(0xFFDCFCE7),
-                      title: PosLocalization.tr('Total Products',
+                      icon: Icons.receipt_long_outlined,
+                      iconColor: const Color(0xFF0D9488),
+                      iconBg: const Color(0xFFCCFBF1),
+                      title: PosLocalization.tr('Completed Bills',
                           settings: widget.settings),
-                      subtitle: lowStockCount > 0
-                          ? '$lowStockCount ${PosLocalization.tr('Low Stock', settings: widget.settings)}'
-                          : PosLocalization.tr('Active Inventory Items',
-                              settings: widget.settings),
-                      value: CurrencyFormatter.count(totalProducts),
+                      subtitle: PosLocalization.tr('Selected Period',
+                          settings: widget.settings),
+                      value: CurrencyFormatter.count(totalInvoices),
+                      onTap: () => widget.onNavigateToRoute(AppRoute.salesList),
+                    ),
+
+                    // 7. Purchase Bills Count
+                    _smartPosCard(
+                      icon: Icons.local_shipping_outlined,
+                      iconColor: const Color(0xFF0284C7),
+                      iconBg: const Color(0xFFE0F2FE),
+                      title: PosLocalization.tr('Purchase Bills',
+                          settings: widget.settings),
+                      subtitle: PosLocalization.tr('Received & Partial',
+                          settings: widget.settings),
+                      value: CurrencyFormatter.count(totalPurchasesCount),
                       onTap: () =>
-                          widget.onNavigateToRoute(AppRoute.productsList),
+                          widget.onNavigateToRoute(AppRoute.purchasesList),
                     ),
 
-                    // 3. Invoice due
-                    _smartPosCard(
-                      icon: Icons.description_outlined,
-                      iconColor: const Color(0xFFD97706),
-                      iconBg: const Color(0xFFFEF3C7),
-                      title: PosLocalization.tr('Invoice due',
-                          settings: widget.settings),
-                      subtitle: invoiceDue.abs() >= 1000
-                          ? CurrencyFormatter.inActiveWords(invoiceDue,
-                              settings: widget.settings)
-                          : null,
-                      value: CurrencyFormatter.exact(invoiceDue,
-                          currency: '$currency '),
-                      onTap: () => widget.onNavigateToRoute(AppRoute.customers),
-                    ),
-
-                    // 4. Total Sell Return
-                    if (widget.settings
-                        .isModuleEnabled(BusinessSettings.moduleReturns))
+                    // 8. Pending Cheques Count
+                    if (widget.settings.enableChequePayment)
                       _smartPosCard(
-                        icon: Icons.swap_horiz_rounded,
-                        iconColor: const Color(0xFFDC2626),
-                        iconBg: const Color(0xFFFEE2E2),
-                        title: PosLocalization.tr('Total Sell Return',
+                        icon: Icons.account_balance_wallet_outlined,
+                        iconColor: const Color(0xFFD97706),
+                        iconBg: const Color(0xFFFEF3C7),
+                        title: PosLocalization.tr('Pending Cheques',
                             settings: widget.settings),
-                        subtitle: totalSellReturn.abs() >= 1000
-                            ? CurrencyFormatter.inActiveWords(totalSellReturn,
-                                settings: widget.settings)
-                            : null,
-                        value: CurrencyFormatter.exact(totalSellReturn,
-                            currency: '$currency '),
-                        showInfo: true,
-                        tooltip: PosLocalization.tr(
-                            'Total customer product sales returns',
+                        subtitle: PosLocalization.tr('Awaiting Bank Clearing',
                             settings: widget.settings),
+                        value: CurrencyFormatter.count(pendingChequesCount),
                         onTap: () =>
-                            widget.onNavigateToRoute(AppRoute.salesReturn),
-                      ),
-
-                    // 5. Purchase due
-                    _smartPosCard(
-                      icon: Icons.warning_amber_rounded,
-                      iconColor: const Color(0xFFD97706),
-                      iconBg: const Color(0xFFFEF3C7),
-                      title: PosLocalization.tr('Purchase due',
-                          settings: widget.settings),
-                      subtitle: purchaseDue.abs() >= 1000
-                          ? CurrencyFormatter.inActiveWords(purchaseDue,
-                              settings: widget.settings)
-                          : null,
-                      value: CurrencyFormatter.exact(purchaseDue,
-                          currency: '$currency '),
-                      onTap: () => widget.onNavigateToRoute(AppRoute.suppliers),
-                    ),
-
-                    // 7. Total Purchase Return
-                    if (widget.settings
-                        .isModuleEnabled(BusinessSettings.moduleReturns))
-                      _smartPosCard(
-                        icon: Icons.assignment_return_outlined,
-                        iconColor: const Color(0xFFDC2626),
-                        iconBg: const Color(0xFFFEE2E2),
-                        title: PosLocalization.tr('Total Purchase Return',
-                            settings: widget.settings),
-                        subtitle: totalPurchaseReturn.abs() >= 1000
-                            ? CurrencyFormatter.inActiveWords(
-                                totalPurchaseReturn,
-                                settings: widget.settings)
-                            : null,
-                        value: CurrencyFormatter.exact(totalPurchaseReturn,
-                            currency: '$currency '),
-                        showInfo: true,
-                        tooltip: PosLocalization.tr(
-                            'Total supplier purchase returns',
-                            settings: widget.settings),
-                        onTap: () =>
-                            widget.onNavigateToRoute(AppRoute.purchaseReturn),
-                      ),
-
-                    // 8. Expense
-                    if (RoutePermissions.canAccess(
-                      AuthService.currentUser,
-                      AppRoute.expenses,
-                      settings: widget.settings,
-                    ))
-                      _smartPosCard(
-                        icon: Icons.money_outlined,
-                        iconColor: const Color(0xFFDC2626),
-                        iconBg: const Color(0xFFFEE2E2),
-                        title: PosLocalization.tr('Expense',
-                            settings: widget.settings),
-                        subtitle: totalExpenses.abs() >= 1000
-                            ? CurrencyFormatter.inActiveWords(totalExpenses,
-                                settings: widget.settings)
-                            : null,
-                        value: CurrencyFormatter.exact(totalExpenses,
-                            currency: '$currency '),
-                        onTap: () =>
-                            widget.onNavigateToRoute(AppRoute.expenses),
+                            widget.onNavigateToRoute(AppRoute.chequeManagement),
                       ),
                   ],
                 );
@@ -862,7 +920,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
             // Step 6.1 & 6.2: Pending Sales & Purchase Orders Dashboard Widget
             if (widget.settings
                 .isModuleEnabled(BusinessSettings.moduleWholesaleTools)) ...[
-              _buildPendingOrdersWidget(currency),
+              _buildPendingOrdersWidget(),
               const SizedBox(height: 24),
             ],
 
@@ -871,9 +929,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
               builder: (context, constraints) {
                 final isWide = constraints.maxWidth > 950;
 
-                final trendChartWidget = _buildSalesTrendCard(currency);
-                final paymentBreakdownWidget =
-                    _buildPaymentBreakdownCard(currency);
+                final trendChartWidget = _buildSalesTrendCard();
+                final paymentBreakdownWidget = _buildPaymentBreakdownCard();
 
                 if (isWide) {
                   return Row(
@@ -891,36 +948,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     trendChartWidget,
                     const SizedBox(height: 16),
                     paymentBreakdownWidget,
-                  ],
-                );
-              },
-            ),
-            const SizedBox(height: 24),
-
-            // ================= 6. OPERATIONAL HUB: TOP SELLERS & RECENT SALES =================
-            LayoutBuilder(
-              builder: (context, constraints) {
-                final isWide = constraints.maxWidth > 950;
-
-                final topProductsWidget = _buildTopProductsCard(currency);
-                final recentSalesWidget = _buildRecentSalesCard(currency);
-
-                if (isWide) {
-                  return Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(flex: 48, child: topProductsWidget),
-                      const SizedBox(width: 16),
-                      Expanded(flex: 52, child: recentSalesWidget),
-                    ],
-                  );
-                }
-
-                return Column(
-                  children: [
-                    topProductsWidget,
-                    const SizedBox(height: 16),
-                    recentSalesWidget,
                   ],
                 );
               },
@@ -1031,35 +1058,33 @@ class _DashboardScreenState extends State<DashboardScreen> {
     );
   }
 
-  // ================= 5A. SALES TREND CARD =================
-  Widget _buildSalesTrendCard(String currency) {
-    // Generate real spots from _salesTrend
+  // ================= 5A. ORDERS ACTIVITY TREND CARD =================
+  Widget _buildSalesTrendCard() {
+    // Generate real order count spots from _salesTrend (no revenue amounts for privacy)
     final List<FlSpot> spots = [];
-    double maxY = 100.0;
+    double maxY = 5.0;
 
     for (int i = 0; i < _salesTrend.length; i++) {
-      final val = _chartMode == 0
-          ? ((_salesTrend[i]['revenue'] as double?) ?? 0.0)
-          : ((_salesTrend[i]['orderCount'] as int?) ?? 0).toDouble();
+      final val = ((_salesTrend[i]['orderCount'] as int?) ?? 0).toDouble();
       spots.add(FlSpot(i.toDouble(), val));
       if (val > maxY) maxY = val;
     }
 
     if (spots.isEmpty) {
-      spots.addAll([
-        const FlSpot(0, 100),
-        const FlSpot(1, 350),
-        const FlSpot(2, 280),
-        const FlSpot(3, 620),
-        const FlSpot(4, 490),
-        const FlSpot(5, 780),
-        const FlSpot(6, 650),
+      spots.addAll(const [
+        FlSpot(0, 0),
+        FlSpot(1, 0),
+        FlSpot(2, 0),
+        FlSpot(3, 0),
+        FlSpot(4, 0),
+        FlSpot(5, 0),
+        FlSpot(6, 0),
       ]);
-      maxY = 1000;
+      maxY = 5;
     }
 
     maxY = (maxY * 1.25).ceilToDouble();
-    if (maxY == 0) maxY = 500;
+    if (maxY < 5) maxY = 5;
 
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
@@ -1128,13 +1153,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
                           ),
                         ),
                         Text(
-                          _chartMode == 0
-                              ? PosLocalization.tr(
-                                  'Daily sales turnover (Sales & Revenue Velocity)',
-                                  settings: widget.settings)
-                              : PosLocalization.tr(
-                                  'Daily completed transactions count',
-                                  settings: widget.settings),
+                          PosLocalization.tr(
+                              'Daily completed transactions count',
+                              settings: widget.settings),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
@@ -1149,7 +1170,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 ],
               ),
 
-              // Legend + Mode toggle (Revenue vs Orders)
+              // Legend + Orders indicator (amounts hidden for privacy)
               Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -1175,7 +1196,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                         ),
                         const SizedBox(width: 6),
                         Text(
-                          '${widget.settings.businessName} (BL0001)',
+                          widget.settings.businessName,
                           style: TextStyle(
                             fontSize: 11,
                             fontWeight: FontWeight.w700,
@@ -1189,27 +1210,23 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   ),
                   const SizedBox(width: 10),
                   Container(
-                    padding: const EdgeInsets.all(3),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                     decoration: BoxDecoration(
                       color: isDark
-                          ? const Color(0xFF0F172A)
-                          : const Color(0xFFF1F5F9),
+                          ? const Color(0xFF312E81)
+                          : const Color(0xFFEEF2FF),
                       borderRadius: BorderRadius.circular(8),
                     ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        _toggleBtn(
-                            PosLocalization.tr('Revenue',
-                                settings: widget.settings),
-                            0,
-                            isDark),
-                        _toggleBtn(
-                            PosLocalization.tr('Orders',
-                                settings: widget.settings),
-                            1,
-                            isDark),
-                      ],
+                    child: Text(
+                      PosLocalization.tr('Orders', settings: widget.settings),
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w800,
+                        color: isDark
+                            ? const Color(0xFFA5B4FC)
+                            : const Color(0xFF4F46E5),
+                      ),
                     ),
                   ),
                 ],
@@ -1269,20 +1286,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   leftTitles: AxisTitles(
                     sideTitles: SideTitles(
                       showTitles: true,
-                      reservedSize: 48,
+                      reservedSize: 40,
                       getTitlesWidget: (val, meta) {
-                        if (val == meta.max || val == meta.min) {
+                        if (val == meta.max ||
+                            val == meta.min ||
+                            (val - val.roundToDouble()).abs() > 0.01) {
                           return const Text('');
-                        }
-                        if (val >= 1000) {
-                          final kVal = (val / 1000).toStringAsFixed(0);
-                          return Text(
-                            '${kVal}k',
-                            style: const TextStyle(
-                                fontSize: 10,
-                                color: Color(0xFF94A3B8),
-                                fontWeight: FontWeight.w600),
-                          );
                         }
                         return Text(
                           val.toInt().toString(),
@@ -1339,38 +1348,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
     );
   }
 
-  Widget _toggleBtn(String label, int mode, bool isDark) {
-    final active = _chartMode == mode;
-    return InkWell(
-      onTap: () => setState(() => _chartMode = mode),
-      borderRadius: BorderRadius.circular(6),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-        decoration: BoxDecoration(
-          color: active
-              ? (isDark ? const Color(0xFF312E81) : Colors.white)
-              : Colors.transparent,
-          borderRadius: BorderRadius.circular(6),
-          boxShadow: active
-              ? const [BoxShadow(color: Color(0x0A000000), blurRadius: 4)]
-              : null,
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            fontSize: 11,
-            fontWeight: active ? FontWeight.w800 : FontWeight.w600,
-            color: active
-                ? (isDark ? const Color(0xFFA5B4FC) : const Color(0xFF4F46E5))
-                : (isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B)),
-          ),
-        ),
-      ),
-    );
-  }
-
   // ================= 5B. PAYMENT CHANNELS BREAKDOWN =================
-  Widget _buildPaymentBreakdownCard(String currency) {
+  Widget _buildPaymentBreakdownCard() {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     double totalAll = 0.0;
     _paymentBreakdown.forEach((k, v) => totalAll += v);
@@ -1496,16 +1475,20 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   children: [
                     Text(
                       totalAll > 0
-                          ? '$currency ${CurrencyFormatter.count((totalAll).round())}'
+                          ? '${_paymentBreakdown.length}'
                           : PosLocalization.tr('No Sales',
                               settings: widget.settings),
                       style: TextStyle(
-                        fontSize: 13,
+                        fontSize: 14,
                         fontWeight: FontWeight.w900,
                         color: isDark ? Colors.white : const Color(0xFF0F172A),
                       ),
                     ),
-                    Text(PosLocalization.tr('Total', settings: widget.settings),
+                    Text(
+                        PosLocalization.tr(
+                          totalAll > 0 ? 'Methods' : 'Total',
+                          settings: widget.settings,
+                        ),
                         style: const TextStyle(
                             fontSize: 10, color: Color(0xFF94A3B8))),
                   ],
@@ -1546,15 +1529,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       ),
                       Text(
                         '${percent.toStringAsFixed(1)}%',
-                        style: const TextStyle(
-                            fontSize: 11,
-                            color: Color(0xFF94A3B8),
-                            fontWeight: FontWeight.w600),
-                      ),
-                      const SizedBox(width: 10),
-                      Text(
-                        CurrencyFormatter.exact((e.value).toDouble(),
-                            currency: currency),
                         style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w700,
@@ -1584,414 +1558,152 @@ class _DashboardScreenState extends State<DashboardScreen> {
     );
   }
 
-  // ================= 6A. TOP PRODUCTS LEADERBOARD =================
-  Widget _buildTopProductsCard(String currency) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    return Container(
-      padding: const EdgeInsets.all(22),
-      decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF1E293B) : Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-            color: isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0)),
-        boxShadow: [
-          BoxShadow(
-            color: isDark
-                ? Colors.black.withValues(alpha: 0.2)
-                : const Color(0x06000000),
-            blurRadius: 10,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Expanded(
-                child: Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(9),
-                      decoration: BoxDecoration(
-                        color: isDark
-                            ? const Color(0xFF78350F).withValues(alpha: 0.4)
-                            : const Color(0xFFFFFBEB),
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: const Icon(Icons.leaderboard_rounded,
-                          color: Color(0xFFF59E0B), size: 20),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Top Selling Products',
-                            style: TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w900,
-                              color: isDark
-                                  ? Colors.white
-                                  : const Color(0xFF0F172A),
-                            ),
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          const Text(
-                            'Ranked by transaction volume',
-                            style: TextStyle(
-                                fontSize: 11, color: Color(0xFF94A3B8)),
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              TextButton(
-                onPressed: () =>
-                    widget.onNavigateToRoute(AppRoute.productsList),
-                child: Text('View Catalog',
-                    style: TextStyle(
-                        color: isDark
-                            ? const Color(0xFFA5B4FC)
-                            : const Color(0xFF4F46E5),
-                        fontWeight: FontWeight.bold,
-                        fontSize: 12)),
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          if (_topProducts.isEmpty)
-            const Padding(
-              padding: EdgeInsets.all(32),
-              child: Center(
-                child: Text('No product sales recorded yet.',
-                    style: TextStyle(color: Color(0xFF94A3B8), fontSize: 12)),
-              ),
-            )
-          else
-            ListView.separated(
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              itemCount: _topProducts.length,
-              separatorBuilder: (_, __) => Divider(
-                  height: 1,
-                  color: isDark
-                      ? const Color(0xFF334155)
-                      : const Color(0xFFF1F5F9)),
-              itemBuilder: (context, idx) {
-                final p = _topProducts[idx];
-                final name = p['name'] ?? 'Product';
-                final qty = (p['qty'] as double?) ?? 0.0;
-                final rev = (p['revenue'] as double?) ?? 0.0;
-
-                final medals = ['', '', ''];
-                final rankStr = idx < 3 ? medals[idx] : '#${idx + 1}';
-
-                return Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 10),
-                  child: Row(
-                    children: [
-                      SizedBox(
-                        width: 28,
-                        child: Text(
-                          rankStr,
-                          style: TextStyle(
-                            fontSize: idx < 3 ? 16 : 12,
-                            fontWeight: FontWeight.w800,
-                            color: isDark
-                                ? const Color(0xFF94A3B8)
-                                : const Color(0xFF64748B),
-                          ),
-                          textAlign: TextAlign.center,
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              name,
-                              style: TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w700,
-                                color: isDark
-                                    ? Colors.white
-                                    : const Color(0xFF1E293B),
-                              ),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              '${qty.toInt()} units sold',
-                              style: TextStyle(
-                                  fontSize: 11,
-                                  color: isDark
-                                      ? const Color(0xFF94A3B8)
-                                      : const Color(0xFF64748B),
-                                  fontWeight: FontWeight.w500),
-                            ),
-                          ],
-                        ),
-                      ),
-                      Text(
-                        CurrencyFormatter.compact(rev, currency: '$currency '),
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w900,
-                          color:
-                              isDark ? Colors.white : const Color(0xFF0F172A),
-                        ),
-                      ),
-                    ],
-                  ),
-                );
-              },
-            ),
-        ],
-      ),
-    );
-  }
-
-  // ================= 6B. RECENT SALES TRANSACTIONS =================
-  Widget _buildRecentSalesCard(String currency) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    return Container(
-      padding: const EdgeInsets.all(22),
-      decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF1E293B) : Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-            color: isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0)),
-        boxShadow: [
-          BoxShadow(
-            color: isDark
-                ? Colors.black.withValues(alpha: 0.2)
-                : const Color(0x06000000),
-            blurRadius: 10,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Expanded(
-                child: Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(9),
-                      decoration: BoxDecoration(
-                        color: isDark
-                            ? const Color(0xFF312E81)
-                            : const Color(0xFFEEF2FF),
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Icon(Icons.receipt_long_rounded,
-                          color: isDark
-                              ? const Color(0xFFA5B4FC)
-                              : const Color(0xFF4F46E5),
-                          size: 20),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Recent Transactions',
-                            style: TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w900,
-                              color: isDark
-                                  ? Colors.white
-                                  : const Color(0xFF0F172A),
-                            ),
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          const Text(
-                            'Live POS sales stream',
-                            style: TextStyle(
-                                fontSize: 11, color: Color(0xFF94A3B8)),
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              TextButton(
-                onPressed: () => widget.onNavigateToRoute(AppRoute.salesList),
-                child: Text('View All Orders',
-                    style: TextStyle(
-                        color: isDark
-                            ? const Color(0xFFA5B4FC)
-                            : const Color(0xFF4F46E5),
-                        fontWeight: FontWeight.bold,
-                        fontSize: 12)),
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          if (_recentSales.isEmpty)
-            const Padding(
-              padding: EdgeInsets.all(32),
-              child: Center(
-                child: Text('No recent sales found.',
-                    style: TextStyle(color: Color(0xFF94A3B8), fontSize: 12)),
-              ),
-            )
-          else
-            ListView.separated(
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              itemCount: _recentSales.length,
-              separatorBuilder: (_, __) => Divider(
-                  height: 1,
-                  color: isDark
-                      ? const Color(0xFF334155)
-                      : const Color(0xFFF1F5F9)),
-              itemBuilder: (context, index) {
-                final s = _recentSales[index];
-                return Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 9),
-                  child: Row(
-                    children: [
-                      CircleAvatar(
-                        radius: 16,
-                        backgroundColor: isDark
-                            ? const Color(0xFF312E81)
-                            : const Color(0xFFEEF2FF),
-                        child: Text(
-                          s.customerName.isNotEmpty
-                              ? s.customerName[0].toUpperCase()
-                              : 'C',
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.bold,
-                            color: isDark
-                                ? const Color(0xFFA5B4FC)
-                                : const Color(0xFF4F46E5),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                Text(
-                                  s.invoiceNo,
-                                  style: TextStyle(
-                                    fontWeight: FontWeight.w800,
-                                    fontSize: 13,
-                                    color: isDark
-                                        ? Colors.white
-                                        : const Color(0xFF0F172A),
-                                  ),
-                                ),
-                                const SizedBox(width: 6),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                      horizontal: 6, vertical: 1),
-                                  decoration: BoxDecoration(
-                                    color: isDark
-                                        ? const Color(0xFF0F172A)
-                                        : const Color(0xFFF1F5F9),
-                                    borderRadius: BorderRadius.circular(4),
-                                    border: Border.all(
-                                        color: isDark
-                                            ? const Color(0xFF334155)
-                                            : Colors.transparent),
-                                  ),
-                                  child: Text(
-                                    s.paymentMethod.toUpperCase(),
-                                    style: TextStyle(
-                                      fontSize: 9,
-                                      fontWeight: FontWeight.bold,
-                                      color: isDark
-                                          ? const Color(0xFF94A3B8)
-                                          : const Color(0xFF64748B),
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              '${s.customerName} • ${s.createdAt}',
-                              style: TextStyle(
-                                  fontSize: 11,
-                                  color: isDark
-                                      ? const Color(0xFF94A3B8)
-                                      : const Color(0xFF64748B)),
-                            ),
-                          ],
-                        ),
-                      ),
-                      StatusPill(status: s.paymentStatus),
-                      const SizedBox(width: 14),
-                      Text(
-                        CurrencyFormatter.compact(s.totalAmount,
-                            currency: '$currency '),
-                        style: TextStyle(
-                          fontWeight: FontWeight.w900,
-                          fontSize: 13,
-                          color:
-                              isDark ? Colors.white : const Color(0xFF0F172A),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      IconButton(
-                        icon: Icon(Icons.print_outlined,
-                            size: 18,
-                            color: isDark
-                                ? const Color(0xFFA5B4FC)
-                                : const Color(0xFF4F46E5)),
-                        tooltip: PosLocalization.tr('Print Thermal Receipt',
-                            settings: widget.settings),
-                        onPressed: () async {
-                          final db = await DatabaseService.initialize();
-                          final items = await db.getSaleItems(s.id!);
-                          final fullSale =
-                              Sale.fromMap(s.toMap(), items: items);
-                          if (context.mounted) {
-                            showDialog(
-                              context: context,
-                              builder: (_) => ReceiptDialog(
-                                sale: fullSale,
-                                settings: widget.settings,
-                                tenderedAmount: fullSale.paidAmount,
-                                changeReturn: 0.0,
-                              ),
-                            );
-                          }
-                        },
-                      ),
-                    ],
-                  ),
-                );
-              },
-            ),
-        ],
-      ),
-    );
-  }
-
   // ================= 7. CRITICAL STOCK ALERTS =================
+  void _showLowStockItemsDialog() {
+    showDialog(
+      context: context,
+      builder: (_) => _LowStockItemsDialog(
+        settings: widget.settings,
+        products: _lowStock,
+        onRestock: () => widget.onNavigateToRoute(AppRoute.purchasesList),
+        onOpenDemandSheet: () {
+          showDialog(
+            context: context,
+            builder: (_) => DemandListEditorDialog(
+              settings: widget.settings,
+              initialProducts: _lowStock,
+            ),
+          );
+        },
+      ),
+    );
+  }
+
   Widget _buildStockAlertsCard() {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final headerInfo = Row(
+      children: [
+        Container(
+          padding: const EdgeInsets.all(9),
+          decoration: BoxDecoration(
+            color: _lowStock.isEmpty
+                ? (isDark
+                    ? const Color(0xFF064E3B).withValues(alpha: 0.4)
+                    : const Color(0xFFECFDF5))
+                : (isDark
+                    ? const Color(0xFF450A0A).withValues(alpha: 0.4)
+                    : const Color(0xFFFEF2F2)),
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: Icon(
+            _lowStock.isEmpty
+                ? Icons.check_circle_outline_rounded
+                : Icons.warning_amber_rounded,
+            color: _lowStock.isEmpty
+                ? const Color(0xFF10B981)
+                : const Color(0xFFDC2626),
+            size: 20,
+          ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                '${PosLocalization.tr('Inventory Reorder & Low Stock Alerts', settings: widget.settings)} (${_lowStock.length})',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontWeight: FontWeight.w900,
+                  fontSize: 15,
+                  color: isDark ? Colors.white : const Color(0xFF0F172A),
+                ),
+              ),
+              Text(
+                _lowStock.isEmpty
+                    ? PosLocalization.tr(
+                        'All inventory items are currently at healthy stock levels.',
+                        settings: widget.settings)
+                    : PosLocalization.tr(
+                        'Items at or below minimum threshold requiring immediate restock.',
+                        settings: widget.settings),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 11, color: Color(0xFF94A3B8)),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+
+    final actionButtons = <Widget>[
+      if (_lowStock.isNotEmpty)
+        ElevatedButton.icon(
+          onPressed: _showLowStockItemsDialog,
+          style: ElevatedButton.styleFrom(
+            backgroundColor: const Color(0xFFDC2626),
+            foregroundColor: Colors.white,
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+          ),
+          icon: const Icon(Icons.list_alt_rounded, size: 15),
+          label: Text(
+            PosLocalization.trParams(
+              'View {count} Low Stock Alert Items',
+              {'count': '${_lowStock.length}'},
+              settings: widget.settings,
+            ),
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+          ),
+        ),
+      if (_lowStock.isNotEmpty)
+        OutlinedButton.icon(
+          onPressed: () {
+            showDialog(
+              context: context,
+              builder: (_) => DemandListEditorDialog(
+                settings: widget.settings,
+                initialProducts: _lowStock,
+              ),
+            );
+          },
+          style: OutlinedButton.styleFrom(
+            foregroundColor: const Color(0xFFEA580C),
+            side: const BorderSide(color: Color(0xFFEA580C)),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+          ),
+          icon: const Icon(Icons.print_outlined, size: 14),
+          label: Text(
+            PosLocalization.tr('Print Demand Sheet', settings: widget.settings),
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+          ),
+        ),
+      ElevatedButton.icon(
+        onPressed: () => widget.onNavigateToRoute(AppRoute.purchasesList),
+        style: ElevatedButton.styleFrom(
+          backgroundColor:
+              isDark ? const Color(0xFF4F46E5) : const Color(0xFF0F172A),
+          foregroundColor: Colors.white,
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+        ),
+        icon: const Icon(Icons.add_shopping_cart, size: 14),
+        label: Text(
+          PosLocalization.tr('Create Purchase Order',
+              settings: widget.settings),
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+        ),
+      ),
+    ];
+
     return Container(
       padding: const EdgeInsets.all(22),
       decoration: BoxDecoration(
@@ -2009,238 +1721,53 @@ class _DashboardScreenState extends State<DashboardScreen> {
           ),
         ],
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Expanded(
-                child: Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(9),
-                      decoration: BoxDecoration(
-                        color: _lowStock.isEmpty
-                            ? (isDark
-                                ? const Color(0xFF064E3B).withValues(alpha: 0.4)
-                                : const Color(0xFFECFDF5))
-                            : (isDark
-                                ? const Color(0xFF450A0A).withValues(alpha: 0.4)
-                                : const Color(0xFFFEF2F2)),
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Icon(
-                        _lowStock.isEmpty
-                            ? Icons.check_circle_outline_rounded
-                            : Icons.warning_amber_rounded,
-                        color: _lowStock.isEmpty
-                            ? const Color(0xFF10B981)
-                            : const Color(0xFFDC2626),
-                        size: 20,
-                      ),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final isWide = constraints.maxWidth >= 820;
+          if (isWide) {
+            return Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Expanded(flex: 5, child: headerInfo),
+                const SizedBox(width: 12),
+                Expanded(
+                  flex: 7,
+                  child: Align(
+                    alignment: AlignmentDirectional.centerEnd,
+                    child: Wrap(
+                      alignment: WrapAlignment.end,
+                      spacing: 8,
+                      runSpacing: 6,
+                      children: actionButtons,
                     ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            '${PosLocalization.tr('Inventory Reorder & Low Stock Alerts', settings: widget.settings)} (${_lowStock.length})',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontWeight: FontWeight.w900,
-                              fontSize: 15,
-                              color: isDark
-                                  ? Colors.white
-                                  : const Color(0xFF0F172A),
-                            ),
-                          ),
-                          Text(
-                            _lowStock.isEmpty
-                                ? PosLocalization.tr(
-                                    'All inventory items are currently at healthy stock levels.',
-                                    settings: widget.settings)
-                                : PosLocalization.tr(
-                                    'Items at or below minimum threshold requiring immediate restock.',
-                                    settings: widget.settings),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                                fontSize: 11, color: Color(0xFF94A3B8)),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
+                  ),
                 ),
-              ),
-              const SizedBox(width: 12),
+              ],
+            );
+          }
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              headerInfo,
+              const SizedBox(height: 14),
               Wrap(
                 spacing: 8,
-                runSpacing: 6,
-                children: [
-                  if (_lowStock.isNotEmpty)
-                    OutlinedButton.icon(
-                      onPressed: () {
-                        showDialog(
-                          context: context,
-                          builder: (_) => DemandListEditorDialog(
-                            settings: widget.settings,
-                            initialProducts: _lowStock,
-                          ),
-                        );
-                      },
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: const Color(0xFFEA580C),
-                        side: const BorderSide(color: Color(0xFFEA580C)),
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 12, vertical: 8),
-                        shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(8)),
-                      ),
-                      icon: const Icon(Icons.print_outlined, size: 14),
-                      label: Text(
-                        PosLocalization.tr('Print Demand Sheet',
-                            settings: widget.settings),
-                        style: const TextStyle(
-                            fontSize: 12, fontWeight: FontWeight.bold),
-                      ),
-                    ),
-                  ElevatedButton.icon(
-                    onPressed: () =>
-                        widget.onNavigateToRoute(AppRoute.purchasesList),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: isDark
-                          ? const Color(0xFF4F46E5)
-                          : const Color(0xFF0F172A),
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 14, vertical: 8),
-                      shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(8)),
-                    ),
-                    icon: const Icon(Icons.add_shopping_cart, size: 14),
-                    label: Text(
-                        PosLocalization.tr('Create Purchase Order',
-                            settings: widget.settings),
-                        style: const TextStyle(
-                            fontSize: 12, fontWeight: FontWeight.bold)),
-                  ),
-                ],
+                runSpacing: 8,
+                children: actionButtons,
               ),
             ],
-          ),
-          if (_lowStock.isNotEmpty) ...[
-            const SizedBox(height: 16),
-            ListView.separated(
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              itemCount: _lowStock.length,
-              separatorBuilder: (_, __) => Divider(
-                  height: 1,
-                  color: isDark
-                      ? const Color(0xFF334155)
-                      : const Color(0xFFF1F5F9)),
-              itemBuilder: (context, index) {
-                final p = _lowStock[index];
-                return Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 9),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        flex: 5,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              p.name,
-                              style: TextStyle(
-                                fontWeight: FontWeight.w700,
-                                fontSize: 13,
-                                color: isDark
-                                    ? Colors.white
-                                    : const Color(0xFF1E293B),
-                              ),
-                            ),
-                            Text(
-                              '${p.sku} • ${p.categoryName}',
-                              style: TextStyle(
-                                  fontSize: 11,
-                                  color: isDark
-                                      ? const Color(0xFF94A3B8)
-                                      : const Color(0xFF64748B)),
-                            ),
-                          ],
-                        ),
-                      ),
-                      Expanded(
-                        flex: 3,
-                        child: StatusPill(
-                            status:
-                                p.isOutOfStock ? 'out_of_stock' : 'low_stock'),
-                      ),
-                      Expanded(
-                        flex: 2,
-                        child: Text(
-                          PosLocalization.trParams(
-                            '{qty} left',
-                            {'qty': '${p.stockQuantity.toInt()}'},
-                            settings: widget.settings,
-                          ),
-                          style: const TextStyle(
-                              fontWeight: FontWeight.w900,
-                              color: Color(0xFFDC2626),
-                              fontSize: 13),
-                          textAlign: TextAlign.right,
-                        ),
-                      ),
-                      const SizedBox(width: 14),
-                      OutlinedButton(
-                        style: OutlinedButton.styleFrom(
-                          side: BorderSide(
-                              color: isDark
-                                  ? const Color(0xFF334155)
-                                  : const Color(0xFFCBD5E1)),
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 10, vertical: 6),
-                          shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(6)),
-                        ),
-                        onPressed: () =>
-                            widget.onNavigateToRoute(AppRoute.purchasesList),
-                        child: Text(
-                          PosLocalization.tr('Restock',
-                              settings: widget.settings),
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.bold,
-                            color: isDark
-                                ? const Color(0xFFA5B4FC)
-                                : const Color(0xFF4F46E5),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                );
-              },
-            ),
-          ],
-        ],
+          );
+        },
       ),
     );
   }
 
-  Widget _buildPendingOrdersWidget(String currency) {
+  Widget _buildPendingOrdersWidget() {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final soCount = (_pendingSalesOrders['count'] as int?) ?? 0;
-    final soTotal = (_pendingSalesOrders['totalAmount'] as double?) ?? 0.0;
     final soList = (_pendingSalesOrders['orders'] as List<dynamic>? ?? const [])
         .cast<Sale>();
     final poCount = (_pendingPurchaseOrders['count'] as int?) ?? 0;
-    final poTotal = (_pendingPurchaseOrders['totalAmount'] as double?) ?? 0.0;
     final poList =
         (_pendingPurchaseOrders['orders'] as List<dynamic>? ?? const [])
             .cast<Purchase>();
@@ -2274,15 +1801,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
                             fontSize: 14, fontWeight: FontWeight.w800),
                       ),
                     ),
-                    Text(
-                      CurrencyFormatter.compact(soTotal,
-                          currency: '$currency '),
-                      style: const TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.bold,
-                          color: Color(0xFF4F46E5)),
-                    ),
-                    const SizedBox(width: 8),
                     TextButton(
                       onPressed: () =>
                           widget.onNavigateToRoute(AppRoute.salesOrders),
@@ -2309,17 +1827,20 @@ class _DashboardScreenState extends State<DashboardScreen> {
                           children: [
                             Expanded(
                               child: Text(
-                                '${o.invoiceNo} • ${o.customerName} (${(o.orderStatus.isEmpty ? "ordered" : o.orderStatus).toUpperCase()})',
+                                '${o.invoiceNo} • ${o.customerName}',
                                 overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(fontSize: 12),
                               ),
                             ),
                             Text(
-                                CurrencyFormatter.exact(
-                                    (o.totalAmount).toDouble(),
-                                    currency: currency),
+                                (o.orderStatus.isEmpty
+                                        ? 'ordered'
+                                        : o.orderStatus)
+                                    .toUpperCase(),
                                 style: const TextStyle(
-                                    fontSize: 12, fontWeight: FontWeight.w700)),
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w700,
+                                    color: Color(0xFF4F46E5))),
                           ],
                         ),
                       )),
@@ -2351,15 +1872,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
                             fontSize: 14, fontWeight: FontWeight.w800),
                       ),
                     ),
-                    Text(
-                      CurrencyFormatter.compact(poTotal,
-                          currency: '$currency '),
-                      style: const TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.bold,
-                          color: Color(0xFF0038B8)),
-                    ),
-                    const SizedBox(width: 8),
                     TextButton(
                       onPressed: () =>
                           widget.onNavigateToRoute(AppRoute.purchaseOrders),
@@ -2386,17 +1898,16 @@ class _DashboardScreenState extends State<DashboardScreen> {
                           children: [
                             Expanded(
                               child: Text(
-                                '${p.refNo} • ${p.supplierName} (${p.status.toUpperCase()})',
+                                '${p.refNo} • ${p.supplierName}',
                                 overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(fontSize: 12),
                               ),
                             ),
-                            Text(
-                                CurrencyFormatter.exact(
-                                    (p.totalAmount).toDouble(),
-                                    currency: currency),
+                            Text(p.status.toUpperCase(),
                                 style: const TextStyle(
-                                    fontSize: 12, fontWeight: FontWeight.w700)),
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w700,
+                                    color: Color(0xFF0038B8))),
                           ],
                         ),
                       )),
@@ -2405,6 +1916,341 @@ class _DashboardScreenState extends State<DashboardScreen> {
           ),
         ),
       ],
+    );
+  }
+}
+
+class _LowStockItemsDialog extends StatefulWidget {
+  final BusinessSettings settings;
+  final List<Product> products;
+  final VoidCallback onRestock;
+  final VoidCallback onOpenDemandSheet;
+
+  const _LowStockItemsDialog({
+    required this.settings,
+    required this.products,
+    required this.onRestock,
+    required this.onOpenDemandSheet,
+  });
+
+  @override
+  State<_LowStockItemsDialog> createState() => _LowStockItemsDialogState();
+}
+
+class _LowStockItemsDialogState extends State<_LowStockItemsDialog> {
+  final TextEditingController _searchController = TextEditingController();
+  String _query = '';
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  List<Product> get _filteredProducts {
+    final q = _query.trim().toLowerCase();
+    if (q.isEmpty) return widget.products;
+    return widget.products.where((p) {
+      return p.name.toLowerCase().contains(q) ||
+          p.sku.toLowerCase().contains(q) ||
+          p.barcode.toLowerCase().contains(q) ||
+          p.categoryName.toLowerCase().contains(q);
+    }).toList();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final filtered = _filteredProducts;
+    final size = MediaQuery.sizeOf(context);
+    final dialogWidth = (size.width * 0.85).clamp(320.0, 820.0);
+    final dialogHeight = (size.height * 0.72).clamp(280.0, 560.0);
+
+    return Dialog(
+      backgroundColor: isDark ? const Color(0xFF1E293B) : Colors.white,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      child: SizedBox(
+        width: dialogWidth,
+        height: dialogHeight,
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: isDark
+                          ? const Color(0xFF450A0A).withValues(alpha: 0.4)
+                          : const Color(0xFFFEF2F2),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: const Icon(
+                      Icons.warning_amber_rounded,
+                      color: Color(0xFFDC2626),
+                      size: 20,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      PosLocalization.trParams(
+                        'Low Stock Inventory ({count} Items)',
+                        {'count': '${widget.products.length}'},
+                        settings: widget.settings,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w900,
+                        color: isDark ? Colors.white : const Color(0xFF0F172A),
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip:
+                        PosLocalization.tr('Close', settings: widget.settings),
+                    onPressed: () => Navigator.of(context).pop(),
+                    icon: const Icon(Icons.close_rounded),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _searchController,
+                onChanged: (v) => setState(() => _query = v),
+                decoration: InputDecoration(
+                  prefixIcon: const Icon(Icons.search_rounded, size: 18),
+                  suffixIcon: _query.isNotEmpty
+                      ? IconButton(
+                          icon: const Icon(Icons.clear_rounded, size: 18),
+                          onPressed: () {
+                            _searchController.clear();
+                            setState(() => _query = '');
+                          },
+                        )
+                      : null,
+                  hintText: PosLocalization.tr(
+                    'Search product name, SKU, or barcode...',
+                    settings: widget.settings,
+                  ),
+                  isDense: true,
+                  contentPadding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(10),
+                    borderSide: BorderSide(
+                      color: isDark
+                          ? const Color(0xFF334155)
+                          : const Color(0xFFCBD5E1),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              Expanded(
+                child: filtered.isEmpty
+                    ? Center(
+                        child: Text(
+                          PosLocalization.tr(
+                            'No matching products found',
+                            settings: widget.settings,
+                          ),
+                          style: const TextStyle(
+                            color: Color(0xFF94A3B8),
+                            fontSize: 13,
+                          ),
+                        ),
+                      )
+                    : ListView.separated(
+                        itemCount: filtered.length,
+                        separatorBuilder: (_, __) => Divider(
+                          height: 1,
+                          color: isDark
+                              ? const Color(0xFF334155)
+                              : const Color(0xFFF1F5F9),
+                        ),
+                        itemBuilder: (context, index) {
+                          final p = filtered[index];
+                          final qtyText =
+                              p.stockQuantity == p.stockQuantity.roundToDouble()
+                                  ? '${p.stockQuantity.toInt()}'
+                                  : p.stockQuantity.toStringAsFixed(2);
+                          return Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 9),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  flex: 5,
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        p.name,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontWeight: FontWeight.w700,
+                                          fontSize: 13,
+                                          color: isDark
+                                              ? Colors.white
+                                              : const Color(0xFF1E293B),
+                                        ),
+                                      ),
+                                      Text(
+                                        '${p.sku} • ${p.categoryName}',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontSize: 11,
+                                          color: isDark
+                                              ? const Color(0xFF94A3B8)
+                                              : const Color(0xFF64748B),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  flex: 3,
+                                  child: StatusPill(
+                                    status: p.isOutOfStock
+                                        ? 'out_of_stock'
+                                        : 'low_stock',
+                                  ),
+                                ),
+                                Expanded(
+                                  flex: 2,
+                                  child: Text(
+                                    PosLocalization.trParams(
+                                      '{qty} left',
+                                      {'qty': qtyText},
+                                      settings: widget.settings,
+                                    ),
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w900,
+                                      color: Color(0xFFDC2626),
+                                      fontSize: 13,
+                                    ),
+                                    textAlign: TextAlign.right,
+                                  ),
+                                ),
+                                const SizedBox(width: 12),
+                                OutlinedButton(
+                                  style: OutlinedButton.styleFrom(
+                                    side: BorderSide(
+                                      color: isDark
+                                          ? const Color(0xFF334155)
+                                          : const Color(0xFFCBD5E1),
+                                    ),
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 10, vertical: 6),
+                                    shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(6)),
+                                  ),
+                                  onPressed: () {
+                                    Navigator.of(context).pop();
+                                    widget.onRestock();
+                                  },
+                                  child: Text(
+                                    PosLocalization.tr('Restock',
+                                        settings: widget.settings),
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.bold,
+                                      color: isDark
+                                          ? const Color(0xFFA5B4FC)
+                                          : const Color(0xFF4F46E5),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          );
+                        },
+                      ),
+              ),
+              const SizedBox(height: 12),
+              Divider(
+                height: 1,
+                color:
+                    isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0),
+              ),
+              const SizedBox(height: 12),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  Expanded(
+                    child: Wrap(
+                      alignment: WrapAlignment.end,
+                      spacing: 8,
+                      runSpacing: 6,
+                      children: [
+                        OutlinedButton.icon(
+                          onPressed: () {
+                            Navigator.of(context).pop();
+                            widget.onOpenDemandSheet();
+                          },
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: const Color(0xFFEA580C),
+                            side: const BorderSide(color: Color(0xFFEA580C)),
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 12, vertical: 8),
+                            shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(8)),
+                          ),
+                          icon: const Icon(Icons.print_outlined, size: 14),
+                          label: Text(
+                            PosLocalization.tr('Print Demand Sheet',
+                                settings: widget.settings),
+                            style: const TextStyle(
+                                fontSize: 12, fontWeight: FontWeight.bold),
+                          ),
+                        ),
+                        ElevatedButton.icon(
+                          onPressed: () {
+                            Navigator.of(context).pop();
+                            widget.onRestock();
+                          },
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: isDark
+                                ? const Color(0xFF4F46E5)
+                                : const Color(0xFF0F172A),
+                            foregroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 14, vertical: 8),
+                            shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(8)),
+                          ),
+                          icon: const Icon(Icons.add_shopping_cart, size: 14),
+                          label: Text(
+                            PosLocalization.tr('Create Purchase Order',
+                                settings: widget.settings),
+                            style: const TextStyle(
+                                fontSize: 12, fontWeight: FontWeight.bold),
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: () => Navigator.of(context).pop(),
+                          child: Text(
+                            PosLocalization.tr('Close',
+                                settings: widget.settings),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

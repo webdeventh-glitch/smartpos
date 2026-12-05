@@ -87,7 +87,9 @@ class InvoiceLayoutsSection extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'Invoice Layouts & Print Designs',
+                            PosLocalization.tr(
+                                'Invoice Layouts & Print Designs',
+                                settings: settings),
                             style: TextStyle(
                               fontSize: 17,
                               fontWeight: FontWeight.w900,
@@ -98,7 +100,9 @@ class InvoiceLayoutsSection extends StatelessWidget {
                           ),
                           const SizedBox(height: 3),
                           Text(
-                            'Select layout format and configure columns for Batch No., Expiry Date, Khata balance & Warranties.',
+                            PosLocalization.tr(
+                                'Select layout format and configure columns for Batch No., Expiry Date, Khata balance & Warranties.',
+                                settings: settings),
                             style: TextStyle(
                               fontSize: 12,
                               color: isDark
@@ -125,8 +129,10 @@ class InvoiceLayoutsSection extends StatelessWidget {
                           borderRadius: BorderRadius.circular(8)),
                     ),
                     icon: const Icon(Icons.preview_rounded, size: 16),
-                    label: const Text('Live A4 Preview',
-                        style: TextStyle(
+                    label: Text(
+                        PosLocalization.tr('Live A4 Preview',
+                            settings: settings),
+                        style: const TextStyle(
                             fontWeight: FontWeight.bold, fontSize: 12)),
                     onPressed: () => controller.openUniversalPreviewDialog(
                         context, settings),
@@ -142,8 +148,9 @@ class InvoiceLayoutsSection extends StatelessWidget {
                           borderRadius: BorderRadius.circular(8)),
                     ),
                     icon: const Icon(Icons.print_outlined, size: 16),
-                    label: const Text('Test Print',
-                        style: TextStyle(
+                    label: Text(
+                        PosLocalization.tr('Test Print', settings: settings),
+                        style: const TextStyle(
                             fontWeight: FontWeight.bold, fontSize: 12)),
                     onPressed: () =>
                         controller.testPrintSampleReceipt(context, settings),
@@ -160,7 +167,11 @@ class InvoiceLayoutsSection extends StatelessWidget {
                     ),
                     icon: const Icon(Icons.save_rounded, size: 16),
                     label: Text(
-                        controller.isSaving ? 'Saving...' : 'Save Layout',
+                        controller.isSaving
+                            ? PosLocalization.tr('Saving...',
+                                settings: settings)
+                            : PosLocalization.tr('Save Layout',
+                                settings: settings),
                         style: const TextStyle(
                             fontWeight: FontWeight.bold, fontSize: 12)),
                     onPressed: controller.isSaving
@@ -178,13 +189,15 @@ class InvoiceLayoutsSection extends StatelessWidget {
           const SizedBox(height: 16),
 
           // 1. Template Design Picker (Ultimate POS Style)
-          const Text(
-            'Invoice Template Design',
-            style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
+          Text(
+            PosLocalization.tr('Invoice Template Design', settings: settings),
+            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
           ),
           const SizedBox(height: 4),
           Text(
-            'Choose your layout style. Detailed A4 includes Batch & Expiry columns recommended for Medicine, Pharmacy & Wholesale agencies.',
+            PosLocalization.tr(
+                'Choose your layout style. Detailed A4 includes Batch & Expiry columns recommended for Medicine, Pharmacy & Wholesale agencies.',
+                settings: settings),
             style: TextStyle(
                 fontSize: 11.5,
                 color:
@@ -194,11 +207,13 @@ class InvoiceLayoutsSection extends StatelessWidget {
           Row(
             children: [
               _buildLayoutDesignCard(
-                title: 'Detailed A4 (Agency & Expiry)',
-                badge: 'Recommended',
+                title: PosLocalization.tr('Detailed A4 (Agency & Expiry)',
+                    settings: settings),
+                badge: PosLocalization.tr('Recommended', settings: settings),
                 badgeColor: const Color(0xFF10B981),
-                desc:
+                desc: PosLocalization.tr(
                     'Full-feature 9-column invoice with Batch No., Expiry Date, Bonus, Rate, Discount, Khata Due & Drug Act 1976 Form 2A Warranty.',
+                    settings: settings),
                 icon: Icons.local_hospital_rounded,
                 selected: controller.paperSize == 'a4' &&
                     controller.invoiceLayoutDesign == 'detailed',
@@ -215,11 +230,14 @@ class InvoiceLayoutsSection extends StatelessWidget {
               ),
               const SizedBox(width: 12),
               _buildLayoutDesignCard(
-                title: 'Classic A4 (Standard Retail)',
-                badge: 'General Trading',
+                title: PosLocalization.tr('Classic A4 (Standard Retail)',
+                    settings: settings),
+                badge:
+                    PosLocalization.tr('General Trading', settings: settings),
                 badgeColor: const Color(0xFF0284C7),
-                desc:
+                desc: PosLocalization.tr(
                     'Clean corporate layout without batch/expiry columns for general retail, electronics, garments & supermarkets.',
+                    settings: settings),
                 icon: Icons.description_rounded,
                 selected: controller.paperSize == 'a4' &&
                     controller.invoiceLayoutDesign == 'classic',
@@ -235,11 +253,13 @@ class InvoiceLayoutsSection extends StatelessWidget {
               ),
               const SizedBox(width: 12),
               _buildLayoutDesignCard(
-                title: '80mm Thermal Slip (POS)',
-                badge: 'Counter Roll',
+                title: PosLocalization.tr('80mm Thermal Slip (POS)',
+                    settings: settings),
+                badge: PosLocalization.tr('Counter Roll', settings: settings),
                 badgeColor: const Color(0xFF7C3AED),
-                desc:
+                desc: PosLocalization.tr(
                     'Standard thermal receipt roll for rapid checkout, customer slips, and thermal POS printers.',
+                    settings: settings),
                 icon: Icons.receipt_long_rounded,
                 selected: controller.paperSize == '80mm',
                 onTap: () {
@@ -249,11 +269,14 @@ class InvoiceLayoutsSection extends StatelessWidget {
               ),
               const SizedBox(width: 12),
               _buildLayoutDesignCard(
-                title: '58mm Mini Thermal',
-                badge: 'Mobile Bluetooth',
+                title:
+                    PosLocalization.tr('58mm Mini Thermal', settings: settings),
+                badge:
+                    PosLocalization.tr('Mobile Bluetooth', settings: settings),
                 badgeColor: const Color(0xFFD97706),
-                desc:
+                desc: PosLocalization.tr(
                     'Compact mobile slip for handheld Bluetooth and delivery printers.',
+                    settings: settings),
                 icon: Icons.receipt_rounded,
                 selected: controller.paperSize == '58mm',
                 onTap: () {
@@ -268,13 +291,16 @@ class InvoiceLayoutsSection extends StatelessWidget {
           const SizedBox(height: 16),
 
           // 2. Product Columns & Elements Visibility
-          const Text(
-            'Product Columns & Print Elements',
-            style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
+          Text(
+            PosLocalization.tr('Product Columns & Print Elements',
+                settings: settings),
+            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
           ),
           const SizedBox(height: 4),
           Text(
-            'Enable or disable specific columns on the invoice table. Perfect for customizing medicine expiry details, brands, and customer ledger dues.',
+            PosLocalization.tr(
+                'Enable or disable specific columns on the invoice table. Perfect for customizing medicine expiry details, brands, and customer ledger dues.',
+                settings: settings),
             style: TextStyle(
                 fontSize: 11.5,
                 color:
@@ -287,7 +313,8 @@ class InvoiceLayoutsSection extends StatelessWidget {
             runSpacing: 10,
             children: [
               _buildCheckboxChip(
-                label: 'Show Product Expiry Date',
+                label: PosLocalization.tr('Show Product Expiry Date',
+                    settings: settings),
                 value: controller.showExpiryOnInvoice,
                 icon: Icons.event_available_rounded,
                 onChanged: (val) => controller
@@ -295,7 +322,8 @@ class InvoiceLayoutsSection extends StatelessWidget {
                 isDark: isDark,
               ),
               _buildCheckboxChip(
-                label: 'Show Batch / Lot Number',
+                label: PosLocalization.tr('Show Batch / Lot Number',
+                    settings: settings),
                 value: controller.showBatchOnInvoice,
                 icon: Icons.qr_code_scanner_rounded,
                 onChanged: (val) => controller
@@ -303,7 +331,8 @@ class InvoiceLayoutsSection extends StatelessWidget {
                 isDark: isDark,
               ),
               _buildCheckboxChip(
-                label: 'Show Product Brand',
+                label: PosLocalization.tr('Show Product Brand',
+                    settings: settings),
                 value: controller.showBrandOnInvoice,
                 icon: Icons.branding_watermark_rounded,
                 onChanged: (val) => controller
@@ -311,7 +340,8 @@ class InvoiceLayoutsSection extends StatelessWidget {
                 isDark: isDark,
               ),
               _buildCheckboxChip(
-                label: 'Show SKU / Product Code',
+                label: PosLocalization.tr('Show SKU / Product Code',
+                    settings: settings),
                 value: controller.showSkuOnInvoice,
                 icon: Icons.barcode_reader,
                 onChanged: (val) =>
@@ -319,7 +349,8 @@ class InvoiceLayoutsSection extends StatelessWidget {
                 isDark: isDark,
               ),
               _buildCheckboxChip(
-                label: 'Show Customer Khata Balance',
+                label: PosLocalization.tr('Show Customer Khata Balance',
+                    settings: settings),
                 value: controller.showCustomerBalanceOnReceipt,
                 icon: Icons.account_balance_wallet_rounded,
                 onChanged: (val) => controller.update(
@@ -327,7 +358,8 @@ class InvoiceLayoutsSection extends StatelessWidget {
                 isDark: isDark,
               ),
               _buildCheckboxChip(
-                label: 'Show Drug Act Legal Warranty',
+                label: PosLocalization.tr('Show Drug Act Legal Warranty',
+                    settings: settings),
                 value: controller.showWarrantyOnInvoice,
                 icon: Icons.verified_user_rounded,
                 onChanged: (val) => controller
@@ -335,7 +367,8 @@ class InvoiceLayoutsSection extends StatelessWidget {
                 isDark: isDark,
               ),
               _buildCheckboxChip(
-                label: 'Show Amount in Words',
+                label: PosLocalization.tr('Show Amount in Words',
+                    settings: settings),
                 value: controller.showTotalInWords,
                 icon: Icons.spellcheck_rounded,
                 onChanged: (val) =>
@@ -345,7 +378,8 @@ class InvoiceLayoutsSection extends StatelessWidget {
               if (settings
                   .isModuleEnabled(BusinessSettings.moduleFiscalTax)) ...[
                 _buildCheckboxChip(
-                  label: 'Show FBR / Digital QR Code',
+                  label: PosLocalization.tr('Show FBR / Digital QR Code',
+                      settings: settings),
                   value: controller.showQrOnReceipt,
                   icon: Icons.qr_code_2_rounded,
                   onChanged: (val) =>
@@ -353,7 +387,8 @@ class InvoiceLayoutsSection extends StatelessWidget {
                   isDark: isDark,
                 ),
                 _buildCheckboxChip(
-                  label: 'Show Tax Breakdown (GST / NTN)',
+                  label: PosLocalization.tr('Show Tax Breakdown (GST / NTN)',
+                      settings: settings),
                   value: controller.showTaxBreakdownOnReceipt,
                   icon: Icons.percent_rounded,
                   onChanged: (val) => controller
@@ -484,8 +519,24 @@ class InvoiceLayoutsSection extends StatelessWidget {
                               ),
                               Text(
                                 controller.primaryLanguage == 'en'
-                                    ? 'Default system language. Secondary language can optionally be enabled.'
-                                    : 'Pure single-language mode: 100% of menus, screens, and receipts run in this language.',
+                                    ? PosLocalization.tr(
+                                        'Default system language. Secondary language can optionally be enabled.',
+                                        primaryOverride:
+                                            controller.primaryLanguage,
+                                        secondaryOverride:
+                                            controller.secondaryLanguage,
+                                        enableSecondaryOverride:
+                                            controller.enableSecondaryLanguage,
+                                      )
+                                    : PosLocalization.tr(
+                                        'Pure single-language mode: 100% of menus, screens, and receipts run in this language.',
+                                        primaryOverride:
+                                            controller.primaryLanguage,
+                                        secondaryOverride:
+                                            controller.secondaryLanguage,
+                                        enableSecondaryOverride:
+                                            controller.enableSecondaryLanguage,
+                                      ),
                                 style: TextStyle(
                                     fontSize: 11,
                                     color: isDark
@@ -561,7 +612,20 @@ class InvoiceLayoutsSection extends StatelessWidget {
                             const SizedBox(width: 8),
                             Expanded(
                               child: Text(
-                                'Secondary language is not needed because Primary Language is set to ${controller.primaryLanguage.toUpperCase()}. The entire software runs purely in this language.',
+                                PosLocalization.trParams(
+                                  'Secondary language is not needed because Primary Language is set to {lang}. The entire software runs purely in this language.',
+                                  {
+                                    'lang':
+                                        controller.primaryLanguage.toUpperCase()
+                                  },
+                                  settings: settings.copyWith(
+                                    primaryLanguage: controller.primaryLanguage,
+                                    secondaryLanguage:
+                                        controller.secondaryLanguage,
+                                    enableSecondaryLanguage:
+                                        controller.enableSecondaryLanguage,
+                                  ),
+                                ),
                                 style: TextStyle(
                                   fontSize: 11,
                                   fontStyle: FontStyle.italic,
@@ -877,7 +941,9 @@ class InvoiceLayoutsSection extends StatelessWidget {
                               fontWeight: FontWeight.w600,
                               fontFamilyFallback:
                                   UrduFontService.resolvedFallbackFamilies(
-                                      settings),
+                                      settings.copyWith(
+                                          urduFontFamily:
+                                              controller.urduFontFamily)),
                             ),
                           ),
                         ],
@@ -966,8 +1032,11 @@ class InvoiceLayoutsSection extends StatelessWidget {
                               const Icon(Icons.check_circle_rounded, size: 16),
                           label: Text(
                             controller.isSaving
-                                ? 'Saving...'
-                                : 'Save Language & Invoice Settings',
+                                ? PosLocalization.tr('Saving...',
+                                    settings: settings)
+                                : PosLocalization.tr(
+                                    'Save Language & Invoice Settings',
+                                    settings: settings),
                             style: const TextStyle(
                                 fontWeight: FontWeight.bold, fontSize: 12),
                           ),
@@ -995,10 +1064,11 @@ class InvoiceLayoutsSection extends StatelessWidget {
               Expanded(
                 child: TextFormField(
                   controller: controller.invoiceHeadingCtrl,
-                  decoration: const InputDecoration(
-                    labelText:
+                  decoration: InputDecoration(
+                    labelText: PosLocalization.tr(
                         'Invoice Heading / Title (e.g. TAX INVOICE, COMMERCIAL INVOICE)',
-                    prefixIcon: Icon(Icons.title_rounded, size: 18),
+                        settings: settings),
+                    prefixIcon: const Icon(Icons.title_rounded, size: 18),
                     isDense: true,
                   ),
                 ),
@@ -1007,10 +1077,11 @@ class InvoiceLayoutsSection extends StatelessWidget {
               Expanded(
                 child: TextFormField(
                   controller: controller.taglineCtrl,
-                  decoration: const InputDecoration(
-                    labelText:
+                  decoration: InputDecoration(
+                    labelText: PosLocalization.tr(
                         'Header Sub-title / Agency License (e.g. Drug License # / NTN)',
-                    prefixIcon: Icon(Icons.subtitles_rounded, size: 18),
+                        settings: settings),
+                    prefixIcon: const Icon(Icons.subtitles_rounded, size: 18),
                     isDense: true,
                   ),
                 ),
@@ -1140,7 +1211,9 @@ class BillCustomizationTab extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Bill Printing & Receipt Customization Setup',
+                        PosLocalization.tr(
+                            'Bill Printing & Receipt Customization Setup',
+                            settings: settings),
                         style: TextStyle(
                           fontSize: 18,
                           fontWeight: FontWeight.w900,
@@ -1150,7 +1223,9 @@ class BillCustomizationTab extends StatelessWidget {
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        'Configure your thermal slip layout (80mm/58mm/A4), return policy, barcodes, verification QR code, and customer balance.',
+                        PosLocalization.tr(
+                            'Configure your thermal slip layout (80mm/58mm/A4), return policy, barcodes, verification QR code, and customer balance.',
+                            settings: settings),
                         style: TextStyle(
                           fontSize: 12.5,
                           color: isDark
@@ -1349,32 +1424,36 @@ class BillCustomizationTab extends StatelessWidget {
           Row(
             children: [
               _buildPaperSizeOption(
-                label: '80mm Thermal',
-                desc: 'Standard Counter Roll',
+                label: PosLocalization.tr('80mm Thermal', settings: settings),
+                desc: PosLocalization.tr('Standard Counter Roll',
+                    settings: settings),
                 icon: Icons.receipt_long,
                 value: '80mm',
                 isDark: isDark,
               ),
               const SizedBox(width: 10),
               _buildPaperSizeOption(
-                label: '58mm Mini',
-                desc: 'Mobile Bluetooth / USB',
+                label: PosLocalization.tr('58mm Mini', settings: settings),
+                desc: PosLocalization.tr('Mobile Bluetooth / USB',
+                    settings: settings),
                 icon: Icons.receipt,
                 value: '58mm',
                 isDark: isDark,
               ),
               const SizedBox(width: 10),
               _buildPaperSizeOption(
-                label: 'A5 Sheet',
-                desc: 'Half-Page Voucher',
+                label: PosLocalization.tr('A5 Sheet', settings: settings),
+                desc:
+                    PosLocalization.tr('Half-Page Voucher', settings: settings),
                 icon: Icons.article_outlined,
                 value: 'a5',
                 isDark: isDark,
               ),
               const SizedBox(width: 10),
               _buildPaperSizeOption(
-                label: 'A4 Standard',
-                desc: 'Wholesale / Laser Page',
+                label: PosLocalization.tr('A4 Standard', settings: settings),
+                desc: PosLocalization.tr('Wholesale / Laser Page',
+                    settings: settings),
                 icon: Icons.description_rounded,
                 value: 'a4',
                 isDark: isDark,
@@ -1536,16 +1615,22 @@ class BillCustomizationTab extends StatelessWidget {
           const SizedBox(height: 20),
 
           // Header Text Inputs
-          const Text('Receipt Header & Sub-title',
-              style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
+          Text(
+              PosLocalization.tr('Receipt Header & Sub-title',
+                  settings: settings),
+              style:
+                  const TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
           const SizedBox(height: 12),
           TextFormField(
             controller: controller.taglineCtrl,
             onChanged: (_) => controller.update(() {}),
-            decoration: const InputDecoration(
-              labelText: 'Header Tagline / Business Slogan',
-              hintText: 'e.g. Wholesale & Retail Distributor',
-              prefixIcon: Icon(Icons.subtitles_rounded, size: 18),
+            decoration: InputDecoration(
+              labelText: PosLocalization.tr('Header Tagline / Business Slogan',
+                  settings: settings),
+              hintText: PosLocalization.tr(
+                  'e.g. Wholesale & Retail Distributor',
+                  settings: settings),
+              prefixIcon: const Icon(Icons.subtitles_rounded, size: 18),
               isDense: true,
             ),
           ),
@@ -1553,10 +1638,12 @@ class BillCustomizationTab extends StatelessWidget {
           TextFormField(
             controller: controller.noteCtrl,
             onChanged: (_) => controller.update(() {}),
-            decoration: const InputDecoration(
-              labelText: 'Header Greeting / Welcome Note',
-              hintText: 'e.g. Welcome to our store!',
-              prefixIcon: Icon(Icons.waving_hand_rounded, size: 18),
+            decoration: InputDecoration(
+              labelText: PosLocalization.tr('Header Greeting / Welcome Note',
+                  settings: settings),
+              hintText: PosLocalization.tr('e.g. Welcome to our store!',
+                  settings: settings),
+              prefixIcon: const Icon(Icons.waving_hand_rounded, size: 18),
               isDense: true,
             ),
           ),
@@ -1565,18 +1652,24 @@ class BillCustomizationTab extends StatelessWidget {
           const SizedBox(height: 20),
 
           // Return Policy & Copies
-          const Text('Footer Terms & Print Copies',
-              style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
+          Text(
+              PosLocalization.tr('Footer Terms & Print Copies',
+                  settings: settings),
+              style:
+                  const TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
           const SizedBox(height: 12),
           TextFormField(
             controller: controller.returnPolicyCtrl,
             maxLines: 2,
             onChanged: (_) => controller.update(() {}),
-            decoration: const InputDecoration(
-              labelText: 'Return & Exchange Policy / Warranty Terms',
-              hintText:
+            decoration: InputDecoration(
+              labelText: PosLocalization.tr(
+                  'Return & Exchange Policy / Warranty Terms',
+                  settings: settings),
+              hintText: PosLocalization.tr(
                   'e.g. Goods once sold can only be exchanged within 7 days with original receipt.',
-              prefixIcon: Icon(Icons.policy_rounded, size: 18),
+                  settings: settings),
+              prefixIcon: const Icon(Icons.policy_rounded, size: 18),
               isDense: true,
             ),
           ),
@@ -1587,15 +1680,21 @@ class BillCustomizationTab extends StatelessWidget {
                 child: SmartMenuDropdown<int>(
                   value: controller.invoicePrintCopies,
                   items: const [1, 2, 3],
-                  decoration: const InputDecoration(
-                    labelText: 'Number of Print Copies',
-                    prefixIcon: Icon(Icons.content_copy_rounded, size: 18),
+                  decoration: InputDecoration(
+                    labelText: PosLocalization.tr('Number of Print Copies',
+                        settings: settings),
+                    prefixIcon:
+                        const Icon(Icons.content_copy_rounded, size: 18),
                     isDense: true,
                   ),
                   labelBuilder: (val) => switch (val) {
-                    2 => '2 Copies (Customer + Store Copy)',
-                    3 => '3 Copies (Customer + Store + Accounts)',
-                    _ => '1 Copy (Customer Receipt)',
+                    2 => PosLocalization.tr('2 Copies (Customer + Store Copy)',
+                        settings: settings),
+                    3 => PosLocalization.tr(
+                        '3 Copies (Customer + Store + Accounts)',
+                        settings: settings),
+                    _ => PosLocalization.tr('1 Copy (Customer Receipt)',
+                        settings: settings),
                   },
                   onChanged: (val) => controller
                       .update(() => controller.invoicePrintCopies = val),
@@ -1608,11 +1707,16 @@ class BillCustomizationTab extends StatelessWidget {
           const SizedBox(height: 20),
 
           // Toggles Section
-          const Text('Print Elements & Visibility Toggles',
-              style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
+          Text(
+              PosLocalization.tr('Print Elements & Visibility Toggles',
+                  settings: settings),
+              style:
+                  const TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
           const SizedBox(height: 6),
           Text(
-            'Turn sections ON or OFF to match your preferred thermal receipt length and detail level.',
+            PosLocalization.tr(
+                'Turn sections ON or OFF to match your preferred thermal receipt length and detail level.',
+                settings: settings),
             style: TextStyle(
                 fontSize: 12,
                 color:
@@ -1620,50 +1724,66 @@ class BillCustomizationTab extends StatelessWidget {
           ),
           const SizedBox(height: 12),
           _buildToggleRow(
-            title: 'Show Store Logo & Title',
-            desc: 'Prints business name and visual logo at receipt apex',
+            title: PosLocalization.tr('Show Store Logo & Title',
+                settings: settings),
+            desc: PosLocalization.tr(
+                'Prints business name and visual logo at receipt apex',
+                settings: settings),
             value: controller.showLogoOnReceipt,
             onChanged: (val) =>
                 controller.update(() => controller.showLogoOnReceipt = val),
             isDark: isDark,
           ),
           _buildToggleRow(
-            title: 'Show Code128 Barcode',
-            desc: 'Prints scannable barcode for instant returns and lookup',
+            title:
+                PosLocalization.tr('Show Code128 Barcode', settings: settings),
+            desc: PosLocalization.tr(
+                'Prints scannable barcode for instant returns and lookup',
+                settings: settings),
             value: controller.showBarcodeOnReceipt,
             onChanged: (val) =>
                 controller.update(() => controller.showBarcodeOnReceipt = val),
             isDark: isDark,
           ),
           _buildToggleRow(
-            title: 'Show Verification QR Code',
-            desc:
+            title: PosLocalization.tr('Show Verification QR Code',
+                settings: settings),
+            desc: PosLocalization.tr(
                 'Prints QR code for digital validation and electronic invoicing',
+                settings: settings),
             value: controller.showQrOnReceipt,
             onChanged: (val) =>
                 controller.update(() => controller.showQrOnReceipt = val),
             isDark: isDark,
           ),
           _buildToggleRow(
-            title: 'Show Customer Khata / Previous Dues',
-            desc:
+            title: PosLocalization.tr('Show Customer Khata / Previous Dues',
+                settings: settings),
+            desc: PosLocalization.tr(
                 'Displays previous outstanding balance and current total dues',
+                settings: settings),
             value: controller.showCustomerBalanceOnReceipt,
             onChanged: (val) => controller
                 .update(() => controller.showCustomerBalanceOnReceipt = val),
             isDark: isDark,
           ),
           _buildToggleRow(
-            title: 'Show Tax Breakdown (GST / VAT)',
-            desc: 'Displays itemized tax calculations and store NTN/STRN',
+            title: PosLocalization.tr('Show Tax Breakdown (GST / VAT)',
+                settings: settings),
+            desc: PosLocalization.tr(
+                'Displays itemized tax calculations and store NTN/STRN',
+                settings: settings),
             value: controller.showTaxBreakdownOnReceipt,
             onChanged: (val) => controller
                 .update(() => controller.showTaxBreakdownOnReceipt = val),
             isDark: isDark,
           ),
           _buildToggleRow(
-            title: 'Show Cashier / Operator Name',
-            desc: 'Displays the name of the cashier who billed the transaction',
+            title: PosLocalization.tr('Show Cashier / Operator Name',
+                settings: settings),
+            desc: PosLocalization.tr(
+                'Displays the name of the cashier who billed the transaction',
+                settings: settings),
             value: controller.showCashierNameOnReceipt,
             onChanged: (val) => controller
                 .update(() => controller.showCashierNameOnReceipt = val),

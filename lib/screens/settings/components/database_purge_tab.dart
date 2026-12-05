@@ -321,38 +321,50 @@ class _DatabasePurgeTabState extends State<DatabasePurgeTab>
       dbPassword: _dbPassCtrl.text,
     );
 
-    final db = await DatabaseService.initialize();
-    await db.updateBusinessSettings(updated);
+    try {
+      final db = await DatabaseService.initialize();
+      await db.updateBusinessSettings(updated);
 
-    String statusMessage =
-        'Primary Database Engine (${_primaryDbType.toUpperCase()}) saved!';
-    if (_primaryDbType == 'mysql') {
-      final mySqlRes = await MySqlService.initializeDatabaseAndTables(
-        host: updated.dbHost,
-        port: updated.dbPort,
-        user: updated.dbUser,
-        password: updated.dbPassword,
-        databaseName: updated.dbName,
-        initialSettings: updated,
-      );
-      if (mySqlRes['success'] == true) {
-        statusMessage =
-            'MySQL Database "${updated.dbName}" initialized and connected successfully!';
-      } else {
-        statusMessage =
-            'Settings saved locally. MySQL notice: ${mySqlRes['message']}';
+      String statusMessage =
+          'Primary Database Engine (${_primaryDbType.toUpperCase()}) saved!';
+      if (_primaryDbType == 'mysql') {
+        final mySqlRes = await MySqlService.initializeDatabaseAndTables(
+          host: updated.dbHost,
+          port: updated.dbPort,
+          user: updated.dbUser,
+          password: updated.dbPassword,
+          databaseName: updated.dbName,
+          initialSettings: updated,
+        );
+        if (mySqlRes['success'] == true) {
+          statusMessage =
+              'MySQL Database "${updated.dbName}" initialized and connected successfully!';
+        } else {
+          statusMessage =
+              'Settings saved locally. MySQL notice: ${mySqlRes['message']}';
+        }
       }
-    }
 
-    widget.onSettingsUpdated(updated);
+      PosLocalization.setActiveSettings(updated);
+      widget.onSettingsUpdated(updated);
 
-    if (mounted) {
-      AppToast.of(context).showSnackBar(
-        SnackBar(
-          content: Text(statusMessage),
-          backgroundColor: const Color(0xFF10B981),
-        ),
-      );
+      if (mounted) {
+        AppToast.of(context).showSnackBar(
+          SnackBar(
+            content: Text(statusMessage),
+            backgroundColor: const Color(0xFF10B981),
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        AppToast.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Failed to save database settings: $e'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
     }
   }
 
@@ -643,7 +655,7 @@ class _DatabasePurgeTabState extends State<DatabasePurgeTab>
         children: [
           // Top Live Database Metrics Grid
           Text(
-            'Live SQLite Database Status',
+            PosLocalization.tr('Live SQLite Database Status'),
             style: TextStyle(
               fontSize: 18,
               fontWeight: FontWeight.bold,
@@ -656,45 +668,45 @@ class _DatabasePurgeTabState extends State<DatabasePurgeTab>
               _buildStatCard(
                 icon: Icons.medication_liquid_rounded,
                 color: const Color(0xFF0038B8),
-                title: 'Products / Medicines',
+                title: PosLocalization.tr('Products / Medicines'),
                 value: '${_dbStats['products'] ?? 0}',
-                subtitle: 'Active SKUs & Packs',
+                subtitle: PosLocalization.tr('Active SKUs & Packs'),
                 isDark: isDark,
               ),
               const SizedBox(width: 14),
               _buildStatCard(
                 icon: Icons.local_pharmacy_rounded,
                 color: const Color(0xFF10B981),
-                title: 'Customers / Pharmacies',
+                title: PosLocalization.tr('Customers / Pharmacies'),
                 value: '${_dbStats['customers'] ?? 0}',
-                subtitle: 'Retail Outlets & Clinics',
+                subtitle: PosLocalization.tr('Retail Outlets & Clinics'),
                 isDark: isDark,
               ),
               const SizedBox(width: 14),
               _buildStatCard(
                 icon: Icons.factory_rounded,
                 color: const Color(0xFF8B5CF6),
-                title: 'Suppliers / Distributors',
+                title: PosLocalization.tr('Suppliers / Distributors'),
                 value: '${_dbStats['suppliers'] ?? 0}',
-                subtitle: 'Pharma Principals',
+                subtitle: PosLocalization.tr('Pharma Principals'),
                 isDark: isDark,
               ),
               const SizedBox(width: 14),
               _buildStatCard(
                 icon: Icons.badge_rounded,
                 color: const Color(0xFFF59E0B),
-                title: 'Authorized Users',
+                title: PosLocalization.tr('Authorized Users'),
                 value: '${_dbStats['users'] ?? 0}',
-                subtitle: 'Admins & Salesmen',
+                subtitle: PosLocalization.tr('Admins & Salesmen'),
                 isDark: isDark,
               ),
               const SizedBox(width: 14),
               _buildStatCard(
                 icon: Icons.receipt_long_rounded,
                 color: const Color(0xFFEC4899),
-                title: 'Sales Transactions',
+                title: PosLocalization.tr('Sales Transactions'),
                 value: '${_dbStats['sales'] ?? 0}',
-                subtitle: 'Invoices Recorded',
+                subtitle: PosLocalization.tr('Invoices Recorded'),
                 isDark: isDark,
               ),
             ],
@@ -739,7 +751,8 @@ class _DatabasePurgeTabState extends State<DatabasePurgeTab>
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'Primary Central Database Engine (Admin Choice)',
+                            PosLocalization.tr(
+                                'Primary Central Database Engine (Admin Choice)'),
                             style: TextStyle(
                               fontSize: 16,
                               fontWeight: FontWeight.bold,
@@ -750,7 +763,8 @@ class _DatabasePurgeTabState extends State<DatabasePurgeTab>
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            'Choose your primary central database (MySQL / PostgreSQL). SQLite serves as the high-speed local cache and offline transaction buffer.',
+                            PosLocalization.tr(
+                                'Choose your primary central database (MySQL / PostgreSQL). SQLite serves as the high-speed local cache and offline transaction buffer.'),
                             style: TextStyle(
                                 fontSize: 12,
                                 color: isDark
@@ -802,11 +816,13 @@ class _DatabasePurgeTabState extends State<DatabasePurgeTab>
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    const Text('MySQL Enterprise',
-                                        style: TextStyle(
+                                    Text(PosLocalization.tr('MySQL Enterprise'),
+                                        style: const TextStyle(
                                             fontWeight: FontWeight.bold,
                                             fontSize: 13)),
-                                    Text('Port 3306 • Central Server',
+                                    Text(
+                                        PosLocalization.tr(
+                                            'Port 3306 • Central Server'),
                                         style: TextStyle(
                                             fontSize: 11,
                                             color: Colors.grey.shade600)),
@@ -857,11 +873,14 @@ class _DatabasePurgeTabState extends State<DatabasePurgeTab>
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    const Text('PostgreSQL Server',
-                                        style: TextStyle(
+                                    Text(
+                                        PosLocalization.tr('PostgreSQL Server'),
+                                        style: const TextStyle(
                                             fontWeight: FontWeight.bold,
                                             fontSize: 13)),
-                                    Text('Port 5432 • Enterprise Relational',
+                                    Text(
+                                        PosLocalization.tr(
+                                            'Port 5432 • Enterprise Relational'),
                                         style: TextStyle(
                                             fontSize: 11,
                                             color: Colors.grey.shade600)),
@@ -912,11 +931,14 @@ class _DatabasePurgeTabState extends State<DatabasePurgeTab>
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    const Text('SQLite Standalone',
-                                        style: TextStyle(
+                                    Text(
+                                        PosLocalization.tr('SQLite Standalone'),
+                                        style: const TextStyle(
                                             fontWeight: FontWeight.bold,
                                             fontSize: 13)),
-                                    Text('Zero Latency • Local Device Only',
+                                    Text(
+                                        PosLocalization.tr(
+                                            'Zero Latency • Local Device Only'),
                                         style: TextStyle(
                                             fontSize: 11,
                                             color: Colors.grey.shade600)),
@@ -948,7 +970,7 @@ class _DatabasePurgeTabState extends State<DatabasePurgeTab>
                         child: TextFormField(
                           controller: _dbHostCtrl,
                           decoration: InputDecoration(
-                            labelText: 'Database Host / IP',
+                            labelText: PosLocalization.tr('Database Host / IP'),
                             hintText: 'localhost or 192.168.1.100',
                             prefixIcon:
                                 const Icon(Icons.computer_rounded, size: 20),
@@ -965,7 +987,7 @@ class _DatabasePurgeTabState extends State<DatabasePurgeTab>
                           controller: _dbPortCtrl,
                           keyboardType: TextInputType.number,
                           decoration: InputDecoration(
-                            labelText: 'Port',
+                            labelText: PosLocalization.tr('Port'),
                             hintText: _primaryDbType == 'postgresql'
                                 ? '5432'
                                 : '3306',
@@ -983,7 +1005,7 @@ class _DatabasePurgeTabState extends State<DatabasePurgeTab>
                         child: TextFormField(
                           controller: _dbNameCtrl,
                           decoration: InputDecoration(
-                            labelText: 'Database Name',
+                            labelText: PosLocalization.tr('Database Name'),
                             hintText: 'smartpos',
                             prefixIcon: const Icon(Icons.folder_shared_rounded,
                                 size: 20),
@@ -1002,7 +1024,7 @@ class _DatabasePurgeTabState extends State<DatabasePurgeTab>
                         child: TextFormField(
                           controller: _dbUserCtrl,
                           decoration: InputDecoration(
-                            labelText: 'Username',
+                            labelText: PosLocalization.tr('Username'),
                             hintText: _primaryDbType == 'postgresql'
                                 ? 'postgres'
                                 : 'root',
@@ -1020,8 +1042,9 @@ class _DatabasePurgeTabState extends State<DatabasePurgeTab>
                           controller: _dbPassCtrl,
                           obscureText: _obscureDbPass,
                           decoration: InputDecoration(
-                            labelText: 'Password',
-                            hintText: 'Leave empty if no password',
+                            labelText: PosLocalization.tr('Password'),
+                            hintText: PosLocalization.tr(
+                                'Leave empty if no password'),
                             prefixIcon:
                                 const Icon(Icons.lock_rounded, size: 20),
                             suffixIcon: IconButton(
@@ -1077,8 +1100,8 @@ class _DatabasePurgeTabState extends State<DatabasePurgeTab>
                               child: CircularProgressIndicator(
                                   strokeWidth: 2, color: Color(0xFF0284C7)))
                           : const Icon(Icons.network_check_rounded, size: 18),
-                      label: const Text('Test Live Connection',
-                          style: TextStyle(fontWeight: FontWeight.bold)),
+                      label: Text(PosLocalization.tr('Test Live Connection'),
+                          style: const TextStyle(fontWeight: FontWeight.bold)),
                       onPressed: _isTestingDbConnection
                           ? null
                           : _testDatabaseConnection,
@@ -1094,8 +1117,9 @@ class _DatabasePurgeTabState extends State<DatabasePurgeTab>
                             borderRadius: BorderRadius.circular(8)),
                       ),
                       icon: const Icon(Icons.save_rounded, size: 18),
-                      label: const Text('Save Database Engine Settings',
-                          style: TextStyle(fontWeight: FontWeight.bold)),
+                      label: Text(
+                          PosLocalization.tr('Save Database Engine Settings'),
+                          style: const TextStyle(fontWeight: FontWeight.bold)),
                       onPressed: _saveDatabaseEngineSettings,
                     ),
                   ],
@@ -1158,26 +1182,28 @@ class _DatabasePurgeTabState extends State<DatabasePurgeTab>
                     borderRadius: BorderRadius.circular(10),
                     border: Border.all(color: const Color(0xFFBFDBFE)),
                   ),
-                  child: const Row(
+                  child: Row(
                     children: [
-                      Icon(Icons.sync_rounded,
+                      const Icon(Icons.sync_rounded,
                           color: Color(0xFF2563EB), size: 22),
-                      SizedBox(width: 12),
+                      const SizedBox(width: 12),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              'Offline-First Local SQLite Sync Guarantee',
-                              style: TextStyle(
+                              PosLocalization.tr(
+                                  'Offline-First Local SQLite Sync Guarantee'),
+                              style: const TextStyle(
                                   fontWeight: FontWeight.bold,
                                   fontSize: 13,
                                   color: Color(0xFF1E40AF)),
                             ),
-                            SizedBox(height: 2),
+                            const SizedBox(height: 2),
                             Text(
-                              'SmartPOS operates with an offline-first architecture. SQLite runs locally on this device as a high-speed transaction buffer. When the central MySQL/PostgreSQL server is temporarily unreachable or offline, local sales continue without pause and sync automatically upon reconnection.',
-                              style: TextStyle(
+                              PosLocalization.tr(
+                                  'SmartPOS operates with an offline-first architecture. SQLite runs locally on this device as a high-speed transaction buffer. When the central MySQL/PostgreSQL server is temporarily unreachable or offline, local sales continue without pause and sync automatically upon reconnection.'),
+                              style: const TextStyle(
                                   fontSize: 12,
                                   color: Color(0xFF1E3A8A),
                                   height: 1.4),
@@ -1224,7 +1250,8 @@ class _DatabasePurgeTabState extends State<DatabasePurgeTab>
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'Pharmaceutical Agency Bulk Seeder Engine',
+                            PosLocalization.tr(
+                                'Pharmaceutical Agency Bulk Seeder Engine'),
                             style: TextStyle(
                               fontSize: 16,
                               fontWeight: FontWeight.bold,
@@ -1235,7 +1262,8 @@ class _DatabasePurgeTabState extends State<DatabasePurgeTab>
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            'Instantly populate 2,500 medicine items, 1,500 pharmacies, 100 suppliers, and 15 salesmen using SQLite batch transactions.',
+                            PosLocalization.tr(
+                                'Instantly populate 2,500 medicine items, 1,500 pharmacies, 100 suppliers, and 15 salesmen using SQLite batch transactions.'),
                             style: TextStyle(
                                 fontSize: 12,
                                 color: isDark
@@ -1260,22 +1288,23 @@ class _DatabasePurgeTabState extends State<DatabasePurgeTab>
                             ? const Color(0xFF334155)
                             : const Color(0xFFE2E8F0)),
                   ),
-                  child: const Column(
+                  child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Included Dataset Specifications:',
-                        style: TextStyle(
+                        PosLocalization.tr('Included Dataset Specifications:'),
+                        style: const TextStyle(
                             fontWeight: FontWeight.bold, fontSize: 13),
                       ),
-                      SizedBox(height: 6),
+                      const SizedBox(height: 6),
                       Text(
-                        '• 2,500 Realistic Medicines: Panadol, Augmentin, Arinac, Risek, Brufen, Amoxil, Flagyl, Ciproxin, Velosef, Surbex Z, etc.\n'
-                        '• Complete Batch Numbers, Expiry Dates (Active, Near Expiry <90 days, Expired for audit testing), Unit packs, Purchase & Sale Prices.\n'
-                        '• 1,500 Customer Outlets: Shaheen Chemist, Fazal Din, Clinix, Servaid, Care Pharmacy, Al-Shifa Medicose with DL & NTN numbers.\n'
-                        '• 100 Distributors: Getz Pharma, GSK, Abbott, Searle, Sami, Hilton, Bosch, Sanofi, Ferozsons, Highnoon, etc.\n'
-                        '• 15 Salesmen Accounts: salesmen 1 to 15 with login permissions and auto-assigned territories.',
-                        style: TextStyle(fontSize: 12, height: 1.5),
+                        PosLocalization.tr(
+                            '• 2,500 Realistic Medicines: Panadol, Augmentin, Arinac, Risek, Brufen, Amoxil, Flagyl, Ciproxin, Velosef, Surbex Z, etc.\n'
+                            '• Complete Batch Numbers, Expiry Dates (Active, Near Expiry <90 days, Expired for audit testing), Unit packs, Purchase & Sale Prices.\n'
+                            '• 1,500 Customer Outlets: Shaheen Chemist, Fazal Din, Clinix, Servaid, Care Pharmacy, Al-Shifa Medicose with DL & NTN numbers.\n'
+                            '• 100 Distributors: Getz Pharma, GSK, Abbott, Searle, Sami, Hilton, Bosch, Sanofi, Ferozsons, Highnoon, etc.\n'
+                            '• 15 Salesmen Accounts: salesmen 1 to 15 with login permissions and auto-assigned territories.'),
+                        style: const TextStyle(fontSize: 12, height: 1.5),
                       ),
                     ],
                   ),
@@ -1326,8 +1355,9 @@ class _DatabasePurgeTabState extends State<DatabasePurgeTab>
                       : const Icon(Icons.bolt, size: 20),
                   label: Text(
                     _isSeeding
-                        ? 'Seeding Medicine Database...'
-                        : 'Seed 2,500 Medicines, 1,500 Customers & 15 Salesmen',
+                        ? PosLocalization.tr('Seeding Medicine Database...')
+                        : PosLocalization.tr(
+                            'Seed 2,500 Medicines, 1,500 Customers & 15 Salesmen'),
                     style: const TextStyle(fontWeight: FontWeight.bold),
                   ),
                   onPressed:
@@ -1369,7 +1399,8 @@ class _DatabasePurgeTabState extends State<DatabasePurgeTab>
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'SQLite Transaction Performance & Stress Benchmark',
+                            PosLocalization.tr(
+                                'SQLite Transaction Performance & Stress Benchmark'),
                             style: TextStyle(
                               fontSize: 16,
                               fontWeight: FontWeight.bold,
@@ -1380,7 +1411,8 @@ class _DatabasePurgeTabState extends State<DatabasePurgeTab>
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            'Benchmark local desktop SQLite disk I/O throughput across 10,000 to 1,500,000 transaction workloads.',
+                            PosLocalization.tr(
+                                'Benchmark local desktop SQLite disk I/O throughput across 10,000 to 1,500,000 transaction workloads.'),
                             style: TextStyle(
                                 fontSize: 12,
                                 color: isDark
@@ -1440,8 +1472,9 @@ class _DatabasePurgeTabState extends State<DatabasePurgeTab>
                               child: CircularProgressIndicator(
                                   strokeWidth: 2, color: Colors.white))
                           : const Icon(Icons.play_arrow_rounded, size: 18),
-                      label: const Text('Benchmark 10,000 Transactions',
-                          style: TextStyle(fontWeight: FontWeight.bold)),
+                      label: Text(
+                          PosLocalization.tr('Benchmark 10,000 Transactions'),
+                          style: const TextStyle(fontWeight: FontWeight.bold)),
                       onPressed: _isBenchmarking || _isSeeding
                           ? null
                           : () => _runBenchmark(10000),
@@ -1456,8 +1489,9 @@ class _DatabasePurgeTabState extends State<DatabasePurgeTab>
                             borderRadius: BorderRadius.circular(8)),
                       ),
                       icon: const Icon(Icons.flash_on_rounded, size: 18),
-                      label: const Text('Benchmark 50,000 Transactions',
-                          style: TextStyle(fontWeight: FontWeight.bold)),
+                      label: Text(
+                          PosLocalization.tr('Benchmark 50,000 Transactions'),
+                          style: const TextStyle(fontWeight: FontWeight.bold)),
                       onPressed: _isBenchmarking || _isSeeding
                           ? null
                           : () => _runBenchmark(50000),
@@ -1499,21 +1533,23 @@ class _DatabasePurgeTabState extends State<DatabasePurgeTab>
                           color: Colors.red, size: 24),
                     ),
                     const SizedBox(width: 14),
-                    const Expanded(
+                    Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'Danger Zone: Database Reset & Testing Utilities',
-                            style: TextStyle(
+                            PosLocalization.tr(
+                                'Danger Zone: Database Reset & Testing Utilities'),
+                            style: const TextStyle(
                                 fontSize: 16,
                                 fontWeight: FontWeight.bold,
                                 color: Colors.red),
                           ),
-                          SizedBox(height: 2),
+                          const SizedBox(height: 2),
                           Text(
-                            'Use these utilities to purge operational data or factory-reset the installation to test another business preset from scratch.',
-                            style: TextStyle(
+                            PosLocalization.tr(
+                                'Use these utilities to purge operational data or factory-reset the installation to test another business preset from scratch.'),
+                            style: const TextStyle(
                                 fontSize: 12, color: Colors.redAccent),
                           ),
                         ],
@@ -1534,14 +1570,15 @@ class _DatabasePurgeTabState extends State<DatabasePurgeTab>
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Row(
+                      Row(
                         children: [
-                          Icon(Icons.restart_alt_rounded,
+                          const Icon(Icons.restart_alt_rounded,
                               color: Color(0xFFEA580C), size: 20),
-                          SizedBox(width: 8),
+                          const SizedBox(width: 8),
                           Text(
-                            '1. Factory Reset & Switch Business (Relaunch Setup Wizard)',
-                            style: TextStyle(
+                            PosLocalization.tr(
+                                '1. Factory Reset & Switch Business (Relaunch Setup Wizard)'),
+                            style: const TextStyle(
                                 fontWeight: FontWeight.bold,
                                 fontSize: 14,
                                 color: Color(0xFF9A3412)),
@@ -1549,9 +1586,10 @@ class _DatabasePurgeTabState extends State<DatabasePurgeTab>
                         ],
                       ),
                       const SizedBox(height: 6),
-                      const Text(
-                        'Completely wipes all business data, products, sales, customers, and resets configuration (is_configured = 0). Immediately launches the Smart POS Setup Wizard so you can select and test a new business preset (Super Store, Mobile & Electronics, Solar & Inverters, Pharmacy, Gym, Restaurant, Hotel, Repair).',
-                        style: TextStyle(
+                      Text(
+                        PosLocalization.tr(
+                            'Completely wipes all business data, products, sales, customers, and resets configuration (is_configured = 0). Immediately launches the Smart POS Setup Wizard so you can select and test a new business preset (Super Store, Mobile & Electronics, Solar & Inverters, Pharmacy, Gym, Restaurant, Hotel, Repair).'),
+                        style: const TextStyle(
                             fontSize: 12,
                             color: Color(0xFF7C2D12),
                             height: 1.4),
@@ -1573,8 +1611,11 @@ class _DatabasePurgeTabState extends State<DatabasePurgeTab>
                                 child: CircularProgressIndicator(
                                     strokeWidth: 2, color: Colors.white))
                             : const Icon(Icons.restart_alt_rounded, size: 18),
-                        label: const Text('Factory Reset & Switch Business',
-                            style: TextStyle(fontWeight: FontWeight.bold)),
+                        label: Text(
+                            PosLocalization.tr(
+                                'Factory Reset & Switch Business'),
+                            style:
+                                const TextStyle(fontWeight: FontWeight.bold)),
                         onPressed: _isPurging || _isSeeding
                             ? null
                             : _factoryResetForNewBusiness,
@@ -1596,14 +1637,14 @@ class _DatabasePurgeTabState extends State<DatabasePurgeTab>
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Row(
+                      Row(
                         children: [
-                          Icon(Icons.delete_sweep_rounded,
+                          const Icon(Icons.delete_sweep_rounded,
                               color: Color(0xFFDC2626), size: 20),
-                          SizedBox(width: 8),
+                          const SizedBox(width: 8),
                           Text(
-                            '2. Purge Business Data Only',
-                            style: TextStyle(
+                            PosLocalization.tr('2. Purge Business Data Only'),
+                            style: const TextStyle(
                                 fontWeight: FontWeight.bold,
                                 fontSize: 14,
                                 color: Color(0xFF991B1B)),
@@ -1611,9 +1652,10 @@ class _DatabasePurgeTabState extends State<DatabasePurgeTab>
                         ],
                       ),
                       const SizedBox(height: 6),
-                      const Text(
-                        'Wipes all products, sales, purchases, batches, inventory, customers, and suppliers clean for a fresh test cycle while keeping current business configuration and admin credentials intact.',
-                        style: TextStyle(
+                      Text(
+                        PosLocalization.tr(
+                            'Wipes all products, sales, purchases, batches, inventory, customers, and suppliers clean for a fresh test cycle while keeping current business configuration and admin credentials intact.'),
+                        style: const TextStyle(
                             fontSize: 12,
                             color: Color(0xFF7F1D1D),
                             height: 1.4),
@@ -1638,8 +1680,9 @@ class _DatabasePurgeTabState extends State<DatabasePurgeTab>
                                 size: 18),
                         label: Text(
                           _isPurging
-                              ? 'Purging Database...'
-                              : 'Purge All Business Data Only',
+                              ? PosLocalization.tr('Purging Database...')
+                              : PosLocalization.tr(
+                                  'Purge All Business Data Only'),
                           style: const TextStyle(fontWeight: FontWeight.bold),
                         ),
                         onPressed:

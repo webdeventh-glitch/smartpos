@@ -224,12 +224,12 @@ class _SettingsScreenState extends State<SettingsScreen>
       _timeFormat = s.timeFormat;
 
       _receiptCtrl.syncFrom(s);
+      _sessionTimeoutMinutes = s.sessionTimeoutMinutes;
       _touchFriendlyMode = s.touchFriendlyMode;
       _showPosProductPanel = s.showPosProductPanel;
       _compactPosProductList = s.compactPosProductList;
       _autoFocusBarcodeSearch = s.autoFocusBarcodeSearch;
       _confirmBeforeCancelSale = s.confirmBeforeCancelSale;
-      _confirmBeforeCashSale = s.confirmBeforeCashSale;
       _confirmBeforeCashSale = s.confirmBeforeCashSale;
       _enableCounterTokenQueue = s.enableCounterTokenQueue;
       _enableBonusSystem = s.enableBonusSystem;
@@ -251,6 +251,12 @@ class _SettingsScreenState extends State<SettingsScreen>
       _taxInclusivePricing = s.taxInclusivePricing;
       _blindRegisterClosing = s.blindRegisterClosing;
       _multiCurrencyEnabled = s.multiCurrencyEnabled;
+      _lastRatesSync = s.lastRatesSync;
+      _ratesList = CurrencyRateService.parseRatesJson(
+          s.exchangeRatesJson, s.currencyCode);
+      _selectedCurrencyInfo =
+          RegionalDataService.findCurrency(s.currencyCode) ??
+              RegionalDataService.findCurrency('PKR');
     }
   }
 
@@ -316,14 +322,14 @@ class _SettingsScreenState extends State<SettingsScreen>
         return '6. Pharmacy / Medical Store';
       case 'restaurant':
       case 'cafe':
-        return '️ 7. Restaurant / Cafe';
+        return '7. Restaurant / Cafe';
       case 'repair':
       case 'service':
         return '8. Repairing Shop / Service Center';
       case 'hotel':
         return '9. Hotel Management';
       case 'gym':
-        return '️ 10. Gym / Fitness Center';
+        return '10. Gym / Fitness Center';
       case 'manufacturing':
         return '11. Manufacturing / Production';
       case 'woocommerce':
@@ -605,9 +611,10 @@ class _SettingsScreenState extends State<SettingsScreen>
 
       if (mounted) {
         AppToast.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Settings saved successfully!'),
-            backgroundColor: Color(0xFF10B981),
+          SnackBar(
+            content: Text(PosLocalization.tr('Settings saved successfully!',
+                settings: updated)),
+            backgroundColor: const Color(0xFF10B981),
           ),
         );
       }
@@ -791,7 +798,8 @@ class _SettingsScreenState extends State<SettingsScreen>
           elevation: 1,
           titleSpacing: 24,
           title: Text(
-            'Smart POS Configuration & Settings',
+            PosLocalization.tr('Smart POS Configuration & Settings',
+                settings: widget.settings),
             style: TextStyle(
               fontSize: 20,
               fontWeight: FontWeight.w900,
@@ -809,32 +817,43 @@ class _SettingsScreenState extends State<SettingsScreen>
             labelStyle:
                 const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
             tabs: [
-              const Tab(
-                  icon: Icon(Icons.storefront, size: 18),
-                  text: 'Store & Business Profile'),
-              const Tab(
-                  icon: Icon(Icons.location_city, size: 18),
-                  text: 'Business Locations'),
-              const Tab(icon: Icon(Icons.percent, size: 18), text: 'Tax Rates'),
-              const Tab(
-                  icon: Icon(Icons.receipt_long, size: 18),
-                  text: 'Invoice Schemes & Layouts'),
-              const Tab(
-                  icon: Icon(Icons.vpn_key_rounded, size: 18),
-                  text: 'License & Activation'),
-              const Tab(
-                  icon: Icon(Icons.system_update_alt_rounded, size: 18),
-                  text: 'Software Update & Backup'),
-              const Tab(
-                  icon: Icon(Icons.print_rounded, size: 18),
-                  text: 'Bill Customization & Printing'),
-              const Tab(
-                  icon: Icon(Icons.auto_awesome_rounded, size: 18),
-                  text: 'AI Business Advisor'),
+              Tab(
+                  icon: const Icon(Icons.storefront, size: 18),
+                  text: PosLocalization.tr('Store & Business Profile',
+                      settings: widget.settings)),
+              Tab(
+                  icon: const Icon(Icons.location_city, size: 18),
+                  text: PosLocalization.tr('Business Locations',
+                      settings: widget.settings)),
+              Tab(
+                  icon: const Icon(Icons.percent, size: 18),
+                  text: PosLocalization.tr('Tax Rates',
+                      settings: widget.settings)),
+              Tab(
+                  icon: const Icon(Icons.receipt_long, size: 18),
+                  text: PosLocalization.tr('Invoice Schemes & Layouts',
+                      settings: widget.settings)),
+              Tab(
+                  icon: const Icon(Icons.vpn_key_rounded, size: 18),
+                  text: PosLocalization.tr('License & Activation',
+                      settings: widget.settings)),
+              Tab(
+                  icon: const Icon(Icons.system_update_alt_rounded, size: 18),
+                  text: PosLocalization.tr('Software Update & Backup',
+                      settings: widget.settings)),
+              Tab(
+                  icon: const Icon(Icons.print_rounded, size: 18),
+                  text: PosLocalization.tr('Bill Customization & Printing',
+                      settings: widget.settings)),
+              Tab(
+                  icon: const Icon(Icons.auto_awesome_rounded, size: 18),
+                  text: PosLocalization.tr('AI Business Advisor',
+                      settings: widget.settings)),
               if (_showDbMaintenanceTab)
-                const Tab(
-                    icon: Icon(Icons.storage_rounded, size: 18),
-                    text: 'Database & Maintenance'),
+                Tab(
+                    icon: const Icon(Icons.storage_rounded, size: 18),
+                    text: PosLocalization.tr('Database & Maintenance',
+                        settings: widget.settings)),
             ],
           ),
         ),
@@ -889,7 +908,9 @@ class _SettingsScreenState extends State<SettingsScreen>
                                           size: 20, color: primaryColor),
                                       const SizedBox(width: 8),
                                       Text(
-                                        'Application Display & Theme Mode',
+                                        PosLocalization.tr(
+                                            'Application Display & Theme Mode',
+                                            settings: widget.settings),
                                         style: TextStyle(
                                           fontWeight: FontWeight.bold,
                                           fontSize: 15,
@@ -915,8 +936,13 @@ class _SettingsScreenState extends State<SettingsScreen>
                                             ),
                                             child: Text(
                                               currentMode == ThemeMode.dark
-                                                  ? 'Dark Mode Active'
-                                                  : '️ Light Mode Active',
+                                                  ? PosLocalization.tr(
+                                                      'Dark Mode Active',
+                                                      settings: widget.settings)
+                                                  : PosLocalization.tr(
+                                                      'Light Mode Active',
+                                                      settings:
+                                                          widget.settings),
                                               style: TextStyle(
                                                 fontSize: 11,
                                                 fontWeight: FontWeight.bold,
@@ -932,7 +958,9 @@ class _SettingsScreenState extends State<SettingsScreen>
                                   ),
                                   const SizedBox(height: 6),
                                   Text(
-                                    'Choose your preferred visual appearance. Dark theme reduces eye strain during long cashier and store shifts.',
+                                    PosLocalization.tr(
+                                        'Choose your preferred visual appearance. Dark theme reduces eye strain during long cashier and store shifts.',
+                                        settings: widget.settings),
                                     style: TextStyle(
                                         fontSize: 12,
                                         color: isDark
@@ -1015,7 +1043,10 @@ class _SettingsScreenState extends State<SettingsScreen>
                                                                 .start,
                                                         children: [
                                                           Text(
-                                                            'Light Daylight Theme',
+                                                            PosLocalization.tr(
+                                                                'Light Daylight Theme',
+                                                                settings: widget
+                                                                    .settings),
                                                             style: TextStyle(
                                                               fontWeight:
                                                                   FontWeight
@@ -1030,7 +1061,10 @@ class _SettingsScreenState extends State<SettingsScreen>
                                                           const SizedBox(
                                                               height: 2),
                                                           Text(
-                                                            'Crisp high contrast for daytime',
+                                                            PosLocalization.tr(
+                                                                'Crisp high contrast for daytime',
+                                                                settings: widget
+                                                                    .settings),
                                                             style: TextStyle(
                                                                 fontSize: 11,
                                                                 color: isDark
@@ -1121,7 +1155,10 @@ class _SettingsScreenState extends State<SettingsScreen>
                                                                 .start,
                                                         children: [
                                                           Text(
-                                                            'Dark Midnight Theme',
+                                                            PosLocalization.tr(
+                                                                'Dark Midnight Theme',
+                                                                settings: widget
+                                                                    .settings),
                                                             style: TextStyle(
                                                               fontWeight:
                                                                   FontWeight
@@ -1136,7 +1173,10 @@ class _SettingsScreenState extends State<SettingsScreen>
                                                           const SizedBox(
                                                               height: 2),
                                                           Text(
-                                                            'Deep slate background, easy on eyes',
+                                                            PosLocalization.tr(
+                                                                'Deep slate background, easy on eyes',
+                                                                settings: widget
+                                                                    .settings),
                                                             style: TextStyle(
                                                                 fontSize: 11,
                                                                 color: isDark
@@ -1173,21 +1213,41 @@ class _SettingsScreenState extends State<SettingsScreen>
                                         contentPadding: EdgeInsets.zero,
                                         value: touchEnabled,
                                         onChanged: (val) async {
+                                          final prev = _touchFriendlyMode;
+                                          final messenger =
+                                              AppToast.of(context);
                                           setState(
                                               () => _touchFriendlyMode = val);
                                           ThemeService.setTouchFriendly(val);
-                                          final updated =
-                                              _buildFullSettingsSnapshot()
-                                                  .copyWith(
-                                                      touchFriendlyMode: val);
-                                          final db = await DatabaseService
-                                              .initialize();
-                                          await db
-                                              .updateBusinessSettings(updated);
-                                          widget.onSettingsUpdated(updated);
+                                          try {
+                                            final updated =
+                                                _buildFullSettingsSnapshot()
+                                                    .copyWith(
+                                                        touchFriendlyMode: val);
+                                            final db = await DatabaseService
+                                                .initialize();
+                                            await db.updateBusinessSettings(
+                                                updated);
+                                            widget.onSettingsUpdated(updated);
+                                          } catch (e) {
+                                            ThemeService.setTouchFriendly(prev);
+                                            if (mounted) {
+                                              setState(() =>
+                                                  _touchFriendlyMode = prev);
+                                              messenger.showSnackBar(
+                                                SnackBar(
+                                                  content: Text(
+                                                      'Error saving settings: $e'),
+                                                  backgroundColor: Colors.red,
+                                                ),
+                                              );
+                                            }
+                                          }
                                         },
                                         title: Text(
-                                          'Touch-Friendly POS & Form Mode',
+                                          PosLocalization.tr(
+                                              'Touch-Friendly POS & Form Mode',
+                                              settings: widget.settings),
                                           style: TextStyle(
                                             fontWeight: FontWeight.bold,
                                             fontSize: 13.5,
@@ -1197,7 +1257,9 @@ class _SettingsScreenState extends State<SettingsScreen>
                                           ),
                                         ),
                                         subtitle: Text(
-                                          'Increases tap target sizes and button padding for touchscreens & tablets',
+                                          PosLocalization.tr(
+                                              'Increases tap target sizes and button padding for touchscreens & tablets',
+                                              settings: widget.settings),
                                           style: TextStyle(
                                             fontSize: 11.5,
                                             color: isDark
@@ -1216,25 +1278,44 @@ class _SettingsScreenState extends State<SettingsScreen>
                                     contentPadding: EdgeInsets.zero,
                                     value: _receiptCtrl.enablePosSounds,
                                     onChanged: (val) async {
+                                      final prev = _receiptCtrl.enablePosSounds;
+                                      final messenger = AppToast.of(context);
                                       setState(() =>
                                           _receiptCtrl.enablePosSounds = val);
-                                      final updated =
-                                          _buildFullSettingsSnapshot()
-                                              .copyWith(enablePosSounds: val);
-                                      final db =
-                                          await DatabaseService.initialize();
-                                      await db.updateBusinessSettings(updated);
-                                      widget.onSettingsUpdated(updated);
-                                      if (val) {
-                                        PosSoundService.playAddProduct(
-                                            enabled: true);
+                                      try {
+                                        final updated =
+                                            _buildFullSettingsSnapshot()
+                                                .copyWith(enablePosSounds: val);
+                                        final db =
+                                            await DatabaseService.initialize();
+                                        await db
+                                            .updateBusinessSettings(updated);
+                                        widget.onSettingsUpdated(updated);
+                                        if (val) {
+                                          PosSoundService.playAddProduct(
+                                              enabled: true);
+                                        }
+                                      } catch (e) {
+                                        if (mounted) {
+                                          setState(() => _receiptCtrl
+                                              .enablePosSounds = prev);
+                                          messenger.showSnackBar(
+                                            SnackBar(
+                                              content: Text(
+                                                  'Error saving settings: $e'),
+                                              backgroundColor: Colors.red,
+                                            ),
+                                          );
+                                        }
                                       }
                                     },
                                     title: Row(
                                       children: [
                                         Expanded(
                                           child: Text(
-                                            'POS Sound Effects (Sale, Add Product, Cancel)',
+                                            PosLocalization.tr(
+                                                'POS Sound Effects (Sale, Add Product, Cancel)',
+                                                settings: widget.settings),
                                             style: TextStyle(
                                               fontWeight: FontWeight.bold,
                                               fontSize: 13.5,
@@ -1254,13 +1335,18 @@ class _SettingsScreenState extends State<SettingsScreen>
                                           icon: const Icon(
                                               Icons.volume_up_rounded,
                                               size: 16),
-                                          label: const Text('Test',
-                                              style: TextStyle(fontSize: 12)),
+                                          label: Text(
+                                              PosLocalization.tr('Test',
+                                                  settings: widget.settings),
+                                              style: const TextStyle(
+                                                  fontSize: 12)),
                                         ),
                                       ],
                                     ),
                                     subtitle: Text(
-                                      'Play pleasant audio chimes when adding items, completing sales, or cancelling cart (turn off to mute)',
+                                      PosLocalization.tr(
+                                          'Play pleasant audio chimes when adding items, completing sales, or cancelling cart (turn off to mute)',
+                                          settings: widget.settings),
                                       style: TextStyle(
                                         fontSize: 11.5,
                                         color: isDark
@@ -1284,7 +1370,9 @@ class _SettingsScreenState extends State<SettingsScreen>
                         ),
 
                         Text(
-                          'Store Identification & Industry Model',
+                          PosLocalization.tr(
+                              'Store Identification & Industry Model',
+                              settings: widget.settings),
                           style: TextStyle(
                             fontWeight: FontWeight.bold,
                             fontSize: 16,
@@ -1383,9 +1471,11 @@ class _SettingsScreenState extends State<SettingsScreen>
                                                       : const Color(
                                                           0xFF94A3B8)),
                                               const SizedBox(height: 4),
-                                              const Text(
-                                                'Upload Logo',
-                                                style: TextStyle(
+                                              Text(
+                                                PosLocalization.tr(
+                                                    'Upload Logo',
+                                                    settings: widget.settings),
+                                                style: const TextStyle(
                                                     fontSize: 11,
                                                     fontWeight: FontWeight.bold,
                                                     color: Color(0xFF4F46E5)),
@@ -1415,8 +1505,11 @@ class _SettingsScreenState extends State<SettingsScreen>
                                             ? null
                                             : _pickBusinessLogo,
                                         icon: const Icon(Icons.edit, size: 11),
-                                        label: const Text('Change',
-                                            style: TextStyle(fontSize: 10)),
+                                        label: Text(
+                                            PosLocalization.tr('Change',
+                                                settings: widget.settings),
+                                            style:
+                                                const TextStyle(fontSize: 10)),
                                         style: TextButton.styleFrom(
                                             visualDensity:
                                                 VisualDensity.compact,
@@ -1428,8 +1521,10 @@ class _SettingsScreenState extends State<SettingsScreen>
                                             setState(() => _logoPath = null),
                                         icon: const Icon(Icons.delete_outline,
                                             size: 11, color: Colors.redAccent),
-                                        label: const Text('Remove',
-                                            style: TextStyle(
+                                        label: Text(
+                                            PosLocalization.tr('Remove',
+                                                settings: widget.settings),
+                                            style: const TextStyle(
                                                 fontSize: 10,
                                                 color: Colors.redAccent)),
                                         style: TextButton.styleFrom(
@@ -1455,12 +1550,16 @@ class _SettingsScreenState extends State<SettingsScreen>
                                         flex: 3,
                                         child: TextFormField(
                                           controller: _bizNameCtrl,
-                                          decoration: const InputDecoration(
-                                              labelText: 'Business Name *',
+                                          decoration: InputDecoration(
+                                              labelText: PosLocalization.tr(
+                                                  'Business Name *',
+                                                  settings: widget.settings),
                                               isDense: true),
                                           validator: (v) =>
                                               v == null || v.isEmpty
-                                                  ? 'Business name required'
+                                                  ? PosLocalization.tr(
+                                                      'Business name required',
+                                                      settings: widget.settings)
                                                   : null,
                                         ),
                                       ),
@@ -1469,9 +1568,10 @@ class _SettingsScreenState extends State<SettingsScreen>
                                         flex: 2,
                                         child: TextFormField(
                                           controller: _branchCtrl,
-                                          decoration: const InputDecoration(
-                                              labelText:
+                                          decoration: InputDecoration(
+                                              labelText: PosLocalization.tr(
                                                   'Default Branch Name *',
+                                                  settings: widget.settings),
                                               isDense: true),
                                         ),
                                       ),
@@ -1524,7 +1624,10 @@ class _SettingsScreenState extends State<SettingsScreen>
                                             children: [
                                               Flexible(
                                                 child: Text(
-                                                  'Active Business Domain Profile',
+                                                  PosLocalization.tr(
+                                                      'Active Business Domain Profile',
+                                                      settings:
+                                                          widget.settings),
                                                   overflow:
                                                       TextOverflow.ellipsis,
                                                   style: TextStyle(
@@ -1554,9 +1657,12 @@ class _SettingsScreenState extends State<SettingsScreen>
                                                           0xFFA7F3D0),
                                                       width: 0.5),
                                                 ),
-                                                child: const Text(
-                                                  'ACTIVE PROFILE',
-                                                  style: TextStyle(
+                                                child: Text(
+                                                  PosLocalization.tr(
+                                                      'ACTIVE PROFILE',
+                                                      settings:
+                                                          widget.settings),
+                                                  style: const TextStyle(
                                                     fontSize: 8.5,
                                                     fontWeight: FontWeight.w900,
                                                     color: Color(0xFF047857),
@@ -1568,7 +1674,10 @@ class _SettingsScreenState extends State<SettingsScreen>
                                           ),
                                           const SizedBox(height: 2),
                                           Text(
-                                            _getBusinessTypeName(_businessType),
+                                            PosLocalization.tr(
+                                                _getBusinessTypeName(
+                                                    _businessType),
+                                                settings: widget.settings),
                                             style: TextStyle(
                                               fontSize: 13,
                                               fontWeight: FontWeight.bold,
@@ -1581,7 +1690,9 @@ class _SettingsScreenState extends State<SettingsScreen>
                                           ),
                                           const SizedBox(height: 1),
                                           Text(
-                                            'Adapt software units, categories, precision & POS to your business',
+                                            PosLocalization.tr(
+                                                'Adapt software units, categories, precision & POS to your business',
+                                                settings: widget.settings),
                                             style: TextStyle(
                                               fontSize: 9.5,
                                               color: isDark
@@ -1598,7 +1709,9 @@ class _SettingsScreenState extends State<SettingsScreen>
                                           _openSwitchBusinessProfileDialog,
                                       icon: const Icon(Icons.lock_rounded,
                                           size: 14),
-                                      label: const Text('Locked Profile'),
+                                      label: Text(PosLocalization.tr(
+                                          'Locked Profile',
+                                          settings: widget.settings)),
                                       style: ElevatedButton.styleFrom(
                                         backgroundColor:
                                             const Color(0xFF4F46E5),
@@ -1756,15 +1869,21 @@ class _SettingsScreenState extends State<SettingsScreen>
                                               crossAxisAlignment:
                                                   CrossAxisAlignment.start,
                                               children: [
-                                                const Text(
-                                                  'Official Business Base Currency',
-                                                  style: TextStyle(
+                                                Text(
+                                                  PosLocalization.tr(
+                                                      'Official Business Base Currency',
+                                                      settings:
+                                                          widget.settings),
+                                                  style: const TextStyle(
                                                       fontWeight:
                                                           FontWeight.bold,
                                                       fontSize: 15),
                                                 ),
                                                 Text(
-                                                  'All ledger accounts, stock inventory valuation, and profit & loss reports are recorded in this base currency',
+                                                  PosLocalization.tr(
+                                                      'All ledger accounts, stock inventory valuation, and profit & loss reports are recorded in this base currency',
+                                                      settings:
+                                                          widget.settings),
                                                   style: TextStyle(
                                                     fontSize: 11,
                                                     color: isDark
@@ -1804,9 +1923,11 @@ class _SettingsScreenState extends State<SettingsScreen>
                                       },
                                       icon: const Icon(Icons.search_rounded,
                                           size: 16),
-                                      label: const Text(
-                                          'Search 140+ Currencies',
-                                          style: TextStyle(
+                                      label: Text(
+                                          PosLocalization.tr(
+                                              'Search 140+ Currencies',
+                                              settings: widget.settings),
+                                          style: const TextStyle(
                                               fontSize: 12,
                                               fontWeight: FontWeight.bold)),
                                       style: ElevatedButton.styleFrom(
@@ -2037,15 +2158,18 @@ class _SettingsScreenState extends State<SettingsScreen>
                                   const SizedBox(height: 14),
                                   SwitchListTile(
                                     contentPadding: EdgeInsets.zero,
-                                    title: const Text(
-                                      'Enable Tax / GST',
-                                      style: TextStyle(
+                                    title: Text(
+                                      PosLocalization.tr('Enable Tax / GST',
+                                          settings: widget.settings),
+                                      style: const TextStyle(
                                           fontSize: 13,
                                           fontWeight: FontWeight.w600),
                                     ),
-                                    subtitle: const Text(
-                                      'Turn off to disable tax controls across POS, Purchases, and Bills',
-                                      style: TextStyle(fontSize: 11.5),
+                                    subtitle: Text(
+                                      PosLocalization.tr(
+                                          'Turn off to disable tax controls across POS, Purchases, and Bills',
+                                          settings: widget.settings),
+                                      style: const TextStyle(fontSize: 11.5),
                                     ),
                                     value: _enableTax,
                                     onChanged: (val) {
@@ -2070,13 +2194,17 @@ class _SettingsScreenState extends State<SettingsScreen>
                                       keyboardType:
                                           const TextInputType.numberWithOptions(
                                               decimal: true),
-                                      decoration: const InputDecoration(
-                                        labelText: 'Default Tax Rate (%)',
+                                      decoration: InputDecoration(
+                                        labelText: PosLocalization.tr(
+                                            'Default Tax Rate (%)',
+                                            settings: widget.settings),
                                         isDense: true,
-                                        prefixIcon: Icon(Icons.percent_rounded,
+                                        prefixIcon: const Icon(
+                                            Icons.percent_rounded,
                                             size: 18),
-                                        helperText:
+                                        helperText: PosLocalization.tr(
                                             'Default sales tax / GST applied at checkout',
+                                            settings: widget.settings),
                                       ),
                                     ),
                                   ),
@@ -2137,9 +2265,12 @@ class _SettingsScreenState extends State<SettingsScreen>
                                                   crossAxisAlignment:
                                                       WrapCrossAlignment.center,
                                                   children: [
-                                                    const Text(
-                                                      'Multi-Currency Sales & Live Exchange Rates',
-                                                      style: TextStyle(
+                                                    Text(
+                                                      PosLocalization.tr(
+                                                          'Multi-Currency Sales & Live Exchange Rates',
+                                                          settings:
+                                                              widget.settings),
+                                                      style: const TextStyle(
                                                           fontWeight:
                                                               FontWeight.bold,
                                                           fontSize: 14),
@@ -2171,7 +2302,10 @@ class _SettingsScreenState extends State<SettingsScreen>
                                                   ],
                                                 ),
                                                 Text(
-                                                  'Automatically convert sales if customers tender in foreign currencies (USD, SAR, AED)',
+                                                  PosLocalization.tr(
+                                                      'Automatically convert sales if customers tender in foreign currencies (USD, SAR, AED)',
+                                                      settings:
+                                                          widget.settings),
                                                   style: TextStyle(
                                                     fontSize: 11,
                                                     color: isDark
@@ -2192,8 +2326,10 @@ class _SettingsScreenState extends State<SettingsScreen>
                                       children: [
                                         Text(
                                           _multiCurrencyEnabled
-                                              ? 'Active'
-                                              : 'Disabled',
+                                              ? PosLocalization.tr('Active',
+                                                  settings: widget.settings)
+                                              : PosLocalization.tr('Disabled',
+                                                  settings: widget.settings),
                                           style: TextStyle(
                                             fontSize: 12,
                                             fontWeight: FontWeight.bold,
@@ -2225,15 +2361,27 @@ class _SettingsScreenState extends State<SettingsScreen>
                                         crossAxisAlignment:
                                             CrossAxisAlignment.start,
                                         children: [
-                                          const Text(
-                                              'Foreign Currency Exchange Rates Table',
-                                              style: TextStyle(
+                                          Text(
+                                              PosLocalization.tr(
+                                                  'Foreign Currency Exchange Rates Table',
+                                                  settings: widget.settings),
+                                              style: const TextStyle(
                                                   fontWeight: FontWeight.bold,
                                                   fontSize: 13)),
                                           Text(
                                             _lastRatesSync.isNotEmpty
-                                                ? 'Last updated: ${_lastRatesSync.split("T").first}'
-                                                : 'Offline baseline rates active (Not yet synced online)',
+                                                ? PosLocalization.trParams(
+                                                    'Last updated: {date}',
+                                                    {
+                                                      'date': _lastRatesSync
+                                                          .split("T")
+                                                          .first
+                                                    },
+                                                    settings: widget.settings,
+                                                  )
+                                                : PosLocalization.tr(
+                                                    'Offline baseline rates active (Not yet synced online)',
+                                                    settings: widget.settings),
                                             style: TextStyle(
                                                 fontSize: 10.5,
                                                 color: isDark
@@ -2258,8 +2406,11 @@ class _SettingsScreenState extends State<SettingsScreen>
                                                 size: 16),
                                         label: Text(
                                           _isSyncingRates
-                                              ? 'Syncing...'
-                                              : 'Sync Live Rates Now',
+                                              ? PosLocalization.tr('Syncing...',
+                                                  settings: widget.settings)
+                                              : PosLocalization.tr(
+                                                  'Sync Live Rates Now',
+                                                  settings: widget.settings),
                                           style: const TextStyle(
                                               fontSize: 12,
                                               fontWeight: FontWeight.bold),
@@ -2316,8 +2467,11 @@ class _SettingsScreenState extends State<SettingsScreen>
                           const SizedBox(height: 16),
                         ],
 
-                        const Text('Business Parameters & Financial Year',
-                            style: TextStyle(
+                        Text(
+                            PosLocalization.tr(
+                                'Business Parameters & Financial Year',
+                                settings: widget.settings),
+                            style: const TextStyle(
                                 fontWeight: FontWeight.bold, fontSize: 16)),
                         const SizedBox(height: 12),
                         Row(
@@ -2325,12 +2479,13 @@ class _SettingsScreenState extends State<SettingsScreen>
                             Expanded(
                               child: TextFormField(
                                 controller: _startDateCtrl,
-                                decoration: const InputDecoration(
-                                  labelText:
+                                decoration: InputDecoration(
+                                  labelText: PosLocalization.tr(
                                       'Business Start Date (dd/mm/yyyy) *',
+                                      settings: widget.settings),
                                   isDense: true,
-                                  prefixIcon:
-                                      Icon(Icons.calendar_today, size: 18),
+                                  prefixIcon: const Icon(Icons.calendar_today,
+                                      size: 18),
                                 ),
                               ),
                             ),
@@ -2341,10 +2496,13 @@ class _SettingsScreenState extends State<SettingsScreen>
                                 keyboardType:
                                     const TextInputType.numberWithOptions(
                                         decimal: true),
-                                decoration: const InputDecoration(
-                                  labelText: 'Default Profit Margin (%) *',
+                                decoration: InputDecoration(
+                                  labelText: PosLocalization.tr(
+                                      'Default Profit Margin (%) *',
+                                      settings: widget.settings),
                                   isDense: true,
-                                  prefixIcon: Icon(Icons.trending_up, size: 18),
+                                  prefixIcon:
+                                      const Icon(Icons.trending_up, size: 18),
                                 ),
                               ),
                             ),
@@ -2366,10 +2524,13 @@ class _SettingsScreenState extends State<SettingsScreen>
                                   'November',
                                   'December',
                                 ],
-                                decoration: const InputDecoration(
-                                    labelText: 'Financial Year Start Month *',
+                                decoration: InputDecoration(
+                                    labelText: PosLocalization.tr(
+                                        'Financial Year Start Month *',
+                                        settings: widget.settings),
                                     isDense: true),
-                                labelBuilder: (m) => m,
+                                labelBuilder: (m) => PosLocalization.tr(m,
+                                    settings: widget.settings),
                                 onChanged: (val) => setState(
                                     () => _financialYearStartMonth = val),
                               ),
@@ -2383,13 +2544,21 @@ class _SettingsScreenState extends State<SettingsScreen>
                               child: SmartMenuDropdown<String>(
                                 value: _stockAccountingMethod,
                                 items: const ['FIFO', 'LIFO', 'AVCO'],
-                                decoration: const InputDecoration(
-                                    labelText: 'Stock Accounting Method *',
+                                decoration: InputDecoration(
+                                    labelText: PosLocalization.tr(
+                                        'Stock Accounting Method *',
+                                        settings: widget.settings),
                                     isDense: true),
                                 labelBuilder: (val) => switch (val) {
-                                  'LIFO' => 'LIFO (Last In First Out)',
-                                  'AVCO' => 'AVCO (Weighted Average)',
-                                  _ => 'FIFO (First In First Out)',
+                                  'LIFO' => PosLocalization.tr(
+                                      'LIFO (Last In First Out)',
+                                      settings: widget.settings),
+                                  'AVCO' => PosLocalization.tr(
+                                      'AVCO (Weighted Average)',
+                                      settings: widget.settings),
+                                  _ => PosLocalization.tr(
+                                      'FIFO (First In First Out)',
+                                      settings: widget.settings),
                                 },
                                 onChanged: (val) => setState(
                                     () => _stockAccountingMethod = val),
@@ -2400,11 +2569,14 @@ class _SettingsScreenState extends State<SettingsScreen>
                               child: TextFormField(
                                 controller: _transactionEditDaysCtrl,
                                 keyboardType: TextInputType.number,
-                                decoration: const InputDecoration(
-                                  labelText: 'Transaction Edit Window (Days)',
+                                decoration: InputDecoration(
+                                  labelText: PosLocalization.tr(
+                                      'Transaction Edit Window (Days)',
+                                      settings: widget.settings),
                                   hintText: 'e.g. 30',
                                   isDense: true,
-                                  prefixIcon: Icon(Icons.edit_calendar_rounded,
+                                  prefixIcon: const Icon(
+                                      Icons.edit_calendar_rounded,
                                       size: 18),
                                 ),
                               ),
@@ -2419,27 +2591,41 @@ class _SettingsScreenState extends State<SettingsScreen>
                               ? _sessionTimeoutMinutes
                               : 480,
                           items: const [30, 60, 240, 480, 720, 1440, 0],
-                          decoration: const InputDecoration(
-                            labelText: 'Session Inactivity Timeout (Security)',
+                          decoration: InputDecoration(
+                            labelText: PosLocalization.tr(
+                                'Session Inactivity Timeout (Security)',
+                                settings: widget.settings),
                             isDense: true,
-                            prefixIcon: Icon(Icons.timer_outlined, size: 18),
+                            prefixIcon:
+                                const Icon(Icons.timer_outlined, size: 18),
                           ),
                           labelBuilder: (val) => switch (val) {
-                            30 => '30 Minutes (High Security)',
-                            60 => '1 Hour',
-                            240 => '4 Hours',
-                            480 => '8 Hours (Default)',
-                            720 => '12 Hours',
-                            1440 => '24 Hours',
-                            _ => 'Disabled (Never Timeout)',
+                            30 => PosLocalization.tr(
+                                '30 Minutes (High Security)',
+                                settings: widget.settings),
+                            60 => PosLocalization.tr('1 Hour',
+                                settings: widget.settings),
+                            240 => PosLocalization.tr('4 Hours',
+                                settings: widget.settings),
+                            480 => PosLocalization.tr('8 Hours (Default)',
+                                settings: widget.settings),
+                            720 => PosLocalization.tr('12 Hours',
+                                settings: widget.settings),
+                            1440 => PosLocalization.tr('24 Hours',
+                                settings: widget.settings),
+                            _ => PosLocalization.tr('Disabled (Never Timeout)',
+                                settings: widget.settings),
                           },
                           onChanged: (val) =>
                               setState(() => _sessionTimeoutMinutes = val),
                         ),
                         const SizedBox(height: 16),
 
-                        const Text('Currency Placement & Numerical Precision',
-                            style: TextStyle(
+                        Text(
+                            PosLocalization.tr(
+                                'Currency Placement & Numerical Precision',
+                                settings: widget.settings),
+                            style: const TextStyle(
                                 fontWeight: FontWeight.bold, fontSize: 16)),
                         const SizedBox(height: 12),
                         Row(
@@ -2448,12 +2634,18 @@ class _SettingsScreenState extends State<SettingsScreen>
                               child: SmartMenuDropdown<String>(
                                 value: _currencyPlacement,
                                 items: const ['before', 'after'],
-                                decoration: const InputDecoration(
-                                    labelText: 'Currency Symbol Placement',
+                                decoration: InputDecoration(
+                                    labelText: PosLocalization.tr(
+                                        'Currency Symbol Placement',
+                                        settings: widget.settings),
                                     isDense: true),
                                 labelBuilder: (val) => val == 'after'
-                                    ? 'After Amount (e.g. 500 Rs)'
-                                    : 'Before Amount (e.g. Rs 500)',
+                                    ? PosLocalization.tr(
+                                        'After Amount (e.g. 500 Rs)',
+                                        settings: widget.settings)
+                                    : PosLocalization.tr(
+                                        'Before Amount (e.g. Rs 500)',
+                                        settings: widget.settings),
                                 onChanged: (val) =>
                                     setState(() => _currencyPlacement = val),
                               ),
@@ -2463,9 +2655,10 @@ class _SettingsScreenState extends State<SettingsScreen>
                               child: TextFormField(
                                 controller: _currencyPrecisionCtrl,
                                 keyboardType: TextInputType.number,
-                                decoration: const InputDecoration(
-                                  labelText:
+                                decoration: InputDecoration(
+                                  labelText: PosLocalization.tr(
                                       'Currency Precision (Decimals: 0-4)',
+                                      settings: widget.settings),
                                   hintText: '2',
                                   isDense: true,
                                 ),
@@ -2476,9 +2669,10 @@ class _SettingsScreenState extends State<SettingsScreen>
                               child: TextFormField(
                                 controller: _quantityPrecisionCtrl,
                                 keyboardType: TextInputType.number,
-                                decoration: const InputDecoration(
-                                  labelText:
+                                decoration: InputDecoration(
+                                  labelText: PosLocalization.tr(
                                       'Quantity Precision (Decimals: 0-4)',
+                                      settings: widget.settings),
                                   hintText: '2',
                                   isDense: true,
                                 ),
@@ -2491,8 +2685,11 @@ class _SettingsScreenState extends State<SettingsScreen>
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            const Text('Regional Timezone & Formatting',
-                                style: TextStyle(
+                            Text(
+                                PosLocalization.tr(
+                                    'Regional Timezone & Formatting',
+                                    settings: widget.settings),
+                                style: const TextStyle(
                                     fontWeight: FontWeight.bold, fontSize: 16)),
                             TextButton.icon(
                               onPressed: () {
@@ -2508,9 +2705,10 @@ class _SettingsScreenState extends State<SettingsScreen>
                               },
                               icon: const Icon(Icons.search,
                                   size: 16, color: Color(0xFF0284C7)),
-                              label: const Text(
-                                'Search 80+ Timezones',
-                                style: TextStyle(
+                              label: Text(
+                                PosLocalization.tr('Search 80+ Timezones',
+                                    settings: widget.settings),
+                                style: const TextStyle(
                                     fontSize: 12,
                                     fontWeight: FontWeight.bold,
                                     color: Color(0xFF0284C7)),
@@ -2535,9 +2733,10 @@ class _SettingsScreenState extends State<SettingsScreen>
                                   );
                                 },
                                 child: InputDecorator(
-                                  decoration: const InputDecoration(
-                                    labelText:
+                                  decoration: InputDecoration(
+                                    labelText: PosLocalization.tr(
                                         'System Time Zone * (Click to search)',
+                                        settings: widget.settings),
                                     isDense: true,
                                   ),
                                   child: Row(
@@ -2579,8 +2778,10 @@ class _SettingsScreenState extends State<SettingsScreen>
                                   'yyyy-mm-dd',
                                   'dd-mm-yyyy',
                                 ],
-                                decoration: const InputDecoration(
-                                    labelText: 'Date Display Format',
+                                decoration: InputDecoration(
+                                    labelText: PosLocalization.tr(
+                                        'Date Display Format',
+                                        settings: widget.settings),
                                     isDense: true),
                                 labelBuilder: (val) => switch (val) {
                                   'mm/dd/yyyy' => 'mm/dd/yyyy (10/21/2026)',
@@ -2597,11 +2798,16 @@ class _SettingsScreenState extends State<SettingsScreen>
                               child: SmartMenuDropdown<String>(
                                 value: _timeFormat,
                                 items: const ['12 Hour', '24 Hour'],
-                                decoration: const InputDecoration(
-                                    labelText: 'Time Format', isDense: true),
+                                decoration: InputDecoration(
+                                    labelText: PosLocalization.tr('Time Format',
+                                        settings: widget.settings),
+                                    isDense: true),
                                 labelBuilder: (val) => val == '24 Hour'
-                                    ? '24 Hour (e.g. 14:45)'
-                                    : '12 Hour (e.g. 02:45 PM)',
+                                    ? PosLocalization.tr('24 Hour (e.g. 14:45)',
+                                        settings: widget.settings)
+                                    : PosLocalization.tr(
+                                        '12 Hour (e.g. 02:45 PM)',
+                                        settings: widget.settings),
                                 onChanged: (val) =>
                                     setState(() => _timeFormat = val),
                               ),
@@ -2610,8 +2816,10 @@ class _SettingsScreenState extends State<SettingsScreen>
                         ),
                         const SizedBox(height: 16),
 
-                        const Text('Contact Information',
-                            style: TextStyle(
+                        Text(
+                            PosLocalization.tr('Contact Information',
+                                settings: widget.settings),
+                            style: const TextStyle(
                                 fontWeight: FontWeight.bold, fontSize: 16)),
                         const SizedBox(height: 14),
                         Row(
@@ -2619,16 +2827,20 @@ class _SettingsScreenState extends State<SettingsScreen>
                             Expanded(
                               child: TextFormField(
                                 controller: _phoneCtrl,
-                                decoration: const InputDecoration(
-                                    labelText: 'Phone', isDense: true),
+                                decoration: InputDecoration(
+                                    labelText: PosLocalization.tr('Phone',
+                                        settings: widget.settings),
+                                    isDense: true),
                               ),
                             ),
                             const SizedBox(width: 16),
                             Expanded(
                               child: TextFormField(
                                 controller: _emailCtrl,
-                                decoration: const InputDecoration(
-                                    labelText: 'Email', isDense: true),
+                                decoration: InputDecoration(
+                                    labelText: PosLocalization.tr('Email',
+                                        settings: widget.settings),
+                                    isDense: true),
                               ),
                             ),
                           ],
@@ -2636,30 +2848,40 @@ class _SettingsScreenState extends State<SettingsScreen>
                         const SizedBox(height: 14),
                         TextFormField(
                           controller: _addressCtrl,
-                          decoration: const InputDecoration(
-                              labelText: 'Store Physical Address',
+                          decoration: InputDecoration(
+                              labelText: PosLocalization.tr(
+                                  'Store Physical Address',
+                                  settings: widget.settings),
                               isDense: true),
                         ),
                         const SizedBox(height: 16),
 
-                        const Text('Thermal Receipt Footer',
-                            style: TextStyle(
+                        Text(
+                            PosLocalization.tr('Thermal Receipt Footer',
+                                settings: widget.settings),
+                            style: const TextStyle(
                                 fontWeight: FontWeight.bold, fontSize: 16)),
                         const SizedBox(height: 14),
                         TextFormField(
                           controller: _footerCtrl,
-                          decoration: const InputDecoration(
-                            labelText: 'Receipt Footer Message',
-                            hintText:
+                          decoration: InputDecoration(
+                            labelText: PosLocalization.tr(
+                                'Receipt Footer Message',
+                                settings: widget.settings),
+                            hintText: PosLocalization.tr(
                                 'e.g. Thank you for shopping with us! Please come again.',
+                                settings: widget.settings),
                             isDense: true,
                           ),
                         ),
                         const SizedBox(height: 22),
 
                         // Fiscal, Tax Registration & Register Closing Controls
-                        const Text('Fiscal Compliance & Register Controls',
-                            style: TextStyle(
+                        Text(
+                            PosLocalization.tr(
+                                'Fiscal Compliance & Register Controls',
+                                settings: widget.settings),
+                            style: const TextStyle(
                                 fontWeight: FontWeight.bold, fontSize: 16)),
                         const SizedBox(height: 12),
                         Row(
@@ -2669,8 +2891,10 @@ class _SettingsScreenState extends State<SettingsScreen>
                               Expanded(
                                 child: TextFormField(
                                   controller: _taxNumberCtrl,
-                                  decoration: const InputDecoration(
-                                    labelText: 'Tax Registration / NTN / STRN',
+                                  decoration: InputDecoration(
+                                    labelText: PosLocalization.tr(
+                                        'Tax Registration / NTN / STRN',
+                                        settings: widget.settings),
                                     hintText: 'e.g. NTN-1234567-8',
                                     isDense: true,
                                   ),
@@ -2681,9 +2905,13 @@ class _SettingsScreenState extends State<SettingsScreen>
                             Expanded(
                               child: TextFormField(
                                 controller: _fiscalLockDateCtrl,
-                                decoration: const InputDecoration(
-                                  labelText: 'Fiscal Lock Date (YYYY-MM-DD)',
-                                  hintText: 'Leave blank to unlock',
+                                decoration: InputDecoration(
+                                  labelText: PosLocalization.tr(
+                                      'Fiscal Lock Date (YYYY-MM-DD)',
+                                      settings: widget.settings),
+                                  hintText: PosLocalization.tr(
+                                      'Leave blank to unlock',
+                                      settings: widget.settings),
                                   isDense: true,
                                 ),
                               ),
@@ -2699,14 +2927,18 @@ class _SettingsScreenState extends State<SettingsScreen>
                                 ? (val) =>
                                     setState(() => _taxInclusivePricing = val)
                                 : null,
-                            title: const Text(
-                              'Tax-Inclusive Product Pricing',
-                              style: TextStyle(
+                            title: Text(
+                              PosLocalization.tr(
+                                  'Tax-Inclusive Product Pricing',
+                                  settings: widget.settings),
+                              style: const TextStyle(
                                   fontWeight: FontWeight.w600, fontSize: 13.5),
                             ),
-                            subtitle: const Text(
-                              'Treat product selling prices as already including tax',
-                              style: TextStyle(fontSize: 11.5),
+                            subtitle: Text(
+                              PosLocalization.tr(
+                                  'Treat product selling prices as already including tax',
+                                  settings: widget.settings),
+                              style: const TextStyle(fontSize: 11.5),
                             ),
                           ),
                         SwitchListTile(
@@ -2714,14 +2946,17 @@ class _SettingsScreenState extends State<SettingsScreen>
                           value: _blindRegisterClosing,
                           onChanged: (val) =>
                               setState(() => _blindRegisterClosing = val),
-                          title: const Text(
-                            'Blind Cash Register Closing',
-                            style: TextStyle(
+                          title: Text(
+                            PosLocalization.tr('Blind Cash Register Closing',
+                                settings: widget.settings),
+                            style: const TextStyle(
                                 fontWeight: FontWeight.w600, fontSize: 13.5),
                           ),
-                          subtitle: const Text(
-                            'Hide expected cash balance until cashier submits counted cash',
-                            style: TextStyle(fontSize: 11.5),
+                          subtitle: Text(
+                            PosLocalization.tr(
+                                'Hide expected cash balance until cashier submits counted cash',
+                                settings: widget.settings),
+                            style: const TextStyle(fontSize: 11.5),
                           ),
                         ),
                         const SizedBox(height: 18),
@@ -2742,7 +2977,11 @@ class _SettingsScreenState extends State<SettingsScreen>
                             ),
                             icon: const Icon(Icons.save, size: 20),
                             label: Text(
-                                _isSaving ? 'Saving...' : 'Save Store Profile',
+                                _isSaving
+                                    ? PosLocalization.tr('Saving...',
+                                        settings: widget.settings)
+                                    : PosLocalization.tr('Save Store Profile',
+                                        settings: widget.settings),
                                 style: const TextStyle(
                                     fontWeight: FontWeight.bold)),
                             onPressed: _isSaving ? null : _saveGeneralSettings,
@@ -3025,6 +3264,14 @@ class _SettingsScreenState extends State<SettingsScreen>
     } catch (e, st) {
       AppLogger.warning(
           'SettingsScreen', 'Failed updating POS toggle setting', e, st);
+      if (mounted) {
+        AppToast.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Error saving settings: $e'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
     }
   }
 
@@ -3081,7 +3328,8 @@ class _SettingsScreenState extends State<SettingsScreen>
                     size: 18, color: Color(0xFF4F46E5)),
                 const SizedBox(width: 8),
                 Text(
-                  'POS Terminal & Super Store Toggles',
+                  PosLocalization.tr('POS Terminal & Super Store Toggles',
+                      settings: widget.settings),
                   style: TextStyle(
                     fontWeight: FontWeight.bold,
                     fontSize: 15,
@@ -3092,7 +3340,9 @@ class _SettingsScreenState extends State<SettingsScreen>
             ),
             const SizedBox(height: 4),
             Text(
-              'Turn product grid/list panel ON/OFF for barcode-first superstores, and control billing behavior.',
+              PosLocalization.tr(
+                  'Turn product grid/list panel ON/OFF for barcode-first superstores, and control billing behavior.',
+                  settings: widget.settings),
               style: TextStyle(
                 fontSize: 11.5,
                 color:
@@ -3103,9 +3353,12 @@ class _SettingsScreenState extends State<SettingsScreen>
             _posToggleRow(
               isDark: isDark,
               icon: Icons.view_sidebar_rounded,
-              title: 'Show Product Grid / Catalog Panel on POS',
-              subtitle:
+              title: PosLocalization.tr(
+                  'Show Product Grid / Catalog Panel on POS',
+                  settings: widget.settings),
+              subtitle: PosLocalization.tr(
                   'Turn OFF for barcode-only superstores so Cart gets 100% full width (can also toggle quickly from POS top bar).',
+                  settings: widget.settings),
               value: _showPosProductPanel,
               onChanged: (val) {
                 setState(() => _showPosProductPanel = val);
@@ -3115,9 +3368,11 @@ class _SettingsScreenState extends State<SettingsScreen>
             _posToggleRow(
               isDark: isDark,
               icon: Icons.compress_rounded,
-              title: 'Compact Product List Rows',
-              subtitle:
+              title: PosLocalization.tr('Compact Product List Rows',
+                  settings: widget.settings),
+              subtitle: PosLocalization.tr(
                   'Shrinks right-side catalog width & row padding so more cart & product items fit cleanly on screen.',
+                  settings: widget.settings),
               value: _compactPosProductList,
               onChanged: (val) {
                 setState(() => _compactPosProductList = val);
@@ -3127,9 +3382,11 @@ class _SettingsScreenState extends State<SettingsScreen>
             _posToggleRow(
               isDark: isDark,
               icon: Icons.qr_code_scanner_rounded,
-              title: 'Auto-Focus Barcode Scanner Input',
-              subtitle:
+              title: PosLocalization.tr('Auto-Focus Barcode Scanner Input',
+                  settings: widget.settings),
+              subtitle: PosLocalization.tr(
                   'Automatically keeps cursor inside barcode search box after scanning items or completing bills.',
+                  settings: widget.settings),
               value: _autoFocusBarcodeSearch,
               onChanged: (val) {
                 setState(() => _autoFocusBarcodeSearch = val);
@@ -3139,9 +3396,12 @@ class _SettingsScreenState extends State<SettingsScreen>
             _posToggleRow(
               isDark: isDark,
               icon: Icons.confirmation_number_outlined,
-              title: 'Enable Salesman Counter Token Queue (LAN)',
-              subtitle:
+              title: PosLocalization.tr(
+                  'Enable Salesman Counter Token Queue (LAN)',
+                  settings: widget.settings),
+              subtitle: PosLocalization.tr(
                   'Allows salesman counters to send bills/tokens directly to Main Cash Counter in real time.',
+                  settings: widget.settings),
               value: _enableCounterTokenQueue,
               onChanged: (val) {
                 setState(() => _enableCounterTokenQueue = val);
@@ -3152,9 +3412,12 @@ class _SettingsScreenState extends State<SettingsScreen>
             _posToggleRow(
               isDark: isDark,
               icon: Icons.card_giftcard_rounded,
-              title: 'Enable Product Bonus System (Free Qty)',
-              subtitle:
+              title: PosLocalization.tr(
+                  'Enable Product Bonus System (Free Qty)',
+                  settings: widget.settings),
+              subtitle: PosLocalization.tr(
                   'Enables per-product free bonus schemes and manual bonus quantity overrides in POS.',
+                  settings: widget.settings),
               value: _enableBonusSystem,
               onChanged: (val) {
                 setState(() => _enableBonusSystem = val);
@@ -3164,9 +3427,12 @@ class _SettingsScreenState extends State<SettingsScreen>
             _posToggleRow(
               isDark: isDark,
               icon: Icons.mic_none_rounded,
-              title: 'Enable Offline Voice Product Search (Beta)',
-              subtitle:
+              title: PosLocalization.tr(
+                  'Enable Offline Voice Product Search (Beta)',
+                  settings: widget.settings),
+              subtitle: PosLocalization.tr(
                   'Adds a microphone button [Ctrl+M] in POS search using built-in Windows Speech recognition.',
+                  settings: widget.settings),
               value: _enableVoiceSearch,
               onChanged: (val) {
                 setState(() => _enableVoiceSearch = val);
@@ -3176,9 +3442,11 @@ class _SettingsScreenState extends State<SettingsScreen>
             _posToggleRow(
               isDark: isDark,
               icon: Icons.warning_amber_rounded,
-              title: 'Confirm Before Cancel / Clear Cart',
-              subtitle:
+              title: PosLocalization.tr('Confirm Before Cancel / Clear Cart',
+                  settings: widget.settings),
+              subtitle: PosLocalization.tr(
                   'Shows a confirmation dialog before clearing active items from POS cart.',
+                  settings: widget.settings),
               value: _confirmBeforeCancelSale,
               onChanged: (val) {
                 setState(() => _confirmBeforeCancelSale = val);
@@ -3189,9 +3457,12 @@ class _SettingsScreenState extends State<SettingsScreen>
             _posToggleRow(
               isDark: isDark,
               icon: Icons.verified_outlined,
-              title: 'Confirm Cash Sale Before Finalizing [F2]',
-              subtitle:
+              title: PosLocalization.tr(
+                  'Confirm Cash Sale Before Finalizing [F2]',
+                  settings: widget.settings),
+              subtitle: PosLocalization.tr(
                   'Opens a quick cash confirmation & change calculator before completing [F2] Cash checkout.',
+                  settings: widget.settings),
               value: _confirmBeforeCashSale,
               onChanged: (val) {
                 setState(() => _confirmBeforeCashSale = val);
@@ -3201,9 +3472,12 @@ class _SettingsScreenState extends State<SettingsScreen>
             _posToggleRow(
               isDark: isDark,
               icon: Icons.inventory_2_outlined,
-              title: 'Allow Overselling (Sell Zero / Negative Stock)',
-              subtitle:
+              title: PosLocalization.tr(
+                  'Allow Overselling (Sell Zero / Negative Stock)',
+                  settings: widget.settings),
+              subtitle: PosLocalization.tr(
                   'When OFF (recommended), prevents adding or selling quantities above available stock.',
+                  settings: widget.settings),
               value: _allowOverselling,
               onChanged: (val) {
                 setState(() => _allowOverselling = val);
@@ -3213,9 +3487,12 @@ class _SettingsScreenState extends State<SettingsScreen>
             _posToggleRow(
               isDark: isDark,
               icon: Icons.print_rounded,
-              title: 'Auto-Print Thermal Receipt After Checkout',
-              subtitle:
+              title: PosLocalization.tr(
+                  'Auto-Print Thermal Receipt After Checkout',
+                  settings: widget.settings),
+              subtitle: PosLocalization.tr(
                   'Automatically dispatches bill to default thermal printer immediately when Cash/Card sale finishes.',
+                  settings: widget.settings),
               value: _autoPrintReceipt,
               onChanged: (val) {
                 setState(() => _autoPrintReceipt = val);
@@ -3225,9 +3502,12 @@ class _SettingsScreenState extends State<SettingsScreen>
             _posToggleRow(
               isDark: isDark,
               icon: Icons.soup_kitchen_outlined,
-              title: 'Auto-Print KOT Ticket (Restaurant / Cafe)',
-              subtitle:
+              title: PosLocalization.tr(
+                  'Auto-Print KOT Ticket (Restaurant / Cafe)',
+                  settings: widget.settings),
+              subtitle: PosLocalization.tr(
                   'Automatically sends kitchen order tickets on checkout when Restaurant/Cafe mode is active.',
+                  settings: widget.settings),
               value: _autoPrintKot,
               onChanged: (val) {
                 setState(() => _autoPrintKot = val);
@@ -3240,8 +3520,9 @@ class _SettingsScreenState extends State<SettingsScreen>
               title: PosLocalization.tr(
                   'Prompt / Allow Customer Name on Walk-in Sales',
                   settings: widget.settings),
-              subtitle:
+              subtitle: PosLocalization.tr(
                   'Allows typing customer name on cash walk-in bills without registering an account. Prints on invoice and enables 1-click transfer to customer ledger later.',
+                  settings: widget.settings),
               value: _promptWalkinCustomerName,
               onChanged: (val) {
                 setState(() => _promptWalkinCustomerName = val);
@@ -3285,7 +3566,9 @@ class _SettingsScreenState extends State<SettingsScreen>
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    'Grocery/Kiryana stores use Thermal receipts. Solar agencies and Medicine distribution agencies use Standard A4/A5 Bills. (Reports always print A4).',
+                    PosLocalization.tr(
+                        'Grocery/Kiryana stores use Thermal receipts. Solar agencies and Medicine distribution agencies use Standard A4/A5 Bills. (Reports always print A4).',
+                        settings: widget.settings),
                     style: TextStyle(
                       fontSize: 11,
                       color: isDark
@@ -3338,7 +3621,9 @@ class _SettingsScreenState extends State<SettingsScreen>
                                 const SizedBox(width: 6),
                                 Flexible(
                                   child: Text(
-                                    'Thermal Receipt (80mm/58mm)',
+                                    PosLocalization.tr(
+                                        'Thermal Receipt (80mm/58mm)',
+                                        settings: widget.settings),
                                     overflow: TextOverflow.ellipsis,
                                     style: TextStyle(
                                       fontSize: 12,
@@ -3403,7 +3688,9 @@ class _SettingsScreenState extends State<SettingsScreen>
                                 const SizedBox(width: 6),
                                 Flexible(
                                   child: Text(
-                                    'Standard Tax Invoice (A4/A5 Bill)',
+                                    PosLocalization.tr(
+                                        'Standard Tax Invoice (A4/A5 Bill)',
+                                        settings: widget.settings),
                                     overflow: TextOverflow.ellipsis,
                                     style: TextStyle(
                                       fontSize: 12,
@@ -3468,7 +3755,9 @@ class _SettingsScreenState extends State<SettingsScreen>
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    'Automatically pre-selected when adding new products or printing labels. You can still override per product.',
+                    PosLocalization.tr(
+                        'Automatically pre-selected when adding new products or printing labels. You can still override per product.',
+                        settings: widget.settings),
                     style: TextStyle(
                       fontSize: 11,
                       color: isDark
@@ -3536,7 +3825,9 @@ class _SettingsScreenState extends State<SettingsScreen>
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      'Toggle which payment tender buttons appear at POS checkout. Cash is always available. Disable card if not using card swipe machines.',
+                      PosLocalization.tr(
+                          'Toggle which payment tender buttons appear at POS checkout. Cash is always available. Disable card if not using card swipe machines.',
+                          settings: widget.settings),
                       style: TextStyle(
                         fontSize: 11,
                         color: isDark
@@ -3550,8 +3841,9 @@ class _SettingsScreenState extends State<SettingsScreen>
                       icon: Icons.credit_card_outlined,
                       title:
                           '${PosLocalization.tr('Debit / Credit Card Payment', settings: widget.settings)} [F8]',
-                      subtitle:
+                      subtitle: PosLocalization.tr(
                           'Show Card checkout button (rarely used in local PK retail; off by default).',
+                          settings: widget.settings),
                       value: _enableCardPayment,
                       onChanged: (val) {
                         setState(() => _enableCardPayment = val);
@@ -3564,8 +3856,9 @@ class _SettingsScreenState extends State<SettingsScreen>
                       icon: Icons.phone_android_rounded,
                       title: PosLocalization.tr('EasyPaisa Mobile Account',
                           settings: widget.settings),
-                      subtitle:
+                      subtitle: PosLocalization.tr(
                           'Enable EasyPaisa tender button and QR in Payment Modal.',
+                          settings: widget.settings),
                       value: _enableEasyPaisa,
                       onChanged: (val) {
                         setState(() => _enableEasyPaisa = val);
@@ -3578,8 +3871,9 @@ class _SettingsScreenState extends State<SettingsScreen>
                       icon: Icons.account_balance_wallet_outlined,
                       title: PosLocalization.tr('JazzCash Mobile Account',
                           settings: widget.settings),
-                      subtitle:
+                      subtitle: PosLocalization.tr(
                           'Enable JazzCash tender button and QR in Payment Modal.',
+                          settings: widget.settings),
                       value: _enableJazzCash,
                       onChanged: (val) {
                         setState(() => _enableJazzCash = val);
@@ -3592,8 +3886,9 @@ class _SettingsScreenState extends State<SettingsScreen>
                       title: PosLocalization.tr(
                           'Direct Bank Transfer / IBFT / Raast',
                           settings: widget.settings),
-                      subtitle:
+                      subtitle: PosLocalization.tr(
                           'Enable direct bank account & Raast payment tender option.',
+                          settings: widget.settings),
                       value: _enableBankTransfer,
                       onChanged: (val) {
                         setState(() => _enableBankTransfer = val);
@@ -3606,8 +3901,9 @@ class _SettingsScreenState extends State<SettingsScreen>
                       icon: Icons.article_outlined,
                       title: PosLocalization.tr('Cheque Payment Clearing',
                           settings: widget.settings),
-                      subtitle:
+                      subtitle: PosLocalization.tr(
                           'Enable Cheque payment with cheque number and clearing date.',
+                          settings: widget.settings),
                       value: _enableChequePayment,
                       onChanged: (val) {
                         setState(() => _enableChequePayment = val);
@@ -3620,8 +3916,9 @@ class _SettingsScreenState extends State<SettingsScreen>
                       icon: Icons.menu_book_rounded,
                       title:
                           '${PosLocalization.tr('Credit / Khata / Udhaar Sale', settings: widget.settings)} [F6]',
-                      subtitle:
+                      subtitle: PosLocalization.tr(
                           'Enable due/credit sale for registered customers.',
+                          settings: widget.settings),
                       value: _enableCreditSale,
                       onChanged: (val) {
                         setState(() => _enableCreditSale = val);

@@ -4,6 +4,7 @@ import '../../models/models.dart';
 import '../../services/database_service.dart';
 import '../../services/localization_service.dart';
 import '../../utils/currency_formatter.dart';
+import '../../widgets/cheque_attachment_picker.dart';
 
 /// Full UltimatePOS-style Sell Details modal showing customer metadata,
 /// itemized product breakdown, payment transactions, totals summary,
@@ -553,6 +554,10 @@ class _SellDetailsDialogState extends State<SellDetailsDialog> {
                                               0.0;
                                           final note =
                                               (p['note'] ?? '').toString();
+                                          final docPath =
+                                              (p['document_path'] ?? '')
+                                                  .toString()
+                                                  .trim();
                                           return TableRow(
                                             decoration: BoxDecoration(
                                               color: i.isOdd ? bg : altRowBg,
@@ -579,9 +584,65 @@ class _SellDetailsDialogState extends State<SellDetailsDialog> {
                                                       .toString()
                                                       .toUpperCase(),
                                                   textPrimary),
-                                              _tdText(
-                                                  note.isNotEmpty ? note : '--',
-                                                  textSecondary),
+                                              Padding(
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                        horizontal: 10,
+                                                        vertical: 8),
+                                                child: Row(
+                                                  children: [
+                                                    Expanded(
+                                                      child: Text(
+                                                        note.isNotEmpty
+                                                            ? note
+                                                            : '--',
+                                                        style: TextStyle(
+                                                          fontSize: 12,
+                                                          color: textSecondary,
+                                                        ),
+                                                      ),
+                                                    ),
+                                                    if (docPath.isNotEmpty)
+                                                      Tooltip(
+                                                        message:
+                                                            PosLocalization.tr(
+                                                          'View Receipt',
+                                                          settings:
+                                                              widget.settings,
+                                                        ),
+                                                        child: InkWell(
+                                                          onTap: () =>
+                                                              showChequeAttachmentPreviewDialog(
+                                                            context,
+                                                            documentPath:
+                                                                docPath,
+                                                            settings:
+                                                                widget.settings,
+                                                            title:
+                                                                PosLocalization
+                                                                    .tr(
+                                                              'Payment Receipt',
+                                                              settings: widget
+                                                                  .settings,
+                                                            ),
+                                                          ),
+                                                          child: const Padding(
+                                                            padding:
+                                                                EdgeInsets.only(
+                                                                    left: 6),
+                                                            child: Icon(
+                                                              Icons
+                                                                  .receipt_long_outlined,
+                                                              size: 16,
+                                                              color: Color(
+                                                                  0xFF0038B8),
+                                                            ),
+                                                          ),
+                                                        ),
+                                                      ),
+                                                  ],
+                                                ),
+                                              ),
                                             ],
                                           );
                                         }),
@@ -742,46 +803,57 @@ class _SellDetailsDialogState extends State<SellDetailsDialog> {
                               4: FixedColumnWidth(125),
                             },
                             children: [
-                              const TableRow(
-                                decoration:
-                                    BoxDecoration(color: Color(0xFFDC2626)),
+                              TableRow(
+                                decoration: const BoxDecoration(
+                                    color: Color(0xFFDC2626)),
                                 children: [
                                   Padding(
-                                    padding: EdgeInsets.all(8),
-                                    child: Text('Return Ref',
-                                        style: TextStyle(
+                                    padding: const EdgeInsets.all(8),
+                                    child: Text(
+                                        PosLocalization.tr('Return Ref',
+                                            settings: widget.settings),
+                                        style: const TextStyle(
                                             color: Colors.white,
                                             fontWeight: FontWeight.bold,
                                             fontSize: 11.5)),
                                   ),
                                   Padding(
-                                    padding: EdgeInsets.all(8),
-                                    child: Text('Date',
-                                        style: TextStyle(
+                                    padding: const EdgeInsets.all(8),
+                                    child: Text(
+                                        PosLocalization.tr('Date',
+                                            settings: widget.settings),
+                                        style: const TextStyle(
                                             color: Colors.white,
                                             fontWeight: FontWeight.bold,
                                             fontSize: 11.5)),
                                   ),
                                   Padding(
-                                    padding: EdgeInsets.all(8),
-                                    child: Text('Returned Items',
-                                        style: TextStyle(
+                                    padding: const EdgeInsets.all(8),
+                                    child: Text(
+                                        PosLocalization.tr('Returned Items',
+                                            settings: widget.settings),
+                                        style: const TextStyle(
                                             color: Colors.white,
                                             fontWeight: FontWeight.bold,
                                             fontSize: 11.5)),
                                   ),
                                   Padding(
-                                    padding: EdgeInsets.all(8),
-                                    child: Text('Refund / Settlement',
-                                        style: TextStyle(
+                                    padding: const EdgeInsets.all(8),
+                                    child: Text(
+                                        PosLocalization.tr(
+                                            'Refund / Settlement',
+                                            settings: widget.settings),
+                                        style: const TextStyle(
                                             color: Colors.white,
                                             fontWeight: FontWeight.bold,
                                             fontSize: 11.5)),
                                   ),
                                   Padding(
-                                    padding: EdgeInsets.all(8),
-                                    child: Text('Refund Amount',
-                                        style: TextStyle(
+                                    padding: const EdgeInsets.all(8),
+                                    child: Text(
+                                        PosLocalization.tr('Refund Amount',
+                                            settings: widget.settings),
+                                        style: const TextStyle(
                                             color: Colors.white,
                                             fontWeight: FontWeight.bold,
                                             fontSize: 11.5)),

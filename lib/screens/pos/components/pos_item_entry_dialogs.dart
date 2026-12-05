@@ -157,7 +157,7 @@ class PosItemEntryDialogs {
                         ),
                       ),
                     ],
-                    Text('Item Description / Name *',
+                    Text(PosLocalization.tr('Item Description / Name *'),
                         style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.bold,
@@ -176,8 +176,8 @@ class PosItemEntryDialogs {
                       },
                       style: TextStyle(fontSize: 14, color: textPrimary),
                       decoration: InputDecoration(
-                        hintText:
-                            'e.g. Loose Sugar, Cut Iron 10m, Labor Charge, Custom Part',
+                        hintText: PosLocalization.tr(
+                            'e.g. Loose Sugar, Cut Iron 10m, Labor Charge, Custom Part'),
                         hintStyle:
                             TextStyle(fontSize: 12, color: textSecondary),
                         errorText: nameError,
@@ -202,7 +202,10 @@ class PosItemEntryDialogs {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text('Unit Price ($currency) *',
+                              Text(
+                                  PosLocalization.trParams(
+                                      'Unit Price ({currency}) *',
+                                      {'currency': currency}),
                                   style: TextStyle(
                                       fontSize: 12,
                                       fontWeight: FontWeight.bold,
@@ -430,7 +433,8 @@ class PosItemEntryDialogs {
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(ctx),
-                child: Text('Cancel', style: TextStyle(color: textSecondary)),
+                child: Text(PosLocalization.tr('Cancel'),
+                    style: TextStyle(color: textSecondary)),
               ),
               ElevatedButton.icon(
                 onPressed: () {
@@ -495,7 +499,7 @@ class PosItemEntryDialogs {
                       );
                 },
                 icon: const Icon(Icons.add_shopping_cart, size: 18),
-                label: const Text('Add to Cart'),
+                label: Text(PosLocalization.tr('Add to Cart')),
                 style: ElevatedButton.styleFrom(
                   backgroundColor: const Color(0xFF4F46E5),
                   foregroundColor: Colors.white,
@@ -1435,14 +1439,15 @@ class PosItemEntryDialogs {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Quick Add Product & Add to Bill',
+                        PosLocalization.tr('Quick Add Product & Add to Bill'),
                         style: TextStyle(
                             fontSize: 15,
                             fontWeight: FontWeight.bold,
                             color: textPrimary),
                       ),
                       Text(
-                        'Saves permanently to catalog and adds immediately to cart [Ctrl+N]',
+                        PosLocalization.tr(
+                            'Saves permanently to catalog and adds immediately to cart [Ctrl+N]'),
                         style: TextStyle(fontSize: 11, color: textSecondary),
                       ),
                     ],
@@ -1475,7 +1480,7 @@ class PosItemEntryDialogs {
                             style: const TextStyle(
                                 fontSize: 12, color: Color(0xFFDC2626))),
                       ),
-                    Text('Product Name *',
+                    Text(PosLocalization.tr('Product Name *'),
                         style: TextStyle(
                             fontSize: 11.5,
                             fontWeight: FontWeight.bold,
@@ -1484,6 +1489,7 @@ class PosItemEntryDialogs {
                     TextField(
                       controller: nameCtrl,
                       autofocus: nameCtrl.text.isEmpty,
+                      inputFormatters: InputValidators.titleCaseFormatters,
                       style: TextStyle(fontSize: 13.5, color: textPrimary),
                       onChanged: (val) {
                         setDlgState(() {
@@ -1493,7 +1499,7 @@ class PosItemEntryDialogs {
                       },
                       onSubmitted: (_) => submit(),
                       decoration: InputDecoration(
-                        hintText: 'e.g. Tapal Danedar 190g',
+                        hintText: PosLocalization.tr('e.g. Tapal Danedar 190g'),
                         errorText: nameErr,
                         isDense: true,
                         filled: true,
@@ -1512,7 +1518,10 @@ class PosItemEntryDialogs {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text('Selling Price ($currency) *',
+                              Text(
+                                  PosLocalization.trParams(
+                                      'Selling Price ({currency}) *',
+                                      {'currency': currency}),
                                   style: TextStyle(
                                       fontSize: 11.5,
                                       fontWeight: FontWeight.bold,
@@ -1557,7 +1566,7 @@ class PosItemEntryDialogs {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text('Purchase Cost',
+                              Text(PosLocalization.tr('Purchase Cost'),
                                   style: TextStyle(
                                       fontSize: 11.5,
                                       fontWeight: FontWeight.bold,
@@ -1580,7 +1589,7 @@ class PosItemEntryDialogs {
                                 },
                                 onSubmitted: (_) => submit(),
                                 decoration: InputDecoration(
-                                  hintText: 'Auto 80%',
+                                  hintText: PosLocalization.tr('Auto 80%'),
                                   errorText: costErr,
                                   isDense: true,
                                   filled: true,
@@ -1605,7 +1614,7 @@ class PosItemEntryDialogs {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text('Barcode / SKU',
+                              Text(PosLocalization.tr('Barcode / SKU'),
                                   style: TextStyle(
                                       fontSize: 11.5,
                                       fontWeight: FontWeight.bold,
@@ -1635,7 +1644,7 @@ class PosItemEntryDialogs {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text('Unit *',
+                              Text(PosLocalization.tr('Unit *'),
                                   style: TextStyle(
                                       fontSize: 11.5,
                                       fontWeight: FontWeight.bold,
@@ -1683,7 +1692,7 @@ class PosItemEntryDialogs {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text('Initial Stock',
+                              Text(PosLocalization.tr('Initial Stock'),
                                   style: TextStyle(
                                       fontSize: 11.5,
                                       fontWeight: FontWeight.bold,
@@ -1709,9 +1718,10 @@ class PosItemEntryDialogs {
                                 },
                                 onSubmitted: (_) => submit(),
                                 decoration: InputDecoration(
-                                  hintText: '0 or stock count',
-                                  helperText:
-                                      '0 = add stock later via Purchase',
+                                  hintText:
+                                      PosLocalization.tr('0 or stock count'),
+                                  helperText: PosLocalization.tr(
+                                      '0 = add stock later via Purchase'),
                                   helperStyle: TextStyle(
                                       fontSize: 10, color: textSecondary),
                                   errorText: stockErr,
@@ -1732,7 +1742,7 @@ class PosItemEntryDialogs {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text('Qty for Bill',
+                              Text(PosLocalization.tr('Qty for Bill'),
                                   style: TextStyle(
                                       fontSize: 11.5,
                                       fontWeight: FontWeight.bold,
@@ -1757,7 +1767,8 @@ class PosItemEntryDialogs {
                                 onSubmitted: (_) => submit(),
                                 decoration: InputDecoration(
                                   hintText: '1',
-                                  helperText: '0 = save to catalog only',
+                                  helperText: PosLocalization.tr(
+                                      '0 = save to catalog only'),
                                   helperStyle: TextStyle(
                                       fontSize: 10, color: textSecondary),
                                   errorText: billQtyErr,
@@ -1782,16 +1793,17 @@ class PosItemEntryDialogs {
             actions: [
               TextButton(
                 onPressed: saving ? null : () => Navigator.pop(ctx),
-                child: Text('Cancel', style: TextStyle(color: textSecondary)),
+                child: Text(PosLocalization.tr('Cancel'),
+                    style: TextStyle(color: textSecondary)),
               ),
               ElevatedButton.icon(
                 onPressed: saving ? null : submit,
                 icon: const Icon(Icons.flash_on_rounded, size: 17),
                 label: Text(saving
-                    ? 'Saving...'
+                    ? PosLocalization.tr('Saving...')
                     : (curBillQty > 0
-                        ? 'Save & Add to Bill [Enter]'
-                        : 'Save Product [Enter]')),
+                        ? PosLocalization.tr('Save & Add to Bill [Enter]')
+                        : PosLocalization.tr('Save Product [Enter]'))),
                 style: ElevatedButton.styleFrom(
                   backgroundColor: const Color(0xFF059669),
                   foregroundColor: Colors.white,

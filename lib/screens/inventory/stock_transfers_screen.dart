@@ -1591,13 +1591,15 @@ class _StockTransfersScreenState extends State<StockTransfersScreen>
               unselectedLabelColor: textSecondary,
               indicatorColor: const Color(0xFF4F46E5),
               indicatorWeight: 3,
-              tabs: const [
+              tabs: [
                 Tab(
-                    icon: Icon(Icons.local_shipping_outlined),
-                    text: 'Stock Transfers'),
+                    icon: const Icon(Icons.local_shipping_outlined),
+                    text: PosLocalization.tr('Stock Transfers',
+                        settings: widget.settings)),
                 Tab(
-                    icon: Icon(Icons.balance_outlined),
-                    text: 'Stock Adjustments'),
+                    icon: const Icon(Icons.balance_outlined),
+                    text: PosLocalization.tr('Stock Adjustments',
+                        settings: widget.settings)),
               ],
             ),
             const SizedBox(height: 16),

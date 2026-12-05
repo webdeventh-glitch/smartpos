@@ -261,9 +261,11 @@ class PosTopBar extends StatelessWidget {
                         const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                   ),
                   icon: const Icon(Icons.medical_services_rounded, size: 13),
-                  label: const Text('Narcotic Register',
-                      style:
-                          TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
+                  label: Text(
+                      PosLocalization.tr('Narcotic Register',
+                          settings: settings),
+                      style: const TextStyle(
+                          fontSize: 11, fontWeight: FontWeight.bold)),
                   onPressed: onShowNarcoticRegister,
                 ),
               ],
@@ -280,9 +282,9 @@ class PosTopBar extends StatelessWidget {
                     foregroundColor: const Color(0xFF4F46E5),
                   ),
                   icon: const Icon(Icons.qr_code_scanner_rounded, size: 13),
-                  label: const Text('IMEI',
-                      style:
-                          TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
+                  label: Text(PosLocalization.tr('IMEI', settings: settings),
+                      style: const TextStyle(
+                          fontSize: 11, fontWeight: FontWeight.bold)),
                   onPressed: onOpenImeiModal,
                 ),
               ],

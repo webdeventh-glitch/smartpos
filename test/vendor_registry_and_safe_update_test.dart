@@ -150,8 +150,8 @@ void main() {
         if (req.url.path.endsWith('version.json')) {
           return http.Response(
             jsonEncode({
-              'version': '1.2.0',
-              'build': 5,
+              'version': '2.0.0',
+              'build': 99,
               'download_url': 'https://updates.example.com/setup.exe',
               'sha256': 'abcd',
               'release_notes': 'Safe release',
@@ -241,7 +241,7 @@ void main() {
       );
       expect(resOk['update_allowed'], isTrue);
       expect(resOk['has_update'], isTrue);
-      expect(resOk['latest_version'], equals('1.2.0'));
+      expect(resOk['latest_version'], equals('2.0.0'));
     });
 
     test(

@@ -364,8 +364,8 @@ class _AddExpenseDialogState extends State<AddExpenseDialog> {
                       TextButton.icon(
                         onPressed: _openFullForm,
                         icon: const Icon(Icons.open_in_new_rounded, size: 15),
-                        label: const Text('Full Form',
-                            style: TextStyle(
+                        label: Text(PosLocalization.tr('Full Form'),
+                            style: const TextStyle(
                                 fontSize: 12, fontWeight: FontWeight.bold)),
                       ),
                       IconButton(
@@ -425,13 +425,14 @@ class _AddExpenseDialogState extends State<AddExpenseDialog> {
                       const SizedBox(height: 14),
 
                       SearchableDropdownField<String>(
-                        label: 'Expense Category',
+                        label: PosLocalization.tr('Expense Category'),
                         isRequired: true,
                         selectedItem: _selectedCategory,
                         items: _categories,
                         labelBuilder: (c) => c,
-                        placeholder: 'Select Category',
-                        searchHint: 'Search expense category...',
+                        placeholder: PosLocalization.tr('Select Category'),
+                        searchHint:
+                            PosLocalization.tr('Search expense category...'),
                         prefixIcon: Icons.category_outlined,
                         onAdd: _promptAddCategory,
                         onChanged: (v) {
@@ -529,12 +530,13 @@ class _AddExpenseDialogState extends State<AddExpenseDialog> {
                           const SizedBox(width: 12),
                           Expanded(
                             child: SearchableDropdownField<String>(
-                              label: 'Payment Method',
+                              label: PosLocalization.tr('Payment Method'),
                               selectedItem: _paymentMethod,
                               items: _paymentMethods,
                               labelBuilder: (m) => m,
-                              placeholder: 'Cash',
-                              searchHint: 'Search method...',
+                              placeholder: PosLocalization.tr('Cash'),
+                              searchHint:
+                                  PosLocalization.tr('Search method...'),
                               prefixIcon: Icons.payments_outlined,
                               onChanged: (v) {
                                 if (v != null) {
@@ -554,7 +556,9 @@ class _AddExpenseDialogState extends State<AddExpenseDialog> {
                         Align(
                           alignment: Alignment.centerRight,
                           child: Text(
-                            'Payment Due: ${CurrencyFormatter.exact(due, currency: cur)}',
+                            PosLocalization.trParams('Payment Due: {amt}', {
+                              'amt': CurrencyFormatter.exact(due, currency: cur)
+                            }),
                             style: const TextStyle(
                                 fontSize: 11.5,
                                 fontWeight: FontWeight.bold,
@@ -582,6 +586,7 @@ class _AddExpenseDialogState extends State<AddExpenseDialog> {
                         hint:
                             'Enter expense details (e.g. Paid for tea & snacks)...',
                         maxLines: 2,
+                        inputFormatters: InputValidators.urduPhoneticFormatters,
                         isDark: isDark,
                         inputBg: inputBg,
                         inputBorder: inputBorder,
@@ -702,7 +707,7 @@ class _AddExpenseDialogState extends State<AddExpenseDialog> {
     return InputDecoration(
       filled: true,
       fillColor: inputBg,
-      hintText: hint,
+      hintText: hint != null ? PosLocalization.tr(hint) : null,
       prefixText: prefixText,
       hintStyle: const TextStyle(fontSize: 12.5, color: Color(0xFF94A3B8)),
       isDense: true,

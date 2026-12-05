@@ -708,7 +708,7 @@ class _PurchaseReturnScreenState extends State<PurchaseReturnScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('Parent Purchase',
+                        Text(PosLocalization.tr('Parent Purchase'),
                             style: TextStyle(
                                 fontSize: 15,
                                 fontWeight: FontWeight.w800,
@@ -718,17 +718,25 @@ class _PurchaseReturnScreenState extends State<PurchaseReturnScreen> {
                           spacing: 36,
                           runSpacing: 8,
                           children: [
-                            Text('Reference No.: ${parent.refNo}',
+                            Text(
+                                PosLocalization.trParams('Reference No.: {ref}',
+                                    {'ref': parent.refNo}),
                                 style: TextStyle(
                                     fontWeight: FontWeight.w600,
                                     color: textPrimary)),
-                            Text('Supplier: ${parent.supplierName}',
+                            Text(
+                                PosLocalization.trParams('Supplier: {name}',
+                                    {'name': parent.supplierName}),
                                 style: TextStyle(
                                     fontWeight: FontWeight.w600,
                                     color: textPrimary)),
-                            Text('Date: ${parent.purchaseDate}',
+                            Text(
+                                PosLocalization.trParams('Date: {date}',
+                                    {'date': parent.purchaseDate}),
                                 style: TextStyle(color: textSecondary)),
-                            Text('Location: ${parent.locationName}',
+                            Text(
+                                PosLocalization.trParams('Location: {loc}',
+                                    {'loc': parent.locationName}),
                                 style: TextStyle(color: textSecondary)),
                           ],
                         ),
@@ -761,12 +769,12 @@ class _PurchaseReturnScreenState extends State<PurchaseReturnScreen> {
                           defaultVerticalAlignment:
                               TableCellVerticalAlignment.middle,
                           children: [
-                            const TableRow(
-                              decoration: BoxDecoration(
+                            TableRow(
+                              decoration: const BoxDecoration(
                                 color: Color(0xFF0F766E),
                               ),
                               children: [
-                                Padding(
+                                const Padding(
                                   padding: EdgeInsets.all(10),
                                   child: Text('#',
                                       style: TextStyle(
@@ -775,41 +783,44 @@ class _PurchaseReturnScreenState extends State<PurchaseReturnScreen> {
                                           fontSize: 12)),
                                 ),
                                 Padding(
-                                  padding: EdgeInsets.all(10),
-                                  child: Text('Product Name',
-                                      style: TextStyle(
+                                  padding: const EdgeInsets.all(10),
+                                  child: Text(
+                                      PosLocalization.tr('Product Name'),
+                                      style: const TextStyle(
                                           color: Colors.white,
                                           fontWeight: FontWeight.bold,
                                           fontSize: 12)),
                                 ),
                                 Padding(
-                                  padding: EdgeInsets.all(10),
-                                  child: Text('Unit Cost',
-                                      style: TextStyle(
+                                  padding: const EdgeInsets.all(10),
+                                  child: Text(PosLocalization.tr('Unit Cost'),
+                                      style: const TextStyle(
                                           color: Colors.white,
                                           fontWeight: FontWeight.bold,
                                           fontSize: 12)),
                                 ),
                                 Padding(
-                                  padding: EdgeInsets.all(10),
-                                  child: Text('Purchase Qty',
-                                      style: TextStyle(
+                                  padding: const EdgeInsets.all(10),
+                                  child: Text(
+                                      PosLocalization.tr('Purchase Qty'),
+                                      style: const TextStyle(
                                           color: Colors.white,
                                           fontWeight: FontWeight.bold,
                                           fontSize: 12)),
                                 ),
                                 Padding(
-                                  padding: EdgeInsets.all(10),
-                                  child: Text('Return Qty',
-                                      style: TextStyle(
+                                  padding: const EdgeInsets.all(10),
+                                  child: Text(PosLocalization.tr('Return Qty'),
+                                      style: const TextStyle(
                                           color: Colors.white,
                                           fontWeight: FontWeight.bold,
                                           fontSize: 12)),
                                 ),
                                 Padding(
-                                  padding: EdgeInsets.all(10),
-                                  child: Text('Return Subtotal',
-                                      style: TextStyle(
+                                  padding: const EdgeInsets.all(10),
+                                  child: Text(
+                                      PosLocalization.tr('Return Subtotal'),
+                                      style: const TextStyle(
                                           color: Colors.white,
                                           fontWeight: FontWeight.bold,
                                           fontSize: 12)),
@@ -916,9 +927,10 @@ class _PurchaseReturnScreenState extends State<PurchaseReturnScreen> {
                               flex: 2,
                               child: TextField(
                                 controller: _parentReasonCtrl,
-                                decoration: const InputDecoration(
-                                  labelText: 'Return Reason / Note',
-                                  border: OutlineInputBorder(),
+                                decoration: InputDecoration(
+                                  labelText: PosLocalization.tr(
+                                      'Return Reason / Note'),
+                                  border: const OutlineInputBorder(),
                                   isDense: true,
                                 ),
                               ),
@@ -927,10 +939,12 @@ class _PurchaseReturnScreenState extends State<PurchaseReturnScreen> {
                             Expanded(
                               child: TextField(
                                 controller: _parentRepCtrl,
-                                decoration: const InputDecoration(
-                                  labelText: 'Handover / Salesman (Audit)',
-                                  hintText: 'Party rep collecting return',
-                                  border: OutlineInputBorder(),
+                                decoration: InputDecoration(
+                                  labelText: PosLocalization.tr(
+                                      'Handover / Salesman (Audit)'),
+                                  hintText: PosLocalization.tr(
+                                      'Party rep collecting return'),
+                                  border: const OutlineInputBorder(),
                                   isDense: true,
                                 ),
                               ),
@@ -939,9 +953,10 @@ class _PurchaseReturnScreenState extends State<PurchaseReturnScreen> {
                             Expanded(
                               child: SmartMenuDropdown<String>(
                                 value: _parentRefundMethod,
-                                decoration: const InputDecoration(
-                                  labelText: 'Refund Settlement',
-                                  border: OutlineInputBorder(),
+                                decoration: InputDecoration(
+                                  labelText:
+                                      PosLocalization.tr('Refund Settlement'),
+                                  border: const OutlineInputBorder(),
                                   isDense: true,
                                 ),
                                 items: const [
@@ -950,9 +965,11 @@ class _PurchaseReturnScreenState extends State<PurchaseReturnScreen> {
                                   'bank_transfer',
                                 ],
                                 labelBuilder: (v) => switch (v) {
-                                  'cash' => 'Cash Refund',
-                                  'bank_transfer' => 'Bank Transfer',
-                                  _ => 'Deduct Supplier Balance',
+                                  'cash' => PosLocalization.tr('Cash Refund'),
+                                  'bank_transfer' =>
+                                    PosLocalization.tr('Bank Transfer'),
+                                  _ => PosLocalization.tr(
+                                      'Deduct Supplier Balance'),
                                 },
                                 onChanged: (v) =>
                                     setState(() => _parentRefundMethod = v),
@@ -962,7 +979,7 @@ class _PurchaseReturnScreenState extends State<PurchaseReturnScreen> {
                             Column(
                               crossAxisAlignment: CrossAxisAlignment.end,
                               children: [
-                                Text('Total Return Amount',
+                                Text(PosLocalization.tr('Total Return Amount'),
                                     style: TextStyle(
                                         fontSize: 12, color: textSecondary)),
                                 Text(
@@ -991,7 +1008,7 @@ class _PurchaseReturnScreenState extends State<PurchaseReturnScreen> {
                                   Navigator.of(context).maybePop();
                                 }
                               },
-                              child: const Text('Cancel'),
+                              child: Text(PosLocalization.tr('Cancel')),
                             ),
                             const SizedBox(width: 12),
                             ElevatedButton.icon(
@@ -1014,9 +1031,10 @@ class _PurchaseReturnScreenState extends State<PurchaseReturnScreen> {
                                     )
                                   : const Icon(Icons.assignment_return_rounded,
                                       size: 18),
-                              label: const Text('Confirm Purchase Return',
-                                  style:
-                                      TextStyle(fontWeight: FontWeight.bold)),
+                              label: Text(
+                                  PosLocalization.tr('Confirm Purchase Return'),
+                                  style: const TextStyle(
+                                      fontWeight: FontWeight.bold)),
                             ),
                           ],
                         ),

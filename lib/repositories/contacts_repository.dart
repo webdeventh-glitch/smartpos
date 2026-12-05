@@ -337,6 +337,7 @@ class ContactsRepository extends BaseRepository implements IContactsRepository {
     String chequeNumber = '',
     String bankName = '',
     String chequeDueDate = '',
+    String documentPath = '',
   }) async {
     requirePermission('contact.khata_payment');
     if (!amount.isFinite || amount <= 0) {
@@ -446,6 +447,7 @@ class ContactsRepository extends BaseRepository implements IContactsRepository {
         'bank_name': bankName,
         'cheque_due_date': chequeDueDate,
         'cheque_status': isCheque ? 'pending' : '',
+        if (documentPath.isNotEmpty) 'document_path': documentPath,
       });
 
       await txn.insert('payment_transactions', {
@@ -466,6 +468,7 @@ class ContactsRepository extends BaseRepository implements IContactsRepository {
         'bank_name': bankName,
         'cheque_due_date': chequeDueDate,
         'cheque_status': isCheque ? 'pending' : '',
+        'document_path': documentPath,
       });
     });
     dbService.invalidateReportCache();
@@ -593,6 +596,7 @@ class ContactsRepository extends BaseRepository implements IContactsRepository {
                 ? payment.chequeStatus
                 : 'pending')
             : '',
+        'document_path': payment.documentPath ?? '',
       });
 
       return paymentId;

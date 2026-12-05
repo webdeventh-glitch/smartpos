@@ -124,20 +124,31 @@ class _LicenseManagementTabState extends State<LicenseManagementTab>
           previousStatus == null || !previousStatus.isValid,
     );
 
-    final db = await DatabaseService.initialize();
-    await db.updateBusinessSettings(updated);
-    PosLocalization.setActiveSettings(updated);
-    widget.onSettingsUpdated(updated);
+    try {
+      final db = await DatabaseService.initialize();
+      await db.updateBusinessSettings(updated);
+      PosLocalization.setActiveSettings(updated);
+      widget.onSettingsUpdated(updated);
 
-    if (mounted) {
-      setState(() => _currentLicenseStatus = verification);
-      AppToast.of(context).showSnackBar(
-        SnackBar(
-          content:
-              Text('License Activated Successfully! ${verification.message}'),
-          backgroundColor: const Color(0xFF10B981),
-        ),
-      );
+      if (mounted) {
+        setState(() => _currentLicenseStatus = verification);
+        AppToast.of(context).showSnackBar(
+          SnackBar(
+            content:
+                Text('License Activated Successfully! ${verification.message}'),
+            backgroundColor: const Color(0xFF10B981),
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        AppToast.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Failed to save activated license: $e'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
     }
   }
 
@@ -199,7 +210,10 @@ class _LicenseManagementTabState extends State<LicenseManagementTab>
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text('Hardware Machine Fingerprint (HWID & MAC)',
+                              Text(
+                                  PosLocalization.tr(
+                                      'Hardware Machine Fingerprint (HWID & MAC)',
+                                      settings: widget.settings),
                                   style: TextStyle(
                                       fontWeight: FontWeight.bold,
                                       fontSize: 16,
@@ -230,7 +244,8 @@ class _LicenseManagementTabState extends State<LicenseManagementTab>
                                 borderRadius: BorderRadius.circular(8)),
                           ),
                           icon: const Icon(Icons.copy_rounded, size: 16),
-                          label: const Text('Copy HWID'),
+                          label: Text(PosLocalization.tr('Copy HWID',
+                              settings: widget.settings)),
                           onPressed: () {
                             Clipboard.setData(ClipboardData(text: _hostHwId));
                             AppToast.of(context).showSnackBar(
@@ -249,7 +264,8 @@ class _LicenseManagementTabState extends State<LicenseManagementTab>
                                 borderRadius: BorderRadius.circular(8)),
                           ),
                           icon: const Icon(Icons.copy_rounded, size: 16),
-                          label: const Text('Copy MAC'),
+                          label: Text(PosLocalization.tr('Copy MAC',
+                              settings: widget.settings)),
                           onPressed: () {
                             Clipboard.setData(ClipboardData(text: _hostMac));
                             AppToast.of(context).showSnackBar(
@@ -356,11 +372,13 @@ class _LicenseManagementTabState extends State<LicenseManagementTab>
                     Expanded(
                       child: TextFormField(
                         controller: _purchaseKeyCtrl,
-                        decoration: const InputDecoration(
-                          labelText: 'Enter Software License Key',
+                        decoration: InputDecoration(
+                          labelText: PosLocalization.tr(
+                              'Enter Software License Key',
+                              settings: widget.settings),
                           hintText: 'QULOP-YRL-XXXX-XXXX...',
-                          prefixIcon: Icon(Icons.key_rounded, size: 20),
-                          border: OutlineInputBorder(),
+                          prefixIcon: const Icon(Icons.key_rounded, size: 20),
+                          border: const OutlineInputBorder(),
                           isDense: true,
                         ),
                       ),
@@ -377,8 +395,10 @@ class _LicenseManagementTabState extends State<LicenseManagementTab>
                       ),
                       icon: const Icon(Icons.check_circle_outline_rounded,
                           size: 18),
-                      label: const Text('Activate License',
-                          style: TextStyle(fontWeight: FontWeight.bold)),
+                      label: Text(
+                          PosLocalization.tr('Activate License',
+                              settings: widget.settings),
+                          style: const TextStyle(fontWeight: FontWeight.bold)),
                       onPressed: _activatePurchaseKey,
                     ),
                   ],
@@ -412,28 +432,35 @@ class _LicenseManagementTabState extends State<LicenseManagementTab>
                           color: Color(0xFF2563EB), size: 22),
                     ),
                     const SizedBox(width: 12),
-                    const Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('How to Renew or Purchase a Software License Key',
-                            style: TextStyle(
-                                fontWeight: FontWeight.w900, fontSize: 16)),
-                        SizedBox(height: 2),
-                        Text(
-                            'Contact software vendor to purchase or extend your software subscription',
-                            style: TextStyle(
-                                color: Color(0xFF64748B), fontSize: 13)),
-                      ],
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                              PosLocalization.tr(
+                                  'How to Renew or Purchase a Software License Key',
+                                  settings: widget.settings),
+                              style: const TextStyle(
+                                  fontWeight: FontWeight.w900, fontSize: 16)),
+                          const SizedBox(height: 2),
+                          Text(
+                              PosLocalization.tr(
+                                  'Contact software vendor to purchase or extend your software subscription',
+                                  settings: widget.settings),
+                              style: const TextStyle(
+                                  color: Color(0xFF64748B), fontSize: 13)),
+                        ],
+                      ),
                     ),
                   ],
                 ),
                 const SizedBox(height: 16),
-                const Text(
-                  '1. Click "Copy MAC" above to copy your machine\'s unique Hardware ID.\n'
-                  '2. Send your Hardware ID to your software provider via WhatsApp or phone.\n'
-                  '3. The vendor will issue an encrypted license key (Quarterly, Yearly, or Lifetime).\n'
-                  '4. Paste the key above and click "Activate License" to immediately unlock full features.',
-                  style: TextStyle(
+                Text(
+                  '1. ${PosLocalization.tr('Click "Copy MAC" above to copy your machine\'s unique Hardware ID.', settings: widget.settings)}\n'
+                  '2. ${PosLocalization.tr('Send your Hardware ID to your software provider via WhatsApp or phone.', settings: widget.settings)}\n'
+                  '3. ${PosLocalization.tr('The vendor will issue an encrypted license key (Quarterly, Yearly, or Lifetime).', settings: widget.settings)}\n'
+                  '4. ${PosLocalization.tr('Paste the key above and click "Activate License" to immediately unlock full features.', settings: widget.settings)}',
+                  style: const TextStyle(
                       color: Color(0xFF475569), fontSize: 13, height: 1.6),
                 ),
                 const SizedBox(height: 20),
@@ -458,7 +485,9 @@ class _LicenseManagementTabState extends State<LicenseManagementTab>
                               color: Color(0xFF059669), size: 20),
                           const SizedBox(width: 8),
                           Text(
-                            'Software Provider & Developer Support',
+                            PosLocalization.tr(
+                                'Software Provider & Developer Support',
+                                settings: widget.settings),
                             style: TextStyle(
                               fontWeight: FontWeight.bold,
                               fontSize: 14,
@@ -478,9 +507,10 @@ class _LicenseManagementTabState extends State<LicenseManagementTab>
                                   borderRadius: BorderRadius.circular(6)),
                             ),
                             icon: const Icon(Icons.info_outline, size: 15),
-                            label: const Text(
-                              'About Developer & Support',
-                              style: TextStyle(
+                            label: Text(
+                              PosLocalization.tr('About Developer & Support',
+                                  settings: widget.settings),
+                              style: const TextStyle(
                                   fontSize: 12, fontWeight: FontWeight.bold),
                             ),
                             onPressed: () => AboutDeveloperDialog.show(context,

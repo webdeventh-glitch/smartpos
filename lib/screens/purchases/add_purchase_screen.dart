@@ -1856,7 +1856,9 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
                                 ),
                                 const SizedBox(height: 3),
                                 Text(
-                                  'Add incoming shipment, assign batch & expiry dates, update selling prices, and settle supplier khata.',
+                                  PosLocalization.tr(
+                                      'Add incoming shipment, assign batch & expiry dates, update selling prices, and settle supplier khata.',
+                                      settings: widget.settings),
                                   style: TextStyle(
                                       fontSize: 13, color: textSecondary),
                                   overflow: TextOverflow.ellipsis,
@@ -1880,7 +1882,8 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
                                 borderRadius: BorderRadius.circular(8)),
                           ),
                           icon: const Icon(Icons.list_alt_rounded, size: 16),
-                          label: const Text('Purchases List'),
+                          label: Text(PosLocalization.tr('Purchases List',
+                              settings: widget.settings)),
                           onPressed: () {
                             if (widget.onBackToList != null) {
                               widget.onBackToList!();
@@ -2112,8 +2115,9 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
                                   style: TextStyle(
                                       fontSize: 13, color: textPrimary),
                                   decoration: InputDecoration(
-                                    hintText:
+                                    hintText: PosLocalization.tr(
                                         'Enter Product name / SKU / Scan barcode (Press Enter to add)...',
+                                        settings: widget.settings),
                                     hintStyle: TextStyle(
                                         fontSize: 13, color: textSecondary),
                                     prefixIcon: const Icon(
@@ -2162,8 +2166,10 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
                                     borderRadius: BorderRadius.circular(8)),
                               ),
                               icon: const Icon(Icons.add_box_rounded, size: 17),
-                              label: const Text('Add New Product',
-                                  style: TextStyle(
+                              label: Text(
+                                  PosLocalization.tr('Add New Product',
+                                      settings: widget.settings),
+                                  style: const TextStyle(
                                       fontSize: 12,
                                       fontWeight: FontWeight.bold)),
                               onPressed: _openQuickAddProduct,
@@ -2180,8 +2186,10 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
                               ),
                               icon: const Icon(Icons.inventory_2_outlined,
                                   size: 17),
-                              label: const Text('Browse Catalog',
-                                  style: TextStyle(
+                              label: Text(
+                                  PosLocalization.tr('Browse Catalog',
+                                      settings: widget.settings),
+                                  style: const TextStyle(
                                       fontSize: 12,
                                       fontWeight: FontWeight.bold)),
                               onPressed: _openProductCatalog,
@@ -3305,7 +3313,10 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
                           const Icon(Icons.tune_rounded,
                               color: Color(0xFF4F46E5), size: 19),
                           const SizedBox(width: 8),
-                          Text('Discounts, Taxes & Freight Charges',
+                          Text(
+                              PosLocalization.tr(
+                                  'Discounts, Taxes & Freight Charges',
+                                  settings: widget.settings),
                               style: TextStyle(
                                   fontSize: 15,
                                   fontWeight: FontWeight.bold,
@@ -3328,7 +3339,10 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
                                         crossAxisAlignment:
                                             CrossAxisAlignment.start,
                                         children: [
-                                          Text('Discount Type',
+                                          Text(
+                                              PosLocalization.tr(
+                                                  'Discount Type',
+                                                  settings: widget.settings),
                                               style: TextStyle(
                                                   fontSize: 12,
                                                   fontWeight: FontWeight.w600,
@@ -3347,9 +3361,16 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
                                                 color: textPrimary),
                                             labelBuilder: (val) =>
                                                 switch (val) {
-                                              'fixed' => 'Fixed Amount',
-                                              'percentage' => 'Percentage (%)',
-                                              _ => 'None (No Discount)',
+                                              'fixed' => PosLocalization.tr(
+                                                  'Fixed Amount',
+                                                  settings: widget.settings),
+                                              'percentage' =>
+                                                PosLocalization.tr(
+                                                    'Percentage (%)',
+                                                    settings: widget.settings),
+                                              _ => PosLocalization.tr(
+                                                  'None (No Discount)',
+                                                  settings: widget.settings),
                                             },
                                             onChanged: (val) {
                                               setState(() {
@@ -3373,8 +3394,13 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
                                         children: [
                                           Text(
                                             _discountType == 'percentage'
-                                                ? 'Discount Rate (%)'
-                                                : 'Discount Amount ($currency)',
+                                                ? PosLocalization.tr(
+                                                    'Discount Rate (%)',
+                                                    settings: widget.settings)
+                                                : PosLocalization.trParams(
+                                                    'Discount Amount ({currency})',
+                                                    {'currency': currency},
+                                                    settings: widget.settings),
                                             style: TextStyle(
                                                 fontSize: 12,
                                                 fontWeight: FontWeight.w600,
@@ -3519,7 +3545,10 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
                                       crossAxisAlignment:
                                           CrossAxisAlignment.start,
                                       children: [
-                                        Text('Shipping / Freight Details',
+                                        Text(
+                                            PosLocalization.tr(
+                                                'Shipping / Freight Details',
+                                                settings: widget.settings),
                                             style: TextStyle(
                                                 fontSize: 12,
                                                 fontWeight: FontWeight.w600,
@@ -3530,8 +3559,9 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
                                           style: TextStyle(
                                               fontSize: 13, color: textPrimary),
                                           decoration: inputDeco.copyWith(
-                                              hintText:
-                                                  'e.g. Bilty / Cargo / Courier reference'),
+                                              hintText: PosLocalization.tr(
+                                                  'e.g. Bilty / Cargo / Courier reference',
+                                                  settings: widget.settings)),
                                         ),
                                       ],
                                     ),
@@ -3543,7 +3573,11 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
                                       crossAxisAlignment:
                                           CrossAxisAlignment.start,
                                       children: [
-                                        Text('Shipping Charges ($currency)',
+                                        Text(
+                                            PosLocalization.trParams(
+                                                'Shipping Charges ({currency})',
+                                                {'currency': currency},
+                                                settings: widget.settings),
                                             style: TextStyle(
                                                 fontSize: 12,
                                                 fontWeight: FontWeight.w600,
@@ -3571,7 +3605,9 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(
-                                      'Supplier Salesman / Delivered By (Audit)',
+                                      PosLocalization.tr(
+                                          'Supplier Salesman / Delivered By (Audit)',
+                                          settings: widget.settings),
                                       style: TextStyle(
                                           fontSize: 12,
                                           fontWeight: FontWeight.w600,
@@ -3585,8 +3621,9 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
                                         prefixIcon: const Icon(
                                             Icons.assignment_ind_outlined,
                                             size: 18),
-                                        hintText:
-                                            'Optional: Party salesman / driver who delivered goods or received bill...'),
+                                        hintText: PosLocalization.tr(
+                                            'Optional: Party salesman / driver who delivered goods or received bill...',
+                                            settings: widget.settings)),
                                   ),
                                 ],
                               ),
@@ -3596,7 +3633,10 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
                               Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Text('Additional Purchase Notes',
+                                  Text(
+                                      PosLocalization.tr(
+                                          'Additional Purchase Notes',
+                                          settings: widget.settings),
                                       style: TextStyle(
                                           fontSize: 12,
                                           fontWeight: FontWeight.w600,
@@ -3608,8 +3648,9 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
                                     style: TextStyle(
                                         fontSize: 13, color: textPrimary),
                                     decoration: inputDeco.copyWith(
-                                        hintText:
-                                            'Any special remarks, vendor warranty terms, or delivery conditions...'),
+                                        hintText: PosLocalization.tr(
+                                            'Any special remarks, vendor warranty terms, or delivery conditions...',
+                                            settings: widget.settings)),
                                   ),
                                 ],
                               ),
@@ -3811,7 +3852,11 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
                           Expanded(
-                            child: Text('Amount Paid Now ($currency) *',
+                            child: Text(
+                                PosLocalization.trParams(
+                                    'Amount Paid Now ({currency}) *',
+                                    {'currency': currency},
+                                    settings: widget.settings),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
@@ -3893,7 +3938,9 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
                   final paymentMethodField = Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('Payment Method',
+                      Text(
+                          PosLocalization.tr('Payment Method',
+                              settings: widget.settings),
                           style: TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.w600,
@@ -3927,7 +3974,9 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
                         Padding(
                           padding: const EdgeInsets.only(top: 5),
                           child: Text(
-                            'No payment account debit (Full Credit)',
+                            PosLocalization.tr(
+                                'No payment account debit (Full Credit)',
+                                settings: widget.settings),
                             style:
                                 TextStyle(fontSize: 11, color: textSecondary),
                           ),
@@ -4070,7 +4119,10 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
                                 color: Color(0xFF10B981), size: 19),
                             const SizedBox(width: 8),
                             Expanded(
-                              child: Text('Payment & Supplier Settlement',
+                              child: Text(
+                                  PosLocalization.tr(
+                                      'Payment & Supplier Settlement',
+                                      settings: widget.settings),
                                   style: TextStyle(
                                       fontSize: 15,
                                       fontWeight: FontWeight.bold,
@@ -4105,8 +4157,12 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
                             final wideModes = modeConstraints.maxWidth >= 680;
                             final cards = [
                               modeCard(
-                                title: 'Full Paid (Cash / Bank)',
-                                subtitle: '100% paid now, zero due',
+                                title: PosLocalization.tr(
+                                    'Full Paid (Cash / Bank)',
+                                    settings: widget.settings),
+                                subtitle: PosLocalization.tr(
+                                    '100% paid now, zero due',
+                                    settings: widget.settings),
                                 icon: Icons.check_circle_outline_rounded,
                                 selected: isFullPaid,
                                 accent: const Color(0xFF10B981),
@@ -4248,8 +4304,11 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
                             Navigator.of(context).pop();
                           }
                         },
-                        child: const Text('Cancel / Discard',
-                            style: TextStyle(fontWeight: FontWeight.w600)),
+                        child: Text(
+                            PosLocalization.tr('Cancel / Discard',
+                                settings: widget.settings),
+                            style:
+                                const TextStyle(fontWeight: FontWeight.w600)),
                       ),
                       ElevatedButton.icon(
                         style: ElevatedButton.styleFrom(
@@ -4261,8 +4320,11 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
                               borderRadius: BorderRadius.circular(8)),
                         ),
                         icon: const Icon(Icons.print_rounded, size: 18),
-                        label: const Text('Save & Print GRN (F2)',
-                            style: TextStyle(fontWeight: FontWeight.bold)),
+                        label: Text(
+                            PosLocalization.tr('Save & Print GRN (F2)',
+                                settings: widget.settings),
+                            style:
+                                const TextStyle(fontWeight: FontWeight.bold)),
                         onPressed: _isSaving
                             ? null
                             : () => _savePurchase(andPrint: true),
@@ -4314,20 +4376,22 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Text('Supplier *',
+            Text(PosLocalization.tr('Supplier *', settings: widget.settings),
                 style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
                     color: textPrimary)),
             InkWell(
               onTap: _openQuickAddSupplier,
-              child: const Row(
+              child: Row(
                 children: [
-                  Icon(Icons.add_circle_outline_rounded,
+                  const Icon(Icons.add_circle_outline_rounded,
                       size: 14, color: Color(0xFF4F46E5)),
-                  SizedBox(width: 4),
-                  Text('Add Supplier',
-                      style: TextStyle(
+                  const SizedBox(width: 4),
+                  Text(
+                      PosLocalization.tr('Add Supplier',
+                          settings: widget.settings),
+                      style: const TextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.bold,
                           color: Color(0xFF4F46E5))),
@@ -4350,8 +4414,10 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
               s.name.toLowerCase().contains(q) ||
               s.phone.toLowerCase().contains(q) ||
               s.address.toLowerCase().contains(q),
-          placeholder: 'Select Supplier...',
-          searchHint: 'Search supplier by name or phone...',
+          placeholder: PosLocalization.tr('Select Supplier...',
+              settings: widget.settings),
+          searchHint: PosLocalization.tr('Search supplier by name or phone...',
+              settings: widget.settings),
           prefixIcon: Icons.storefront_outlined,
           height: 40,
           onChanged: (val) => setState(() => _selectedSupplier = val),
@@ -4375,15 +4441,16 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('Reference No',
+        Text(PosLocalization.tr('Reference No', settings: widget.settings),
             style: TextStyle(
                 fontSize: 12, fontWeight: FontWeight.w600, color: textPrimary)),
         const SizedBox(height: 5),
         TextFormField(
           controller: _refNoCtrl,
           style: TextStyle(fontSize: 13, color: textPrimary),
-          decoration:
-              inputDeco.copyWith(hintText: 'PO-2026-0001 / Vendor Inv No'),
+          decoration: inputDeco.copyWith(
+              hintText: PosLocalization.tr('PO-2026-0001 / Vendor Inv No',
+                  settings: widget.settings)),
         ),
       ],
     );
@@ -4396,7 +4463,7 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('Purchase Date *',
+        Text(PosLocalization.tr('Purchase Date *', settings: widget.settings),
             style: TextStyle(
                 fontSize: 12, fontWeight: FontWeight.w600, color: textPrimary)),
         const SizedBox(height: 5),
@@ -4488,7 +4555,7 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('Purchase Status *',
+        Text(PosLocalization.tr('Purchase Status *', settings: widget.settings),
             style: TextStyle(
                 fontSize: 12, fontWeight: FontWeight.w600, color: textPrimary)),
         const SizedBox(height: 5),
@@ -4509,7 +4576,9 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('Receiving Business Location *',
+        Text(
+            PosLocalization.tr('Receiving Business Location *',
+                settings: widget.settings),
             style: TextStyle(
                 fontSize: 12, fontWeight: FontWeight.w600, color: textPrimary)),
         const SizedBox(height: 5),
@@ -4528,8 +4597,10 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
               loc.name.toLowerCase().contains(q) ||
               loc.city.toLowerCase().contains(q) ||
               loc.landmark.toLowerCase().contains(q),
-          placeholder: 'Select Business Location...',
-          searchHint: 'Search location...',
+          placeholder: PosLocalization.tr('Select Business Location...',
+              settings: widget.settings),
+          searchHint: PosLocalization.tr('Search location...',
+              settings: widget.settings),
           prefixIcon: Icons.location_on_outlined,
           height: 40,
           onChanged: (val) => setState(() {
@@ -4553,7 +4624,9 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Text('Pay Term / Credit Period',
+            Text(
+                PosLocalization.tr('Pay Term / Credit Period',
+                    settings: widget.settings),
                 style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w600,

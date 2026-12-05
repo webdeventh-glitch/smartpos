@@ -4,6 +4,7 @@ import '../../models/models.dart';
 import '../../services/database_service.dart';
 import '../../services/lan_realtime_service.dart';
 import '../../services/localization_service.dart';
+import '../../utils/input_validators.dart';
 
 class ParkedSalesDialog extends StatefulWidget {
   final Function(ParkedSale) onResumeSale;
@@ -112,7 +113,10 @@ class _ParkedSalesDialogState extends State<ParkedSalesDialog> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'Held Bills & Counter Token Queue (${_parked.length})',
+                          PosLocalization.trParams(
+                              'Held Bills & Counter Token Queue ({count})',
+                              {'count': '${_parked.length}'},
+                              settings: widget.settings),
                           style: TextStyle(
                             fontSize: 17,
                             fontWeight: FontWeight.bold,
@@ -158,6 +162,7 @@ class _ParkedSalesDialogState extends State<ParkedSalesDialog> {
             TextField(
               controller: _searchCtrl,
               onChanged: (_) => setState(() {}),
+              inputFormatters: InputValidators.urduPhoneticFormatters,
               decoration: InputDecoration(
                 isDense: true,
                 prefixIcon: const Icon(Icons.search, size: 18),
@@ -187,8 +192,12 @@ class _ParkedSalesDialogState extends State<ParkedSalesDialog> {
                               const SizedBox(height: 12),
                               Text(
                                 _parked.isEmpty
-                                    ? 'No held bills or salesman tokens in queue'
-                                    : 'No matching token or customer found',
+                                    ? PosLocalization.tr(
+                                        'No held bills or salesman tokens in queue',
+                                        settings: widget.settings)
+                                    : PosLocalization.tr(
+                                        'No matching token or customer found',
+                                        settings: widget.settings),
                                 style: TextStyle(
                                     color: isDark
                                         ? const Color(0xFF94A3B8)

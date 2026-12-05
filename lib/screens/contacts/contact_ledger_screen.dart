@@ -8,6 +8,7 @@ import '../../models/models.dart';
 import '../../services/database_service.dart';
 import '../../services/localization_service.dart';
 import '../../services/print_service.dart';
+import '../../widgets/cheque_attachment_picker.dart';
 import '../../widgets/record_contact_payment_dialog.dart';
 import 'payment_reminder_dialog.dart';
 import '../../utils/currency_formatter.dart';
@@ -589,7 +590,10 @@ class _ContactLedgerScreenState extends State<ContactLedgerScreen> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('Customer: ${sale.customerName}',
+              Text(
+                  PosLocalization.trParams(
+                      'Customer: {name}', {'name': sale.customerName},
+                      settings: widget.settings),
                   style: const TextStyle(
                       fontWeight: FontWeight.bold, fontSize: 13)),
               const Divider(height: 20),
@@ -609,29 +613,37 @@ class _ContactLedgerScreenState extends State<ContactLedgerScreen> {
                             color: isDark
                                 ? const Color(0xFF0F172A)
                                 : const Color(0xFFF1F5F9)),
-                        children: const [
+                        children: [
                           Padding(
-                              padding: EdgeInsets.all(6),
-                              child: Text('ITEM',
-                                  style: TextStyle(
+                              padding: const EdgeInsets.all(6),
+                              child: Text(
+                                  PosLocalization.tr('ITEM',
+                                      settings: widget.settings),
+                                  style: const TextStyle(
                                       fontWeight: FontWeight.bold,
                                       fontSize: 11))),
                           Padding(
-                              padding: EdgeInsets.all(6),
-                              child: Text('QTY',
-                                  style: TextStyle(
+                              padding: const EdgeInsets.all(6),
+                              child: Text(
+                                  PosLocalization.tr('QTY',
+                                      settings: widget.settings),
+                                  style: const TextStyle(
                                       fontWeight: FontWeight.bold,
                                       fontSize: 11))),
                           Padding(
-                              padding: EdgeInsets.all(6),
-                              child: Text('PRICE',
-                                  style: TextStyle(
+                              padding: const EdgeInsets.all(6),
+                              child: Text(
+                                  PosLocalization.tr('PRICE',
+                                      settings: widget.settings),
+                                  style: const TextStyle(
                                       fontWeight: FontWeight.bold,
                                       fontSize: 11))),
                           Padding(
-                              padding: EdgeInsets.all(6),
-                              child: Text('TOTAL',
-                                  style: TextStyle(
+                              padding: const EdgeInsets.all(6),
+                              child: Text(
+                                  PosLocalization.tr('TOTAL',
+                                      settings: widget.settings),
+                                  style: const TextStyle(
                                       fontWeight: FontWeight.bold,
                                       fontSize: 11))),
                         ],
@@ -1183,7 +1195,10 @@ class _ContactLedgerScreenState extends State<ContactLedgerScreen> {
                             Icon(Icons.tag_rounded,
                                 size: 15, color: textSecondary),
                             const SizedBox(width: 4),
-                            Text('Code: #CON-${contact.id ?? 1}',
+                            Text(
+                                PosLocalization.trParams('Code: #CON-{id}',
+                                    {'id': '${contact.id ?? 1}'},
+                                    settings: widget.settings),
                                 style: TextStyle(
                                     fontSize: 12, color: textSecondary)),
                           ],
@@ -1211,7 +1226,8 @@ class _ContactLedgerScreenState extends State<ContactLedgerScreen> {
                       borderRadius: BorderRadius.circular(6)),
                 ),
                 icon: const Icon(Icons.history_edu_rounded, size: 15),
-                label: const Text('Copy WhatsApp Statement'),
+                label: Text(PosLocalization.tr('Copy WhatsApp Statement',
+                    settings: widget.settings)),
                 onPressed: _copyStatementToClipboard,
               );
 
@@ -1697,7 +1713,8 @@ class _ContactLedgerScreenState extends State<ContactLedgerScreen> {
             onChanged: (val) => setState(() => _searchQuery = val),
             style: TextStyle(fontSize: 12, color: textPrimary),
             decoration: InputDecoration(
-              hintText: 'Search Inv #, Ref # or details...',
+              hintText: PosLocalization.tr('Search Inv #, Ref # or details...',
+                  settings: widget.settings),
               hintStyle: TextStyle(fontSize: 11, color: textSecondary),
               prefixIcon: const Icon(Icons.search, size: 16),
               suffixIcon: _searchQuery.isNotEmpty
@@ -1821,12 +1838,13 @@ class _ContactLedgerScreenState extends State<ContactLedgerScreen> {
             borderRadius: BorderRadius.circular(12),
             border: Border.all(color: borderColor)),
         alignment: Alignment.center,
-        child: const Column(
+        child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            CircularProgressIndicator(),
-            SizedBox(height: 12),
-            Text('Loading official account transactions...'),
+            const CircularProgressIndicator(),
+            const SizedBox(height: 12),
+            Text(PosLocalization.tr('Loading official account transactions...',
+                settings: widget.settings)),
           ],
         ),
       );
@@ -2174,8 +2192,11 @@ class _ContactLedgerScreenState extends State<ContactLedgerScreen> {
                                   ),
                                 ),
                                 _tableCell(
-                                  isInvoice
-                                      ? IconButton(
+                                  Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      if (isInvoice)
+                                        IconButton(
                                           icon: const Icon(
                                               Icons.remove_red_eye_outlined,
                                               size: 16,
@@ -2187,8 +2208,32 @@ class _ContactLedgerScreenState extends State<ContactLedgerScreen> {
                                               _viewInvoiceDetails(e.refNo),
                                           padding: EdgeInsets.zero,
                                           constraints: const BoxConstraints(),
-                                        )
-                                      : const SizedBox.shrink(),
+                                        ),
+                                      if (e.documentPath.trim().isNotEmpty) ...[
+                                        if (isInvoice) const SizedBox(width: 4),
+                                        IconButton(
+                                          icon: const Icon(
+                                              Icons.receipt_long_outlined,
+                                              size: 16,
+                                              color: Color(0xFF0038B8)),
+                                          tooltip: PosLocalization.tr(
+                                              'View Receipt',
+                                              settings: widget.settings),
+                                          onPressed: () =>
+                                              showChequeAttachmentPreviewDialog(
+                                            context,
+                                            documentPath: e.documentPath,
+                                            settings: widget.settings,
+                                            title: PosLocalization.tr(
+                                                'Payment Receipt',
+                                                settings: widget.settings),
+                                          ),
+                                          padding: EdgeInsets.zero,
+                                          constraints: const BoxConstraints(),
+                                        ),
+                                      ],
+                                    ],
+                                  ),
                                 ),
                               ],
                             );

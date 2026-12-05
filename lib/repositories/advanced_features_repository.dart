@@ -457,6 +457,51 @@ class AdvancedFeaturesRepository extends BaseRepository {
     );
   }
 
+  Future<void> updateChequeDocumentPath({
+    required int transactionId,
+    required String documentPath,
+  }) async {
+    requirePermission(
+      'accounting.manage',
+      anyOf: const ['sale.edit', 'purchase.edit', 'contact.khata_payment'],
+    );
+    final rows = await db.query(
+      'payment_transactions',
+      where: 'id = ?',
+      whereArgs: [transactionId],
+      limit: 1,
+    );
+    if (rows.isEmpty) {
+      throw Exception('Cheque transaction #$transactionId not found');
+    }
+    final cleanPath = documentPath.trim();
+    final txnRow = rows.first;
+    final txnType = (txnRow['transaction_type'] as String? ?? '').toLowerCase();
+    final parentId = txnRow['parent_id'] as int?;
+    await db.transaction((txn) async {
+      await txn.update(
+        'payment_transactions',
+        {'document_path': cleanPath},
+        where: 'id = ?',
+        whereArgs: [transactionId],
+      );
+      if ((txnType == 'customer_payment' ||
+              txnType == 'supplier_payment' ||
+              txnType == 'customer_refund' ||
+              txnType == 'supplier_refund' ||
+              txnType == 'contact_payment') &&
+          parentId != null &&
+          parentId > 0) {
+        await txn.update(
+          'contact_payments',
+          {'document_path': cleanPath},
+          where: 'id = ?',
+          whereArgs: [parentId],
+        );
+      }
+    });
+  }
+
   // ==================== STEP 6.4: COMMISSION AGENTS ====================
 
   Future<List<CommissionAgent>> getCommissionAgents(

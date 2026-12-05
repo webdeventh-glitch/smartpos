@@ -344,11 +344,13 @@ class ReportRepository extends BaseRepository {
       SELECT SUM(CASE WHEN COALESCE(is_refund, 0) = 1 THEN -amount ELSE amount END) as total_expenses FROM expenses$expDateClause
     ''', expArgs);
 
-    // Product Count & Low Stock Count (managed stock only)
+    // Product Count, Stock Units, Low Stock & Out-of-Stock Count (managed stock only)
     final productResult = await db.rawQuery('''
       SELECT 
         COUNT(*) as total_products,
-        SUM(CASE WHEN COALESCE(manage_stock, 1) != 0 AND stock_quantity <= alert_quantity THEN 1 ELSE 0 END) as low_stock_count
+        SUM(CASE WHEN COALESCE(manage_stock, 1) != 0 AND stock_quantity <= alert_quantity THEN 1 ELSE 0 END) as low_stock_count,
+        SUM(CASE WHEN COALESCE(manage_stock, 1) != 0 AND stock_quantity <= 0 THEN 1 ELSE 0 END) as out_of_stock_count,
+        COALESCE(SUM(CASE WHEN COALESCE(manage_stock, 1) != 0 AND stock_quantity > 0 THEN stock_quantity ELSE 0 END), 0.0) as total_stock_units
       FROM products
       WHERE deleted_at IS NULL
     ''');
@@ -374,10 +376,25 @@ class ReportRepository extends BaseRepository {
         (purchaseResult.first['total_purchase_due'] as num?)?.toDouble() ?? 0.0;
     final totalExpenses =
         (expenseResult.first['total_expenses'] as num?)?.toDouble() ?? 0.0;
+    final totalInvoices = (salesResult.first['total_invoices'] as int?) ?? 0;
+    final totalPurchasesCount =
+        (purchaseResult.first['total_purchases_count'] as int?) ?? 0;
     final totalProducts = (productResult.first['total_products'] as int?) ?? 0;
     final lowStockCount = (productResult.first['low_stock_count'] as int?) ?? 0;
+    final outOfStockCount =
+        (productResult.first['out_of_stock_count'] as int?) ?? 0;
+    final totalStockUnits =
+        (productResult.first['total_stock_units'] as num?)?.toDouble() ?? 0.0;
     final customerCount = (contactResult.first['customer_count'] as int?) ?? 0;
     final supplierCount = (contactResult.first['supplier_count'] as int?) ?? 0;
+
+    int pendingChequesCount = 0;
+    try {
+      final chqRes = await db.rawQuery(
+        "SELECT COUNT(*) as cnt FROM payment_transactions WHERE LOWER(payment_method) = 'cheque' AND COALESCE(NULLIF(cheque_status, ''), 'pending') = 'pending'",
+      );
+      pendingChequesCount = (chqRes.first['cnt'] as int?) ?? 0;
+    } catch (_) {}
 
     double totalSellReturn = 0.0;
     try {
@@ -455,6 +472,11 @@ class ReportRepository extends BaseRepository {
           netSalesExTax - periodCogs - totalExpenses - shrinkage.netLoss,
       'totalProducts': totalProducts,
       'lowStockCount': lowStockCount,
+      'outOfStockCount': outOfStockCount,
+      'totalStockUnits': totalStockUnits,
+      'totalInvoices': totalInvoices,
+      'totalPurchasesCount': totalPurchasesCount,
+      'pendingChequesCount': pendingChequesCount,
       'customerCount': customerCount,
       'supplierCount': supplierCount,
     };

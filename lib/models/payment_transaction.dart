@@ -21,6 +21,7 @@ class PaymentTransaction {
   final String chequeDueDate;
   final String chequeStatus; // '', 'pending', 'cleared', 'bounced', 'cancelled'
   final String chequeClearedAt;
+  final String documentPath;
 
   PaymentTransaction({
     this.id,
@@ -42,6 +43,7 @@ class PaymentTransaction {
     this.chequeDueDate = '',
     String? chequeStatus,
     this.chequeClearedAt = '',
+    this.documentPath = '',
   }) : chequeStatus =
             chequeStatus ?? (paymentMethod == 'cheque' ? 'pending' : '');
 
@@ -79,6 +81,7 @@ class PaymentTransaction {
         'cheque_due_date': chequeDueDate,
         'cheque_status': chequeStatus,
         'cheque_cleared_at': chequeClearedAt,
+        'document_path': documentPath,
       };
 
   factory PaymentTransaction.fromMap(Map<String, dynamic> map) =>
@@ -102,5 +105,6 @@ class PaymentTransaction {
         chequeDueDate: map['cheque_due_date'] as String? ?? '',
         chequeStatus: map['cheque_status'] as String?,
         chequeClearedAt: map['cheque_cleared_at'] as String? ?? '',
+        documentPath: map['document_path'] as String? ?? '',
       );
 }

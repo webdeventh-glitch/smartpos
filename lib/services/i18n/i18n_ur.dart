@@ -1830,7 +1830,7 @@ const Map<String, String> i18nExtraUr = {
   'Port {port} successfully opened in Windows Firewall for LAN access!':
       'LAN رسائی کے لیے ونڈوز فائر وال میں پورٹ {port} کھول دی گئی!',
   'Portrait': 'پورٹریٹ (عمودی)',
-  'POS': 'POS',
+  'POS': 'POS سیلز',
   'POS LOGIN': 'POS لاگ اِن',
   'POS Merchant Terminal / Gateway': 'POS کارڈ مشین / گیٹ وے',
   'POS Terminal (F1)': 'POS ٹرمینل (F1)',
@@ -2910,4 +2910,988 @@ const Map<String, String> i18nExtraUr = {
   '↑↓ Select • →/+ Inc • ←/- Dec • Del • Ctrl+N Quick Add':
       '↑↓ انتخاب • →/+ اضافہ • ←/- کمی • Del حذف • Ctrl+N فوری اضافہ',
   '● LIVE LEDGER AUDIT': '● لائیو کھاتہ آڈٹ',
+  'Top Selling Products': 'سب سے زیادہ فروخت ہونے والی مصنوعات',
+  'Ranked by transaction volume': 'فروخت کی مقدار کے لحاظ سے درجہ بندی',
+  'View Catalog': 'کیٹلاگ دیکھیں',
+  'No product sales recorded yet.':
+      'ابھی تک کسی پروڈکٹ کی فروخت ریکارڈ نہیں ہوئی۔',
+  'Recent Transactions': 'حالیہ لین دین',
+  'Live POS sales stream': 'لائیو POS سیلز تفصیل',
+  'View All Orders': 'تمام آرڈرز دیکھیں',
+  'No recent sales found.': 'کوئی حالیہ فروخت نہیں ملی۔',
+  'Products & Catalog': 'مصنوعات اور کیٹلاگ',
+  'Manage your inventory catalog, pricing margins, SKU barcodes, and stock levels.':
+      'اپنے اسٹاک کیٹلاگ، قیمتوں کے مارجن، SKU بارکوڈز اور اسٹاک کی سطح کا نظم کریں۔',
+  'SKUs': 'آئٹمز',
+  'Exact': 'کل درست رقم',
+  'Search category...': 'کیٹیگری تلاش کریں...',
+  'Search brand...': 'برانڈ تلاش کریں...',
+  'Stock Status': 'اسٹاک کی حیثیت',
+  'All Stock Levels': 'تمام اسٹاک لیولز',
+  'Low Stock Alert': 'کم اسٹاک الرٹ',
+  'Filter by Category': 'کیٹیگری کے لحاظ سے فلٹر کریں',
+  'Filter by Brand': 'برانڈ کے لحاظ سے فلٹر کریں',
+  'CASH': 'نقد',
+  'CARD': 'کارڈ',
+  'EASYPAISA': 'ایزی پیسہ',
+  'JAZZCASH': 'جاز کیش',
+  'BANK_TRANSFER': 'بینک ٹرانسفر',
+  'CREDIT': 'ادھار / کھاتہ',
+  'CHEQUE': 'چیک',
+  'Edit Shipping': 'شپنگ میں ترمیم کریں',
+  'Packing Slip': 'پیکنگ سلپ',
+  'Delivery Note': 'ڈلیوری نوٹ',
+  'Add / View Payments': 'ادائیگیاں شامل کریں / دیکھیں',
+  'Sell Return': 'سیل واپسی',
+  'Send WhatsApp Bill': 'واٹس ایپ بل بھیجیں',
+  'Print Quotation / Estimate': 'کوٹیشن / تخمینہ پرنٹ کریں',
+  'Transfer to Khata Ledger': 'کھاتہ لیجر میں منتقل کریں',
+  'Staff & Daily Attendance': 'عملہ اور یومیہ حاضری',
+  'Monthly Payroll & Salaries': 'ماہانہ تنخواہیں اور پے رول',
+  'Cashier Commission & Sales': 'کیشیئر کمیشن اور سیلز',
+  'Present Today': 'آج حاضر',
+  'Absent': 'غیر حاضر',
+  'On Leave': 'چھٹی پر',
+  'Late / Half Day': 'تاخیر / نصف دن',
+  'No Login': 'لاگ اِن نہیں',
+  'Mark Absent': 'غیر حاضر لگائیں',
+  'Mark Present': 'حاضر لگائیں',
+  'Present': 'حاضر',
+  'Accounting & Double-Entry Financial Ledger':
+      'اکاؤنٹنگ اور ڈبل انٹری مالیاتی کھاتہ',
+  'Live Chart of Accounts': 'لائیو چارٹ آف اکاؤنٹس',
+  'Journal Vouchers Register': 'جرنل واؤچرز رجسٹر',
+  'TOTAL ASSETS': 'کل اثاثے',
+  'TOTAL LIABILITIES': 'کل واجبات',
+  'OWNER EQUITY': 'مالک کا سرمایہ',
+  'A = L + E Verified': 'A = L + E تصدیق شدہ',
+  'Asset': 'اثاثہ',
+  'Liability': 'واجب الادا',
+  'Equity': 'سرمایہ',
+  'Transfer History': 'فنڈز منتقلی کی تاریخ',
+  'Reconcile from Ledger': 'لیجر سے بیلنس درست کریں',
+  'Reconciling...': 'درست کیا جا رہا ہے...',
+  'Ledger Mismatch ({count} account(s)): Stored Current Balance does not match Opening + Received - Paid Out (can happen from older purges or manual adjustments).':
+      'لیجر کا فرق ({count} اکاؤنٹ): محفوظ شدہ موجودہ بیلنس ابتدائی + وصول شدہ - ادا شدہ رقم سے مطابقت نہیں رکھتا۔',
+  'Negative Balance: {accounts} — occurs when purchases/expenses are paid from an account starting at 0.00. Use Adjust or Deposit to set the real balance.':
+      'منفی بیلنس: {accounts} — یہ تب ہوتا ہے جب 0.00 سے شروع ہونے والے اکاؤنٹ سے خریداری یا اخراجات ادا کیے جائیں۔ درست بیلنس کے لیے ڈپازٹ یا ایڈجسٹ استعمال کریں۔',
+  'Smart POS Configuration & Settings': 'سمارٹ POS کنفیگریشن اور سیٹنگز',
+  'Store & Business Profile': 'اسٹور اور کاروباری پروفائل',
+  'Tax Rates': 'ٹیکس کی شرحیں',
+  'Invoice Schemes & Layouts': 'انوائس اسکیمیں اور لے آؤٹ',
+  'License & Activation': 'لائسنس اور ایکٹیویشن',
+  'Software Update & Backup': 'سافٹ ویئر اپ ڈیٹ اور بیک اپ',
+  'Bill Customization & Printing': 'بل کسٹمائزیشن اور پرنٹنگ',
+  'AI Business Advisor': 'AI بزنس ایڈوائزر',
+  'Application Display & Theme Mode': 'ایپلیکیشن ڈسپلے اور تھیم موڈ',
+  'Dark Mode Active': 'ڈارک موڈ فعال ہے',
+  'Light Mode Active': 'لائٹ موڈ فعال ہے',
+  'Choose your preferred visual appearance. Dark theme reduces eye strain during long cashier and store shifts.':
+      'اپنی پسندیدہ ظاہری شکل منتخب کریں۔ ڈارک تھیم طویل شفٹوں کے دوران آنکھوں کے دباؤ کو کم کرتی ہے۔',
+  'Light Daylight Theme': 'لائٹ ڈے لائٹ تھیم',
+  'Crisp high contrast for daytime': 'دن کے وقت کے لیے واضح اور روشن تھیم',
+  'Dark Midnight Theme': 'ڈارک مڈ نائٹ تھیم',
+  'Deep slate background, easy on eyes':
+      'گہرا بیک گراؤنڈ، آنکھوں کے لیے آرام دہ',
+  'Touch-Friendly POS & Form Mode': 'ٹچ فرینڈلی POS اور فارم موڈ',
+  'Increases tap target sizes and button padding for touchscreens & tablets':
+      'ٹچ اسکرین اور ٹیبلیٹ کے لیے بٹنوں اور خانوں کا سائز بڑا کرتا ہے',
+  'POS Sound Effects (Sale, Add Product, Cancel)':
+      'POS ساؤنڈ ایفیکٹس (سیل، پروڈکٹ، منسوخی)',
+  'Test': 'ٹیسٹ',
+  'Play pleasant audio chimes when adding items, completing sales, or cancelling cart (turn off to mute)':
+      'آئٹمز شامل کرنے، سیل مکمل کرنے یا کارٹ منسوخ کرنے پر آواز چلائیں (بند کرنے کے لیے آف کریں)',
+  'Store Identification & Industry Model': 'اسٹور کی شناخت اور کاروباری ماڈل',
+  'Remove': 'ہٹائیں',
+  'Business Name *': 'کاروبار کا نام *',
+  'Business name required': 'کاروبار کا نام درج کرنا ضروری ہے',
+  'Default Branch Name *': 'بنیادی برانچ کا نام *',
+  'Active Business Domain Profile': 'فعال کاروباری پروفائل',
+  'ACTIVE PROFILE': 'فعال پروفائل',
+  'Locked Profile': 'مقفل پروفائل',
+  'Adapt software units, categories, precision & POS to your business':
+      'سافٹ ویئر کی اکائیوں، کیٹیگریز اور POS کو اپنے کاروبار کے مطابق ڈھالیں',
+  'Official Business Base Currency': 'کاروبار کی بنیادی کرنسی',
+  'Search 140+ Currencies': '140+ کرنسیاں تلاش کریں',
+  'All ledger accounts, stock inventory valuation, and profit & loss reports are recorded in this base currency':
+      'تمام کھاتے، اسٹاک کی مالیت اور نفع و نقصان کی رپورٹس اسی بنیادی کرنسی میں ریکارڈ ہوتی ہیں',
+  'Enable Tax / GST': 'ٹیکس / GST فعال کریں',
+  'Turn off to disable tax controls across POS, Purchases, and Bills':
+      'POS، خریداری اور بلوں میں ٹیکس کنٹرولز بند کرنے کے لیے آف کریں',
+  'Default Tax Rate (%)': 'بنیادی ٹیکس شرح (%)',
+  'Default sales tax / GST applied at checkout':
+      'چیک آؤٹ پر لاگو ہونے والا بنیادی سیلز ٹیکس / GST',
+  'Multi-Currency Sales & Live Exchange Rates':
+      'ملٹی کرنسی سیلز اور لائیو ایکسچینج ریٹس',
+  'Automatically convert sales if customers tender in foreign currencies (USD, SAR, AED)':
+      'اگر گاہک غیر ملکی کرنسی (USD, SAR, AED) میں ادائیگی کرے تو خودکار تبدیلی کریں',
+  'Foreign Currency Exchange Rates Table': 'غیر ملکی کرنسی ایکسچینج ریٹس جدول',
+  'Last updated: {date}': 'آخری اپ ڈیٹ: {date}',
+  'Offline baseline rates active (Not yet synced online)':
+      'آف لائن بنیادی ریٹس فعال ہیں (ابھی آن لائن سنک نہیں ہوئے)',
+  'Sync Live Rates Now': 'لائیو ریٹس ابھی سنک کریں',
+  'Business Parameters & Financial Year': 'کاروباری پیرامیٹرز اور مالی سال',
+  'Business Start Date (dd/mm/yyyy) *': 'کاروبار شروع ہونے کی تاریخ *',
+  'Default Profit Margin (%) *': 'بنیادی منافع مارجن (%) *',
+  'Financial Year Start Month *': 'مالی سال شروع ہونے کا مہینہ *',
+  'Stock Accounting Method *': 'اسٹاک اکاؤنٹنگ طریقہ کار *',
+  'FIFO (First In First Out)': 'FIFO (پہلے آؤ پہلے جاؤ)',
+  'LIFO (Last In First Out)': 'LIFO (آخر میں آؤ پہلے جاؤ)',
+  'AVCO (Weighted Average)': 'AVCO (اوسط لاگت)',
+  'Transaction Edit Window (Days)': 'لین دین میں ترمیم کی مدت (دن)',
+  'Session Inactivity Timeout (Security)': 'سیشن غیر فعال ٹائم آؤٹ (سیکیورٹی)',
+  '30 Minutes (High Security)': '30 منٹ (ہائی سیکیورٹی)',
+  '1 Hour': '1 گھنٹہ',
+  '4 Hours': '4 گھنٹے',
+  '8 Hours (Default)': '8 گھنٹے (بنیادی)',
+  '12 Hours': '12 گھنٹے',
+  '24 Hours': '24 گھنٹے',
+  'Disabled (Never Timeout)': 'بند (کبھی لاگ آؤٹ نہ ہو)',
+  'Currency Placement & Numerical Precision': 'کرنسی کی جگہ اور اعشاریہ درستی',
+  'Currency Symbol Placement': 'کرنسی کی علامت کی جگہ',
+  'After Amount (e.g. 500 Rs)': 'رقم کے بعد (مثلاً 500 Rs)',
+  'Before Amount (e.g. Rs 500)': 'رقم سے پہلے (مثلاً Rs 500)',
+  'Currency Precision (Decimals: 0-4)': 'کرنسی اعشاریہ ہندسے (0-4)',
+  'Quantity Precision (Decimals: 0-4)': 'مقدار اعشاریہ ہندسے (0-4)',
+  'Regional Timezone & Formatting': 'علاقائی ٹائم زون اور فارمیٹنگ',
+  'System Time Zone * (Click to search)':
+      'سسٹم ٹائم زون * (تلاش کے لیے کلک کریں)',
+  'Date Display Format': 'تاریخ دکھانے کا فارمیٹ',
+  'Time Format': 'وقت کا فارمیٹ',
+  '24 Hour (e.g. 14:45)': '24 گھنٹے (مثلاً 14:45)',
+  '12 Hour (e.g. 02:45 PM)': '12 گھنٹے (مثلاً 02:45 PM)',
+  'Contact Information': 'رابطے کی معلومات',
+  'Store Physical Address': 'اسٹور کا پتہ',
+  'Thermal Receipt Footer': 'تھرمل رسید کا فٹر پیغام',
+  'Receipt Footer Message': 'رسید کے نیچے کا پیغام',
+  'e.g. Thank you for shopping with us! Please come again.':
+      'مثلاً خریداری کا شکریہ! دوبارہ تشریف لائیے گا۔',
+  'Fiscal Compliance & Register Controls': 'ٹیکس مطابقت اور رجسٹر کنٹرولز',
+  'Tax Registration / NTN / STRN': 'ٹیکس رجسٹریشن / NTN / STRN',
+  'Fiscal Lock Date (YYYY-MM-DD)': 'مالیاتی لاک تاریخ (YYYY-MM-DD)',
+  'Leave blank to unlock': 'ان لاک رکھنے کے لیے خالی چھوڑ دیں',
+  'Tax-Inclusive Product Pricing': 'ٹیکس سمیت پروڈکٹ قیمت',
+  'Treat product selling prices as already including tax':
+      'فروخت کی قیمتوں میں ٹیکس پہلے سے شامل شمار کریں',
+  'Blind Cash Register Closing': 'بلائنڈ کیش رجسٹر کلوزنگ',
+  'Hide expected cash balance until cashier submits counted cash':
+      'جب تک کیشیئر گنا ہوا کیش درج نہ کرے متوقع بیلنس چھپائیں',
+  'POS Terminal & Super Store Toggles': 'POS ٹرمینل اور سپر اسٹور سیٹنگز',
+  'Save Store Profile': 'اسٹور پروفائل محفوظ کریں',
+  'Settings saved successfully!': 'سیٹنگز کامیابی سے محفوظ ہو گئیں!',
+  'Turn product grid/list panel ON/OFF for barcode-first superstores, and control billing behavior.':
+      'بارکوڈ والے سپر اسٹورز کے لیے پروڈکٹ پینل آن/آف کریں اور بلنگ کا طریقہ کار کنٹرول کریں۔',
+  'Show Product Grid / Catalog Panel on POS':
+      'POS پر پروڈکٹ گرڈ / کیٹلاگ پینل دکھائیں',
+  'Compact Product List Rows': 'مختصر پروڈکٹ لسٹ قطاریں',
+  'Auto-Focus Barcode Scanner Input': 'بارکوڈ اسکینر ان پٹ پر خودکار فوکس',
+  'Enable Salesman Counter Token Queue (LAN)':
+      'سیلز مین کاؤنٹر ٹوکن قطار فعال کریں (LAN)',
+  'Enable Product Bonus System (Free Qty)':
+      'پروڈکٹ بونس سسٹم فعال کریں (مفت مقدار)',
+  'Enable Offline Voice Product Search (Beta)':
+      'آف لائن صوتی پروڈکٹ تلاش فعال کریں (بیٹا)',
+  'Confirm Before Cancel / Clear Cart':
+      'کارٹ خالی یا منسوخ کرنے سے پہلے تصدیق پوچھیں',
+  'Confirm Cash Sale Before Finalizing [F2]':
+      'نقد سیل مکمل کرنے سے پہلے تصدیق دکھائیں [F2]',
+  'Allow Overselling (Sell Zero / Negative Stock)':
+      'اوور سیلنگ کی اجازت دیں (صفر یا منفی اسٹاک فروخت)',
+  'Auto-Print Thermal Receipt After Checkout':
+      'چیک آؤٹ کے بعد خودکار تھرمل رسید پرنٹ کریں',
+  'Auto-Print KOT Ticket (Restaurant / Cafe)':
+      'خودکار KOT ٹکٹ پرنٹ کریں (ریسٹورنٹ / کیفے)',
+  'Secondary language is not needed because Primary Language is set to {lang}. The entire software runs purely in this language.':
+      'دوسری زبان کی ضرورت نہیں کیونکہ بنیادی زبان {lang} منتخب ہے۔ پورا سافٹ ویئر اسی زبان میں چلتا ہے۔',
+  'Save Language & Invoice Settings': 'زبان اور انوائس سیٹنگز محفوظ کریں',
+  'Header Sub-title / Agency License (e.g. Drug License # / NTN)':
+      'ہیڈر ذیلی عنوان / ایجنسی لائسنس (مثلاً ڈرگ لائسنس / NTN)',
+  'Invoice Heading / Title (e.g. TAX INVOICE, COMMERCIAL INVOICE)':
+      'انوائس عنوان (مثلاً ٹیکس انوائس، کمرشل انوائس)',
+  'Invoice Schemes & Sequence Numbering': 'انوائس اسکیمیں اور نمبرنگ ترتیب',
+  'Define prefix and starting sequence for invoices (e.g. INV-1001, POS-5001)':
+      'انوائسز کے لیے سابقہ اور ابتدائی نمبر مقرر کریں (مثلاً INV-1001، POS-5001)',
+  'Add Scheme': 'نئی اسکیم شامل کریں',
+  'Add Invoice Scheme': 'انوائس اسکیم شامل کریں',
+  'Edit Invoice Scheme': 'انوائس اسکیم میں ترمیم کریں',
+  'Scheme Name *': 'اسکیم کا نام *',
+  'Prefix (e.g. INV-)': 'سابقہ (مثلاً INV-)',
+  'Numbering Type': 'نمبرنگ کی قسم',
+  'Year-based': 'سالانہ ترتیب',
+  'Sequential': 'مسلسل ترتیب',
+  'Start Number': 'ابتدائی نمبر',
+  'Total Digits': 'کل ہندسے',
+  'Set as default invoice scheme': 'ڈیفالٹ انوائس اسکیم مقرر کریں',
+  'Default Scheme': 'ڈیفالٹ اسکیم',
+  'Preview: {preview} • Start: {start} • Total Invoices: {count}':
+      'نمونہ: {preview} • آغاز: {start} • کل انوائسز: {count}',
+  'Invoice Layouts & Print Designs': 'انوائس لے آؤٹ اور پرنٹ ڈیزائن',
+  'Live A4 Preview': 'لائیو A4 پیش منظر',
+  'Save Layout': 'لے آؤٹ محفوظ کریں',
+  'Invoice Template Design': 'انوائس ٹیمپلیٹ ڈیزائن',
+  'Detailed A4 (Agency & Expiry)': 'تفصیلی A4 (ایجنسی اور ایکسپائری)',
+  'Classic A4 (Standard Retail)': 'کلاسک A4 (معیاری ریٹیل)',
+  '80mm Thermal Slip (POS)': '80mm تھرمل سلپ (POS)',
+  '58mm Mini Thermal': '58mm منی تھرمل',
+  'General Trading': 'جنرل ٹریڈنگ',
+  'Counter Roll': 'کاؤنٹر رول',
+  'Mobile Bluetooth': 'موبائل بلیو ٹوتھ',
+  'Product Columns & Print Elements': 'پروڈکٹ کالمز اور پرنٹ عناصر',
+  'Show Product Expiry Date': 'پروڈکٹ کی ایکسپائری تاریخ دکھائیں',
+  'Show Batch / Lot Number': 'بیچ / لاٹ نمبر دکھائیں',
+  'Show Product Brand': 'پروڈکٹ برانڈ دکھائیں',
+  'Show SKU / Product Code': 'SKU / پروڈکٹ کوڈ دکھائیں',
+  'Show Customer Khata Balance': 'گاہک کا کھاتہ بیلنس دکھائیں',
+  'Show Drug Act Legal Warranty': 'ڈرگ ایکٹ قانونی وارنٹی دکھائیں',
+  'Show Amount in Words': 'رقم الفاظ میں دکھائیں',
+  'Show FBR / Digital QR Code': 'FBR / ڈیجیٹل QR کوڈ دکھائیں',
+  'Show Tax Breakdown (GST / NTN)': 'ٹیکس کی تفصیل (GST / NTN) دکھائیں',
+  'Bill Printing & Receipt Customization Setup':
+      'بل پرنٹنگ اور رسید کسٹمائزیشن سیٹ اپ',
+  'Business Branches & Warehouses': 'کاروباری برانچیں اور گودام',
+  'Add Location': 'نئی برانچ شامل کریں',
+  'Tax Rates & Tax Groups': 'ٹیکس کی شرحیں اور ٹیکس گروپس',
+  'Add Tax Group (Compound)': 'کمپاؤنڈ ٹیکس گروپ شامل کریں',
+  'Add Tax Rate': 'ٹیکس شرح شامل کریں',
+  'Save Fiscal Settings': 'ٹیکس سیٹنگز محفوظ کریں',
+  'Enable Tax': 'ٹیکس فعال کریں',
+  'Fiscal E-Invoicing Compliance (Saudi ZATCA / Pakistan FBR)':
+      'ای-انوائسنگ مطابقت (سعودی ZATCA / پاکستان FBR)',
+  'Hardware Machine Fingerprint (HWID & MAC)':
+      'ہارڈویئر مشین فنگر پرنٹ (HWID اور MAC)',
+  'Smart POS AI Business Advisor & Intelligence':
+      'سمارٹ POS AI بزنس ایڈوائزر اور تجزیاتی نظام',
+  'AI Engine Configuration': 'AI انجن کنفیگریشن',
+  'Enable AI Integration:': 'AI انٹیگریشن فعال کریں:',
+  'Select AI Model Provider:': 'AI ماڈل فراہم کنندہ منتخب کریں:',
+  'Universal Business (Wholesale & Retail)':
+      'یونیورسل بزنس (ہول سیل اور ریٹیل)',
+  'General Retail / Supermarket / Wholesale':
+      'جنرل ریٹیل / سپر مارکیٹ / ہول سیل',
+  'Select layout format and configure columns for Batch No., Expiry Date, Khata balance & Warranties.':
+      'لے آؤٹ فارمیٹ منتخب کریں اور بیچ نمبر، ایکسپائری تاریخ، کھاتہ بیلنس اور وارنٹی کے کالمز ترتیب دیں۔',
+  'Choose your layout style. Detailed A4 includes Batch & Expiry columns recommended for Medicine, Pharmacy & Wholesale agencies.':
+      'اپنا لے آؤٹ اسٹائل منتخب کریں۔ تفصیلی A4 میں بیچ اور ایکسپائری کالمز شامل ہیں جو میڈیسن، فارمیسی اور ہول سیل ایجنسیوں کے لیے موزوں ہیں۔',
+  'Full-feature 9-column invoice with Batch No., Expiry Date, Bonus, Rate, Discount, Khata Due & Drug Act 1976 Form 2A Warranty.':
+      'بیچ نمبر، ایکسپائری تاریخ، بونس، ریٹ، رعایت، کھاتہ بقایا اور ڈرگ ایکٹ وارنٹی کے ساتھ مکمل 9 کالمز انوائس۔',
+  'Clean corporate layout without batch/expiry columns for general retail, electronics, garments & supermarkets.':
+      'جنرل ریٹیل، الیکٹرانکس، گارمنٹس اور سپر مارکیٹ کے لیے بیچ/ایکسپائری کے بغیر سادہ اور صاف لے آؤٹ۔',
+  'Standard thermal receipt roll for rapid checkout, customer slips, and thermal POS printers.':
+      'تیز چیک آؤٹ، کسٹمر سلپس اور تھرمل POS پرنٹرز کے لیے معیاری تھرمل رسید رول۔',
+  'Compact mobile slip for handheld Bluetooth and delivery printers.':
+      'ہینڈ ہیلڈ بلیو ٹوتھ اور ڈلیوری پرنٹرز کے لیے مختصر موبائل سلپ۔',
+  'Enable or disable specific columns on the invoice table. Perfect for customizing medicine expiry details, brands, and customer ledger dues.':
+      'انوائس ٹیبل پر مخصوص کالمز آن یا آف کریں۔ دواؤں کی ایکسپائری، برانڈز اور گاہک کے کھاتہ بقایا جات کے لیے موزوں۔',
+  'Configure your thermal slip layout (80mm/58mm/A4), return policy, barcodes, verification QR code, and customer balance.':
+      'تھرمل سلپ لے آؤٹ (80mm/58mm/A4)، واپسی کی پالیسی، بارکوڈز، QR کوڈ اور گاہک بیلنس ترتیب دیں۔',
+  'Fiscal Tax / GST module is disabled in your active license. Tax controls are turned off across POS, Purchases, and Bills.':
+      'آپ کے فعال لائسنس میں ٹیکس / GST ماڈیول غیر فعال ہے۔ POS، خریداری اور بلوں میں ٹیکس کنٹرولز بند ہیں۔',
+  'Tax / GST is currently disabled in Business Settings. Tax controls are hidden across POS, Purchases, and Bills.':
+      'بزنس سیٹنگز میں فی الحال ٹیکس / GST بند ہے۔ POS، خریداری اور بلوں میں ٹیکس کنٹرولز چھپے ہوئے ہیں۔',
+  'Bring Your Own (BYO) API Key: Connect Google Gemini (100% Free) or OpenAI GPT-4o to analyze financial turnover, predict inventory reorders, and guide staff in Roman Urdu.':
+      'اپنی API Key استعمال کریں: کاروباری تجزیے، اسٹاک کی پیشگوئی اور رومن اردو رہنمائی کے لیے Google Gemini یا OpenAI GPT-4o منسلک کریں۔',
+  '"{name}" is already added for this product.':
+      '"{name}" پہلے ہی اس پروڈکٹ میں شامل ہے۔',
+  '{base} (Base Unit)': '{base} (بنیادی یونٹ)',
+  '{count} group(s)': '{count} گروپ',
+  '{count} Sticker Labels to print': 'پرنٹ کے لیے {count} اسٹیکر لیبلز',
+  '{count} Units': '{count} یونٹس',
+  '{count} Units available': '{count} یونٹس دستیاب',
+  '{unit} (Secondary)': '{unit} (ثانوی)',
+  '{val} Cost Value': '{val} لاگت کی قدر',
+  '+ Create New Unit': '+ نیا یونٹ بنائیں',
+  '● LIVE ACTIVE': '● لائیو فعال',
+  '○ STOPPED': '○ بند',
+  '• 2,500 Realistic Medicines: Panadol, Augmentin, Arinac, Risek, Brufen, Amoxil, Flagyl, Ciproxin, Velosef, Surbex Z, etc.\n'
+          '• Complete Batch Numbers, Expiry Dates (Active, Near Expiry <90 days, Expired for audit testing), Unit packs, Purchase & Sale Prices.\n'
+          '• 1,500 Customer Outlets: Shaheen Chemist, Fazal Din, Clinix, Servaid, Care Pharmacy, Al-Shifa Medicose with DL & NTN numbers.\n'
+          '• 100 Distributors: Getz Pharma, GSK, Abbott, Searle, Sami, Hilton, Bosch, Sanofi, Ferozsons, Highnoon, etc.\n'
+          '• 15 Salesmen Accounts: salesmen 1 to 15 with login permissions and auto-assigned territories.':
+      '• 2,500 حقیقی دوائیں: پیناڈول، آگمنٹن، ایرینک، رائزیک، بروفین، ایموکسل، فلیجل، سپروکسن، ویلوزف، سربیکس زیڈ وغیرہ۔\n'
+          '• مکمل بیچ نمبرز، ایکسپائری تاریخیں (فعال، قریبی ایکسپائری <90 دن، آڈٹ ٹیسٹنگ کے لیے زائد المیعاد)، یونٹ پیک، خرید و فروخت کی قیمتیں۔\n'
+          '• 1,500 گاہک آؤٹ لیٹس: شاہین کیمسٹ، فضل دین، کلینکس، سروس ایڈ، کیئر فارمیسی، الشفا میڈیکوز DL اور NTN نمبروں سمیت۔\n'
+          '• 100 ڈسٹری بیوٹرز: گیٹز فارما، GSK، ایبٹ، سرل، سامی، ہلٹن، بوش، سانوفی، فیروزسنز، ہائی نون وغیرہ۔\n'
+          '• 15 سیلز مین اکاؤنٹس: لاگ ان اجازتوں اور خودکار علاقوں کے ساتھ سیلز مین 1 تا 15۔',
+  '1 Copy (Customer Receipt)': '1 کاپی (گاہک کی رسید)',
+  '1. Factory Reset & Switch Business (Relaunch Setup Wizard)':
+      '1. فیکٹری ری سیٹ اور کاروبار تبدیل کریں (سیٹ اپ وزرڈ دوبارہ چلائیں)',
+  '1. Go to Google AI Studio: https://aistudio.google.com/app/apikey in your browser.':
+      '1. اپنے براؤزر میں Google AI Studio (https://aistudio.google.com/app/apikey) کھولیں۔',
+  '1. The first line of the CSV must contain column headers.\n'
+          '2. Required columns: "Product Name", "Purchase Price", "Selling Price".\n'
+          '3. Optional columns: "Category", "Brand", "Unit", "SKU", "Opening Stock", "Alert Qty".\n'
+          '4. If SKU is left blank, a unique SKU will automatically be generated.':
+      '1. CSV کی پہلی سطر میں کالم کے عنوانات ہونا ضروری ہیں۔\n'
+          '2. لازمی کالم: "Product Name", "Purchase Price", "Selling Price"۔\n'
+          '3. اختیاری کالم: "Category", "Brand", "Unit", "SKU", "Opening Stock", "Alert Qty"۔\n'
+          '4. اگر SKU خالی چھوڑا جائے تو خودکار منفرد SKU بن جائے گا۔',
+  '100% paid now, zero due': '100% ابھی ادا شدہ، صفر بقایا',
+  '1-Click SQLite Backup & Restore': '1-کلک SQLite بیک اپ اور بحالی',
+  '2 Copies (Customer + Store Copy)': '2 کاپیاں (گاہک + اسٹور کاپی)',
+  '2. Purge Business Data Only': '2. صرف کاروباری ڈیٹا صاف کریں',
+  '2. Sign in with any standard Gmail / Google account.':
+      '2. کسی بھی عام Gmail / Google اکاؤنٹ سے سائن ان کریں۔',
+  '3 Copies (Customer + Store + Accounts)': '3 کاپیاں (گاہک + اسٹور + اکاؤنٹس)',
+  '3. Click the blue button: "Create API key".':
+      '3. نیلے بٹن "Create API key" پر کلک کریں۔',
+  '4. Copy your key, paste it into the box above, and click "Save AI Credentials".':
+      '4. اپنی Key کاپی کریں، اوپر والے خانے میں پیسٹ کریں اور "AI اسناد محفوظ کریں" پر کلک کریں۔',
+  '5. You will get 15 free AI requests every minute with zero billing required!':
+      '5. آپ کو بغیر کسی بلنگ کے ہر منٹ 15 مفت AI درخواستیں ملیں گی!',
+  '58mm Mini': '58mm منی',
+  'A4 Standard': 'A4 معیاری',
+  'A5 Sheet': 'A5 شیٹ',
+  'Activate License': 'لائسنس فعال کریں',
+  'Active catalog stock units': 'فعال کیٹلاگ اسٹاک یونٹس',
+  'Active Items: {items} • Total Units: {units} • Budget: {budget}':
+      'فعال آئٹمز: {items} • کل یونٹس: {units} • بجٹ: {budget}',
+  'Active REST Endpoints (Local Wi-Fi Network):':
+      'فعال REST اینڈ پوائنٹس (مقامی Wi-Fi نیٹ ورک):',
+  'Active SKUs & Packs': 'فعال SKUs اور پیکس',
+  'Active Status:': 'فعال حالت:',
+  'Add Business Location / Branch': 'کاروباری مقام / برانچ شامل کریں',
+  'Add extra product to demand...': 'ڈیمانڈ میں اضافی پروڈکٹ شامل کریں...',
+  'Add incoming shipment, assign batch & expiry dates, update selling prices, and settle supplier khata.':
+      'آنے والی کھیپ شامل کریں، بیچ اور ایکسپائری تاریخیں لگائیں، فروخت کی قیمتیں اپ ڈیٹ کریں اور سپلائر کھاتہ طے کریں۔',
+  'Add Member': 'ممبر شامل کریں',
+  'Add New Product': 'نیا پروڈکٹ شامل کریں',
+  'Add Secondary Unit': 'ثانوی یونٹ شامل کریں',
+  'Add Secondary Unit (Product-Wise)': 'ثانوی یونٹ شامل کریں (پروڈکٹ کے مطابق)',
+  'Add Unit': 'یونٹ شامل کریں',
+  'Add Variation Option': 'ویری ایشن آپشن شامل کریں',
+  'Additional Purchase Notes': 'اضافی خریداری نوٹس',
+  'ADDITIVE': 'ایڈیٹو (مجموعی)',
+  'Additive: sub-tax percentages sum independently on base':
+      'ایڈیٹو: ذیلی ٹیکس فیصد بنیادی رقم پر الگ الگ جمع ہوتے ہیں',
+  'Address (Optional)': 'پتہ (اختیاری)',
+  'Adds a microphone button [Ctrl+M] in POS search using built-in Windows Speech recognition.':
+      'ونڈوز اسپیچ ریکگنیشن کے ذریعے POS سرچ میں مائیکروفون بٹن [Ctrl+M] شامل کرتا ہے۔',
+  'Admins & Salesmen': 'ایڈمنز اور سیلز مین',
+  'AES-256-GCM Encryption & Windows Credential Store':
+      'AES-256-GCM انکرپشن اور ونڈوز کریڈینشل اسٹور',
+  'Agent: {name} ({pct}%)': 'ایجنٹ: {name} ({pct}%)',
+  'AI Assistant settings saved successfully!':
+      'AI اسسٹنٹ کی سیٹنگز کامیابی سے محفوظ ہو گئیں!',
+  'All Units ({count})': 'تمام یونٹس ({count})',
+  'Allow decimal quantities on POS for this secondary unit':
+      'POS پر اس ثانوی یونٹ کے لیے اعشاری مقدار کی اجازت دیں',
+  'Allows salesman counters to send bills/tokens directly to Main Cash Counter in real time.':
+      'سیلز مین کاؤنٹرز کو بل/ٹوکن براہِ راست مین کیش کاؤنٹر پر بھیجنے کی سہولت دیتا ہے۔',
+  'Allows typing customer name on cash walk-in bills without registering an account. Prints on invoice and enables 1-click transfer to customer ledger later.':
+      'بغیر اکاؤنٹ بنائے کیش واک ان بل پر گاہک کا نام لکھنے کی سہولت دیتا ہے، جو انوائس پر پرنٹ ہوتا ہے۔',
+  'Also save to Secondary Units catalog for future products':
+      'مستقبل کی مصنوعات کے لیے ثانوی یونٹس کیٹلاگ میں بھی محفوظ کریں',
+  'Amount Paid Now ({currency}) *': 'ابھی ادا شدہ رقم ({currency}) *',
+  'Any special remarks, vendor warranty terms, or delivery conditions...':
+      'کوئی خاص نوٹ، وینڈر وارنٹی شرائط، یا ڈلیوری کی شرائط...',
+  'Apply': 'لاگو کریں',
+  'Apply Package': 'پیکج لاگو کریں',
+  'Apply Tax': 'ٹیکس لاگو کریں',
+  'Are you sure you want to delete "{name}" (ID: {id})?\n\nPast transactions associated with this location will retain their history, but new transactions cannot be assigned to this branch.':
+      'کیا آپ واقعی "{name}" (ID: {id}) کو حذف کرنا چاہتے ہیں؟\n\nاس مقام سے جڑے پرانے لین دین محفوظ رہیں گے، لیکن نئے لین دین اس برانچ کو تفویض نہیں ہو سکیں گے۔',
+  'Assign Commission Agent (optional)': 'کمیشن ایجنٹ منتخب کریں (اختیاری)',
+  'Authorize & Dispense': 'اجازت دیں اور جاری کریں',
+  'Authorized Users': 'مجاز صارفین',
+  'Auto / Method Default': 'خودکار / طریقہ کے مطابق ڈیفالٹ',
+  'Automated Backup Scheduler & Retention': 'خودکار بیک اپ شیڈولر اور برقراری',
+  'Automatically dispatches bill to default thermal printer immediately when Cash/Card sale finishes.':
+      'کیش/کارڈ فروخت مکمل ہوتے ہی بل خودکار طریقے سے ڈیفالٹ تھرمل پرنٹر پر بھیج دیتا ہے۔',
+  'Automatically keeps cursor inside barcode search box after scanning items or completing bills.':
+      'آئٹم اسکین کرنے یا بل مکمل کرنے کے بعد کرسر کو خودکار طور پر بارکوڈ سرچ باکس میں رکھتا ہے۔',
+  'Automatically pre-selected when adding new products or printing labels. You can still override per product.':
+      'نیا پروڈکٹ شامل کرتے یا لیبل پرنٹ کرتے وقت خودکار منتخب ہوتا ہے۔ آپ پروڈکٹ کے مطابق بدل بھی سکتے ہیں۔',
+  'Automatically sends kitchen order tickets on checkout when Restaurant/Cafe mode is active.':
+      'ریسٹورنٹ/کیفے موڈ میں چیک آؤٹ پر خودکار طور پر کچن آرڈر ٹکٹ (KOT) بھیجتا ہے۔',
+  'Auto-selects the default Payment Account on Purchase & Payment forms for each payment method.':
+      'خریداری اور ادائیگی کے فارم میں ہر ادائیگی کے طریقے کے لیے ڈیفالٹ پیمنٹ اکاؤنٹ خودکار منتخب کرتا ہے۔',
+  'Auto-Send Receipt': 'خودکار رسید بھیجیں',
+  'Backup Now': 'ابھی بیک اپ لیں',
+  'Backup Storage Location': 'بیک اپ محفوظ کرنے کی جگہ',
+  'Bank / Digital Transfer': 'بینک / ڈیجیٹل ٹرانسفر',
+  'Bank / Online:': 'بینک / آن لائن:',
+  'Barcode Stock-Take': 'بارکوڈ اسٹاک گنتی',
+  'Base Unit': 'بنیادی یونٹ',
+  'Base Unit: {unit} (1x) • Set custom counts per product (e.g. Pack = 24 Pc, Container = 6 Pack)':
+      'بنیادی یونٹ: {unit} (1x) • فی پروڈکٹ کسٹم گنتی مقرر کریں (مثلاً پیک = 24 عدد، کنٹینر = 6 پیک)',
+  'Base Units ({count})': 'بنیادی یونٹس ({count})',
+  'Based On Unit *': 'کس یونٹ کی بنیاد پر *',
+  'Benchmark 10,000 Transactions': '10,000 لین دین کا بینچ مارک',
+  'Benchmark 50,000 Transactions': '50,000 لین دین کا بینچ مارک',
+  'Benchmark local desktop SQLite disk I/O throughput across 10,000 to 1,500,000 transaction workloads.':
+      '10,000 سے 1,500,000 لین دین کے لوڈ پر مقامی SQLite ڈسک کی رفتار کا جائزہ لیں۔',
+  'Browse Catalog': 'کیٹلاگ دیکھیں',
+  'Cancel / Discard': 'منسوخ / ضائع کریں',
+  'Cancel [Esc]': 'منسوخ [Esc]',
+  'Cancel Sale': 'فروخت منسوخ کریں',
+  'Card / POS:': 'کارڈ / POS:',
+  'Card = Remaining': 'کارڈ = بقایا',
+  'Cash Refund': 'نقد واپسی',
+  'Cash Refund (Paid Out)': 'نقد واپسی (ادائیگی)',
+  'Cash:': 'نقد (کیش):',
+  'Change Folder': 'فولڈر تبدیل کریں',
+  'Change Return:': 'بقایا واپسی:',
+  'Check cloud repository for patches & releases':
+      'پیچز اور نئے ورژنز کے لیے کلاؤڈ چیک کریں',
+  'Check Now': 'ابھی چیک کریں',
+  'Checking...': 'چیک ہو رہا ہے...',
+  'Choose your primary central database (MySQL / PostgreSQL). SQLite serves as the high-speed local cache and offline transaction buffer.':
+      'اپنا بنیادی مرکزی ڈیٹا بیس (MySQL / PostgreSQL) منتخب کریں۔ SQLite تیز رفتار لوکل کیش اور آف لائن بفر کے طور پر کام کرتا ہے۔',
+  'Circular parent chain detected. Choose a lower unit.':
+      'یونٹس کا دائروی تعلق پایا گیا۔ براہِ کرم نچلا یونٹ منتخب کریں۔',
+  'City *': 'شہر *',
+  'Clear Discount': 'رعایت صاف کریں',
+  'Click "+ Add Variation Option" to define variants like Small, Medium, Large or Color choices.':
+      'Small، Medium، Large یا رنگوں کے متغیرات شامل کرنے کے لیے "+ ویری ایشن آپشن شامل کریں" پر کلک کریں۔',
+  'Click "Copy MAC" above to copy your machine\'s unique Hardware ID.':
+      'اپنے کمپیوٹر کی منفرد ہارڈویئر ID کاپی کرنے کے لیے اوپر "MAC کاپی کریں" پر کلک کریں۔',
+  'Clinic / Hospital': 'کلینک / ہسپتال',
+  'Clinic / Hospital Name': 'کلینک / ہسپتال کا نام',
+  'Code: #CON-{id}': 'کوڈ: #CON-{id}',
+  'Companion Flutter Mobile Apps (Waiter KOT, Field Sales, Live Owner Dashboard) can connect to http://127.0.0.1:{port}':
+      'ساتھی موبائل ایپس (ویٹر KOT، فیلڈ سیلز، لائیو اونر ڈیش بورڈ) http://127.0.0.1:{port} سے منسلک ہو سکتی ہیں',
+  'Completely wipes all business data, products, sales, customers, and resets configuration (is_configured = 0). Immediately launches the Smart POS Setup Wizard so you can select and test a new business preset (Super Store, Mobile & Electronics, Solar & Inverters, Pharmacy, Gym, Restaurant, Hotel, Repair).':
+      'تمام کاروباری ڈیٹا، مصنوعات، فروخت، گاہکوں کو مکمل طور پر مٹا دیتا ہے اور کنفیگریشن ری سیٹ کرتا ہے۔ فوراً سیٹ اپ وزرڈ شروع کرتا ہے تاکہ آپ نیا کاروباری سیٹ اپ ٹیسٹ کر سکیں۔',
+  'COMPOUND': 'مرکب (کمپاؤنڈ)',
+  'Compound & Multi-Component Tax Groups': 'مرکب اور کثیر الجہتی ٹیکس گروپس',
+  'Compound Calculation (Tax on Tax)': 'مرکب حساب (ٹیکس پر ٹیکس)',
+  'Confirm & Pay [Enter / F2]': 'تصدیق اور ادائیگی [Enter / F2]',
+  'Contact Mobile / Phone': 'رابطہ موبائل / فون',
+  'Contact software vendor to purchase or extend your software subscription':
+      'سافٹ ویئر سبسکرپشن خریدنے یا بڑھانے کے لیے وینڈر سے رابطہ کریں',
+  'Conversion: 1 {unit} ({short}) = {eff} {base}':
+      'تبدیلی: 1 {unit} ({short}) = {eff} {base}',
+  'Conversion: 1 {unit} ({short}) = {qty} {parent} (= {eff} {base} total)':
+      'تبدیلی: 1 {unit} ({short}) = {qty} {parent} (کل = {eff} {base})',
+  'Copy / Share Statement': 'اسٹیٹمنٹ کاپی / شیئر کریں',
+  'Copy WhatsApp Statement': 'واٹس ایپ اسٹیٹمنٹ کاپی کریں',
+  'Cost': 'لاگت',
+  'Count / Quantity *': 'گنتی / مقدار *',
+  'Country': 'ملک',
+  'Create Tax Group': 'ٹیکس گروپ بنائیں',
+  'CREDIT (CR)': 'کریڈٹ (جمع)',
+  'Credit Note (Customer Balance)': 'کریڈٹ نوٹ (گاہک کا بیلنس)',
+  'Custom Folder': 'کسٹم فولڈر',
+  'Custom Hours': 'مخصوص گھنٹے',
+  'Customer balances & credit ledgers': 'گاہک بیلنس اور کھاتہ لیجر',
+  'Customer Name (Optional)': 'گاہک کا نام (اختیاری)',
+  'Customer: {name}': 'گاہک: {name}',
+  'Customers / Pharmacies': 'گاہک / فارمیسیاں',
+  'Daily (24h)': 'روزانہ (24 گھنٹے)',
+  'Danger Zone: Database Reset & Testing Utilities':
+      'خطرے کا زون: ڈیٹا بیس ری سیٹ اور ٹیسٹنگ ٹولز',
+  'Database Host / IP': 'ڈیٹا بیس ہوسٹ / IP',
+  'Date: {date}': 'تاریخ: {date}',
+  'DEBIT (DR)': 'ڈیبٹ (بنام)',
+  'Deduct Supplier Balance': 'سپلائر بیلنس سے منہا کریں',
+  'Default Folder': 'ڈیفالٹ فولڈر',
+  'Default Payment Accounts (Ultimate POS)': 'ڈیفالٹ ادائیگی اکاؤنٹس',
+  'Delete Location "{name}"?': 'مقام "{name}" حذف کریں؟',
+  'Delivery': 'ڈلیوری',
+  'Demand Qty *': 'طلب کی مقدار *',
+  'Dine-In': 'ڈائن ان (اندر بیٹھ کر)',
+  'Disabled': 'غیر فعال',
+  'Discount Amount ({currency})': 'رعایت کی رقم ({currency})',
+  'Discount Rate (%)': 'رعایت کی شرح (%)',
+  'Discount removed.': 'رعایت ختم کر دی گئی۔',
+  'Discounts are restricted for this account by the Business Owner.':
+      'کاروباری مالک کی طرف سے اس اکاؤنٹ کے لیے رعایت محدود ہے۔',
+  'Discounts, Taxes & Freight Charges': 'رعایت، ٹیکس اور کرایہ کے چارجز',
+  'Displays itemized tax calculations and store NTN/STRN':
+      'تفصیلی ٹیکس کا حساب اور اسٹور کا NTN/STRN دکھاتا ہے',
+  'Displays previous outstanding balance and current total dues':
+      'پچھلا بقایا بیلنس اور موجودہ کل واجبات دکھاتا ہے',
+  'Displays the name of the cashier who billed the transaction':
+      'بل بنانے والے کیشیئر کا نام دکھاتا ہے',
+  'Doctor Name & Reg #': 'ڈاکٹر کا نام اور رجسٹریشن #',
+  'Doctor Name and Patient Name are required!':
+      'ڈاکٹر کا نام اور مریض کا نام ضروری ہے!',
+  'Drug / Qty': 'دوا / مقدار',
+  'Due YYYY-MM-DD': 'واجب الادا YYYY-MM-DD',
+  'e.g. Bilal (Party Salesman / Receiver collecting bill)':
+      'مثلاً بلال (پارٹی سیلز مین / بل وصول کنندہ)',
+  'e.g. Bilal (Party Salesman)': 'مثلاً بلال (پارٹی سیلز مین)',
+  'e.g. Bilty / Cargo / Courier reference': 'مثلاً بلٹی / کارگو / کورئیر حوالہ',
+  'e.g. Card Auth #98124, Bank Ref PK9921, or Cheque #00452':
+      'مثلاً کارڈ کوڈ #98124، بینک ریف PK9921، یا چیک #00452',
+  'e.g. Dr. Aamir Khan': 'مثلاً ڈاکٹر عامر خان',
+  'e.g. Expired, customer return, defective':
+      'مثلاً زائد المیعاد، گاہک کی واپسی، خراب',
+  'e.g. Goods once sold can only be exchanged within 7 days with original receipt.':
+      'مثلاً فروخت شدہ سامان صرف 7 دن کے اندر اصل رسید کے ساتھ تبدیل ہو سکتا ہے۔',
+  'e.g. Gulberg III, Lahore': 'مثلاً گلبرگ III، لاہور',
+  'e.g. Haji Aslam, Ahmed Solar, etc.': 'مثلاً حاجی اسلم، احمد سولر وغیرہ',
+  'e.g. Longi Distributor': 'مثلاً لونگی ڈسٹری بیوٹر',
+  'e.g. Loose Sugar, Cut Iron 10m, Labor Charge, Custom Part':
+      'مثلاً کھلی چینی، کٹا ہوا لوہا، مزدوری، کسٹم آئٹم',
+  'e.g. Shifa Hospital / City Clinic': 'مثلاً شفا ہسپتال / سٹی کلینک',
+  'e.g. Tapal Danedar 190g': 'مثلاً ٹپال دانے دار 190 گرام',
+  'e.g. Welcome to our store!': 'مثلاً ہمارے اسٹور میں خوش آمدید!',
+  'e.g. Wholesale & Retail Distributor': 'مثلاً ہول سیل اور ریٹیل ڈسٹری بیوٹر',
+  'Edit Location: {name}': 'مقام میں ترمیم کریں: {name}',
+  'Edit Secondary Unit: {name}': 'ثانوی یونٹ میں ترمیم کریں: {name}',
+  'Effective Combined Rate:': 'مؤثر مجموعی شرح:',
+  'Enable Cheque payment with cheque number and clearing date.':
+      'چیک نمبر اور کلیئرنگ تاریخ کے ساتھ چیک ادائیگی فعال کریں۔',
+  'Enable direct bank account & Raast payment tender option.':
+      'براہِ راست بینک اکاؤنٹ اور راست ادائیگی کا آپشن فعال کریں۔',
+  'Enable due/credit sale for registered customers.':
+      'رجسٹرڈ گاہکوں کے لیے ادھار / کریڈٹ فروخت فعال کریں۔',
+  'Enable EasyPaisa tender button and QR in Payment Modal.':
+      'پیمنٹ ونڈو میں ایزی پیسہ بٹن اور QR فعال کریں۔',
+  'Enable JazzCash tender button and QR in Payment Modal.':
+      'پیمنٹ ونڈو میں جاز کیش بٹن اور QR فعال کریں۔',
+  'Enable stock management at product level':
+      'پروڈکٹ کی سطح پر اسٹاک مینجمنٹ فعال کریں',
+  'Enables per-product free bonus schemes and manual bonus quantity overrides in POS.':
+      'POS میں فی پروڈکٹ مفت بونس اسکیمیں اور دستی بونس مقدار کی اجازت دیتا ہے۔',
+  'Enter count (e.g. 24 or 36) to preview base unit total.':
+      'بنیادی یونٹ کا کل دیکھنے کے لیے گنتی درج کریں (مثلاً 24 یا 36)۔',
+  'Enter Delivery / Shipping Charge:': 'ڈلیوری / شپنگ چارجز درج کریں:',
+  'Enter Product name / SKU / Scan barcode (Press Enter to add)...':
+      'پروڈکٹ کا نام / SKU درج کریں / بارکوڈ اسکین کریں (شامل کرنے کے لیے Enter دبائیں)...',
+  'ESC/POS Thermal Printers & Auto-Print Setup':
+      'ESC/POS تھرمل پرنٹرز اور آٹو پرنٹ سیٹ اپ',
+  'Est. Total': 'تخمینی کل',
+  'Every (hrs)': 'ہر (گھنٹے)',
+  'Export / Print Report': 'رپورٹ ایکسپورٹ / پرنٹ کریں',
+  'Factory Reset & Switch Business': 'فیکٹری ری سیٹ اور کاروبار تبدیل کریں',
+  'FBR Registered POS ID': 'FBR رجسٹرڈ POS آئی ڈی',
+  'Featured Product (POS)': 'نمایاں پروڈکٹ (POS)',
+  'FEE / RATE': 'فیس / شرح',
+  'Fiscal Compliance Mode': 'فسکل کمپلائنس موڈ',
+  'Footer Terms & Print Copies': 'فوٹر شرائط اور پرنٹ کاپیاں',
+  'For high-security air-gapped terminals without internet connection.':
+      'انٹرنیٹ کے بغیر ہائی سیکیورٹی آف لائن ٹرمینلز کے لیے۔',
+  'Frequency': 'وقفہ (تعدد)',
+  'Full Paid (Cash / Bank)': 'مکمل ادائیگی (نقد / بینک)',
+  'Generate from Template': 'ٹیمپلیٹ سے بنائیں',
+  'Grocery/Kiryana stores use Thermal receipts. Solar agencies and Medicine distribution agencies use Standard A4/A5 Bills. (Reports always print A4).':
+      'گروسری/کریانہ اسٹورز تھرمل رسیدیں، جبکہ سولر اور میڈیسن ایجنسیاں A4/A5 بل استعمال کرتی ہیں۔ (رپورٹس ہمیشہ A4 پر پرنٹ ہوتی ہیں)۔',
+  'Half-Page Voucher': 'نصف صفحہ واؤچر',
+  'Handover / Salesman (Audit)': 'حوالگی / سیلز مین (آڈٹ)',
+  'Header Greeting / Welcome Note': 'ہیڈر خوش آمدید نوٹ',
+  'Header Tagline / Business Slogan': 'ہیڈر ٹیگ لائن / کاروباری نعرہ',
+  'How to get a 100% FREE Google Gemini API Key:':
+      '100% مفت Google Gemini API Key حاصل کرنے کا طریقہ:',
+  'How to Renew or Purchase a Software License Key':
+      'سافٹ ویئر لائسنس کی خریداری یا تجدید کا طریقہ',
+  'IMEI': 'IMEI',
+  'In Stock': 'اسٹاک میں موجود',
+  'Included Dataset Specifications:': 'شامل کردہ ڈیٹا کی تفصیلات:',
+  'Installed Version:': 'انسٹال شدہ ورژن:',
+  'Installer or Package File Path': 'انسٹالر یا پیکج فائل کا راستہ',
+  'Instant safe snapshot with rollback capability':
+      'واپسی کی صلاحیت کے ساتھ فوری محفوظ بیک اپ',
+  'Instantly populate 2,500 medicine items, 1,500 pharmacies, 100 suppliers, and 15 salesmen using SQLite batch transactions.':
+      'SQLite بیچ ٹرانزیکشنز کے ذریعے فوری طور پر 2,500 دوائیں، 1,500 فارمیسیاں، 100 سپلائرز اور 15 سیلز مین شامل کریں۔',
+  'Invoice Scheme / Prefix (e.g. INV-, BL1-)':
+      'انوائس اسکیم / سابقہ (مثلاً INV-, BL1-)',
+  'Invoices Recorded': 'درج شدہ انوائسز',
+  'ITEM': 'آئٹم',
+  'Item Description / Name *': 'آئٹم کی تفصیل / نام *',
+  'Keep Last N': 'آخری N محفوظ رکھیں',
+  'Landmark / Area / Street': 'مشہور جگہ / علاقہ / گلی',
+  'Last Auto Backup: {time}': 'آخری خودکار بیک اپ: {time}',
+  'Leave empty if no password': 'اگر پاس ورڈ نہیں ہے تو خالی چھوڑ دیں',
+  'Live Print Preview ({size})': 'لائیو پرنٹ پیش نظارہ ({size})',
+  'Live SQLite Database Status': 'لائیو SQLite ڈیٹا بیس کی صورتحال',
+  'Loading official account transactions...':
+      'سرکاری اکاؤنٹ کے لین دین لوڈ ہو رہے ہیں...',
+  'Local REST Server is inactive. Start the server to accept connections from mobile terminals and LAN clients.':
+      'مقامی REST سرور غیر فعال ہے۔ موبائل ایپس اور LAN کلائنٹس سے جڑنے کے لیے سرور شروع کریں۔',
+  'Location / Branch Name *': 'مقام / برانچ کا نام *',
+  'Location ID *': 'مقام آئی ڈی *',
+  'Location: {loc}': 'مقام: {loc}',
+  'Locked by Owner': 'مالک کی طرف سے مقفل',
+  'LOCKER / TRAINER': 'لاکر / ٹرینر',
+  'Manage Stock?': 'اسٹاک منیج کریں؟',
+  'Master key is stored inside Windows Credential Manager (never in plain text files). Backups and stored API/DB secrets are encrypted with AES-256-GCM.':
+      'ماسٹر کی ونڈوز کریڈینشل مینیجر میں محفوظ ہے (سادہ ٹیکسٹ میں نہیں)۔ بیک اپ اور API/DB راز AES-256-GCM سے انکرپٹڈ ہیں۔',
+  'Max File size: 5MB • Formats: PNG, JPG, JPEG, WEBP\nAspect ratio: 1:1 recommended':
+      'زیادہ سے زیادہ فائل سائز: 5MB • فارمیٹس: PNG, JPG, JPEG, WEBP\nتناسب 1:1 موزوں ہے',
+  'Max Limit: {max}%': 'زیادہ سے زیادہ حد: {max}%',
+  'MEMBER': 'ممبر',
+  'Membership Expiry Notice: {expired} members have expired and {soon} members are expiring within 3 days. Send renewal alerts via WhatsApp/SMS.':
+      'رکنیت کی میعاد کا نوٹس: {expired} ممبرز کی مدت ختم ہو چکی ہے اور {soon} کی 3 دن میں ختم ہو رہی ہے۔ واٹس ایپ/SMS سے اطلاع بھیجیں۔',
+  'MEMBERSHIP PLAN': 'ممبرشپ پلان',
+  'Meta Graph Access Token (Bearer)': 'Meta Graph ایکسیس ٹوکن (Bearer)',
+  'Meta WhatsApp Cloud API (Automated Background Receipts)':
+      'Meta WhatsApp Cloud API (خودکار پس منظر رسیدیں)',
+  'Min Alert': 'کم از کم الرٹ',
+  'Mobile Bluetooth / USB': 'موبائل بلیو ٹوتھ / USB',
+  'MySQL Enterprise': 'MySQL انٹرپرائز',
+  'Narcotic Register': 'نارکوٹک رجسٹر',
+  'NARRATION / DESCRIPTION': 'تفصیل / وضاحت',
+  'New Total Payable:': 'نئی واجب الادا کل رقم:',
+  'No Commission Agent': 'کوئی کمیشن ایجنٹ نہیں',
+  'No controlled drug dispensations recorded yet.':
+      'ابھی تک کوئی کنٹرولڈ دوائی کی فروخت درج نہیں ہوئی۔',
+  'No manual backups saved yet.\nClick "Backup Now" to create your first safe snapshot.':
+      'ابھی کوئی دستی بیک اپ محفوظ نہیں ہے۔\nپہلا محفوظ بیک اپ بنانے کے لیے "ابھی بیک اپ لیں" پر کلک کریں۔',
+  'No payment account debit (Full Credit)':
+      'کوئی ادائیگی اکاؤنٹ ڈیبٹ نہیں (مکمل ادھار)',
+  'No products in demand queue. Search above to add items.':
+      'ڈیمانڈ لسٹ میں کوئی پروڈکٹ نہیں۔ آئٹمز شامل کرنے کے لیے اوپر تلاش کریں۔',
+  'No product-specific secondary units added yet. Product will sell in {unit}.':
+      'ابھی کوئی ثانوی یونٹ شامل نہیں کیا گیا۔ پروڈکٹ {unit} میں فروخت ہوگا۔',
+  'No Tax Groups configured. Click "Add Tax Group (Compound)" to combine rates like GST 5% + PST 3%.':
+      'کوئی ٹیکس گروپ ترتیب نہیں دیا گیا۔ GST 5% + PST 3% ملانے کے لیے "ٹیکس گروپ شامل کریں" پر کلک کریں۔',
+  'No tax rates defined yet. Add individual tax rates first.':
+      'ابھی کوئی ٹیکس شرح درج نہیں ہے۔ پہلے انفرادی ٹیکس شرحیں شامل کریں۔',
+  'No variations added yet.': 'ابھی کوئی ویری ایشن شامل نہیں کی گئی۔',
+  'None (No Discount)': 'کوئی نہیں (بغیر رعایت)',
+  'None / Clear Brand': 'کوئی نہیں / برانڈ صاف کریں',
+  'None / Clear Category': 'کوئی نہیں / کیٹیگری صاف کریں',
+  'None / Clear Sub category': 'کوئی نہیں / ذیلی کیٹیگری صاف کریں',
+  'Number of Print Copies': 'پرنٹ کاپیوں کی تعداد',
+  'Offline / Air-Gapped Update (.exe / .pkg / .zip)':
+      'آف لائن اپ ڈیٹ (.exe / .pkg / .zip)',
+  'Online Software Update': 'آن لائن سافٹ ویئر اپ ڈیٹ',
+  'Open Folder': 'فولڈر کھولیں',
+  'Opening Stock': 'ابتدائی اسٹاک',
+  'Opens a quick cash confirmation & change calculator before completing [F2] Cash checkout.':
+      '[F2] کیش چیک آؤٹ مکمل کرنے سے پہلے فوری نقد تصدیق اور بقایا کیلکولیٹر کھولتا ہے۔',
+  'Optional Custom Encryption Passphrase (min 8 chars)':
+      'اختیاری کسٹم انکرپشن پاس ورڈ (کم از کم 8 حروف)',
+  'Optional: Party salesman / driver who delivered goods or received bill...':
+      'اختیاری: پارٹی سیلز مین / ڈرائیور جس نے سامان پہنچایا یا بل وصول کیا...',
+  'Optionally enter customer name, phone, or address to print on receipt/bill without registering a khata account.':
+      'کھاتہ اکاؤنٹ بنائے بغیر رسید/بل پر پرنٹ کرنے کے لیے گاہک کا نام، فون یا پتہ درج کریں (اختیاری)۔',
+  'Order Discount System': 'آرڈر رعایت سسٹم',
+  'Order Tax & Compound Tax Groups': 'آرڈر ٹیکس اور مرکب ٹیکس گروپس',
+  'Order Type, Dining Table & Waiter': 'آرڈر کی قسم، ڈائننگ ٹیبل اور ویٹر',
+  'Owner shift & sales overview': 'مالک کی شفٹ اور فروخت کا خلاصہ',
+  'Pakistan — FBR Digital Invoicing (USIN & QR)':
+      'پاکستان — FBR ڈیجیٹل انوائسنگ (USIN اور QR)',
+  'Paragraph': 'پیراگراف',
+  'Parent Purchase': 'اصل خریداری',
+  'Party rep collecting return': 'واپسی وصول کرنے والا پارٹی نمائندہ',
+  'PARTY SALESMAN / HANDOVER TO (AUDIT — OPTIONAL)':
+      'پارٹی سیلز مین / حوالگی (آڈٹ — اختیاری)',
+  'Paste the key above and click "Activate License" to immediately unlock full features.':
+      'مکمل فیچرز فوری ان لاک کرنے کے لیے اوپر کی پیسٹ کریں اور "لائسنس فعال کریں" پر کلک کریں۔',
+  'Patient CNIC / National ID': 'مریض کا شناختی کارڈ نمبر',
+  'Patient Contact Phone': 'مریض کا رابطہ فون',
+  'Patient Full Name *': 'مریض کا پورا نام *',
+  'Patient Name & CNIC': 'مریض کا نام اور شناختی کارڈ',
+  'Pay Term / Credit Period': 'ادائیگی کی مدت / کریڈٹ پیریڈ',
+  'Payment & Supplier Settlement': 'ادائیگی اور سپلائر کھاتہ تصفیہ',
+  'PAYMENT REFERENCE / NOTE (OPTIONAL)': 'ادائیگی کا حوالہ / نوٹ (اختیاری)',
+  'Pending Supplier Quote': 'سپلائر ریٹ زیرِ التواء',
+  'Percentage: {rate}%': 'فیصد شرح: {rate}%',
+  'Period: ': 'مدت: ',
+  'Pharma Principals': 'فارما پرنسپل کمپنیاں',
+  'Pharmaceutical Agency Bulk Seeder Engine': 'فارما ایجنسی بلک ڈیٹا سیڈر انجن',
+  'Phone Number (Optional)': 'فون نمبر (اختیاری)',
+  'Please enter a valid count > 0.': 'براہِ کرم 0 سے بڑی درست گنتی درج کریں۔',
+  'Please enter an API key first!': 'براہِ کرم پہلے API Key درج کریں!',
+  'PMDC / Medical Reg #': 'PMDC / میڈیکل رجسٹریشن #',
+  'PO-2026-0001 / Vendor Inv No': 'PO-2026-0001 / سپلائر بل نمبر',
+  'Port 3306 • Central Server': 'پورٹ 3306 • مرکزی سرور',
+  'Port 5432 • Enterprise Relational': 'پورٹ 5432 • انٹرپرائز ریلیشنل',
+  'PostgreSQL Server': 'PostgreSQL سرور',
+  'Pre-fill Last Purchase Cost': 'آخری خریداری قیمت خودکار بھریں',
+  'Prescribing Doctor Name *': 'تجویز کنندہ ڈاکٹر کا نام *',
+  'Prescription Date': 'نسخے کی تاریخ',
+  'PRICE': 'قیمت',
+  'Price: {price}': 'قیمت: {price}',
+  'Print {count} Labels': '{count} لیبلز پرنٹ کریں',
+  'Print Elements & Visibility Toggles': 'پرنٹ عناصر اور ظاہری ٹوگلز',
+  'Prints business name and visual logo at receipt apex':
+      'رسید کے اوپر کاروبار کا نام اور لوگو پرنٹ کرتا ہے',
+  'Prints QR code for digital validation and electronic invoicing':
+      'ڈیجیٹل تصدیق اور الیکٹرانک انوائسنگ کے لیے QR کوڈ پرنٹ کرتا ہے',
+  'Prints scannable barcode for instant returns and lookup':
+      'فوری واپسی اور تلاش کے لیے اسکین ایبل بارکوڈ پرنٹ کرتا ہے',
+  'Product Base Unit: {unit}': 'پروڈکٹ کا بنیادی یونٹ: {unit}',
+  'Product Bonus System (Free Qty Offer)': 'پروڈکٹ بونس سسٹم (مفت آفر)',
+  'Product Type & Pricing Engine': 'پروڈکٹ کی قسم اور قیمت کا انجن',
+  'Products / Medicines': 'مصنوعات / دوائیں',
+  'Purchase Cost': 'خریداری لاگت',
+  'Purchase Date *': 'خریداری کی تاریخ *',
+  'Purchase Price': 'قیمتِ خرید',
+  'Purchase Status *': 'خریداری کی حالت *',
+  'Purge All Business Data Only': 'صرف تمام کاروباری ڈیٹا صاف کریں',
+  'Purging Database...': 'ڈیٹا بیس صاف ہو رہا ہے...',
+  'Push orders from Waiter KOT/Mobile POS':
+      'ویٹر KOT / موبائل POS سے آرڈر بھیجیں',
+  'Rate Percentage (%) *': 'شرح فیصد (%) *',
+  'Real-time inventory & stock query':
+      'حقیقی وقت میں اسٹاک اور انوینٹری معلومات',
+  'Reason for Return': 'واپسی کی وجہ',
+  'Receipt Header & Sub-title': 'رسید کا ہیڈر اور ذیلی عنوان',
+  'Receiving Business Location *': 'وصول کنندہ کاروباری مقام *',
+  'Recommended': 'تجویز کردہ',
+  'REF / INVOICE #': 'حوالہ / انوائس #',
+  'Reference No.: {ref}': 'حوالہ نمبر: {ref}',
+  'Refund Payment Mode': 'واپسی کی ادائیگی کا طریقہ',
+  'Refund Settlement': 'واپسی کا تصفیہ',
+  'Reset Default': 'ڈیفالٹ بحال کریں',
+  'Restore': 'بحال کریں',
+  'Restore Active': 'فعال بحال کریں',
+  'Restore From File...': 'فائل سے بحال کریں...',
+  'Retail Outlets & Clinics': 'ریٹیل آؤٹ لیٹس اور کلینکس',
+  'Return & Exchange Policy / Warranty Terms':
+      'واپسی اور تبدیلی کی پالیسی / وارنٹی شرائط',
+  'Return Qty': 'واپسی کی مقدار',
+  'Return Reason / Note': 'واپسی کی وجہ / نوٹ',
+  'Return Subtotal': 'واپسی کا ذیلی مجموعہ',
+  'Returned By / Handover (Salesman)': 'واپسی کنندہ / حوالگی (سیلز مین)',
+  'RUNNING BALANCE': 'جاری بیلنس',
+  'Sales Transactions': 'فروخت کے لین دین',
+  'Saudi Arabia — ZATCA Fatoorah (Phase 1 & 2 TLV)':
+      'سعودی عرب — ZATCA فاتورہ (فیز 1 اور 2 TLV)',
+  'Save & Print GRN (F2)': 'محفوظ اور پرنٹ GRN [F2]',
+  'Save AI Credentials': 'AI اسناد محفوظ کریں',
+  'Save Database Engine Settings': 'ڈیٹا بیس انجن سیٹنگز محفوظ کریں',
+  'Save Schedule': 'شیڈول محفوظ کریں',
+  'Save Tax Rate': 'ٹیکس کی شرح محفوظ کریں',
+  'Save WhatsApp Settings': 'واٹس ایپ سیٹنگز محفوظ کریں',
+  'Scan product barcode or select items above to return without an invoice.':
+      'بغیر انوائس کے واپسی کے لیے پروڈکٹ بارکوڈ اسکین کریں یا اوپر سے آئٹم منتخب کریں۔',
+  'Search base unit...': 'بنیادی یونٹ تلاش کریں...',
+  'Search by Patient, Doctor, Medicine or Invoice #':
+      'مریض، ڈاکٹر، دوا یا انوائس # سے تلاش کریں',
+  'Search Inv #, Ref # or details...':
+      'انوائس #، حوالہ # یا تفصیل تلاش کریں...',
+  'Search measurement units by name or short code...':
+      'پیمائش یونٹس نام یا کوڈ سے تلاش کریں...',
+  'Search sub category...': 'ذیلی کیٹیگری تلاش کریں...',
+  'Search supplier by name or phone...': 'سپلائر نام یا فون سے تلاش کریں...',
+  'Search unit (e.g. Pc, Kg, L)...': 'یونٹ تلاش کریں (مثلاً Pc, Kg, L)...',
+  'Search warranty...': 'وارنٹی تلاش کریں...',
+  'Secondary Unit *': 'ثانوی یونٹ *',
+  'Secondary unit cannot be the same as Base Unit.':
+      'ثانوی یونٹ بنیادی یونٹ جیسا نہیں ہو سکتا۔',
+  'Secondary unit name is required.': 'ثانوی یونٹ کا نام ضروری ہے۔',
+  'Secondary Units — Product-Wise ({count})':
+      'ثانوی یونٹس — پروڈکٹ کے مطابق ({count})',
+  'Secondary Units (Product-Wise Packaging & Hierarchy)':
+      'ثانوی یونٹس (پروڈکٹ کے مطابق پیکنگ اور درجہ بندی)',
+  'Seed 2,500 Medicines, 1,500 Customers & 15 Salesmen':
+      '2,500 دوائیں، 1,500 گاہک اور 15 سیلز مین شامل کریں',
+  'Seeding Medicine Database...': 'میڈیسن ڈیٹا بیس بھرا جا رہا ہے...',
+  'Select Base Unit': 'بنیادی یونٹ منتخب کریں',
+  'Select Business Location...': 'کاروباری مقام منتخب کریں...',
+  'Select Component Sub-Taxes (in calculation order):':
+      'حساب کی ترتیب سے ذیلی ٹیکس منتخب کریں:',
+  'Select Secondary Unit': 'ثانوی یونٹ منتخب کریں',
+  'Select Supplier...': 'سپلائر منتخب کریں...',
+  'Select Table': 'ٹیبل منتخب کریں',
+  'Selling Price ({currency}) *': 'قیمتِ فروخت ({currency}) *',
+  'Send your Hardware ID to your software provider via WhatsApp or phone.':
+      'اپنی ہارڈویئر ID واٹس ایپ یا فون کے ذریعے اپنے سافٹ ویئر فراہم کنندہ کو بھیجیں۔',
+  'Sequential: each subsequent tax applies on (base + previous tax)':
+      'ترتیبی: ہر اگلا ٹیکس (بنیادی + پچھلے ٹیکس) پر لاگو ہوتا ہے',
+  'Set Encryption Key': 'انکرپشن کی سیٹ کریں',
+  'Shipping & Delivery Charges': 'شپنگ اور ڈلیوری چارجز',
+  'Shipping / Freight Details': 'شپنگ / کرایہ کی تفصیلات',
+  'Short Code *': 'مختصر کوڈ *',
+  'Show Card checkout button (rarely used in local PK retail; off by default).':
+      'کارڈ چیک آؤٹ بٹن دکھائیں (مقامی ریٹیل میں کم استعمال ہوتا ہے؛ ڈیفالٹ طور پر بند)۔',
+  'Show Cashier / Operator Name': 'کیشیئر / آپریٹر کا نام دکھائیں',
+  'Show Code128 Barcode': 'Code128 بارکوڈ دکھائیں',
+  'Show Customer Khata / Previous Dues': 'گاہک کا کھاتہ / پچھلے واجبات دکھائیں',
+  'Show Store Logo & Title': 'اسٹور لوگو اور عنوان دکھائیں',
+  'Show Tax Breakdown (GST / VAT)': 'ٹیکس کی تفصیل (GST / VAT) دکھائیں',
+  'Show Verification QR Code': 'تصدیقی QR کوڈ دکھائیں',
+  'Shows a confirmation dialog before clearing active items from POS cart.':
+      'POS کارٹ سے موجودہ آئٹمز صاف کرنے سے پہلے تصدیقی ڈائیلاگ دکھاتا ہے۔',
+  'Shrinks right-side catalog width & row padding so more cart & product items fit cleanly on screen.':
+      'دائیں جانب کے کیٹلاگ کی چوڑائی اور قطاروں کی جگہ کم کرتا ہے تاکہ اسکرین پر زیادہ آئٹمز آ سکیں۔',
+  'Single': 'سنگل',
+  'Single Product': 'سنگل پروڈکٹ',
+  'Single Tax Rates:': 'انفرادی ٹیکس شرحیں:',
+  'Smart POS Embedded Local REST API Server': 'Smart POS مقامی REST API سرور',
+  'SmartPOS operates with an offline-first architecture. SQLite runs locally on this device as a high-speed transaction buffer. When the central MySQL/PostgreSQL server is temporarily unreachable or offline, local sales continue without pause and sync automatically upon reconnection.':
+      'SmartPOS آف لائن فرسٹ سسٹم پر چلتا ہے۔ SQLite اس ڈیوائس پر تیز رفتار مقامی بفر کے طور پر کام کرتا ہے؛ انٹرنیٹ یا سرور بند ہونے پر بھی فروخت نہیں رکتی اور کنکشن بحال ہونے پر خودکار سنک ہو جاتی ہے۔',
+  'Software Provider & Developer Support':
+      'سافٹ ویئر فراہم کنندہ اور ڈویلپر سپورٹ',
+  'Split 50/50': '50/50 تقسیم کریں',
+  'SQLite Standalone': 'SQLite اسٹینڈ الون',
+  'SQLite Transaction Performance & Stress Benchmark':
+      'SQLite ٹرانزیکشن رفتار اور اسٹریس بینچ مارک',
+  'Standard Counter Roll': 'معیاری کاؤنٹر رول',
+  'Standard POS (No Fiscal Authority QR)': 'معیاری POS (بغیر فسکل QR)',
+  'Standard Tax Invoice (A4/A5 Bill)': 'معیاری ٹیکس انوائس (A4/A5 بل)',
+  'State / Province': 'صوبہ / ریاست',
+  'Stored Database Backups ({count})': 'محفوظ شدہ ڈیٹا بیس بیک اپس ({count})',
+  'Sub-SKU': 'ذیلی SKU',
+  'Sub-taxes: {items} • Effective: {eff}%':
+      'ذیلی ٹیکس: {items} • مؤثر شرح: {eff}%',
+  'Supplier *': 'سپلائر *',
+  'Supplier / Party (Optional)': 'سپلائر / پارٹی (اختیاری)',
+  'Supplier Quote Pending (TBD)': 'سپلائر ریٹ زیرِ التواء (TBD)',
+  'Supplier Salesman / Delivered By (Audit)':
+      'سپلائر سیلز مین / ڈلیور کنندہ (آڈٹ)',
+  'Supplier: {name}': 'سپلائر: {name}',
+  'Suppliers / Distributors': 'سپلائرز / ڈسٹری بیوٹرز',
+  'Suspend Temporarily': 'عارضی طور پر معطل کریں',
+  'Switching...': 'تبدیل ہو رہا ہے...',
+  'System health & DB connectivity': 'سسٹم کی صحت اور ڈیٹا بیس کنکشن',
+  'Takeaway': 'ٹیک اوے (پارسل)',
+  'Tax Group Name (e.g. GST + PST Compound) *':
+      'ٹیکس گروپ کا نام (مثلاً GST + PST مرکب) *',
+  'Tax Name (e.g. VAT 10%) *': 'ٹیکس کا نام (مثلاً VAT 10%) *',
+  'Terminate Employment': 'ملازمت ختم کریں',
+  'Test Live Connection': 'لائیو کنکشن ٹیسٹ کریں',
+  'The vendor will issue an encrypted license key (Quarterly, Yearly, or Lifetime).':
+      'وینڈر آپ کو ایک انکرپٹڈ لائسنس کی (سہ ماہی، سالانہ یا لائف ٹائم) جاری کرے گا۔',
+  'Thermal Receipt (80mm/58mm)': 'تھرمل رسید (80mm/58mm)',
+  'Time': 'وقت',
+  'Toggle which payment tender buttons appear at POS checkout. Cash is always available. Disable card if not using card swipe machines.':
+      'POS چیک آؤٹ پر کون سے ادائیگی کے بٹن نظر آئیں منتخب کریں۔ کیش ہمیشہ دستیاب ہے۔ کارڈ مشین نہ ہونے پر کارڈ بند کر دیں۔',
+  'TOTAL': 'کل',
+  'Total Return Amount': 'واپسی کی کل رقم',
+  'Total Stock In Hand': 'موجودہ کل اسٹاک',
+  'Turn OFF for barcode-only superstores so Cart gets 100% full width (can also toggle quickly from POS top bar).':
+      'صرف بارکوڈ سپر اسٹورز کے لیے آف کریں تاکہ کارٹ کو 100% چوڑائی ملے (POS ٹاپ بار سے بھی تبدیل ہو سکتا ہے)۔',
+  'Turn sections ON or OFF to match your preferred thermal receipt length and detail level.':
+      'اپنی پسندیدہ تھرمل رسید کی لمبائی اور تفصیل کے مطابق حصے آن یا آف کریں۔',
+  'Under DRAP & Pharmacy Narcotic Control Rules, recording prescribing physician & patient identification is mandatory for dispensing the following controlled items:':
+      'DRAP اور فارمیسی نارکوٹک کنٹرول قوانین کے تحت درج ذیل ادویات جاری کرنے کے لیے ڈاکٹر اور مریض کی شناخت درج کرنا لازمی ہے:',
+  'Unit Name (e.g. Container) *': 'یونٹ کا نام (مثلاً Container) *',
+  'Unit Price ({currency}) *': 'فی یونٹ قیمت ({currency}) *',
+  'Upcoming Unit Cost': 'آنے والی فی یونٹ قیمت',
+  'Updating...': 'اپ ڈیٹ ہو رہا ہے...',
+  'Use these utilities to purge operational data or factory-reset the installation to test another business preset from scratch.':
+      'عملی ڈیٹا صاف کرنے یا شروع سے نیا کاروباری سیٹ اپ ٹیسٹ کرنے کے لیے ان ٹولز کا استعمال کریں۔',
+  'Variable': 'ویری ایبل (متغیر)',
+  'Variable Product': 'ویری ایبل پروڈکٹ',
+  'Variation': 'ویری ایشن',
+  'Variations Matrix ({count} variations configured)':
+      'ویری ایشنز میٹرکس ({count} ویری ایشنز ترتیب دی گئیں)',
+  'Vendor Update Feed URL (version.json)':
+      'وینڈر اپ ڈیٹ فیڈ URL (version.json)',
+  'View Expired': 'میعاد ختم شدہ دیکھیں',
+  'View X-Report': 'X-رپورٹ دیکھیں',
+  'Weekly (7d)': 'ہفتہ وار (7 دن)',
+  'WhatsApp Phone Number ID': 'واٹس ایپ فون نمبر ID',
+  'WhatsApp Reminder': 'واٹس ایپ یاد دہانی',
+  'When OFF (recommended), prevents adding or selling quantities above available stock.':
+      'آف ہونے پر (تجویز کردہ)، دستیاب اسٹاک سے زیادہ مقدار فروخت یا شامل کرنے سے روکتا ہے۔',
+  'Wholesale / Laser Page': 'ہول سیل / لیزر صفحہ',
+  'Wipes all products, sales, purchases, batches, inventory, customers, and suppliers clean for a fresh test cycle while keeping current business configuration and admin credentials intact.':
+      'موجودہ کاروباری سیٹنگز اور ایڈمن لاگ ان کو محفوظ رکھتے ہوئے تمام مصنوعات، فروخت، خریداری، بیچ، انوینٹری، گاہک اور سپلائرز کا ڈیٹا صاف کر دیتا ہے۔',
+  'ZATCA VAT Reg # (15 digits)': 'ZATCA VAT رجسٹریشن # (15 ہندسے)',
+  'Zero Latency • Local Device Only': 'بغیر تاخیر • صرف مقامی ڈیوائس',
+  'Zip / Postal Code': 'زپ / پوسٹل کوڈ',
+  '0 = add stock later via Purchase':
+      '0 = بعد میں خریداری کے ذریعے اسٹاک شامل کریں',
+  '0 = save to catalog only': '0 = صرف کیٹلاگ میں محفوظ کریں',
+  '0 or stock count': '0 یا اسٹاک کی تعداد',
+  'Amount in Words: {words}': 'الفاظ میں رقم: {words}',
+  'Authorized Signature: _______________________':
+      'مجاز دستخط: _______________________',
+  'Auto 80%': 'خودکار 80%',
+  'Barcode / SKU': 'بارکوڈ / SKU',
+  'Barcode / SKU / Name': 'بارکوڈ / SKU / نام',
+  'Blind Shift Closing Active: Expected drawer cash is hidden until you submit physical counts and close the shift.':
+      'بلائنڈ شفٹ کلوزنگ فعال ہے: جب تک آپ اصل نقد گنتی درج کر کے شفٹ بند نہ کریں، متوقع کیش خفیہ رہے گا۔',
+  'Cash In (Float)': 'کیش ان (رقم جمع)',
+  'Cash Out (Safe Drop)': 'کیش آؤٹ (رقم نکلوانا)',
+  'Checked By _______________________': 'چیک کردہ _______________________',
+  'Clear All': 'سب صاف کریں',
+  'Copy Bill Text': 'بل ٹیکسٹ کاپی کریں',
+  'Cost: {cost}': 'لاگت: {cost}',
+  'Customer (Walk-in or Registered)': 'گاہک (واک ان یا رجسٹرڈ)',
+  'Customer Receipt Copy': 'گاہک کی رسید کی کاپی',
+  'e.g. Owner / Vendor': 'مثلاً مالک / وینڈر',
+  'e.g. Tea, Rent, Bill': 'مثلاً چائے، کرایہ، بل',
+  'Edit Product': 'پروڈکٹ میں ترمیم کریں',
+  'Enter expense details (e.g. Paid for tea & snacks)...':
+      'اخراجات کی تفصیل درج کریں (مثلاً چائے اور ناشتے کے لیے ادا کیے)...',
+  'Exp: {exp}': 'ایکسپائری: {exp}',
+  'Expense Category': 'خرچ کی قسم',
+  'Expense Title *': 'خرچ کا عنوان *',
+  'Find': 'تلاش کریں',
+  'Full Form': 'مکمل فارم',
+  'Held Bills & Counter Token Queue ({count})':
+      'روکے گئے بل اور کاؤنٹر ٹوکن قطار ({count})',
+  'Initial Stock': 'ابتدائی اسٹاک',
+  'Invoice / Slip Ref (Optional)': 'انوائس / پرچی حوالہ (اختیاری)',
+  'Leave blank if no invoice (NO-INV)':
+      'اگر انوائس نہیں تو خالی چھوڑ دیں (NO-INV)',
+  'My Daily Sales (Print)': 'میری روزانہ کی فروخت (پرنٹ)',
+  'No matching item found.': 'کوئی مماثل آئٹم نہیں ملا۔',
+  'Numbers of Products:  {count}': 'مصنوعات کی تعداد: {count}',
+  'Open Register Shift Now': 'ابھی رجسٹر شفٹ کھولیں',
+  'Or Pick Product *': 'یا پروڈکٹ منتخب کریں *',
+  'Payment Due: {amt}': 'واجب الادا رقم: {amt}',
+  'Product / Item': 'پروڈکٹ / آئٹم',
+  'Qty for Bill': 'بل کے لیے مقدار',
+  'Quick Add Product & Add to Bill':
+      'فوری نیا پروڈکٹ بنائیں اور بل میں شامل کریں',
+  'Quick Price & Stock Check (Ctrl+L)': 'فوری قیمت اور اسٹاک چیک (Ctrl+L)',
+  'Refund / Settlement': 'واپسی / تصفیہ',
+  'Refund Amount': 'واپسی کی رقم',
+  'Refund Subtotal': 'واپسی ذیلی کل',
+  'Return': 'واپسی',
+  'Return Full Bill (Pura Bill)': 'پورا بل واپس کریں',
+  'Return Quantity': 'واپسی کی مقدار',
+  'Return Ref': 'واپسی حوالہ',
+  'Returned Items': 'واپس شدہ اشیاء',
+  'Reveal': 'ظاہر کریں',
+  'Save & Add to Bill [Enter]': 'محفوظ اور بل میں شامل کریں [Enter]',
+  'Save Product [Enter]': 'پروڈکٹ محفوظ کریں [Enter]',
+  'Saves permanently to catalog and adds immediately to cart [Ctrl+N]':
+      'کیٹلاگ میں مستقل محفوظ ہوتا ہے اور فوراً کارٹ میں شامل ہو جاتا ہے [Ctrl+N]',
+  'Scan Barcode / Type SKU & Press Enter':
+      'بارکوڈ اسکین کریں / SKU لکھ کر Enter دبائیں',
+  'Scan barcode or search item...': 'بارکوڈ اسکین کریں یا آئٹم تلاش کریں...',
+  'Scan barcode or type product name / SKU to verify price & stock':
+      'قیمت اور اسٹاک چیک کرنے کے لیے بارکوڈ اسکین کریں یا نام / SKU لکھیں',
+  'Search & select invoice...': 'انوائس تلاش اور منتخب کریں...',
+  'Search & select product...': 'پروڈکٹ تلاش اور منتخب کریں...',
+  'Search by invoice no or customer...': 'انوائس نمبر یا گاہک سے تلاش کریں...',
+  'Search expense category...': 'خرچ کی قسم تلاش کریں...',
+  'Search Invoice No...': 'انوائس نمبر تلاش کریں...',
+  'Search method...': 'طریقہ تلاش کریں...',
+  'Search product...': 'پروڈکٹ تلاش کریں...',
+  'Select Brand...': 'برانڈ منتخب کریں...',
+  'Select Category...': 'کیٹیگری منتخب کریں...',
+  'Select Sale Bill / Invoice *': 'فروخت بل / انوائس منتخب کریں *',
+  'SKU: {sku}': 'SKU: {sku}',
+  'Sold Qty & Price': 'فروخت مقدار اور قیمت',
+  'Stock: {qty} {unit}': 'اسٹاک: {qty} {unit}',
+  'Table / Location: {table}': 'ٹیبل / مقام: {table}',
+  'TERMS & CONDITIONS :-': 'شرائط و ضوابط :-',
+  'Time: {dt}': 'وقت: {dt}',
+  'Toggle Urdu / English Typing Mode (Win + Space)':
+      'اردو / انگریزی کی بورڈ تبدیل کریں (Win + Space)',
+  'TOTAL : ': 'کل : ',
+  'Unit *': 'یونٹ *',
+  'Waiter: {waiter}': 'ویٹر: {waiter}',
+  'Walk-in Customer (No Khata)': 'واک ان گاہک (بغیر کھاتہ)',
+  'WhatsApp bill copied to clipboard!': 'واٹس ایپ بل کلپ بورڈ پر کاپی ہو گیا!',
+  'Cheque Attachment': 'چیک کی منسلک فائل',
+  'Attachment file not found on this device.':
+      'منسلک فائل اس ڈیوائس پر موجود نہیں ہے۔',
+  'Could not open attachment file.': 'منسلک فائل نہیں کھل سکی۔',
+  'Open File': 'فائل کھولیں',
+  'Attach Cheque Photo / Scan (Optional)':
+      'چیک کی تصویر / اسکین منسلک کریں (اختیاری)',
+  'Preview Cheque': 'چیک کا پیش منظر',
+  'View Cheque': 'چیک دیکھیں',
+  'Attach Cheque Photo': 'چیک کی تصویر منسلک کریں',
+  'Update Cheque Photo': 'چیک کی تصویر تبدیل کریں',
+  'Cheque attachment saved successfully.':
+      'چیک کی تصویر کامیابی سے محفوظ ہو گئی۔',
+  'Payment / Cheque Attachment': 'ادائیگی / چیک کی منسلک رسید',
+  'Attach Bank / Transfer Receipt (Optional)':
+      'بینک / ٹرانسفر رسید منسلک کریں (اختیاری)',
+  'Preview Receipt': 'رسید کا پیش منظر',
+  'View Receipt': 'رسید دیکھیں',
+  'Payment Receipt': 'ادائیگی کی رسید',
+  'Total Stock Quantity': 'کل اسٹاک مقدار',
+  'Products': 'مصنوعات',
+  'Low Stock Products': 'کم اسٹاک مصنوعات',
+  'Click to inspect items': 'اشیاء دیکھنے کے لیے کلک کریں',
+  'Zero Stock Items': 'صفر اسٹاک اشیاء',
+  'Completed Bills': 'مکمل بل',
+  'Selected Period': 'منتخب مدت',
+  'Purchase Bills': 'خریداری کے بل',
+  'Received & Partial': 'موصول اور جزوی',
+  'Awaiting Bank Clearing': 'بینک کلیئرنگ کے منتظر',
+  'Methods': 'طریقے',
 };

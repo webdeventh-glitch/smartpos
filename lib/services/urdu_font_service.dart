@@ -125,10 +125,18 @@ class UrduFontService {
 
   static UrduFontOption optionById(String id) => optionFor(id);
 
+  static const Set<String> _bundledFamilies = <String>{
+    fontNotoNastaliq,
+    fontNotoNaskh,
+    fontNotoSansArabic,
+    fontNotoKufiArabic,
+  };
+
   static File? resolveFontFileOnDisk(String fontKey, {bool bold = false}) {
     final opt = optionFor(fontKey);
     if (opt.fileCandidates.isEmpty) return null;
     final winDir = Platform.environment['WINDIR'] ?? r'C:\Windows';
+    final exeDir = File(Platform.resolvedExecutable).parent.path;
     final candidates = bold && opt.fileCandidates.length > 1
         ? [opt.fileCandidates[1], opt.fileCandidates.first]
         : opt.fileCandidates;
@@ -136,6 +144,7 @@ class UrduFontService {
     for (final fileName in candidates) {
       for (final path in [
         'assets/fonts/$fileName',
+        '$exeDir\\data\\flutter_assets\\assets\\fonts\\$fileName',
         '$winDir\\Fonts\\$fileName',
       ]) {
         try {
@@ -148,61 +157,71 @@ class UrduFontService {
   }
 
   static bool isFontAvailableOnDevice(String fontKey) {
-    if (fontKey == fontSystem) return true;
-    return resolveFontFileOnDisk(fontKey) != null;
+    final opt = optionFor(fontKey);
+    if (opt.id == fontSystem) return true;
+    if (_bundledFamilies.contains(opt.id)) return true;
+    return resolveFontFileOnDisk(opt.id) != null;
   }
 
   /// Dynamically loads the chosen TTF into Flutter's font engine on Windows
   /// (and bundled assets) so settings changes apply immediately without restart.
   static Future<void> ensureFontLoaded(String? fontKey) async {
     final opt = optionFor(fontKey);
-    fontChangeNotifier.value = opt.id;
-    if (opt.id == fontSystem || _loadedFamilies.contains(opt.id)) return;
-
-    try {
-      final loader = FontLoader(opt.id);
-      bool addedAny = false;
-      for (final fileName in opt.fileCandidates) {
-        final winDir = Platform.environment['WINDIR'] ?? r'C:\Windows';
-        final diskPaths = [
-          'assets/fonts/$fileName',
-          '$winDir\\Fonts\\$fileName',
-        ];
-        bool loadedThis = false;
-        try {
-          final bundleBytes = await rootBundle.load('assets/fonts/$fileName');
-          loader.addFont(Future<ByteData>.value(bundleBytes));
-          addedAny = true;
-          loadedThis = true;
-        } catch (_) {}
-        if (!loadedThis) {
-          for (final p in diskPaths) {
-            try {
-              final f = File(p);
-              if (f.existsSync()) {
-                final bytes = await f.readAsBytes();
-                loader.addFont(
-                  Future<ByteData>.value(ByteData.sublistView(bytes)),
-                );
-                addedAny = true;
-                break;
-              }
-            } catch (_) {}
+    if (opt.id != fontSystem && !_loadedFamilies.contains(opt.id)) {
+      try {
+        final loader = FontLoader(opt.id);
+        bool addedAny = false;
+        for (final fileName in opt.fileCandidates) {
+          final winDir = Platform.environment['WINDIR'] ?? r'C:\Windows';
+          final exeDir = File(Platform.resolvedExecutable).parent.path;
+          final diskPaths = [
+            'assets/fonts/$fileName',
+            '$exeDir\\data\\flutter_assets\\assets\\fonts\\$fileName',
+            '$winDir\\Fonts\\$fileName',
+          ];
+          bool loadedThis = false;
+          try {
+            final bundleBytes = await rootBundle.load('assets/fonts/$fileName');
+            loader.addFont(Future<ByteData>.value(bundleBytes));
+            addedAny = true;
+            loadedThis = true;
+          } catch (_) {}
+          if (!loadedThis) {
+            for (final p in diskPaths) {
+              try {
+                final f = File(p);
+                if (f.existsSync()) {
+                  final bytes = await f.readAsBytes();
+                  loader.addFont(
+                    Future<ByteData>.value(ByteData.sublistView(bytes)),
+                  );
+                  addedAny = true;
+                  break;
+                }
+              } catch (_) {}
+            }
           }
         }
+        if (addedAny) {
+          await loader.load();
+          _loadedFamilies.add(opt.id);
+        }
+      } catch (e, st) {
+        AppLogger.warning(
+          'UrduFontService',
+          'Failed loading font "${opt.id}"',
+          e,
+          st,
+        );
       }
-      if (addedAny) {
-        await loader.load();
-        _loadedFamilies.add(opt.id);
-      }
-    } catch (e, st) {
-      AppLogger.warning(
-        'UrduFontService',
-        'Failed loading font "${opt.id}"',
-        e,
-        st,
-      );
     }
+    // Notify UI listeners after FontLoader completes so ThemeData rebuilds
+    // with the loaded glyphs immediately.
+    if (fontChangeNotifier.value == opt.id) {
+      fontChangeNotifier.value =
+          '${opt.id}_reload_${DateTime.now().microsecondsSinceEpoch}';
+    }
+    fontChangeNotifier.value = opt.id;
   }
 
   static String resolvedUiFontFamily(BusinessSettings? settings) {
@@ -236,6 +255,13 @@ class UrduFontService {
     return opt.cssFontFamily;
   }
 
+  /// Noto Nastaliq Urdu renders glyphs noticeably taller/larger than standard
+  /// UI fonts at the same nominal `fontSize`; scale slightly down so cards,
+  /// tables, and subtitles stay crisp and well-proportioned.
+  static double uiTextScaleFactor(BusinessSettings? settings) {
+    return resolvedUiFontFamily(settings) == fontNotoNastaliq ? 0.86 : 1.0;
+  }
+
   static TextStyle? urduTextStyle(
     BusinessSettings? settings, {
     double? fontSize,
@@ -247,10 +273,13 @@ class UrduFontService {
     final family =
         opt.id != fontSystem && isFontAvailableOnDevice(opt.id) ? opt.id : null;
     final isNastaliq = opt.id == fontJameelNoori || opt.id == fontNotoNastaliq;
+    final scaledSize = fontSize != null && opt.id == fontNotoNastaliq
+        ? fontSize * 0.86
+        : fontSize;
     return TextStyle(
       fontFamily: family,
       fontFamilyFallback: resolvedFallbackFamilies(settings),
-      fontSize: fontSize,
+      fontSize: scaledSize,
       fontWeight: fontWeight,
       color: color,
       height: height ?? (isNastaliq ? 1.55 : null),

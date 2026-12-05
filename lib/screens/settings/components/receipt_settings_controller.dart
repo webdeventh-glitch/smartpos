@@ -239,9 +239,9 @@ class ReceiptSettingsController extends ChangeNotifier {
 
       if (context.mounted && showSnackbar) {
         AppToast.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Settings saved successfully!'),
-            backgroundColor: Color(0xFF10B981),
+          SnackBar(
+            content: Text(PosLocalization.tr('Settings saved successfully!')),
+            backgroundColor: const Color(0xFF10B981),
             behavior: SnackBarBehavior.floating,
           ),
         );

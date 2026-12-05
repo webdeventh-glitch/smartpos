@@ -3,6 +3,7 @@ import '../widgets/app_toast.dart';
 import '../models/models.dart';
 import '../services/database_service.dart';
 import '../services/localization_service.dart';
+import 'cheque_attachment_picker.dart';
 import 'smart_menu_dropdown.dart';
 import 'amount_in_words_preview.dart';
 import '../utils/currency_formatter.dart';
@@ -55,6 +56,8 @@ class _PayDueDialogState extends State<PayDueDialog> {
   final TextEditingController _chequeBankController = TextEditingController();
   final TextEditingController _chequeDueDateController =
       TextEditingController();
+  String _chequeDocumentPath = '';
+  String _bankReceiptPath = '';
 
   String _paymentMethod =
       'cash'; // 'cash', 'card', 'bank_transfer', 'cheque', 'advance'
@@ -228,6 +231,10 @@ class _PayDueDialogState extends State<PayDueDialog> {
       }
     }
 
+    final effectiveDocPath = isCheque
+        ? _chequeDocumentPath
+        : (_paymentMethod == 'bank_transfer' ? _bankReceiptPath : '');
+
     setState(() => _submitting = true);
 
     try {
@@ -245,6 +252,7 @@ class _PayDueDialogState extends State<PayDueDialog> {
             chequeNumber: isCheque ? chequeNo : '',
             bankName: isCheque ? chequeBank : '',
             chequeDueDate: isCheque ? chequeDue : '',
+            documentPath: effectiveDocPath,
           );
           break;
         case DuePaymentType.purchase:
@@ -264,6 +272,7 @@ class _PayDueDialogState extends State<PayDueDialog> {
             chequeNumber: isCheque ? chequeNo : '',
             bankName: isCheque ? chequeBank : '',
             chequeDueDate: isCheque ? chequeDue : '',
+            documentPath: effectiveDocPath,
           );
           break;
         case DuePaymentType.contactCustomer:
@@ -282,6 +291,7 @@ class _PayDueDialogState extends State<PayDueDialog> {
               chequeNumber: isCheque ? chequeNo : '',
               bankName: isCheque ? chequeBank : '',
               chequeDueDate: isCheque ? chequeDue : '',
+              documentPath: effectiveDocPath,
             );
           }
           break;
@@ -848,6 +858,23 @@ class _PayDueDialogState extends State<PayDueDialog> {
                       ),
                     ),
                   ],
+                ),
+                const SizedBox(height: 10),
+                ChequeAttachmentPicker(
+                  documentPath: _chequeDocumentPath,
+                  settings: widget.settings,
+                  onChanged: (path) =>
+                      setState(() => _chequeDocumentPath = path),
+                ),
+              ],
+              if (_paymentMethod == 'bank_transfer') ...[
+                const SizedBox(height: 12),
+                ChequeAttachmentPicker(
+                  documentPath: _bankReceiptPath,
+                  settings: widget.settings,
+                  buttonLabel: 'Attach Bank / Transfer Receipt (Optional)',
+                  previewTooltip: 'Preview Receipt',
+                  onChanged: (path) => setState(() => _bankReceiptPath = path),
                 ),
               ],
               const SizedBox(height: 14),

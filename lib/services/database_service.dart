@@ -19,7 +19,7 @@ class DatabaseService {
   final String? dbFilePath;
   DatabaseService(this.db, {this.dbFilePath});
 
-  static const int currentSchemaVersion = 32;
+  static const int currentSchemaVersion = 34;
   static DatabaseService? _instance;
   static DatabaseService? get instanceOrNull => _instance;
   static DatabaseService get instance =>
@@ -176,6 +176,7 @@ class DatabaseService {
           } else {
             await DatabaseSchema.ensureMigrationTable(db);
           }
+          await DatabaseSchema.ensureBusinessSettingsColumns(db);
           await DatabaseSchema.migrateLegacyPlaintextPasswords(db);
           await DatabaseEncryptionService.migratePlaintextSecrets(db,
               dbPath: dbPath);
@@ -444,6 +445,7 @@ class DatabaseService {
     String chequeNumber = '',
     String bankName = '',
     String chequeDueDate = '',
+    String chequeDocumentPath = '',
     int pointsRedeemed = 0,
     int pointsEarned = 0,
     bool? enforceStock,
@@ -457,6 +459,7 @@ class DatabaseService {
         chequeNumber: chequeNumber,
         bankName: bankName,
         chequeDueDate: chequeDueDate,
+        chequeDocumentPath: chequeDocumentPath,
         pointsRedeemed: pointsRedeemed,
         pointsEarned: pointsEarned,
         enforceStock: enforceStock,
@@ -475,6 +478,7 @@ class DatabaseService {
     String chequeNumber = '',
     String bankName = '',
     String chequeDueDate = '',
+    String chequeDocumentPath = '',
   }) =>
       salesRepo.updateSale(
         saleId: saleId,
@@ -488,6 +492,7 @@ class DatabaseService {
         chequeNumber: chequeNumber,
         bankName: bankName,
         chequeDueDate: chequeDueDate,
+        chequeDocumentPath: chequeDocumentPath,
       );
   Future<void> deleteSale(int saleId) => salesRepo.deleteSale(saleId);
   Future<List<Sale>> getSales(
@@ -511,6 +516,7 @@ class DatabaseService {
     String chequeNumber = '',
     String bankName = '',
     String chequeDueDate = '',
+    String documentPath = '',
   }) =>
       salesRepo.settleSalePayment(
           saleId: saleId,
@@ -522,7 +528,8 @@ class DatabaseService {
           createdBy: createdBy,
           chequeNumber: chequeNumber,
           bankName: bankName,
-          chequeDueDate: chequeDueDate);
+          chequeDueDate: chequeDueDate,
+          documentPath: documentPath);
   Future<void> transferSaleToCustomer({
     required int saleId,
     required Contact contact,
@@ -540,6 +547,7 @@ class DatabaseService {
     String chequeNumber = '',
     String bankName = '',
     String chequeDueDate = '',
+    String documentPath = '',
   }) =>
       purchaseRepo.settlePurchasePayment(
         purchaseId: purchaseId,
@@ -553,6 +561,7 @@ class DatabaseService {
         chequeNumber: chequeNumber,
         bankName: bankName,
         chequeDueDate: chequeDueDate,
+        documentPath: documentPath,
       );
   Future<List<PaymentTransaction>> getPurchasePaymentTransactions(
           int purchaseId) =>
@@ -593,6 +602,7 @@ class DatabaseService {
     String chequeNumber = '',
     String bankName = '',
     String chequeDueDate = '',
+    String documentPath = '',
   }) =>
       contactsRepo.recordContactPayment(
         contactId: contactId,
@@ -606,6 +616,7 @@ class DatabaseService {
         chequeNumber: chequeNumber,
         bankName: bankName,
         chequeDueDate: chequeDueDate,
+        documentPath: documentPath,
       );
   Future<Map<String, dynamic>> getContactLedger({
     required int contactId,
@@ -1588,6 +1599,14 @@ class DatabaseService {
         newStatus: newStatus,
         clearedDate: clearedDate,
         note: note,
+      );
+  Future<void> updateChequeDocumentPath({
+    required int transactionId,
+    required String documentPath,
+  }) =>
+      advancedRepo.updateChequeDocumentPath(
+        transactionId: transactionId,
+        documentPath: documentPath,
       );
 
   // Step 6.4: Commission Agents

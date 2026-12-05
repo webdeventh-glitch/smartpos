@@ -7,6 +7,7 @@ import '../services/database_service.dart';
 import '../services/localization_service.dart';
 import '../services/number_to_words_service.dart';
 import '../services/regional_data_service.dart';
+import 'cheque_attachment_picker.dart';
 import 'smart_menu_dropdown.dart';
 import '../utils/currency_formatter.dart';
 import '../utils/input_validators.dart';
@@ -91,6 +92,9 @@ class _RecordContactPaymentDialogState
   late final TextEditingController _amountCtrl;
   late final TextEditingController _noteCtrl;
   late final TextEditingController _representativeCtrl;
+  final TextEditingController _chequeNoCtrl = TextEditingController();
+  final TextEditingController _chequeBankCtrl = TextEditingController();
+  final TextEditingController _chequeDueDateCtrl = TextEditingController();
   String _paymentMethod = 'cash';
   DateTime _selectedDate = DateTime.now();
   String? _attachedDocumentPath;
@@ -162,6 +166,9 @@ class _RecordContactPaymentDialogState
     _amountCtrl.dispose();
     _noteCtrl.dispose();
     _representativeCtrl.dispose();
+    _chequeNoCtrl.dispose();
+    _chequeBankCtrl.dispose();
+    _chequeDueDateCtrl.dispose();
     super.dispose();
   }
 
@@ -225,6 +232,35 @@ class _RecordContactPaymentDialogState
       return;
     }
 
+    final isCheque = _paymentMethod == 'cheque';
+    final chequeNo = _chequeNoCtrl.text.trim();
+    final chequeBank = _chequeBankCtrl.text.trim();
+    final chequeDue = _chequeDueDateCtrl.text.trim();
+    if (isCheque) {
+      if (chequeNo.isEmpty || chequeBank.isEmpty || chequeDue.isEmpty) {
+        AppToast.of(context).showSnackBar(
+          SnackBar(
+            content: Text(PosLocalization.tr(
+                'Please enter Cheque Number, Bank Name, and Due Date (YYYY-MM-DD).',
+                settings: widget.settings)),
+            backgroundColor: Colors.redAccent,
+          ),
+        );
+        return;
+      }
+      if (DateTime.tryParse(chequeDue) == null) {
+        AppToast.of(context).showSnackBar(
+          SnackBar(
+            content: Text(PosLocalization.tr(
+                'Invalid Cheque Due Date. Please use YYYY-MM-DD format.',
+                settings: widget.settings)),
+            backgroundColor: Colors.redAccent,
+          ),
+        );
+        return;
+      }
+    }
+
     setState(() => _isSaving = true);
     try {
       final db = await DatabaseService.initialize();
@@ -243,6 +279,9 @@ class _RecordContactPaymentDialogState
         note: _noteCtrl.text.trim(),
         representativeName: _representativeCtrl.text.trim(),
         documentPath: _attachedDocumentPath,
+        chequeNumber: isCheque ? chequeNo : '',
+        bankName: isCheque ? chequeBank : '',
+        chequeDueDate: isCheque ? chequeDue : '',
       );
 
       await db.addContactPayment(payment);
@@ -460,6 +499,74 @@ class _RecordContactPaymentDialogState
                     ),
 
                     const SizedBox(height: 16),
+
+                    if (_paymentMethod == 'cheque') ...[
+                      Text(
+                        PosLocalization.tr(
+                            'CHEQUE DETAILS (REQUIRED FOR CLEARING)',
+                            settings: widget.settings),
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          color: textSecondary,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: TextField(
+                              controller: _chequeNoCtrl,
+                              decoration: InputDecoration(
+                                hintText: PosLocalization.tr('Cheque No.',
+                                    settings: widget.settings),
+                                isDense: true,
+                                filled: true,
+                                fillColor: isDark
+                                    ? const Color(0xFF1E293B)
+                                    : Colors.white,
+                                border: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(6)),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: TextField(
+                              controller: _chequeBankCtrl,
+                              decoration: InputDecoration(
+                                hintText: PosLocalization.tr('Bank Name',
+                                    settings: widget.settings),
+                                isDense: true,
+                                filled: true,
+                                fillColor: isDark
+                                    ? const Color(0xFF1E293B)
+                                    : Colors.white,
+                                border: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(6)),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: TextField(
+                              controller: _chequeDueDateCtrl,
+                              decoration: InputDecoration(
+                                hintText: 'YYYY-MM-DD',
+                                isDense: true,
+                                filled: true,
+                                fillColor: isDark
+                                    ? const Color(0xFF1E293B)
+                                    : Colors.white,
+                                border: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(6)),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 16),
+                    ],
 
                     // Live Amount in Words Showcase Banner
                     _buildAmountInWordsBanner(
@@ -1255,6 +1362,18 @@ class _RecordContactPaymentDialogState
                                     : const Color(0xFF065F46),
                               ),
                               overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          InkWell(
+                            onTap: () => showChequeAttachmentPreviewDialog(
+                              context,
+                              documentPath: _attachedDocumentPath!,
+                              settings: widget.settings,
+                            ),
+                            child: const Padding(
+                              padding: EdgeInsets.all(4.0),
+                              child: Icon(Icons.visibility_outlined,
+                                  size: 16, color: Color(0xFF0038B8)),
                             ),
                           ),
                           InkWell(

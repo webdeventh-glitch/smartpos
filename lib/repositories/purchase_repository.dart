@@ -33,6 +33,7 @@ abstract class IPurchaseRepository {
     String chequeNumber = '',
     String bankName = '',
     String chequeDueDate = '',
+    String documentPath = '',
   });
 }
 
@@ -61,6 +62,7 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
     String chequeNumber = '',
     String bankName = '',
     String chequeDueDate = '',
+    String documentPath = '',
   }) async {
     final cleanAmt = Money.round2(amount);
     if (Money.lte(cleanAmt, 0.0)) return 0;
@@ -178,6 +180,7 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
       'bank_name': isCheque ? bankName : '',
       'cheque_due_date': isCheque ? chequeDueDate : '',
       'cheque_status': isCheque ? 'pending' : '',
+      'document_path': documentPath,
     });
 
     if (!isAdvance && !isCheque && resolvedAccId != null && resolvedAccId > 0) {
@@ -213,6 +216,7 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
     String chequeNumber = '',
     String bankName = '',
     String chequeDueDate = '',
+    String documentPath = '',
   }) async {
     requirePermission('contact.khata_payment',
         anyOf: const ['purchase.edit', 'purchase.create']);
@@ -295,6 +299,7 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
         chequeNumber: chequeNumber,
         bankName: bankName,
         chequeDueDate: chequeDueDate,
+        documentPath: documentPath,
       );
     });
     dbService.invalidateReportCache();
@@ -441,6 +446,7 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
         chequeNumber: chequeNumber,
         bankName: bankName,
         chequeDueDate: chequeDueDate,
+        documentPath: (oldPt['document_path'] as String?) ?? '',
       );
 
       // 3. Recalculate purchase paid_amount & payment_status
@@ -1281,6 +1287,7 @@ class PurchaseRepository extends BaseRepository implements IPurchaseRepository {
         chequeNumber: chequeNumber,
         bankName: bankName,
         chequeDueDate: chequeDueDate,
+        documentPath: purchase.documentPath,
       );
     }
     return affectedProductIds;

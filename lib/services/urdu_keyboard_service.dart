@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ffi';
 import 'dart:io';
 import 'package:ffi/ffi.dart';
@@ -11,13 +12,38 @@ typedef _LoadKeyboardLayoutNative = IntPtr Function(
 typedef _LoadKeyboardLayoutDart = int Function(
     Pointer<Utf16> pwszKLID, int flags);
 
+typedef _ActivateKeyboardLayoutNative = IntPtr Function(
+    IntPtr hkl, Uint32 flags);
+typedef _ActivateKeyboardLayoutDart = int Function(int hkl, int flags);
+
 typedef _GetKeyboardLayoutNative = IntPtr Function(Uint32 idThread);
 typedef _GetKeyboardLayoutDart = int Function(int idThread);
 
-/// Manages automatic Urdu keyboard switching on Windows (Win32 KLID `00000420`)
-/// and provides a built-in CRULP/Pakistani Phonetic Urdu [TextInputFormatter]
-/// fallback so title/name fields automatically type Urdu even when the Windows
-/// Urdu IME pack is not installed.
+typedef _GetKeyboardLayoutListNative = Int32 Function(
+    Int32 nBuff, Pointer<IntPtr> lpList);
+typedef _GetKeyboardLayoutListDart = int Function(
+    int nBuff, Pointer<IntPtr> lpList);
+
+typedef _GetForegroundWindowNative = IntPtr Function();
+typedef _GetForegroundWindowDart = int Function();
+
+typedef _PostMessageWNative = Int32 Function(
+    IntPtr hWnd, Uint32 msg, IntPtr wParam, IntPtr lParam);
+typedef _PostMessageWDart = int Function(
+    int hWnd, int msg, int wParam, int lParam);
+
+typedef _SendInputNative = Uint32 Function(
+    Uint32 cInputs, Pointer<Uint8> pInputs, Int32 cbSize);
+typedef _SendInputDart = int Function(
+    int cInputs, Pointer<Uint8> pInputs, int cbSize);
+
+typedef _MapVirtualKeyWNative = Uint32 Function(Uint32 uCode, Uint32 uMapType);
+typedef _MapVirtualKeyWDart = int Function(int uCode, int uMapType);
+
+/// Manages automatic Urdu keyboard switching on Windows using `Win + Space`
+/// and Win32 keyboard layout APIs, plus a built-in CRULP/Pakistani Phonetic
+/// Urdu [TextInputFormatter] fallback so title/name fields automatically type
+/// Urdu even when the Windows Urdu IME pack is not installed.
 class UrduKeyboardService {
   UrduKeyboardService._();
 
@@ -26,8 +52,15 @@ class UrduKeyboardService {
 
   static DynamicLibrary? _user32;
   static _LoadKeyboardLayoutDart? _loadKeyboardLayout;
+  static _ActivateKeyboardLayoutDart? _activateKeyboardLayout;
   static _GetKeyboardLayoutDart? _getKeyboardLayout;
+  static _GetKeyboardLayoutListDart? _getKeyboardLayoutList;
+  static _GetForegroundWindowDart? _getForegroundWindow;
+  static _PostMessageWDart? _postMessageW;
+  static _SendInputDart? _sendInput;
+  static _MapVirtualKeyWDart? _mapVirtualKeyW;
   static bool _win32Initialized = false;
+  static Timer? _osSyncTimer;
 
   static void _ensureWin32() {
     if (_win32Initialized || !Platform.isWindows) return;
@@ -37,9 +70,26 @@ class UrduKeyboardService {
       _loadKeyboardLayout = _user32!
           .lookupFunction<_LoadKeyboardLayoutNative, _LoadKeyboardLayoutDart>(
               'LoadKeyboardLayoutW');
+      _activateKeyboardLayout = _user32!.lookupFunction<
+          _ActivateKeyboardLayoutNative,
+          _ActivateKeyboardLayoutDart>('ActivateKeyboardLayout');
       _getKeyboardLayout = _user32!
           .lookupFunction<_GetKeyboardLayoutNative, _GetKeyboardLayoutDart>(
               'GetKeyboardLayout');
+      _getKeyboardLayoutList = _user32!.lookupFunction<
+          _GetKeyboardLayoutListNative,
+          _GetKeyboardLayoutListDart>('GetKeyboardLayoutList');
+      _getForegroundWindow = _user32!
+          .lookupFunction<_GetForegroundWindowNative, _GetForegroundWindowDart>(
+              'GetForegroundWindow');
+      _postMessageW = _user32!
+          .lookupFunction<_PostMessageWNative, _PostMessageWDart>(
+              'PostMessageW');
+      _sendInput = _user32!
+          .lookupFunction<_SendInputNative, _SendInputDart>('SendInput');
+      _mapVirtualKeyW = _user32!
+          .lookupFunction<_MapVirtualKeyWNative, _MapVirtualKeyWDart>(
+              'MapVirtualKeyW');
     } catch (e, st) {
       AppLogger.warning(
         'UrduKeyboardService',
@@ -48,6 +98,43 @@ class UrduKeyboardService {
         st,
       );
     }
+  }
+
+  /// Starts lightweight sync with Windows `Win + Space` layout state so if
+  /// the user presses `Win + Space` on the physical keyboard, the app pill
+  /// updates immediately between `EN` and `اردو`.
+  static void ensureOsLayoutSyncListener() {
+    if (!Platform.isWindows || _osSyncTimer != null) return;
+    _osSyncTimer = Timer.periodic(const Duration(milliseconds: 500), (_) {
+      if (!hasInstalledUrduLayout) return;
+      final osUrdu = isOsUrduLayoutActive;
+      if (phoneticModeOverrideNotifier.value != osUrdu) {
+        phoneticModeOverrideNotifier.value = osUrdu;
+      }
+    });
+  }
+
+  /// Returns `true` if Urdu (`LANGID 0x0420`) is in the installed Windows
+  /// keyboard layout list.
+  static bool get hasInstalledUrduLayout {
+    if (!Platform.isWindows) return false;
+    _ensureWin32();
+    final fn = _getKeyboardLayoutList;
+    if (fn == null) return false;
+    try {
+      final count = fn(0, nullptr);
+      if (count <= 0) return false;
+      final list = calloc<IntPtr>(count);
+      try {
+        final got = fn(count, list);
+        for (int i = 0; i < got; i++) {
+          if ((list[i] & 0xFFFF) == 0x0420) return true;
+        }
+      } finally {
+        calloc.free(list);
+      }
+    } catch (_) {}
+    return false;
   }
 
   /// Returns `true` if Windows active keyboard layout is currently Urdu (`LANGID 0x0420`).
@@ -64,34 +151,112 @@ class UrduKeyboardService {
     }
   }
 
-  /// Attempts to switch Windows active keyboard layout to Urdu (`00000420`).
-  static bool activateWindowsUrduLayout() {
-    if (!Platform.isWindows) return false;
+  /// Triggers the standard Windows `Win + Space` keyboard switcher shortcut.
+  static void triggerWindowsSpaceShortcut() {
+    if (!Platform.isWindows) return;
     _ensureWin32();
-    if (_loadKeyboardLayout == null) return false;
-    final klid = '00000420'.toNativeUtf16();
+    final send = _sendInput;
+    if (send == null) return;
+
+    const int inputKeyboard = 1;
+    const int vkLWin = 0x5B;
+    const int vkSpace = 0x20;
+    const int keyEventKeyUp = 0x0002;
+    final int inputSize = sizeOf<IntPtr>() == 8 ? 40 : 28;
+    final int kiOffset = sizeOf<IntPtr>() == 8 ? 8 : 4;
+
+    final buf = calloc<Uint8>(4 * inputSize);
     try {
-      _loadKeyboardLayout!(klid, 1); // KLF_ACTIVATE = 1
-      return isOsUrduLayoutActive;
+      final byteList = buf.asTypedList(4 * inputSize);
+      final bd = ByteData.sublistView(byteList);
+      final scanWin = _mapVirtualKeyW?.call(vkLWin, 0) ?? 0;
+      final scanSpace = _mapVirtualKeyW?.call(vkSpace, 0) ?? 0;
+
+      void writeKey(int index, int vk, int scan, int flags) {
+        final base = index * inputSize;
+        bd.setUint32(base, inputKeyboard, Endian.host);
+        bd.setUint16(base + kiOffset, vk, Endian.host);
+        bd.setUint16(base + kiOffset + 2, scan, Endian.host);
+        bd.setUint32(base + kiOffset + 4, flags, Endian.host);
+      }
+
+      writeKey(0, vkLWin, scanWin, 0);
+      writeKey(1, vkSpace, scanSpace, 0);
+      writeKey(2, vkSpace, scanSpace, keyEventKeyUp);
+      writeKey(3, vkLWin, scanWin, keyEventKeyUp);
+
+      send(4, buf, inputSize);
     } catch (_) {
-      return false;
+    } finally {
+      calloc.free(buf);
+    }
+  }
+
+  static void _activateLayout(String klidHex) {
+    if (!Platform.isWindows) return;
+    _ensureWin32();
+    if (_loadKeyboardLayout == null) return;
+    final klid = klidHex.toNativeUtf16();
+    try {
+      // KLF_ACTIVATE (0x01) | KLF_SETFORPROCESS (0x100)
+      final hkl = _loadKeyboardLayout!(klid, 0x0101);
+      if (hkl != 0) {
+        _activateKeyboardLayout?.call(hkl, 0x0100);
+        final hwnd = _getForegroundWindow?.call() ?? 0;
+        if (hwnd != 0) {
+          // WM_INPUTLANGCHANGEREQUEST = 0x0050
+          _postMessageW?.call(hwnd, 0x0050, 0, hkl);
+        }
+      }
+    } catch (_) {
     } finally {
       calloc.free(klid);
     }
   }
 
-  /// Switches Windows active keyboard layout back to English US (`00000409`).
-  static void activateWindowsEnglishLayout() {
+  /// Toggles keyboard layout using Windows `Win + Space` shortcut (plus direct
+  /// fallback layout activation and phonetic Urdu mode).
+  static Future<void> toggleWithWinSpace(BusinessSettings? settings) async {
+    final next = !phoneticModeOverrideNotifier.value;
+    phoneticModeOverrideNotifier.value = next;
     if (!Platform.isWindows) return;
     _ensureWin32();
-    if (_loadKeyboardLayout == null) return;
-    final klid = '00000409'.toNativeUtf16();
-    try {
-      _loadKeyboardLayout!(klid, 1);
-    } catch (_) {
-    } finally {
-      calloc.free(klid);
+    final hasUrdu = hasInstalledUrduLayout;
+    final layoutCount = _getKeyboardLayoutList?.call(0, nullptr) ?? 0;
+    if (layoutCount >= 2 && (!hasUrdu || isOsUrduLayoutActive != next)) {
+      triggerWindowsSpaceShortcut();
+      // Give Windows TSF a moment to process Win + Space; if >2 layouts are
+      // installed or TSF didn't flip yet, sync the explicit target HKL too.
+      await Future<void>.delayed(const Duration(milliseconds: 90));
+      if (hasUrdu && isOsUrduLayoutActive != next) {
+        if (next) {
+          _activateLayout('00000420');
+        } else {
+          _activateLayout('00000409');
+        }
+      }
+    } else if (next) {
+      if (hasUrdu) _activateLayout('00000420');
+    } else {
+      if (isOsUrduLayoutActive) _activateLayout('00000409');
     }
+  }
+
+  /// Attempts to switch Windows active keyboard layout to Urdu (`00000420`).
+  static bool activateWindowsUrduLayout() {
+    if (hasInstalledUrduLayout && !isOsUrduLayoutActive) {
+      triggerWindowsSpaceShortcut();
+    }
+    _activateLayout('00000420');
+    return isOsUrduLayoutActive;
+  }
+
+  /// Switches Windows active keyboard layout back to English US (`00000409`).
+  static void activateWindowsEnglishLayout() {
+    if (isOsUrduLayoutActive) {
+      triggerWindowsSpaceShortcut();
+    }
+    _activateLayout('00000409');
   }
 
   static bool shouldAutoTypeUrdu(BusinessSettings? settings) {
@@ -102,6 +267,7 @@ class UrduKeyboardService {
   }
 
   static void syncKeyboardForSettings(BusinessSettings? settings) {
+    ensureOsLayoutSyncListener();
     if (shouldAutoTypeUrdu(settings)) {
       activateWindowsUrduLayout();
     } else if (Platform.isWindows && isOsUrduLayoutActive) {
@@ -195,7 +361,10 @@ class UrduPhoneticInputFormatter extends TextInputFormatter {
   ) {
     final settings = settingsProvider();
     if (!UrduKeyboardService.shouldAutoTypeUrdu(settings)) return newValue;
-    if (UrduKeyboardService.isOsUrduLayoutActive) return newValue;
+    // Note: Do not abort on OS layout check here — native Urdu IME emits
+    // Unicode Urdu characters which are absent from [_phoneticMap] and pass
+    // through untouched, whereas ASCII a-z keys still map reliably if Windows
+    // substituted a US layout for 00000420.
 
     final oldText = oldValue.text;
     final newText = newValue.text;

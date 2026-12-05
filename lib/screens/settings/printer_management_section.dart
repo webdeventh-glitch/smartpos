@@ -114,9 +114,11 @@ class _PrinterManagementSectionState extends State<PrinterManagementSection> {
             children: [
               const Icon(Icons.print_rounded, color: Color(0xFF4F46E5)),
               const SizedBox(width: 8),
-              Text(existing == null
-                  ? 'Add Thermal ESC/POS Printer'
-                  : 'Edit Printer Profile'),
+              Text(PosLocalization.tr(
+                  existing == null
+                      ? 'Add Thermal ESC/POS Printer'
+                      : 'Edit Printer Profile',
+                  settings: widget.settings)),
             ],
           ),
           content: SizedBox(
@@ -398,9 +400,11 @@ class _PrinterManagementSectionState extends State<PrinterManagementSection> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text(
-                            'ESC/POS Thermal Printers & Auto-Print Setup',
-                            style: TextStyle(
+                          Text(
+                            PosLocalization.tr(
+                                'ESC/POS Thermal Printers & Auto-Print Setup',
+                                settings: widget.settings),
+                            style: const TextStyle(
                                 fontSize: 16, fontWeight: FontWeight.w800),
                           ),
                           Text(

@@ -455,13 +455,16 @@ class _MainShellState extends ConsumerState<MainShell> {
       case AppRoute.settings:
         return SettingsScreen(
           settings: _settings,
-          onSettingsUpdated: (updated) => setState(() {
-            _settings = updated;
-            ref.read(settingsProvider.notifier).setSettings(updated);
-            if (updated.branchName.isNotEmpty) {
-              _activeLocationName = updated.branchName;
-            }
-          }),
+          onSettingsUpdated: (updated) {
+            PosLocalization.setActiveSettings(updated);
+            setState(() {
+              _settings = updated;
+              ref.read(settingsProvider.notifier).setSettings(updated);
+              if (updated.branchName.isNotEmpty) {
+                _activeLocationName = updated.branchName;
+              }
+            });
+          },
         );
       case AppRoute.addProduct:
         return AddProductScreen(
@@ -584,13 +587,16 @@ class _MainShellState extends ConsumerState<MainShell> {
       case AppRoute.cloudSync:
         return CloudSyncScreen(
           settings: _settings,
-          onSettingsUpdated: (updated) => setState(() {
-            _settings = updated;
-            ref.read(settingsProvider.notifier).setSettings(updated);
-            if (updated.branchName.isNotEmpty) {
-              _activeLocationName = updated.branchName;
-            }
-          }),
+          onSettingsUpdated: (updated) {
+            PosLocalization.setActiveSettings(updated);
+            setState(() {
+              _settings = updated;
+              ref.read(settingsProvider.notifier).setSettings(updated);
+              if (updated.branchName.isNotEmpty) {
+                _activeLocationName = updated.branchName;
+              }
+            });
+          },
         );
       case AppRoute.addPurchase:
         return AddPurchaseScreen(

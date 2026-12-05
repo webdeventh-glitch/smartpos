@@ -560,4 +560,298 @@ void main() {
       expect(tester.takeException(), isNull);
     }
   });
+
+  testWidgets(
+      'Optional cheque photo/document attachment persists across sale, due, contact payment, and ChequeManagementScreen',
+      (tester) async {
+    final dbPath = p.join(tempDir.path, 'cheque_docs.db');
+    final sampleImg = File(p.join(tempDir.path, 'sample_cheque.png'))
+      ..writeAsBytesSync([0x89, 0x50, 0x4E, 0x47]);
+    final updatedImg = File(p.join(tempDir.path, 'updated_cheque.png'))
+      ..writeAsBytesSync([0x89, 0x50, 0x4E, 0x47]);
+
+    late int customerId;
+    late int saleId;
+    late DatabaseService db;
+    await tester.runAsync(() async {
+      db = await DatabaseService.initialize(customPath: dbPath);
+      customerId = await db.addContact(
+        Contact(
+          name: 'Al-Noor Traders',
+          type: 'customer',
+          phone: '03001112233',
+          balance: 5000.0,
+        ),
+      );
+      final prodId = await db.addProduct(
+        Product(
+          name: 'Cable Roll',
+          sku: 'CBL-1',
+          barcode: '90001111',
+          purchasePrice: 500,
+          sellingPrice: 1000,
+          stockQuantity: 20,
+        ),
+      );
+      final prod = (await db.getProducts()).firstWhere((p) => p.id == prodId);
+
+      // 1. POS Sale paid by cheque with attachment
+      final created = await db.createSale(
+        sale: Sale(
+          invoiceNo: 'INV-DOC-1',
+          customerId: customerId,
+          customerName: 'Al-Noor Traders',
+          subtotal: 1000,
+          totalAmount: 1000,
+          paidAmount: 1000,
+          paymentMethod: 'cheque',
+          paymentStatus: 'paid',
+          saleStatus: 'final',
+          createdAt: DateTime.now().toIso8601String(),
+        ),
+        items: [
+          CartItem(product: prod, unitPrice: prod.sellingPrice, quantity: 1)
+        ],
+        chequeNumber: 'CHQ-101',
+        bankName: 'HBL',
+        chequeDueDate: '2026-12-30',
+        chequeDocumentPath: sampleImg.path,
+      );
+      saleId = created.id!;
+
+      // 2. Partial credit sale settled via Pay Due with cheque attachment
+      final dueSale = await db.createSale(
+        sale: Sale(
+          invoiceNo: 'INV-DOC-2',
+          customerId: customerId,
+          customerName: 'Al-Noor Traders',
+          subtotal: 2000,
+          totalAmount: 2000,
+          paidAmount: 0,
+          paymentMethod: 'credit',
+          paymentStatus: 'due',
+          saleStatus: 'final',
+          createdAt: DateTime.now().toIso8601String(),
+        ),
+        items: [
+          CartItem(product: prod, unitPrice: prod.sellingPrice, quantity: 2)
+        ],
+      );
+      await db.settleSalePayment(
+        saleId: dueSale.id!,
+        amountPaid: 2000,
+        paymentMethod: 'cheque',
+        chequeNumber: 'CHQ-102',
+        bankName: 'UBL',
+        chequeDueDate: '2026-12-31',
+        documentPath: sampleImg.path,
+      );
+
+      // 3. Direct contact payment recorded via cheque with attachment
+      await db.recordContactPayment(
+        contactId: customerId,
+        amount: 1500,
+        paymentMethod: 'cheque',
+        transactionType: 'customer_payment',
+        chequeNumber: 'CHQ-103',
+        bankName: 'MCB',
+        chequeDueDate: '2027-01-05',
+        documentPath: sampleImg.path,
+      );
+
+      final cheques = await db.getCheques();
+      expect(cheques.length, 3);
+      for (final chq in cheques) {
+        expect(chq.documentPath, sampleImg.path);
+      }
+      final chq101 = cheques.firstWhere((c) => c.chequeNumber == 'CHQ-101');
+      expect(chq101.parentId, saleId);
+
+      final chq103 = cheques.firstWhere((c) => c.chequeNumber == 'CHQ-103');
+      await db.updateChequeDocumentPath(
+        transactionId: chq103.id!,
+        documentPath: updatedImg.path,
+      );
+      final refreshed = await db.getCheques();
+      expect(
+        refreshed.firstWhere((c) => c.chequeNumber == 'CHQ-103').documentPath,
+        updatedImg.path,
+      );
+      final contactPayRows = await db.db.query(
+        'contact_payments',
+        where: 'cheque_number = ?',
+        whereArgs: ['CHQ-103'],
+      );
+      expect(contactPayRows.first['document_path'], updatedImg.path);
+    });
+
+    tester.view.physicalSize = const Size(1440, 1000);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final settings = BusinessSettings(businessName: 'Smart POS Cheque Test');
+    await tester.pumpWidget(
+      MaterialApp(home: ChequeManagementScreen(settings: settings)),
+    );
+    await tester.runAsync(() async {
+      await Future<void>.delayed(const Duration(milliseconds: 250));
+    });
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+    expect(find.text('View Cheque'), findsNWidgets(3));
+
+    await tester.runAsync(() async {
+      await db.db.close();
+    });
+  });
+
+  test(
+      'Bank transfer receipt attachment persists on single/split sales, due settlements, and ledger statements',
+      () async {
+    final dbPath = p.join(tempDir.path, 'bank_receipts.db');
+    final db = await DatabaseService.initialize(customPath: dbPath);
+    try {
+      final receiptImg = File(p.join(tempDir.path, 'bank_slip.png'))
+        ..writeAsBytesSync([0x89, 0x50, 0x4E, 0x47]);
+
+      final customerId = await db.addContact(
+        Contact(
+          name: 'Pak Traders',
+          type: 'customer',
+          phone: '03009998877',
+        ),
+      );
+      final prodId = await db.addProduct(
+        Product(
+          name: 'Battery 150Ah',
+          sku: 'BAT-150',
+          barcode: '90002222',
+          purchasePrice: 2000,
+          sellingPrice: 3000,
+          stockQuantity: 15,
+        ),
+      );
+      final prod = (await db.getProducts()).firstWhere((p) => p.id == prodId);
+
+      // 1. Single bank_transfer sale with receipt
+      final singleBankSale = await db.createSale(
+        sale: Sale(
+          invoiceNo: 'INV-BANK-1',
+          customerId: customerId,
+          customerName: 'Pak Traders',
+          subtotal: 3000,
+          totalAmount: 3000,
+          paidAmount: 3000,
+          paymentMethod: 'bank_transfer',
+          paymentStatus: 'paid',
+          saleStatus: 'final',
+          createdAt: DateTime.now().toIso8601String(),
+        ),
+        items: [CartItem(product: prod, unitPrice: 3000, quantity: 1)],
+        chequeDocumentPath: receiptImg.path,
+      );
+
+      // 2. Split sale (Cash + Bank Transfer with receipt)
+      final splitBankSale = await db.createSale(
+        sale: Sale(
+          invoiceNo: 'INV-BANK-2',
+          customerId: customerId,
+          customerName: 'Pak Traders',
+          subtotal: 3000,
+          totalAmount: 3000,
+          paidAmount: 3000,
+          paymentMethod: 'split',
+          paymentStatus: 'paid',
+          saleStatus: 'final',
+          createdAt: DateTime.now().toIso8601String(),
+        ),
+        items: [CartItem(product: prod, unitPrice: 3000, quantity: 1)],
+        splitTenders: [
+          {'method': 'cash', 'amount': 1000.0},
+          {
+            'method': 'bank_transfer',
+            'amount': 2000.0,
+            'documentPath': receiptImg.path,
+          },
+        ],
+      );
+
+      // 3. Due settlement via bank_transfer with receipt
+      final creditSale = await db.createSale(
+        sale: Sale(
+          invoiceNo: 'INV-BANK-3',
+          customerId: customerId,
+          customerName: 'Pak Traders',
+          subtotal: 3000,
+          totalAmount: 3000,
+          paidAmount: 0,
+          paymentMethod: 'credit',
+          paymentStatus: 'due',
+          saleStatus: 'final',
+          createdAt: DateTime.now().toIso8601String(),
+        ),
+        items: [CartItem(product: prod, unitPrice: 3000, quantity: 1)],
+      );
+      await db.settleSalePayment(
+        saleId: creditSale.id!,
+        amountPaid: 3000,
+        paymentMethod: 'bank_transfer',
+        documentPath: receiptImg.path,
+      );
+
+      final singleRows = await db.db.query(
+        'payment_transactions',
+        where: 'parent_id = ?',
+        whereArgs: [singleBankSale.id],
+      );
+      expect(singleRows.single['document_path'], receiptImg.path);
+
+      final splitRows = await db.db.query(
+        'payment_transactions',
+        where: 'parent_id = ?',
+        whereArgs: [splitBankSale.id],
+      );
+      final cashRow =
+          splitRows.firstWhere((r) => r['payment_method'] == 'cash');
+      final bankRow =
+          splitRows.firstWhere((r) => r['payment_method'] == 'bank_transfer');
+      expect((cashRow['document_path'] as String? ?? ''), '');
+      expect(bankRow['document_path'], receiptImg.path);
+
+      // LedgerEntry in ContactLedger exposes documentPath
+      final contactLedger = await db.getContactLedger(
+        contactId: customerId,
+        contactType: 'customer',
+      );
+      final contactEntries = contactLedger['entries'] as List<LedgerEntry>;
+      final bankEntries = contactEntries
+          .where((e) =>
+              e.transactionType == 'customer_payment' &&
+              e.paymentMethod.toLowerCase() == 'bank_transfer')
+          .toList();
+      expect(bankEntries.length, 3);
+      for (final entry in bankEntries) {
+        expect(entry.documentPath, receiptImg.path);
+      }
+
+      // Payment Account statement exposes documentPath
+      final bankAccountId = bankRow['account_id'] as int;
+      final bankAccountName = bankRow['account_name'] as String;
+      final acctStmt = await db.getPaymentAccountStatement(
+        accountId: bankAccountId,
+        accountName: bankAccountName,
+      );
+      final stmtEntries = acctStmt['entries'] as List<LedgerEntry>;
+      final stmtBankEntries = stmtEntries
+          .where((e) => e.paymentMethod.toLowerCase() == 'bank_transfer')
+          .toList();
+      expect(stmtBankEntries.length, 3);
+      for (final entry in stmtBankEntries) {
+        expect(entry.documentPath, receiptImg.path);
+      }
+    } finally {
+      await db.db.close();
+    }
+  });
 }

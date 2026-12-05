@@ -1,9 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:desktop_starter/models/models.dart';
+import 'package:desktop_starter/screens/dashboard/dashboard_screen.dart';
+import 'package:desktop_starter/services/database_service.dart';
 import 'package:desktop_starter/services/localization_service.dart';
 import 'package:desktop_starter/services/print_service.dart';
 import 'package:desktop_starter/services/theme_service.dart';
+import 'package:desktop_starter/services/urdu_font_service.dart';
 import 'package:desktop_starter/widgets/stat_card.dart';
 
 void main() {
@@ -84,6 +88,102 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
+    });
+
+    test(
+        'UrduFontService scales down Noto Nastaliq Urdu font size for UI balance',
+        () {
+      final nastaliqUrdu = BusinessSettings(
+        primaryLanguage: 'ur',
+        urduFontFamily: UrduFontService.fontNotoNastaliq,
+      );
+      final naskhUrdu = BusinessSettings(
+        primaryLanguage: 'ur',
+        urduFontFamily: UrduFontService.fontNotoNaskh,
+      );
+
+      expect(UrduFontService.uiTextScaleFactor(nastaliqUrdu), lessThan(1.0));
+      expect(UrduFontService.uiTextScaleFactor(nastaliqUrdu), 0.86);
+      expect(UrduFontService.uiTextScaleFactor(naskhUrdu), 1.0);
+
+      final nastaliqStyle =
+          UrduFontService.urduTextStyle(nastaliqUrdu, fontSize: 16);
+      final naskhStyle = UrduFontService.urduTextStyle(naskhUrdu, fontSize: 16);
+      expect(nastaliqStyle?.fontSize, lessThan(16));
+      expect(naskhStyle?.fontSize, 16);
+    });
+
+    testWidgets(
+        'DashboardScreen hides all monetary amounts and shows operational stock/count metrics for privacy',
+        (tester) async {
+      sqfliteFfiInit();
+      await tester.runAsync(() async {
+        final db =
+            await DatabaseService.initialize(customPath: inMemoryDatabasePath);
+        final prodId = await db.addProduct(
+          Product(
+            name: 'Solar Cable',
+            sku: 'SOL-C1',
+            barcode: '88001122',
+            purchasePrice: 500,
+            sellingPrice: 900,
+            stockQuantity: 12,
+            alertQuantity: 5,
+          ),
+        );
+        final prod = (await db.getProducts()).firstWhere((p) => p.id == prodId);
+        await db.createSale(
+          sale: Sale(
+            invoiceNo: 'INV-PRIV-1',
+            customerName: 'Secret Client',
+            subtotal: 1800,
+            totalAmount: 1800,
+            paidAmount: 1800,
+            paymentMethod: 'cash',
+            paymentStatus: 'paid',
+            saleStatus: 'final',
+            createdAt: DateTime.now().toIso8601String(),
+          ),
+          items: [CartItem(product: prod, unitPrice: 900, quantity: 2)],
+        );
+      });
+
+      tester.view.physicalSize = const Size(1440, 1200);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: DashboardScreen(
+              settings: BusinessSettings(
+                businessName: 'Privacy Test Store',
+                currencySymbol: 'Rs',
+              ),
+              onNavigateToPos: () {},
+              onNavigateToRoute: (_) {},
+            ),
+          ),
+        ),
+      );
+      await tester.runAsync(() async {
+        await Future<void>.delayed(const Duration(milliseconds: 350));
+      });
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+      expect(find.text('Privacy Test Store'), findsWidgets);
+      expect(find.text('Top Selling Products'), findsNothing);
+      expect(find.text('Recent Transactions'), findsNothing);
+      expect(find.textContaining('Rs '), findsNothing);
+      expect(find.text('Total Stock Quantity'), findsOneWidget);
+      expect(find.text('Low Stock Products'), findsOneWidget);
+      expect(find.text('Total Products'), findsOneWidget);
+      expect(find.text('Completed Bills'), findsOneWidget);
+      expect(
+        find.textContaining('Inventory Reorder & Low Stock Alerts'),
+        findsOneWidget,
+      );
     });
   });
 }

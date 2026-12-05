@@ -689,7 +689,8 @@ class _GymFitnessScreenState extends State<GymFitnessScreen> {
                   foregroundColor: Colors.white),
               onPressed: _showAddMemberModal,
               icon: const Icon(Icons.person_add, size: 16),
-              label: const Text('Add Member'),
+              label: Text(
+                  PosLocalization.tr('Add Member', settings: widget.settings)),
             ),
           ),
         ],
@@ -732,7 +733,13 @@ class _GymFitnessScreenState extends State<GymFitnessScreen> {
                             const SizedBox(width: 10),
                             Expanded(
                               child: Text(
-                                'Membership Expiry Notice: $expiredCount members have expired and $expiringSoonCount members are expiring within 3 days. Send renewal alerts via WhatsApp/SMS.',
+                                PosLocalization.trParams(
+                                    'Membership Expiry Notice: {expired} members have expired and {soon} members are expiring within 3 days. Send renewal alerts via WhatsApp/SMS.',
+                                    {
+                                      'expired': '$expiredCount',
+                                      'soon': '$expiringSoonCount',
+                                    },
+                                    settings: widget.settings),
                                 style: TextStyle(
                                   fontSize: 12,
                                   fontWeight: FontWeight.bold,
@@ -748,8 +755,10 @@ class _GymFitnessScreenState extends State<GymFitnessScreen> {
                                   setState(() => _filter = 'Expired');
                                   _loadMembers();
                                 },
-                                child: const Text('View Expired',
-                                    style: TextStyle(
+                                child: Text(
+                                    PosLocalization.tr('View Expired',
+                                        settings: widget.settings),
+                                    style: const TextStyle(
                                         color: Color(0xFFEF4444),
                                         fontWeight: FontWeight.bold,
                                         fontSize: 11)),
@@ -883,49 +892,63 @@ class _GymFitnessScreenState extends State<GymFitnessScreen> {
                                   : const Color(0xFFF8FAFC)),
                               columns: [
                                 DataColumn(
-                                    label: Text('MEMBER',
+                                    label: Text(
+                                        PosLocalization.tr('MEMBER',
+                                            settings: widget.settings),
                                         style: TextStyle(
                                             fontWeight: FontWeight.bold,
                                             color: isDark
                                                 ? const Color(0xFF94A3B8)
                                                 : const Color(0xFF475569)))),
                                 DataColumn(
-                                    label: Text('MEMBERSHIP PLAN',
+                                    label: Text(
+                                        PosLocalization.tr('MEMBERSHIP PLAN',
+                                            settings: widget.settings),
                                         style: TextStyle(
                                             fontWeight: FontWeight.bold,
                                             color: isDark
                                                 ? const Color(0xFF94A3B8)
                                                 : const Color(0xFF475569)))),
                                 DataColumn(
-                                    label: Text('FEE / RATE',
+                                    label: Text(
+                                        PosLocalization.tr('FEE / RATE',
+                                            settings: widget.settings),
                                         style: TextStyle(
                                             fontWeight: FontWeight.bold,
                                             color: isDark
                                                 ? const Color(0xFF94A3B8)
                                                 : const Color(0xFF475569)))),
                                 DataColumn(
-                                    label: Text('LOCKER / TRAINER',
+                                    label: Text(
+                                        PosLocalization.tr('LOCKER / TRAINER',
+                                            settings: widget.settings),
                                         style: TextStyle(
                                             fontWeight: FontWeight.bold,
                                             color: isDark
                                                 ? const Color(0xFF94A3B8)
                                                 : const Color(0xFF475569)))),
                                 DataColumn(
-                                    label: Text('EXPIRY DATE',
+                                    label: Text(
+                                        PosLocalization.tr('EXPIRY DATE',
+                                            settings: widget.settings),
                                         style: TextStyle(
                                             fontWeight: FontWeight.bold,
                                             color: isDark
                                                 ? const Color(0xFF94A3B8)
                                                 : const Color(0xFF475569)))),
                                 DataColumn(
-                                    label: Text('STATUS',
+                                    label: Text(
+                                        PosLocalization.tr('STATUS',
+                                            settings: widget.settings),
                                         style: TextStyle(
                                             fontWeight: FontWeight.bold,
                                             color: isDark
                                                 ? const Color(0xFF94A3B8)
                                                 : const Color(0xFF475569)))),
                                 DataColumn(
-                                    label: Text('ACTIONS',
+                                    label: Text(
+                                        PosLocalization.tr('ACTIONS',
+                                            settings: widget.settings),
                                         style: TextStyle(
                                             fontWeight: FontWeight.bold,
                                             color: isDark

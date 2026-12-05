@@ -62,7 +62,12 @@ class InvoiceSchemesTab extends StatelessWidget {
               const Icon(Icons.receipt_long, color: Color(0xFF0038B8)),
               const SizedBox(width: 8),
               Text(
-                existing == null ? 'Add Invoice Scheme' : 'Edit Invoice Scheme',
+                PosLocalization.tr(
+                  existing == null
+                      ? 'Add Invoice Scheme'
+                      : 'Edit Invoice Scheme',
+                  settings: settings,
+                ),
                 style: const TextStyle(
                   fontWeight: FontWeight.bold,
                   fontSize: 18,
@@ -85,7 +90,8 @@ class InvoiceSchemesTab extends StatelessWidget {
                     }
                   },
                   decoration: InputDecoration(
-                    labelText: 'Scheme Name *',
+                    labelText:
+                        PosLocalization.tr('Scheme Name *', settings: settings),
                     isDense: true,
                     errorText: nameError,
                   ),
@@ -96,8 +102,9 @@ class InvoiceSchemesTab extends StatelessWidget {
                     Expanded(
                       child: TextField(
                         controller: prefixCtrl,
-                        decoration: const InputDecoration(
-                          labelText: 'Prefix (e.g. INV-)',
+                        decoration: InputDecoration(
+                          labelText: PosLocalization.tr('Prefix (e.g. INV-)',
+                              settings: settings),
                           isDense: true,
                         ),
                       ),
@@ -107,13 +114,14 @@ class InvoiceSchemesTab extends StatelessWidget {
                       child: SmartMenuDropdown<String>(
                         value: schemeType,
                         items: const ['blank', 'year'],
-                        decoration: const InputDecoration(
-                          labelText: 'Numbering Type',
+                        decoration: InputDecoration(
+                          labelText: PosLocalization.tr('Numbering Type',
+                              settings: settings),
                           isDense: true,
                         ),
                         labelBuilder: (val) => val == 'year'
-                            ? 'Year-based (INV-${DateTime.now().year}-0001)'
-                            : 'Sequential (INV-0001)',
+                            ? '${PosLocalization.tr('Year-based', settings: settings)} (INV-${DateTime.now().year}-0001)'
+                            : '${PosLocalization.tr('Sequential', settings: settings)} (INV-0001)',
                         onChanged: (val) => setDlgState(() => schemeType = val),
                       ),
                     ),
@@ -126,8 +134,9 @@ class InvoiceSchemesTab extends StatelessWidget {
                       child: TextField(
                         controller: startNumCtrl,
                         keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(
-                          labelText: 'Start Number',
+                        decoration: InputDecoration(
+                          labelText: PosLocalization.tr('Start Number',
+                              settings: settings),
                           isDense: true,
                         ),
                       ),
@@ -137,8 +146,9 @@ class InvoiceSchemesTab extends StatelessWidget {
                       child: TextField(
                         controller: digitsCtrl,
                         keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(
-                          labelText: 'Total Digits',
+                        decoration: InputDecoration(
+                          labelText: PosLocalization.tr('Total Digits',
+                              settings: settings),
                           isDense: true,
                         ),
                       ),
@@ -151,7 +161,9 @@ class InvoiceSchemesTab extends StatelessWidget {
                   contentPadding: EdgeInsets.zero,
                   dense: true,
                   controlAffinity: ListTileControlAffinity.leading,
-                  title: const Text('Set as default invoice scheme'),
+                  title: Text(PosLocalization.tr(
+                      'Set as default invoice scheme',
+                      settings: settings)),
                   onChanged: (v) => setDlgState(() => isDefault = v ?? false),
                 ),
               ],
@@ -160,7 +172,7 @@ class InvoiceSchemesTab extends StatelessWidget {
           actions: [
             TextButton(
               onPressed: isSubmitting ? null : () => Navigator.pop(ctx),
-              child: const Text('Cancel'),
+              child: Text(PosLocalization.tr('Cancel', settings: settings)),
             ),
             ElevatedButton(
               style: ElevatedButton.styleFrom(
@@ -258,15 +270,19 @@ class InvoiceSchemesTab extends StatelessWidget {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                const Text(
-                                  'Invoice Schemes & Sequence Numbering',
-                                  style: TextStyle(
+                                Text(
+                                  PosLocalization.tr(
+                                      'Invoice Schemes & Sequence Numbering',
+                                      settings: settings),
+                                  style: const TextStyle(
                                     fontSize: 16,
                                     fontWeight: FontWeight.bold,
                                   ),
                                 ),
                                 Text(
-                                  'Define prefix and starting sequence for invoices (e.g. INV-1001, POS-5001)',
+                                  PosLocalization.tr(
+                                      'Define prefix and starting sequence for invoices (e.g. INV-1001, POS-5001)',
+                                      settings: settings),
                                   style: TextStyle(
                                     fontSize: 12,
                                     color: isDark
@@ -290,7 +306,8 @@ class InvoiceSchemesTab extends StatelessWidget {
                         ),
                       ),
                       icon: const Icon(Icons.add, size: 18),
-                      label: const Text('Add Scheme'),
+                      label: Text(
+                          PosLocalization.tr('Add Scheme', settings: settings)),
                       onPressed: () => _showSchemeDialog(context),
                     ),
                   ],
@@ -342,7 +359,15 @@ class InvoiceSchemesTab extends StatelessWidget {
                           ),
                         ),
                         subtitle: Text(
-                          'Preview: ${sc.previewExample} • Start: ${sc.startNumber} • Total Invoices: ${sc.invoiceCount}',
+                          PosLocalization.trParams(
+                            'Preview: {preview} • Start: {start} • Total Invoices: {count}',
+                            {
+                              'preview': sc.previewExample,
+                              'start': '${sc.startNumber}',
+                              'count': '${sc.invoiceCount}',
+                            },
+                            settings: settings,
+                          ),
                         ),
                         trailing: Row(
                           mainAxisSize: MainAxisSize.min,
@@ -357,9 +382,10 @@ class InvoiceSchemesTab extends StatelessWidget {
                                   color: const Color(0xFFDBEAFE),
                                   borderRadius: BorderRadius.circular(12),
                                 ),
-                                child: const Text(
-                                  'Default Scheme',
-                                  style: TextStyle(
+                                child: Text(
+                                  PosLocalization.tr('Default Scheme',
+                                      settings: settings),
+                                  style: const TextStyle(
                                     color: Color(0xFF1D4ED8),
                                     fontWeight: FontWeight.bold,
                                     fontSize: 11,
@@ -377,9 +403,10 @@ class InvoiceSchemesTab extends StatelessWidget {
                                   Icons.star_outline_rounded,
                                   size: 16,
                                 ),
-                                label: const Text(
-                                  'Set Default',
-                                  style: TextStyle(fontSize: 12),
+                                label: Text(
+                                  PosLocalization.tr('Set Default',
+                                      settings: settings),
+                                  style: const TextStyle(fontSize: 12),
                                 ),
                               ),
                             IconButton(

@@ -444,8 +444,11 @@ class _RegisterDetailsDialogState extends State<RegisterDetailsDialog> {
                               borderRadius: BorderRadius.circular(8)),
                         ),
                         icon: const Icon(Icons.lock_open_rounded, size: 18),
-                        label: const Text('Open Register Shift Now',
-                            style: TextStyle(fontWeight: FontWeight.bold)),
+                        label: Text(
+                            PosLocalization.tr('Open Register Shift Now',
+                                settings: widget.settings),
+                            style:
+                                const TextStyle(fontWeight: FontWeight.bold)),
                         onPressed: () async {
                           final opened = await showDialog<bool>(
                             context: context,
@@ -468,8 +471,11 @@ class _RegisterDetailsDialogState extends State<RegisterDetailsDialog> {
                               borderRadius: BorderRadius.circular(8)),
                         ),
                         icon: const Icon(Icons.summarize_outlined, size: 17),
-                        label: const Text('My Daily Sales (Print)',
-                            style: TextStyle(fontWeight: FontWeight.bold)),
+                        label: Text(
+                            PosLocalization.tr('My Daily Sales (Print)',
+                                settings: widget.settings),
+                            style:
+                                const TextStyle(fontWeight: FontWeight.bold)),
                         onPressed: () {
                           showDialog(
                             context: context,
@@ -581,8 +587,10 @@ class _RegisterDetailsDialogState extends State<RegisterDetailsDialog> {
                                     icon: const Icon(
                                         Icons.add_circle_outline_rounded,
                                         size: 16),
-                                    label: const Text('Cash In (Float)',
-                                        style: TextStyle(
+                                    label: Text(
+                                        PosLocalization.tr('Cash In (Float)',
+                                            settings: widget.settings),
+                                        style: const TextStyle(
                                             fontWeight: FontWeight.bold,
                                             fontSize: 12)),
                                     onPressed: () =>
@@ -605,8 +613,11 @@ class _RegisterDetailsDialogState extends State<RegisterDetailsDialog> {
                                     icon: const Icon(
                                         Icons.remove_circle_outline_rounded,
                                         size: 16),
-                                    label: const Text('Cash Out (Safe Drop)',
-                                        style: TextStyle(
+                                    label: Text(
+                                        PosLocalization.tr(
+                                            'Cash Out (Safe Drop)',
+                                            settings: widget.settings),
+                                        style: const TextStyle(
                                             fontWeight: FontWeight.bold,
                                             fontSize: 12)),
                                     onPressed: () =>
@@ -634,7 +645,9 @@ class _RegisterDetailsDialogState extends State<RegisterDetailsDialog> {
                                     const SizedBox(width: 10),
                                     Expanded(
                                       child: Text(
-                                        'Blind Shift Closing Active: Expected drawer cash is hidden until you submit physical counts and close the shift.',
+                                        PosLocalization.tr(
+                                            'Blind Shift Closing Active: Expected drawer cash is hidden until you submit physical counts and close the shift.',
+                                            settings: widget.settings),
                                         style: TextStyle(
                                           fontSize: 12,
                                           fontWeight: FontWeight.w600,
@@ -655,8 +668,10 @@ class _RegisterDetailsDialogState extends State<RegisterDetailsDialog> {
                                           _closingCashController.text =
                                               expectedCash.toStringAsFixed(2);
                                         }),
-                                        child: const Text('Reveal',
-                                            style: TextStyle(
+                                        child: Text(
+                                            PosLocalization.tr('Reveal',
+                                                settings: widget.settings),
+                                            style: const TextStyle(
                                                 fontWeight: FontWeight.bold,
                                                 fontSize: 12)),
                                       ),
@@ -1144,8 +1159,11 @@ class _RegisterDetailsDialogState extends State<RegisterDetailsDialog> {
                                           icon: const Icon(
                                               Icons.receipt_long_rounded,
                                               size: 16),
-                                          label: const Text('View X-Report',
-                                              style: TextStyle(
+                                          label: Text(
+                                              PosLocalization.tr(
+                                                  'View X-Report',
+                                                  settings: widget.settings),
+                                              style: const TextStyle(
                                                   fontWeight: FontWeight.bold,
                                                   fontSize: 13)),
                                           onPressed: () {
@@ -1175,8 +1193,10 @@ class _RegisterDetailsDialogState extends State<RegisterDetailsDialog> {
                                         icon: const Icon(
                                             Icons.summarize_outlined,
                                             size: 16),
-                                        label: const Text('My Daily Sales',
-                                            style: TextStyle(
+                                        label: Text(
+                                            PosLocalization.tr('My Daily Sales',
+                                                settings: widget.settings),
+                                            style: const TextStyle(
                                                 fontWeight: FontWeight.bold,
                                                 fontSize: 13)),
                                         onPressed: () {
@@ -1209,8 +1229,10 @@ class _RegisterDetailsDialogState extends State<RegisterDetailsDialog> {
                                         ),
                                         onPressed: () =>
                                             Navigator.of(context).pop(),
-                                        child: const Text('Cancel',
-                                            style: TextStyle(
+                                        child: Text(
+                                            PosLocalization.tr('Cancel',
+                                                settings: widget.settings),
+                                            style: const TextStyle(
                                                 fontWeight: FontWeight.w600,
                                                 fontSize: 13)),
                                       ),

@@ -398,34 +398,42 @@ class _ProductsListScreenState extends State<ProductsListScreen> {
                   ),
                   const SizedBox(height: 14),
                   SearchableDropdownField<Category>(
-                    label: 'Filter by Category',
+                    label: PosLocalization.tr('Filter by Category',
+                        settings: widget.settings),
                     selectedItem: catId == null
                         ? null
                         : _categories.where((c) => c.id == catId).firstOrNull,
                     items: _categories,
                     labelBuilder: (c) => c.name,
-                    placeholder: 'All Categories',
-                    searchHint: 'Search category...',
+                    placeholder: PosLocalization.tr('All Categories',
+                        settings: widget.settings),
+                    searchHint: PosLocalization.tr('Search category...',
+                        settings: widget.settings),
                     prefixIcon: Icons.category_outlined,
                     height: 40,
                     allowClear: true,
-                    clearLabel: 'All Categories',
+                    clearLabel: PosLocalization.tr('All Categories',
+                        settings: widget.settings),
                     onChanged: (c) => setDlg(() => catId = c?.id),
                   ),
                   const SizedBox(height: 12),
                   SearchableDropdownField<Brand>(
-                    label: 'Filter by Brand',
+                    label: PosLocalization.tr('Filter by Brand',
+                        settings: widget.settings),
                     selectedItem: brandId == null
                         ? null
                         : _brands.where((b) => b.id == brandId).firstOrNull,
                     items: _brands,
                     labelBuilder: (b) => b.name,
-                    placeholder: 'All Brands',
-                    searchHint: 'Search brand...',
+                    placeholder: PosLocalization.tr('All Brands',
+                        settings: widget.settings),
+                    searchHint: PosLocalization.tr('Search brand...',
+                        settings: widget.settings),
                     prefixIcon: Icons.branding_watermark_outlined,
                     height: 40,
                     allowClear: true,
-                    clearLabel: 'All Brands',
+                    clearLabel: PosLocalization.tr('All Brands',
+                        settings: widget.settings),
                     onChanged: (b) => setDlg(() => brandId = b?.id),
                   ),
                   const SizedBox(height: 12),
@@ -1088,7 +1096,8 @@ class _ProductsListScreenState extends State<ProductsListScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Products & Catalog',
+                        PosLocalization.tr('Products & Catalog',
+                            settings: widget.settings),
                         style: TextStyle(
                           fontSize: 22,
                           fontWeight: FontWeight.w900,
@@ -1099,7 +1108,9 @@ class _ProductsListScreenState extends State<ProductsListScreen> {
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        'Manage your inventory catalog, pricing margins, SKU barcodes, and stock levels.',
+                        PosLocalization.tr(
+                            'Manage your inventory catalog, pricing margins, SKU barcodes, and stock levels.',
+                            settings: widget.settings),
                         style: TextStyle(
                           fontSize: 13,
                           color: isDark
@@ -1268,8 +1279,9 @@ class _ProductsListScreenState extends State<ProductsListScreen> {
             LayoutBuilder(
               builder: (context, constraints) {
                 final c1 = _metricCard(
-                    'Total Products',
-                    '$_totalCatalogCount SKUs',
+                    PosLocalization.tr('Total Products',
+                        settings: widget.settings),
+                    '$_totalCatalogCount ${PosLocalization.tr('SKUs', settings: widget.settings)}',
                     Icons.inventory_2_outlined,
                     const Color(0xFF4F46E5),
                     isDark
@@ -1277,8 +1289,13 @@ class _ProductsListScreenState extends State<ProductsListScreen> {
                         : const Color(0xFFEEF2FF),
                     isDark: isDark);
                 final c2 = _metricCard(
-                  'Low / Out of Stock',
-                  '$lowStockCount items',
+                  PosLocalization.tr('Low / Out of Stock',
+                      settings: widget.settings),
+                  PosLocalization.trParams(
+                    '{count} items',
+                    {'count': '$lowStockCount'},
+                    settings: widget.settings,
+                  ),
                   Icons.warning_amber_rounded,
                   lowStockCount > 0
                       ? const Color(0xFFEA580C)
@@ -1293,8 +1310,9 @@ class _ProductsListScreenState extends State<ProductsListScreen> {
                   isDark: isDark,
                 );
                 final c3 = _metricCard(
-                    'Total Units in Stock',
-                    '${CurrencyFormatter.count(totalUnitsCount)} Units',
+                    PosLocalization.tr('Total Units in Stock',
+                        settings: widget.settings),
+                    '${CurrencyFormatter.count(totalUnitsCount)} ${PosLocalization.tr('Units', settings: widget.settings)}',
                     Icons.stacked_bar_chart_rounded,
                     const Color(0xFF0284C7),
                     isDark
@@ -1302,7 +1320,8 @@ class _ProductsListScreenState extends State<ProductsListScreen> {
                         : const Color(0xFFE0F2FE),
                     isDark: isDark);
                 final c4 = _metricCard(
-                    'Inventory Retail Value',
+                    PosLocalization.tr('Inventory Retail Value',
+                        settings: widget.settings),
                     CurrencyFormatter.compact(totalInventoryValue,
                         currency: '$currency '),
                     Icons.account_balance_wallet_outlined,
@@ -1312,7 +1331,7 @@ class _ProductsListScreenState extends State<ProductsListScreen> {
                         : const Color(0xFFECFDF5),
                     isDark: isDark,
                     subtitle: totalInventoryValue.abs() >= 1e5
-                        ? 'Exact: ${CurrencyFormatter.exact(totalInventoryValue, currency: "$currency ")}'
+                        ? '${PosLocalization.tr('Exact', settings: widget.settings)}: ${CurrencyFormatter.exact(totalInventoryValue, currency: "$currency ")}'
                         : null);
                 if (constraints.maxWidth < 920) {
                   return Column(
@@ -1429,12 +1448,15 @@ class _ProductsListScreenState extends State<ProductsListScreen> {
                                   .firstOrNull,
                           items: _categories,
                           labelBuilder: (c) => c.name,
-                          placeholder: 'All Categories',
-                          searchHint: 'Search category...',
+                          placeholder: PosLocalization.tr('All Categories',
+                              settings: widget.settings),
+                          searchHint: PosLocalization.tr('Search category...',
+                              settings: widget.settings),
                           prefixIcon: Icons.category_outlined,
                           height: 40,
                           allowClear: true,
-                          clearLabel: 'All Categories',
+                          clearLabel: PosLocalization.tr('All Categories',
+                              settings: widget.settings),
                           onChanged: (val) {
                             setState(() {
                               _selectedCategory = val?.id;
@@ -1457,12 +1479,15 @@ class _ProductsListScreenState extends State<ProductsListScreen> {
                                   .firstOrNull,
                           items: _brands,
                           labelBuilder: (b) => b.name,
-                          placeholder: 'All Brands',
-                          searchHint: 'Search brand...',
+                          placeholder: PosLocalization.tr('All Brands',
+                              settings: widget.settings),
+                          searchHint: PosLocalization.tr('Search brand...',
+                              settings: widget.settings),
                           prefixIcon: Icons.branding_watermark_outlined,
                           height: 40,
                           allowClear: true,
-                          clearLabel: 'All Brands',
+                          clearLabel: PosLocalization.tr('All Brands',
+                              settings: widget.settings),
                           onChanged: (val) {
                             setState(() {
                               _selectedBrand = val?.id;
@@ -1493,10 +1518,14 @@ class _ProductsListScreenState extends State<ProductsListScreen> {
                           decoration:
                               _dropdownDeco('Stock Status', isDark: isDark),
                           labelBuilder: (val) => switch (val) {
-                            'in_stock' => 'In Stock',
-                            'low_stock' => 'Low Stock Alert',
-                            'out_of_stock' => 'Out of Stock',
-                            _ => 'All Stock Levels',
+                            'in_stock' => PosLocalization.tr('In Stock',
+                                settings: widget.settings),
+                            'low_stock' => PosLocalization.tr('Low Stock Alert',
+                                settings: widget.settings),
+                            'out_of_stock' => PosLocalization.tr('Out of Stock',
+                                settings: widget.settings),
+                            _ => PosLocalization.tr('All Stock Levels',
+                                settings: widget.settings),
                           },
                           onChanged: (val) {
                             setState(() {
@@ -1627,12 +1656,19 @@ class _ProductsListScreenState extends State<ProductsListScreen> {
                                             ? const Color(0xFF0F172A)
                                             : const Color(0xFFF8FAFC)),
                                     children: [
-                                      _th('Product Item', isDark: isDark),
-                                      _th('SKU / Barcode', isDark: isDark),
-                                      _th('Category / Brand', isDark: isDark),
-                                      _th('Selling Price', isDark: isDark),
-                                      _th('Current Stock', isDark: isDark),
-                                      _th('Actions',
+                                      _th(PosLocalization.tr('Product Item'),
+                                          isDark: isDark),
+                                      _th(PosLocalization.tr('SKU / Barcode'),
+                                          isDark: isDark),
+                                      _th(
+                                          PosLocalization.tr(
+                                              'Category / Brand'),
+                                          isDark: isDark),
+                                      _th(PosLocalization.tr('Selling Price'),
+                                          isDark: isDark),
+                                      _th(PosLocalization.tr('Current Stock'),
+                                          isDark: isDark),
+                                      _th(PosLocalization.tr('Actions'),
                                           alignRight: true, isDark: isDark),
                                     ],
                                   ),
@@ -1722,8 +1758,11 @@ class _ProductsListScreenState extends State<ProductsListScreen> {
                                                           ),
                                                           child: Text(
                                                             p.isVariable
-                                                                ? 'Variable'
-                                                                : 'Single',
+                                                                ? PosLocalization
+                                                                    .tr(
+                                                                        'Variable')
+                                                                : PosLocalization
+                                                                    .tr('Single'),
                                                             style: TextStyle(
                                                               fontSize: 10,
                                                               fontWeight:
@@ -2231,7 +2270,7 @@ class _ProductsListScreenState extends State<ProductsListScreen> {
 
   InputDecoration _dropdownDeco(String label, {required bool isDark}) {
     return InputDecoration(
-      labelText: label,
+      labelText: PosLocalization.tr(label, settings: widget.settings),
       labelStyle: TextStyle(
           fontSize: 12,
           color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B)),

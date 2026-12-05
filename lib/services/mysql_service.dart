@@ -2098,6 +2098,7 @@ class MySqlService {
         `transaction_date` VARCHAR(50) NULL,
         `ref_no` VARCHAR(100) NULL,
         `note` TEXT NULL,
+        `document_path` TEXT NULL,
         `created_by` VARCHAR(100) DEFAULT 'Cashier',
         `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP
       ) ENGINE=InnoDB;
@@ -2855,6 +2856,8 @@ class MySqlService {
         conn, 'expenses', 'tax_name', "VARCHAR(100) DEFAULT ''");
     await _addMySqlColumnIfMissing(
         conn, 'expenses', 'document_path', 'TEXT NULL');
+    await _addMySqlColumnIfMissing(
+        conn, 'payment_transactions', 'document_path', 'TEXT NULL');
     await _addMySqlColumnIfMissing(
         conn, 'expenses', 'is_refund', 'TINYINT(1) DEFAULT 0');
     await _addMySqlColumnIfMissing(

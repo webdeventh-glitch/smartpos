@@ -154,10 +154,20 @@ class PosCartPane extends ConsumerWidget {
                               compact: true,
                               menuMinWidth: 220,
                               textStyle: const TextStyle(fontSize: 11.5),
-                              hintText: 'Assign Commission Agent (optional)',
+                              hintText: PosLocalization.tr(
+                                  'Assign Commission Agent (optional)',
+                                  settings: settings),
                               labelBuilder: (a) => a == null
-                                  ? 'No Commission Agent'
-                                  : 'Agent: ${a.name} (${a.commissionPercent.toStringAsFixed(1)}%)',
+                                  ? PosLocalization.tr('No Commission Agent',
+                                      settings: settings)
+                                  : PosLocalization.trParams(
+                                      'Agent: {name} ({pct}%)',
+                                      {
+                                        'name': a.name,
+                                        'pct': a.commissionPercent
+                                            .toStringAsFixed(1),
+                                      },
+                                      settings: settings),
                               onChanged: onCommissionAgentChanged,
                             ),
                           ),

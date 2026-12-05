@@ -1532,7 +1532,11 @@ class _PaymentAccountsScreenState extends State<PaymentAccountsScreen>
                         children: [
                           if (mismatchedAccounts.isNotEmpty)
                             Text(
-                              'Ledger Mismatch (${mismatchedAccounts.length} account(s)): Stored Current Balance does not match Opening + Received - Paid Out (can happen from older purges or manual adjustments).',
+                              PosLocalization.trParams(
+                                'Ledger Mismatch ({count} account(s)): Stored Current Balance does not match Opening + Received - Paid Out (can happen from older purges or manual adjustments).',
+                                {'count': '${mismatchedAccounts.length}'},
+                                settings: widget.settings,
+                              ),
                               style: TextStyle(
                                 fontSize: 12,
                                 fontWeight: FontWeight.w600,
@@ -1546,7 +1550,16 @@ class _PaymentAccountsScreenState extends State<PaymentAccountsScreen>
                               padding: EdgeInsets.only(
                                   top: mismatchedAccounts.isNotEmpty ? 4 : 0),
                               child: Text(
-                                'Negative Balance: ${negativeAccounts.map((a) => '${a.name} (${CurrencyFormatter.exact(a.currentBalance, currency: currency)})').join(', ')} — occurs when purchases/expenses are paid from an account starting at 0.00. Use Adjust or Deposit to set the real balance.',
+                                PosLocalization.trParams(
+                                  'Negative Balance: {accounts} — occurs when purchases/expenses are paid from an account starting at 0.00. Use Adjust or Deposit to set the real balance.',
+                                  {
+                                    'accounts': negativeAccounts
+                                        .map((a) =>
+                                            '${a.name} (${CurrencyFormatter.exact(a.currentBalance, currency: currency)})')
+                                        .join(', ')
+                                  },
+                                  settings: widget.settings,
+                                ),
                                 style: TextStyle(
                                   fontSize: 12,
                                   color: isDark
@@ -1577,8 +1590,10 @@ class _PaymentAccountsScreenState extends State<PaymentAccountsScreen>
                             : const Icon(Icons.sync_rounded, size: 16),
                         label: Text(
                           _reconciling
-                              ? 'Reconciling...'
-                              : 'Reconcile from Ledger',
+                              ? PosLocalization.tr('Reconciling...',
+                                  settings: widget.settings)
+                              : PosLocalization.tr('Reconcile from Ledger',
+                                  settings: widget.settings),
                           style: const TextStyle(
                               fontSize: 12, fontWeight: FontWeight.bold),
                         ),
@@ -1596,13 +1611,15 @@ class _PaymentAccountsScreenState extends State<PaymentAccountsScreen>
               unselectedLabelColor: const Color(0xFF64748B),
               indicatorColor: const Color(0xFF4F46E5),
               indicatorWeight: 3,
-              tabs: const [
+              tabs: [
                 Tab(
-                    icon: Icon(Icons.account_balance_wallet_outlined),
-                    text: 'Payment Accounts'),
+                    icon: const Icon(Icons.account_balance_wallet_outlined),
+                    text: PosLocalization.tr('Payment Accounts',
+                        settings: widget.settings)),
                 Tab(
-                    icon: Icon(Icons.history_outlined),
-                    text: 'Transfer History'),
+                    icon: const Icon(Icons.history_outlined),
+                    text: PosLocalization.tr('Transfer History',
+                        settings: widget.settings)),
               ],
             ),
             const SizedBox(height: 16),

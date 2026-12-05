@@ -2219,15 +2219,20 @@ class _AddProductScreenState extends State<AddProductScreen> {
                               Expanded(
                                 flex: 4,
                                 child: SearchableDropdownField<String>(
-                                  label: 'Base Unit',
+                                  label: PosLocalization.tr('Base Unit',
+                                      settings: widget.settings),
                                   isRequired: true,
                                   selectedItem: _selectedUnit.isNotEmpty
                                       ? _selectedUnit
                                       : null,
                                   items: _units,
                                   labelBuilder: (u) => u,
-                                  placeholder: 'Select Base Unit',
-                                  searchHint: 'Search unit (e.g. Pc, Kg, L)...',
+                                  placeholder: PosLocalization.tr(
+                                      'Select Base Unit',
+                                      settings: widget.settings),
+                                  searchHint: PosLocalization.tr(
+                                      'Search unit (e.g. Pc, Kg, L)...',
+                                      settings: widget.settings),
                                   prefixIcon: Icons.straighten_rounded,
                                   onChanged: (val) {
                                     if (val != null) {
@@ -2252,10 +2257,14 @@ class _AddProductScreenState extends State<AddProductScreen> {
                                   placeholder: PosLocalization.tr(
                                       'Select Brand',
                                       settings: widget.settings),
-                                  searchHint: 'Search brand...',
+                                  searchHint: PosLocalization.tr(
+                                      'Search brand...',
+                                      settings: widget.settings),
                                   prefixIcon: Icons.branding_watermark_outlined,
                                   allowClear: true,
-                                  clearLabel: 'None / Clear Brand',
+                                  clearLabel: PosLocalization.tr(
+                                      'None / Clear Brand',
+                                      settings: widget.settings),
                                   onChanged: (val) =>
                                       setState(() => _selectedBrand = val),
                                   onAdd: _quickAddBrand,
@@ -2280,10 +2289,14 @@ class _AddProductScreenState extends State<AddProductScreen> {
                                   placeholder: PosLocalization.tr(
                                       'Select Category',
                                       settings: widget.settings),
-                                  searchHint: 'Search category...',
+                                  searchHint: PosLocalization.tr(
+                                      'Search category...',
+                                      settings: widget.settings),
                                   prefixIcon: Icons.category_outlined,
                                   allowClear: true,
-                                  clearLabel: 'None / Clear Category',
+                                  clearLabel: PosLocalization.tr(
+                                      'None / Clear Category',
+                                      settings: widget.settings),
                                   onChanged: (val) {
                                     setState(() => _selectedCategory = val);
                                     _autoGenerateSku();
@@ -2297,15 +2310,20 @@ class _AddProductScreenState extends State<AddProductScreen> {
                           return Column(
                             children: [
                               SearchableDropdownField<String>(
-                                label: 'Base Unit',
+                                label: PosLocalization.tr('Base Unit',
+                                    settings: widget.settings),
                                 isRequired: true,
                                 selectedItem: _selectedUnit.isNotEmpty
                                     ? _selectedUnit
                                     : null,
                                 items: _units,
                                 labelBuilder: (u) => u,
-                                placeholder: 'Select Base Unit',
-                                searchHint: 'Search base unit...',
+                                placeholder: PosLocalization.tr(
+                                    'Select Base Unit',
+                                    settings: widget.settings),
+                                searchHint: PosLocalization.tr(
+                                    'Search base unit...',
+                                    settings: widget.settings),
                                 prefixIcon: Icons.straighten_rounded,
                                 onChanged: (val) {
                                   if (val != null) {
@@ -2327,7 +2345,9 @@ class _AddProductScreenState extends State<AddProductScreen> {
                                 searchHint: 'Search brand...',
                                 prefixIcon: Icons.branding_watermark_outlined,
                                 allowClear: true,
-                                clearLabel: 'None / Clear Brand',
+                                clearLabel: PosLocalization.tr(
+                                    'None / Clear Brand',
+                                    settings: widget.settings),
                                 onChanged: (val) =>
                                     setState(() => _selectedBrand = val),
                                 onAdd: _quickAddBrand,
@@ -2347,10 +2367,14 @@ class _AddProductScreenState extends State<AddProductScreen> {
                                 placeholder: PosLocalization.tr(
                                     'Select Category',
                                     settings: widget.settings),
-                                searchHint: 'Search category...',
+                                searchHint: PosLocalization.tr(
+                                    'Search category...',
+                                    settings: widget.settings),
                                 prefixIcon: Icons.category_outlined,
                                 allowClear: true,
-                                clearLabel: 'None / Clear Category',
+                                clearLabel: PosLocalization.tr(
+                                    'None / Clear Category',
+                                    settings: widget.settings),
                                 onChanged: (val) {
                                   setState(() => _selectedCategory = val);
                                   _autoGenerateSku();
@@ -2415,10 +2439,14 @@ class _AddProductScreenState extends State<AddProductScreen> {
                                   placeholder: PosLocalization.tr(
                                       'Select Sub category',
                                       settings: widget.settings),
-                                  searchHint: 'Search sub category...',
+                                  searchHint: PosLocalization.tr(
+                                      'Search sub category...',
+                                      settings: widget.settings),
                                   prefixIcon: Icons.alt_route_rounded,
                                   allowClear: true,
-                                  clearLabel: 'None / Clear Sub category',
+                                  clearLabel: PosLocalization.tr(
+                                      'None / Clear Sub category',
+                                      settings: widget.settings),
                                   onChanged: (val) => setState(
                                       () => _selectedSubCategory = val),
                                 ),
@@ -2499,10 +2527,13 @@ class _AddProductScreenState extends State<AddProductScreen> {
                                   labelBuilder: (w) => w.name,
                                   placeholder: PosLocalization.tr('No Warranty',
                                       settings: widget.settings),
-                                  searchHint: 'Search warranty...',
+                                  searchHint: PosLocalization.tr(
+                                      'Search warranty...',
+                                      settings: widget.settings),
                                   prefixIcon: Icons.verified_user_outlined,
                                   allowClear: true,
-                                  clearLabel: 'No Warranty',
+                                  clearLabel: PosLocalization.tr('No Warranty',
+                                      settings: widget.settings),
                                   onChanged: (val) =>
                                       setState(() => _selectedWarranty = val),
                                 ),
@@ -2522,10 +2553,14 @@ class _AddProductScreenState extends State<AddProductScreen> {
                                 placeholder: PosLocalization.tr(
                                     'Select Sub category',
                                     settings: widget.settings),
-                                searchHint: 'Search sub category...',
+                                searchHint: PosLocalization.tr(
+                                    'Search sub category...',
+                                    settings: widget.settings),
                                 prefixIcon: Icons.alt_route_rounded,
                                 allowClear: true,
-                                clearLabel: 'None / Clear Sub category',
+                                clearLabel: PosLocalization.tr(
+                                    'None / Clear Sub category',
+                                    settings: widget.settings),
                                 onChanged: (val) =>
                                     setState(() => _selectedSubCategory = val),
                               ),
@@ -2538,10 +2573,13 @@ class _AddProductScreenState extends State<AddProductScreen> {
                                 labelBuilder: (w) => w.name,
                                 placeholder: PosLocalization.tr('No Warranty',
                                     settings: widget.settings),
-                                searchHint: 'Search warranty...',
+                                searchHint: PosLocalization.tr(
+                                    'Search warranty...',
+                                    settings: widget.settings),
                                 prefixIcon: Icons.verified_user_outlined,
                                 allowClear: true,
-                                clearLabel: 'No Warranty',
+                                clearLabel: PosLocalization.tr('No Warranty',
+                                    settings: widget.settings),
                                 onChanged: (val) =>
                                     setState(() => _selectedWarranty = val),
                               ),
@@ -2571,26 +2609,29 @@ class _AddProductScreenState extends State<AddProductScreen> {
                               InkWell(
                                 onTap: () => setState(
                                     () => _manageStock = !_manageStock),
-                                child: const Column(
+                                child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Row(
                                       children: [
                                         Text(
-                                          'Manage Stock?',
-                                          style: TextStyle(
+                                          PosLocalization.tr('Manage Stock?',
+                                              settings: widget.settings),
+                                          style: const TextStyle(
                                               fontSize: 14,
                                               fontWeight: FontWeight.bold,
                                               color: Color(0xFF1E293B)),
                                         ),
-                                        SizedBox(width: 4),
-                                        Icon(Icons.info,
+                                        const SizedBox(width: 4),
+                                        const Icon(Icons.info,
                                             size: 14, color: Color(0xFF06B6D4)),
                                       ],
                                     ),
                                     Text(
-                                      'Enable stock management at product level',
-                                      style: TextStyle(
+                                      PosLocalization.tr(
+                                          'Enable stock management at product level',
+                                          settings: widget.settings),
+                                      style: const TextStyle(
                                           fontSize: 12,
                                           fontStyle: FontStyle.italic,
                                           color: Color(0xFF64748B)),
@@ -2614,9 +2655,10 @@ class _AddProductScreenState extends State<AddProductScreen> {
                               InkWell(
                                 onTap: () =>
                                     setState(() => _isFeatured = !_isFeatured),
-                                child: const Text(
-                                  'Featured Product (POS)',
-                                  style: TextStyle(
+                                child: Text(
+                                  PosLocalization.tr('Featured Product (POS)',
+                                      settings: widget.settings),
+                                  style: const TextStyle(
                                       fontSize: 13,
                                       fontWeight: FontWeight.bold,
                                       color: Color(0xFF1E293B)),
@@ -2980,15 +3022,17 @@ class _AddProductScreenState extends State<AddProductScreen> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              const Row(
+                              Row(
                                 children: [
-                                  Icon(Icons.card_giftcard_rounded,
+                                  const Icon(Icons.card_giftcard_rounded,
                                       size: 18, color: Color(0xFF16A34A)),
-                                  SizedBox(width: 8),
+                                  const SizedBox(width: 8),
                                   Expanded(
                                     child: Text(
-                                      'Product Bonus System (Free Qty Offer)',
-                                      style: TextStyle(
+                                      PosLocalization.tr(
+                                          'Product Bonus System (Free Qty Offer)',
+                                          settings: widget.settings),
+                                      style: const TextStyle(
                                         fontWeight: FontWeight.bold,
                                         fontSize: 13,
                                         color: Color(0xFF166534),
@@ -3124,7 +3168,8 @@ class _AddProductScreenState extends State<AddProductScreen> {
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
                           Text(
-                            'Product Type & Pricing Engine',
+                            PosLocalization.tr('Product Type & Pricing Engine',
+                                settings: widget.settings),
                             style: TextStyle(
                                 fontSize: 16,
                                 fontWeight: FontWeight.bold,
@@ -3163,7 +3208,8 @@ class _AddProductScreenState extends State<AddProductScreen> {
                                       borderRadius: BorderRadius.circular(6),
                                     ),
                                     child: Text(
-                                      'Single Product',
+                                      PosLocalization.tr('Single Product',
+                                          settings: widget.settings),
                                       style: TextStyle(
                                         color: _productType == 'single'
                                             ? Colors.white
@@ -3189,7 +3235,8 @@ class _AddProductScreenState extends State<AddProductScreen> {
                                       borderRadius: BorderRadius.circular(6),
                                     ),
                                     child: Text(
-                                      'Variable Product',
+                                      PosLocalization.tr('Variable Product',
+                                          settings: widget.settings),
                                       style: TextStyle(
                                         color: _productType == 'variable'
                                             ? Colors.white
@@ -3440,7 +3487,10 @@ class _AddProductScreenState extends State<AddProductScreen> {
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
                             Text(
-                              'Variations Matrix (${_variations.length} variations configured)',
+                              PosLocalization.trParams(
+                                  'Variations Matrix ({count} variations configured)',
+                                  {'count': '${_variations.length}'},
+                                  settings: widget.settings),
                               style: const TextStyle(
                                   fontWeight: FontWeight.bold,
                                   fontSize: 14,
@@ -3462,7 +3512,9 @@ class _AddProductScreenState extends State<AddProductScreen> {
                                   ),
                                   icon:
                                       const Icon(Icons.auto_awesome, size: 16),
-                                  label: const Text('Generate from Template'),
+                                  label: Text(PosLocalization.tr(
+                                      'Generate from Template',
+                                      settings: widget.settings)),
                                   onPressed: _showApplyTemplateDialog,
                                 ),
                                 ElevatedButton.icon(
@@ -3475,7 +3527,9 @@ class _AddProductScreenState extends State<AddProductScreen> {
                                         borderRadius: BorderRadius.circular(6)),
                                   ),
                                   icon: const Icon(Icons.add, size: 16),
-                                  label: const Text('Add Variation Option'),
+                                  label: Text(PosLocalization.tr(
+                                      'Add Variation Option',
+                                      settings: widget.settings)),
                                   onPressed: _showAddVariationModal,
                                 ),
                               ],
@@ -3504,7 +3558,8 @@ class _AddProductScreenState extends State<AddProductScreen> {
                                     size: 36, color: Color(0xFF94A3B8)),
                                 const SizedBox(height: 8),
                                 Text(
-                                  'No variations added yet.',
+                                  PosLocalization.tr('No variations added yet.',
+                                      settings: widget.settings),
                                   style: TextStyle(
                                       fontWeight: FontWeight.bold,
                                       color: Theme.of(context).brightness ==
@@ -3514,7 +3569,9 @@ class _AddProductScreenState extends State<AddProductScreen> {
                                 ),
                                 const SizedBox(height: 4),
                                 Text(
-                                  'Click "+ Add Variation Option" to define variants like Small, Medium, Large or Color choices.',
+                                  PosLocalization.tr(
+                                      'Click "+ Add Variation Option" to define variants like Small, Medium, Large or Color choices.',
+                                      settings: widget.settings),
                                   style: TextStyle(
                                       fontSize: 12,
                                       color: Theme.of(context).brightness ==
@@ -3548,16 +3605,20 @@ class _AddProductScreenState extends State<AddProductScreen> {
                                         ? const Color(0xFF0F172A)
                                         : const Color(0xFFF1F5F9)),
                                 children: [
-                                  const Padding(
-                                      padding: EdgeInsets.all(10),
-                                      child: Text('Variation',
-                                          style: TextStyle(
+                                  Padding(
+                                      padding: const EdgeInsets.all(10),
+                                      child: Text(
+                                          PosLocalization.tr('Variation',
+                                              settings: widget.settings),
+                                          style: const TextStyle(
                                               fontWeight: FontWeight.bold,
                                               fontSize: 13))),
-                                  const Padding(
-                                      padding: EdgeInsets.all(10),
-                                      child: Text('Sub-SKU',
-                                          style: TextStyle(
+                                  Padding(
+                                      padding: const EdgeInsets.all(10),
+                                      child: Text(
+                                          PosLocalization.tr('Sub-SKU',
+                                              settings: widget.settings),
+                                          style: const TextStyle(
                                               fontWeight: FontWeight.bold,
                                               fontSize: 13))),
                                   Padding(
@@ -3565,27 +3626,36 @@ class _AddProductScreenState extends State<AddProductScreen> {
                                       child: Text(
                                           RoutePermissions.canViewCostPrice(
                                                   AuthService.currentUser)
-                                              ? 'Purchase Price'
-                                              : 'Cost',
+                                              ? PosLocalization.tr(
+                                                  'Purchase Price',
+                                                  settings: widget.settings)
+                                              : PosLocalization.tr('Cost',
+                                                  settings: widget.settings),
                                           style: const TextStyle(
                                               fontWeight: FontWeight.bold,
                                               fontSize: 13))),
-                                  const Padding(
-                                      padding: EdgeInsets.all(10),
-                                      child: Text('Selling Price',
-                                          style: TextStyle(
+                                  Padding(
+                                      padding: const EdgeInsets.all(10),
+                                      child: Text(
+                                          PosLocalization.tr('Selling Price',
+                                              settings: widget.settings),
+                                          style: const TextStyle(
                                               fontWeight: FontWeight.bold,
                                               fontSize: 13))),
-                                  const Padding(
-                                      padding: EdgeInsets.all(10),
-                                      child: Text('Opening Stock',
-                                          style: TextStyle(
+                                  Padding(
+                                      padding: const EdgeInsets.all(10),
+                                      child: Text(
+                                          PosLocalization.tr('Opening Stock',
+                                              settings: widget.settings),
+                                          style: const TextStyle(
                                               fontWeight: FontWeight.bold,
                                               fontSize: 13))),
-                                  const Padding(
-                                      padding: EdgeInsets.all(10),
-                                      child: Text('Action',
-                                          style: TextStyle(
+                                  Padding(
+                                      padding: const EdgeInsets.all(10),
+                                      child: Text(
+                                          PosLocalization.tr('Action',
+                                              settings: widget.settings),
+                                          style: const TextStyle(
                                               fontWeight: FontWeight.bold,
                                               fontSize: 13))),
                                 ],
@@ -3835,7 +3905,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
                           Padding(
                             padding: const EdgeInsets.only(right: 12),
                             child: Text(
-                              m,
+                              PosLocalization.tr(m, settings: widget.settings),
                               style: TextStyle(fontSize: 11, color: iconCol),
                             ),
                           ),
@@ -3871,7 +3941,9 @@ class _AddProductScreenState extends State<AddProductScreen> {
                           ),
                           child: Row(
                             children: [
-                              Text('Paragraph',
+                              Text(
+                                  PosLocalization.tr('Paragraph',
+                                      settings: widget.settings),
                                   style: TextStyle(
                                       fontSize: 11,
                                       color: isDark
@@ -4047,9 +4119,12 @@ class _AddProductScreenState extends State<AddProductScreen> {
           ],
         ),
         const SizedBox(height: 6),
-        const Text(
-          'Max File size: 5MB • Formats: PNG, JPG, JPEG, WEBP\nAspect ratio: 1:1 recommended',
-          style: TextStyle(fontSize: 11, color: Color(0xFF94A3B8), height: 1.3),
+        Text(
+          PosLocalization.tr(
+              'Max File size: 5MB • Formats: PNG, JPG, JPEG, WEBP\nAspect ratio: 1:1 recommended',
+              settings: widget.settings),
+          style: const TextStyle(
+              fontSize: 11, color: Color(0xFF94A3B8), height: 1.3),
         ),
 
         const SizedBox(height: 12),
