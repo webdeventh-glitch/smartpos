@@ -133,6 +133,7 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
     int? cashRegisterId,
     required String column,
     required double delta,
+    bool fallbackToOpenRegister = true,
   }) async {
     if (delta.abs() < 0.0001) return;
     if (cashRegisterId != null && cashRegisterId > 0) {
@@ -140,7 +141,9 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
         'UPDATE cash_registers SET $column = $column + ? WHERE id = ?',
         [delta, cashRegisterId],
       );
-      if (updated > 0) return;
+      if (updated > 0 || !fallbackToOpenRegister) return;
+    } else if (!fallbackToOpenRegister) {
+      return;
     }
     await executor.rawUpdate(
       "UPDATE cash_registers SET $column = $column + ? WHERE status = 'open'",
@@ -423,9 +426,13 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
               (pointsEarned < 0 || resolvedRefund > 0) ? 0 : pointsEarned;
           final safePointsRedeemed = pointsRedeemed < 0 ? 0 : pointsRedeemed;
 
-          // 1. Insert Sale record (guarantee unique invoice_no inside transaction)
+          // 1. Allocate invoice_no inside transaction and guarantee uniqueness
+          final requestedInvoiceNo = sale.invoiceNo.trim().isNotEmpty
+              ? sale.invoiceNo.trim()
+              : await dbService.settingsRepo
+                  .generateNextInvoiceNumberInTxn(txn);
           final uniqueInvoiceNo =
-              await _ensureUniqueInvoiceNo(txn, sale.invoiceNo);
+              await _ensureUniqueInvoiceNo(txn, requestedInvoiceNo);
           final saleMap = sale.toMap();
           saleMap['invoice_no'] = uniqueInvoiceNo;
           saleMap['total_amount'] = effectiveTotal;
@@ -1026,6 +1033,7 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
           cashRegisterId: regId,
           column: col,
           delta: reverseDelta,
+          fallbackToOpenRegister: false,
         );
         final ptId = (row['id'] as num?)?.toInt();
         final reversedLedger = ptId != null &&
@@ -1057,6 +1065,7 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
         cashRegisterId: sale.cashRegisterId,
         column: col,
         delta: -sale.paidAmount,
+        fallbackToOpenRegister: false,
       );
       if (m != 'cheque') {
         await adjustPaymentAccountBalance(
@@ -1175,6 +1184,34 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
       final wasFinal = oldSale?.saleStatus == 'final';
       final isNowFinal = sale.saleStatus == 'final';
       final affectedProductIds = <int>{};
+
+      String fallbackChequeNumber = chequeNumber;
+      String fallbackBankName = bankName;
+      String fallbackChequeDueDate = chequeDueDate;
+      String fallbackChequeDocPath = chequeDocumentPath;
+      final existingPtRows = await txn.query(
+        'payment_transactions',
+        where: "transaction_type IN ('sale', 'sale_return') AND parent_id = ?",
+        whereArgs: [saleId],
+        orderBy: 'id DESC',
+      );
+      for (final ptRow in existingPtRows) {
+        if (fallbackChequeNumber.isEmpty) {
+          fallbackChequeNumber =
+              (ptRow['cheque_number'] as String? ?? '').trim();
+        }
+        if (fallbackBankName.isEmpty) {
+          fallbackBankName = (ptRow['bank_name'] as String? ?? '').trim();
+        }
+        if (fallbackChequeDueDate.isEmpty) {
+          fallbackChequeDueDate =
+              (ptRow['cheque_due_date'] as String? ?? '').trim();
+        }
+        if (fallbackChequeDocPath.isEmpty) {
+          fallbackChequeDocPath =
+              (ptRow['document_path'] as String? ?? '').trim();
+        }
+      }
 
       // If it was already final, restore old item stock, location stock, FEFO batches, loyalty, register buckets, and customer balance first
       if (wasFinal && oldSale != null) {
@@ -1345,6 +1382,25 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
             .toStringAsFixed(2),
       );
       updateMap['payment_status'] = effectivePayStatus;
+      if (oldSale != null) {
+        updateMap['converted_from_quotation_id'] ??=
+            oldSale.convertedFromQuotationId;
+        updateMap['converted_from_order_id'] ??= oldSale.convertedFromOrderId;
+        updateMap['converted_to_sale_id'] ??= oldSale.convertedToSaleId;
+        if ((updateMap['representative_name'] as String? ?? '')
+                .trim()
+                .isEmpty &&
+            oldSale.representativeName.trim().isNotEmpty) {
+          updateMap['representative_name'] = oldSale.representativeName;
+        }
+        if (updateMap['commission_agent_id'] == null &&
+            oldSale.commissionAgentId != null) {
+          updateMap['commission_agent_id'] = oldSale.commissionAgentId;
+          updateMap['commission_agent_name'] = oldSale.commissionAgentName;
+          updateMap['commission_percent'] = oldSale.commissionPercent;
+          updateMap['commission_amount'] = oldSale.commissionAmount;
+        }
+      }
       if (activeRegisterId != null) {
         updateMap['cash_register_id'] = activeRegisterId;
       }
@@ -1578,10 +1634,10 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
           effectivePaid: effectivePaid,
           normalizedSplits: normalizedSplits,
           cashRegisterId: activeRegisterId,
-          chequeNumber: chequeNumber,
-          bankName: bankName,
-          chequeDueDate: chequeDueDate,
-          chequeDocumentPath: chequeDocumentPath,
+          chequeNumber: fallbackChequeNumber,
+          bankName: fallbackBankName,
+          chequeDueDate: fallbackChequeDueDate,
+          chequeDocumentPath: fallbackChequeDocPath,
           nowStr: nowStr,
         );
       }
@@ -1762,6 +1818,58 @@ class SalesRepository extends BaseRepository implements ISalesRepository {
           where:
               "transaction_type IN ('sale', 'sale_return') AND parent_id = ?",
           whereArgs: [saleId],
+        );
+      }
+
+      // Clear source Quotation / Sales Order conversion links if this sale was converted from one
+      if (sale.convertedFromQuotationId != null &&
+          sale.convertedFromQuotationId! > 0) {
+        await txn.update(
+          'sales',
+          {'converted_to_sale_id': null},
+          where: 'id = ? AND converted_to_sale_id = ?',
+          whereArgs: [sale.convertedFromQuotationId, saleId],
+        );
+      }
+      if (sale.convertedFromOrderId != null && sale.convertedFromOrderId! > 0) {
+        final delItems = await txn.query(
+          'sale_items',
+          columns: ['product_id', 'variation_id', 'quantity'],
+          where: 'sale_id = ?',
+          whereArgs: [saleId],
+        );
+        for (final di in delItems) {
+          final pId = (di['product_id'] as num?)?.toInt();
+          final vId = (di['variation_id'] as num?)?.toInt();
+          final q = (di['quantity'] as num?)?.toDouble() ?? 0.0;
+          if (pId != null && q > 0) {
+            if (vId != null) {
+              await txn.rawUpdate(
+                'UPDATE sale_items SET fulfilled_quantity = MAX(0.0, COALESCE(fulfilled_quantity, 0.0) - ?) WHERE sale_id = ? AND product_id = ? AND variation_id = ?',
+                [q, sale.convertedFromOrderId, pId, vId],
+              );
+            } else {
+              await txn.rawUpdate(
+                'UPDATE sale_items SET fulfilled_quantity = MAX(0.0, COALESCE(fulfilled_quantity, 0.0) - ?) WHERE sale_id = ? AND product_id = ? AND variation_id IS NULL',
+                [q, sale.convertedFromOrderId, pId],
+              );
+            }
+          }
+        }
+        final remainingChildren = await txn.rawQuery(
+          'SELECT COUNT(*) AS cnt FROM sales WHERE converted_from_order_id = ? AND deleted_at IS NULL AND id != ?',
+          [sale.convertedFromOrderId, saleId],
+        );
+        final childCount =
+            (remainingChildren.first['cnt'] as num?)?.toInt() ?? 0;
+        await txn.update(
+          'sales',
+          {
+            'order_status': childCount == 0 ? 'ordered' : 'partial',
+            'converted_to_sale_id': null,
+          },
+          where: 'id = ?',
+          whereArgs: [sale.convertedFromOrderId],
         );
       }
 

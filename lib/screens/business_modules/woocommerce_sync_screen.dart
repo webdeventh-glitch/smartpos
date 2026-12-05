@@ -6,6 +6,7 @@ import '../../widgets/app_toast.dart';
 import 'package:http/http.dart' as http;
 import '../../models/models.dart';
 import '../../services/app_logger.dart';
+import '../../services/database_encryption_service.dart';
 import '../../services/database_service.dart';
 import '../../services/localization_service.dart';
 import '../../utils/currency_formatter.dart';
@@ -62,8 +63,10 @@ class _WooCommerceSyncScreenState extends State<WooCommerceSyncScreen>
       final cfg = cfgs.first;
       _configDbId = cfg['_dbId'] as int?;
       _urlCtrl.text = (cfg['url'] as String?) ?? '';
-      _ckCtrl.text = (cfg['ck'] as String?) ?? '';
-      _csCtrl.text = (cfg['cs'] as String?) ?? '';
+      _ckCtrl.text =
+          await DatabaseEncryptionService.decryptString(cfg['ck'] as String?);
+      _csCtrl.text =
+          await DatabaseEncryptionService.decryptString(cfg['cs'] as String?);
       _autoSyncOrders = (cfg['autoSync'] as bool?) ?? false;
     }
     _configureAutoSyncTimer();
@@ -82,6 +85,14 @@ class _WooCommerceSyncScreenState extends State<WooCommerceSyncScreen>
 
   Future<void> _saveConfig({bool showToast = true}) async {
     final db = await DatabaseService.initialize();
+    final rawCk = _ckCtrl.text.trim();
+    final rawCs = _csCtrl.text.trim();
+    final encCk = rawCk.isEmpty
+        ? ''
+        : await DatabaseEncryptionService.encryptString(rawCk);
+    final encCs = rawCs.isEmpty
+        ? ''
+        : await DatabaseEncryptionService.encryptString(rawCs);
     _configDbId = await db.saveModuleRecord(
       id: _configDbId,
       moduleKey: 'woocommerce',
@@ -89,8 +100,8 @@ class _WooCommerceSyncScreenState extends State<WooCommerceSyncScreen>
       title: _urlCtrl.text.trim(),
       data: {
         'url': _urlCtrl.text.trim(),
-        'ck': _ckCtrl.text.trim(),
-        'cs': _csCtrl.text.trim(),
+        'ck': encCk,
+        'cs': encCs,
         'autoSync': _autoSyncOrders,
       },
     );

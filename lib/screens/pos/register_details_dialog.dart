@@ -86,8 +86,8 @@ class _RegisterDetailsDialogState extends State<RegisterDetailsDialog> {
         final expRes = await db.db.rawQuery(
           "SELECT COALESCE(SUM(CASE WHEN COALESCE(is_refund, 0) = 1 THEN -COALESCE(paid_amount, amount) ELSE COALESCE(paid_amount, amount) END), 0) as total "
           "FROM expenses WHERE deleted_at IS NULL AND LOWER(payment_method) = 'cash' "
-          "AND (cash_register_id = ? OR (cash_register_id IS NULL AND REPLACE(date, 'T', ' ') >= REPLACE(?, 'T', ' ')))",
-          [reg.id ?? -1, reg.openedAt],
+          "AND (cash_register_id = ? OR (cash_register_id IS NULL AND ((LENGTH(TRIM(date)) <= 10 AND TRIM(date) >= SUBSTR(REPLACE(?, 'T', ' '), 1, 10)) OR (LENGTH(TRIM(date)) > 10 AND REPLACE(date, 'T', ' ') >= REPLACE(?, 'T', ' ')))))",
+          [reg.id ?? -1, reg.openedAt, reg.openedAt],
         );
         exp = (expRes.first['total'] as num?)?.toDouble() ?? 0.0;
       } catch (e, st) {
@@ -99,8 +99,8 @@ class _RegisterDetailsDialogState extends State<RegisterDetailsDialog> {
         final retRes = await db.db.rawQuery(
           "SELECT COALESCE(SUM(refund_amount), 0) as total "
           "FROM sale_returns WHERE LOWER(refund_method) = 'cash' "
-          "AND (cash_register_id = ? OR (cash_register_id IS NULL AND REPLACE(date, 'T', ' ') >= REPLACE(?, 'T', ' ')))",
-          [reg.id ?? -1, reg.openedAt],
+          "AND (cash_register_id = ? OR (cash_register_id IS NULL AND ((LENGTH(TRIM(date)) <= 10 AND TRIM(date) >= SUBSTR(REPLACE(?, 'T', ' '), 1, 10)) OR (LENGTH(TRIM(date)) > 10 AND REPLACE(date, 'T', ' ') >= REPLACE(?, 'T', ' ')))))",
+          [reg.id ?? -1, reg.openedAt, reg.openedAt],
         );
         ret = (retRes.first['total'] as num?)?.toDouble() ?? 0.0;
       } catch (e, st) {
@@ -335,8 +335,15 @@ class _RegisterDetailsDialogState extends State<RegisterDetailsDialog> {
         denominations: denomCounts,
         coinsAmount: coinsAmt,
       );
+      final closedReg =
+          (await db.registerRepo.getRegisterById(_register!.id!)) ??
+              _register!.copyWith(
+                closingAmount: closingAmount,
+                status: 'closed',
+                closedAt: DateTime.now().toIso8601String(),
+                note: closeNote,
+              );
       if (mounted) {
-        final reg = _register!;
         final nav = Navigator.of(context);
         final parentContext = nav.context;
         nav.pop(true);
@@ -345,7 +352,7 @@ class _RegisterDetailsDialogState extends State<RegisterDetailsDialog> {
             context: parentContext,
             builder: (_) => RegisterReportDialog(
               isZReport: true,
-              register: reg,
+              register: closedReg,
               settings: widget.settings,
               actualCash: closingAmount,
               closeNote: closeNote,

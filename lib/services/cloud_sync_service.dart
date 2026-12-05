@@ -65,7 +65,7 @@ class CloudSyncService {
   static Future<void> initialize(BusinessSettings settings) async {
     try {
       final db = await DatabaseService.initialize();
-      final pending = await db.getPendingSyncCount();
+      final pending = await db.syncRepo.getPendingCloudSyncCount();
       DateTime? lastSyncTime;
       if (settings.lastSyncTimestamp.isNotEmpty) {
         lastSyncTime = DateTime.tryParse(settings.lastSyncTimestamp);
@@ -106,7 +106,7 @@ class CloudSyncService {
   static Future<void> refreshPendingCount() async {
     try {
       final db = await DatabaseService.initialize();
-      final count = await db.getPendingSyncCount();
+      final count = await db.syncRepo.getPendingCloudSyncCount();
       syncNotifier.value = syncNotifier.value.copyWith(
         pendingCount: count,
         message: syncNotifier.value.mode == 'offline'
@@ -243,9 +243,13 @@ class CloudSyncService {
 
       try {
         // 1. PUSH PHASE: Drain all pending local changes in batches of 100
+        final seenBatchIds = <int>{};
         for (int batchIdx = 0; batchIdx < 50; batchIdx++) {
-          final pendingItems =
+          final rawPending =
               await db.syncRepo.getPendingCloudSyncItems(limit: 100);
+          final pendingItems = rawPending
+              .where((item) => seenBatchIds.add(item['id'] as int))
+              .toList();
           if (pendingItems.isEmpty) break;
 
           final pushPayload = {
@@ -301,6 +305,7 @@ class CloudSyncService {
               await db.markSyncItemsDone(ackedIds);
               pushedCount += ackedIds.length;
 
+              final failedIdsRecorded = <int>[];
               if (pushBody['failed_items'] is List<dynamic>) {
                 for (final fail
                     in (pushBody['failed_items'] as List<dynamic>)) {
@@ -309,12 +314,19 @@ class CloudSyncService {
                     final err =
                         (fail['error'] ?? 'Remote sync item error').toString();
                     if (fId != null) {
+                      failedIdsRecorded.add(fId);
                       await db.syncRepo.recordSyncAttemptFailure([fId], err);
                     }
                   }
                 }
               }
-              if (ackedIds.isEmpty) break;
+              if (ackedIds.isEmpty && failedIdsRecorded.isEmpty) {
+                await db.syncRepo.recordSyncAttemptFailure(
+                  allIds,
+                  'Remote server returned empty acknowledgment.',
+                );
+                break;
+              }
             } else {
               await db.markSyncItemsDone(allIds);
               pushedCount += allIds.length;
@@ -327,7 +339,7 @@ class CloudSyncService {
             throw Exception(
                 'Push failed HTTP ${pushRes.statusCode}: ${pushRes.body}');
           }
-          if (pendingItems.length < 100) break;
+          if (rawPending.length < 100) break;
         }
 
         // 2. PULL PHASE: Retrieve remote changes since lastSyncTimestamp (paginated)
@@ -585,7 +597,7 @@ class CloudSyncService {
         };
       } catch (e) {
         final errorMsg = e.toString().replaceAll('Exception:', '').trim();
-        final remaining = await db.getPendingSyncCount();
+        final remaining = await db.syncRepo.getPendingCloudSyncCount();
 
         syncNotifier.value = syncNotifier.value.copyWith(
           state: SyncState.error,

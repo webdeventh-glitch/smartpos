@@ -21,11 +21,13 @@ import 'poultry_business_screen.dart';
 class BusinessModulesHubScreen extends StatefulWidget {
   final BusinessSettings settings;
   final ValueChanged<AppRoute> onNavigateToRoute;
+  final VoidCallback? onSettingsUpdated;
 
   const BusinessModulesHubScreen({
     super.key,
     required this.settings,
     required this.onNavigateToRoute,
+    this.onSettingsUpdated,
   });
 
   @override
@@ -447,6 +449,7 @@ class _BusinessModulesHubScreenState extends State<BusinessModulesHubScreen> {
         await db.updateBusinessSettings(
           widget.settings.copyWith(enabledModules: currentMods.join(',')),
         );
+        widget.onSettingsUpdated?.call();
       } catch (e, st) {
         AppLogger.error(
             'BusinessModulesHub', 'Failed enabling module $modId', e, st);
@@ -482,7 +485,7 @@ class _BusinessModulesHubScreenState extends State<BusinessModulesHubScreen> {
     final licenseStatus = QulopService.qulopNotifier.value;
     final filtered = _modules.where((m) {
       final modId = (m['id'] as String).toLowerCase();
-      if (modId == 'hrm' && actor != null && !actor.isSuperAdmin) {
+      if (modId == 'hrm' && (actor == null || !actor.isSuperAdmin)) {
         return false;
       }
       if (widget.settings.isConfigured &&

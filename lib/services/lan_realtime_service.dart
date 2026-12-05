@@ -5,6 +5,7 @@ import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import '../models/models.dart';
+import '../repositories/base_repository.dart';
 import 'app_logger.dart';
 import 'database_service.dart';
 import 'local_api_service.dart';
@@ -216,11 +217,13 @@ class LanRealtimeService {
                       }
                     }
                     if (resolvedId != null) {
-                      await db.applyRemoteStockDelta(
-                        productId: resolvedId,
-                        variationId: varId,
-                        delta: delta,
-                        locationId: locId,
+                      await BaseRepository.runWithSystemServiceAuth(
+                        () => db.applyRemoteStockDelta(
+                          productId: resolvedId!,
+                          variationId: varId,
+                          delta: delta,
+                          locationId: locId,
+                        ),
                       );
                     }
                   }());
@@ -538,6 +541,12 @@ class LanRealtimeService {
     required Sale sale,
     required List<CartItem> items,
     List<Map<String, dynamic>>? splitTenders,
+    String chequeNumber = '',
+    String bankName = '',
+    String chequeDueDate = '',
+    String chequeDocumentPath = '',
+    int pointsRedeemed = 0,
+    int pointsEarned = 0,
     String? host,
     int? port,
     String? apiKey,
@@ -552,12 +561,24 @@ class LanRealtimeService {
         'subtotal': sale.subtotal,
         'discount': sale.discount,
         'tax_amount': sale.taxAmount,
+        'tax_rate': sale.taxRate,
         'shipping': sale.shipping,
         'total_amount': sale.totalAmount,
         'paid_amount': sale.paidAmount,
         'payment_method': sale.paymentMethod,
         'sale_status': sale.saleStatus,
         'note': sale.note,
+        'commission_agent_id': sale.commissionAgentId,
+        'commission_agent_name': sale.commissionAgentName,
+        'commission_percent': sale.commissionPercent,
+        'commission_amount': sale.commissionAmount,
+        'representative_name': sale.representativeName,
+        'cheque_number': chequeNumber,
+        'bank_name': bankName,
+        'cheque_due_date': chequeDueDate,
+        'cheque_document_path': chequeDocumentPath,
+        'loyalty_points_redeemed': pointsRedeemed,
+        'loyalty_points_earned': pointsEarned,
         'split_tenders': splitTenders,
         'items': items
             .map((i) => {
@@ -570,11 +591,19 @@ class LanRealtimeService {
                   'unit_name': i.selectedUnitName,
                   'unit_multiplier': i.unitMultiplier,
                   'purchase_price': i.product.purchasePrice,
+                  'unit_cost_at_sale': i.unitCostAtSale,
                   'quantity': i.quantity,
+                  'bonus_quantity': i.bonusQuantity,
                   'unit_price': i.unitPrice,
-                  'discount': i.discount,
+                  'discount': i.calculatedDiscount,
                   'discount_type': i.discountType,
                   'discount_value': i.discountValue,
+                  'tax_inclusive': i.taxInclusive,
+                  'tax_amount': i.taxAmount,
+                  'net_tax_amount': i.netTaxAmount,
+                  'tax_name': i.taxName,
+                  'batch_number': i.batchNumber,
+                  'expiry_date': i.expiryDate,
                 })
             .toList(),
       };

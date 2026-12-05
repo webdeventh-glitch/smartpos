@@ -958,6 +958,7 @@ class CartNotifier extends Notifier<CartState> {
     TaxRate? selectedTaxRate,
     List<TaxRate>? availableTaxRates,
     Map<String, double> taxBreakdown = const {},
+    Map<int, double> sellingPriceGroupPrices = const {},
   }) {
     if (availableTaxRates != null) {
       _cachedTaxRates = List<TaxRate>.unmodifiable(availableTaxRates);
@@ -977,6 +978,8 @@ class CartNotifier extends Notifier<CartState> {
             (items.isNotEmpty && items.every((i) => i.taxInclusive)),
         wholesaleDiscountPercent: state.wholesaleDiscountPercent,
         activeCustomerGroup: activeCustomerGroup,
+        sellingPriceGroupPrices:
+            Map<int, double>.unmodifiable(sellingPriceGroupPrices),
         selectedTaxGroup: effectiveGroup,
         selectedTaxRate: effectiveRate,
         taxBreakdown: Map<String, double>.unmodifiable(taxBreakdown),

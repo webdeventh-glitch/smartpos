@@ -115,6 +115,12 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
   // Resumed Draft / Quotation Tracking
   int? _resumedSaleId;
   String? _resumedInvoiceNo;
+  String _resumedChequeNumber = '';
+  String _resumedBankName = '';
+  String _resumedChequeDueDate = '';
+  String _resumedChequeDocumentPath = '';
+  int? _resumedConvertedFromQuotationId;
+  int? _resumedConvertedFromOrderId;
   bool _isSubmittingCheckout = false;
 
   // Reactive Cart State via Riverpod [cartProvider]
@@ -2951,8 +2957,7 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
       }
 
       final now = DateFormat('yyyy-MM-dd HH:mm:ss').format(DateTime.now());
-      final invoiceNo =
-          _resumedInvoiceNo ?? await db.generateNextInvoiceNumber();
+      final invoiceNo = _resumedInvoiceNo ?? '';
 
       final rawNetBill =
           double.parse((_grandTotal - loyaltyDiscount).toStringAsFixed(2));
@@ -3037,6 +3042,8 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
         taxBreakdownJson: cartSnapshot.taxBreakdown.isNotEmpty
             ? jsonEncode(cartSnapshot.taxBreakdown)
             : '',
+        convertedFromQuotationId: _resumedConvertedFromQuotationId,
+        convertedFromOrderId: _resumedConvertedFromOrderId,
       );
 
       final prevBalanceBeforeSale = _selectedCustomer?.balance ?? 0.0;
@@ -3047,10 +3054,16 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
           sale: sale,
           items: List.from(_cart),
           splitTenders: isNegativeExchange ? null : splitTenders,
-          chequeNumber: chequeNumber,
-          bankName: bankName,
-          chequeDueDate: chequeDueDate,
-          chequeDocumentPath: chequeDocumentPath,
+          chequeNumber: chequeNumber.trim().isNotEmpty
+              ? chequeNumber
+              : _resumedChequeNumber,
+          bankName: bankName.trim().isNotEmpty ? bankName : _resumedBankName,
+          chequeDueDate: chequeDueDate.trim().isNotEmpty
+              ? chequeDueDate
+              : _resumedChequeDueDate,
+          chequeDocumentPath: chequeDocumentPath.trim().isNotEmpty
+              ? chequeDocumentPath
+              : _resumedChequeDocumentPath,
           pointsRedeemed: redeemedPoints.round(),
           pointsEarned: earnedPoints.round(),
           netExchangeRefund: exchangeRefundAmt,
@@ -3064,6 +3077,12 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
           sale: sale,
           items: List.from(_cart),
           splitTenders: isNegativeExchange ? null : splitTenders,
+          chequeNumber: chequeNumber,
+          bankName: bankName,
+          chequeDueDate: chequeDueDate,
+          chequeDocumentPath: chequeDocumentPath,
+          pointsRedeemed: redeemedPoints.round(),
+          pointsEarned: earnedPoints.round(),
         );
         if (remoteRes.success && remoteRes.invoiceNo != null) {
           final primarySale = Sale.fromMap({
@@ -3169,6 +3188,12 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
         setState(() {
           _resumedSaleId = null;
           _resumedInvoiceNo = null;
+          _resumedChequeNumber = '';
+          _resumedBankName = '';
+          _resumedChequeDueDate = '';
+          _resumedChequeDocumentPath = '';
+          _resumedConvertedFromQuotationId = null;
+          _resumedConvertedFromOrderId = null;
           _appliedPromoRuleName = '';
           _manualOrderDiscountOverride = false;
         });
@@ -4466,6 +4491,62 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
             .cast<CustomerGroup?>()
             .firstOrNull
         : null;
+    Map<int, double> groupPrices = const {};
+    if (matchedGroup != null &&
+        matchedGroup.priceCalculationType == 'selling_price_group' &&
+        matchedGroup.sellingPriceGroupId != null) {
+      final db = await _dbFuture;
+      groupPrices =
+          await db.getProductPricesForGroup(matchedGroup.sellingPriceGroupId!);
+      if (!mounted) return;
+    }
+
+    CommissionAgent? matchedAgent;
+    if (_commissionAgents.isNotEmpty) {
+      if (sale.commissionAgentId != null) {
+        matchedAgent = _commissionAgents
+            .where((a) => a.id == sale.commissionAgentId)
+            .cast<CommissionAgent?>()
+            .firstOrNull;
+      } else if (sale.commissionAgentName.trim().isNotEmpty) {
+        final targetName = sale.commissionAgentName.trim().toLowerCase();
+        matchedAgent = _commissionAgents
+            .where((a) => a.name.trim().toLowerCase() == targetName)
+            .cast<CommissionAgent?>()
+            .firstOrNull;
+      }
+    }
+
+    String loadedChequeNumber = '';
+    String loadedBankName = '';
+    String loadedChequeDueDate = '';
+    String loadedChequeDocPath = '';
+    if (sale.id != null) {
+      final db = await _dbFuture;
+      final ptRows = await db.db.query(
+        'payment_transactions',
+        where: "transaction_type IN ('sale', 'sale_return') AND parent_id = ?",
+        whereArgs: [sale.id],
+        orderBy: 'id DESC',
+      );
+      for (final ptRow in ptRows) {
+        if (loadedChequeNumber.isEmpty) {
+          loadedChequeNumber = (ptRow['cheque_number'] as String? ?? '').trim();
+        }
+        if (loadedBankName.isEmpty) {
+          loadedBankName = (ptRow['bank_name'] as String? ?? '').trim();
+        }
+        if (loadedChequeDueDate.isEmpty) {
+          loadedChequeDueDate =
+              (ptRow['cheque_due_date'] as String? ?? '').trim();
+        }
+        if (loadedChequeDocPath.isEmpty) {
+          loadedChequeDocPath =
+              (ptRow['document_path'] as String? ?? '').trim();
+        }
+      }
+      if (!mounted) return;
+    }
 
     ref.read(cartProvider.notifier).loadFromSaved(
           items: loadedItems,
@@ -4475,15 +4556,24 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
           isTaxInclusive: loadedItems.isNotEmpty &&
               loadedItems.every((i) => i.taxInclusive),
           activeCustomerGroup: matchedGroup,
+          sellingPriceGroupPrices: groupPrices,
           selectedTaxGroup: loadedTaxGroup,
           selectedTaxRate: loadedTaxRate,
           availableTaxRates: _taxRates,
           taxBreakdown: sale.taxBreakdownMap,
         );
 
+    _representativeNameCtrl.text = sale.representativeName;
     setState(() {
       _resumedSaleId = sale.id;
       _resumedInvoiceNo = sale.invoiceNo;
+      _resumedChequeNumber = loadedChequeNumber;
+      _resumedBankName = loadedBankName;
+      _resumedChequeDueDate = loadedChequeDueDate;
+      _resumedChequeDocumentPath = loadedChequeDocPath;
+      _resumedConvertedFromQuotationId = sale.convertedFromQuotationId;
+      _resumedConvertedFromOrderId = sale.convertedFromOrderId;
+      _selectedCommissionAgent = matchedAgent;
 
       if (matchedCustomer != null) {
         _selectedCustomer = matchedCustomer;
@@ -4553,6 +4643,12 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
       setState(() {
         _resumedSaleId = null;
         _resumedInvoiceNo = null;
+        _resumedChequeNumber = '';
+        _resumedBankName = '';
+        _resumedChequeDueDate = '';
+        _resumedChequeDocumentPath = '';
+        _resumedConvertedFromQuotationId = null;
+        _resumedConvertedFromOrderId = null;
       });
       _refocusBarcodeIfEnabled();
       return;
@@ -4590,6 +4686,12 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
               setState(() {
                 _resumedSaleId = null;
                 _resumedInvoiceNo = null;
+                _resumedChequeNumber = '';
+                _resumedBankName = '';
+                _resumedChequeDueDate = '';
+                _resumedChequeDocumentPath = '';
+                _resumedConvertedFromQuotationId = null;
+                _resumedConvertedFromOrderId = null;
               });
             },
             child: const Text('Yes, Clear Cart'),

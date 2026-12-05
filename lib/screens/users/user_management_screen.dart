@@ -97,6 +97,15 @@ class _UserManagementScreenState extends State<UserManagementScreen>
   // 1. ADD NEW USER
   // =========================================================================
   void _showAddUserDialog() {
+    if (AuthService.currentUser == null) {
+      AppToast.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Permission denied: Authentication required.'),
+          backgroundColor: Colors.red,
+        ),
+      );
+      return;
+    }
     final actorIsSuperAdmin = _actorIsSuperAdmin;
     final allowedRoles = _roles
         .where((r) => actorIsSuperAdmin || !_isPrivilegedRole(r.name))
@@ -521,6 +530,15 @@ class _UserManagementScreenState extends State<UserManagementScreen>
   // =========================================================================
   Future<void> _showEditUserDialog(User user) async {
     final actor = AuthService.currentUser;
+    if (actor == null) {
+      AppToast.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Permission denied: Authentication required.'),
+          backgroundColor: Colors.red,
+        ),
+      );
+      return;
+    }
     final actorIsSuperAdmin = _actorIsSuperAdmin;
     if (!actorIsSuperAdmin && _isPrivilegedRole(user.role)) {
       AppToast.of(context).showSnackBar(
@@ -532,9 +550,8 @@ class _UserManagementScreenState extends State<UserManagementScreen>
       );
       return;
     }
-    final isEditingSelf = actor != null &&
-        (actor.id == user.id ||
-            actor.username.toLowerCase() == user.username.toLowerCase());
+    final isEditingSelf = actor.id == user.id ||
+        actor.username.toLowerCase() == user.username.toLowerCase();
     final allowedRoles = _roles
         .where((r) =>
             actorIsSuperAdmin ||
@@ -868,7 +885,7 @@ class _UserManagementScreenState extends State<UserManagementScreen>
                     .firstOrNull;
 
                 final updated = user.copyWith(
-                  name: nameCtrl.text.trim(),
+                  name: cleanName,
                   role: role,
                   roleId: matchedRole?.id ?? user.roleId,
                   status: status,
@@ -931,9 +948,17 @@ class _UserManagementScreenState extends State<UserManagementScreen>
   // =========================================================================
   void _confirmDeleteUser(User user) {
     final actor = AuthService.currentUser;
-    if (actor != null &&
-        (actor.id == user.id ||
-            actor.username.toLowerCase() == user.username.toLowerCase())) {
+    if (actor == null) {
+      AppToast.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Permission denied: Authentication required.'),
+          backgroundColor: Colors.red,
+        ),
+      );
+      return;
+    }
+    if (actor.id == user.id ||
+        actor.username.toLowerCase() == user.username.toLowerCase()) {
       AppToast.of(context).showSnackBar(
         SnackBar(
             content: Text(PosLocalization.tr(
@@ -1003,6 +1028,15 @@ class _UserManagementScreenState extends State<UserManagementScreen>
   // =========================================================================
   void _showPermissionsDialog(User user) {
     final actor = AuthService.currentUser;
+    if (actor == null) {
+      AppToast.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Permission denied: Authentication required.'),
+          backgroundColor: Colors.red,
+        ),
+      );
+      return;
+    }
     final actorIsSuperAdmin = _actorIsSuperAdmin;
     if (!actorIsSuperAdmin && _isPrivilegedRole(user.role)) {
       AppToast.of(context).showSnackBar(
@@ -1015,7 +1049,6 @@ class _UserManagementScreenState extends State<UserManagementScreen>
       return;
     }
     if (!actorIsSuperAdmin &&
-        actor != null &&
         (actor.id == user.id ||
             actor.username.toLowerCase() == user.username.toLowerCase())) {
       AppToast.of(context).showSnackBar(
@@ -1516,41 +1549,52 @@ class _UserManagementScreenState extends State<UserManagementScreen>
                     permissions: overrideTokens.join(','),
                   );
 
-                  final db = await DatabaseService.initialize();
-                  await db.updateUser(updated);
+                  try {
+                    final db = await DatabaseService.initialize();
+                    await db.updateUser(updated);
 
-                  // Update currently logged-in user session if self
-                  if (AuthService.currentUser?.id == user.id ||
-                      AuthService.currentUser?.username == user.username) {
-                    final eff =
-                        await db.getEffectivePermissionsForUser(updated);
-                    AuthService.currentUserNotifier.value = updated.copyWith(
-                      permissions: {'__rbac__', ...eff}.join(','),
-                    );
-                  }
+                    // Update currently logged-in user session if self
+                    if (AuthService.currentUser?.id == user.id ||
+                        AuthService.currentUser?.username == user.username) {
+                      final eff =
+                          await db.getEffectivePermissionsForUser(updated);
+                      AuthService.currentUserNotifier.value = updated.copyWith(
+                        permissions: {'__rbac__', ...eff}.join(','),
+                      );
+                    }
 
-                  if (ctx.mounted) Navigator.pop(ctx);
-                  _loadUsers();
+                    if (ctx.mounted) Navigator.pop(ctx);
+                    _loadUsers();
 
-                  if (!mounted) return;
-                  AppToast.of(context).showSnackBar(
-                    SnackBar(
-                      content: Row(
-                        children: [
-                          const Icon(Icons.verified_user_rounded,
-                              color: Colors.white, size: 20),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(PosLocalization.trParams(
-                                'Authorization updated! Restrictions are now actively enforced for {name}.',
-                                {'name': user.name})),
-                          ),
-                        ],
+                    if (!mounted) return;
+                    AppToast.of(context).showSnackBar(
+                      SnackBar(
+                        content: Row(
+                          children: [
+                            const Icon(Icons.verified_user_rounded,
+                                color: Colors.white, size: 20),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(PosLocalization.trParams(
+                                  'Authorization updated! Restrictions are now actively enforced for {name}.',
+                                  {'name': user.name})),
+                            ),
+                          ],
+                        ),
+                        backgroundColor: const Color(0xFF10B981),
+                        behavior: SnackBarBehavior.floating,
                       ),
-                      backgroundColor: const Color(0xFF10B981),
-                      behavior: SnackBarBehavior.floating,
-                    ),
-                  );
+                    );
+                  } catch (e) {
+                    if (mounted) {
+                      AppToast.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text('Failed to update permissions: $e'),
+                          backgroundColor: Colors.red,
+                        ),
+                      );
+                    }
+                  }
                 },
               ),
             ],

@@ -116,6 +116,11 @@ class _MainShellState extends ConsumerState<MainShell> {
       (_) => AuthService.checkSessionValidity(),
     );
     BackupUpdateService.instance.startAutoBackupScheduler();
+    unawaited(
+      BackupUpdateService.instance.checkForUpdatesInBackground(
+        settings: _settings,
+      ),
+    );
   }
 
   void _onAuthUserChanged() {
@@ -526,6 +531,7 @@ class _MainShellState extends ConsumerState<MainShell> {
           builder: () => mod_hub.BusinessModulesHubScreen(
             settings: _settings,
             onNavigateToRoute: _navigateTo,
+            onSettingsUpdated: _reloadSettings,
           ),
         );
       case AppRoute.restaurantCafe:

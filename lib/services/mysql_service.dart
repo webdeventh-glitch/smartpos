@@ -745,6 +745,13 @@ class MySqlService {
                         5.0,
                 batchNumber: m['batch_number'] ?? '',
                 expiryDate: m['expiry_date'] ?? '',
+                packSize:
+                    double.tryParse(m['pack_size']?.toString() ?? '1') ?? 1.0,
+                bonusMinQty:
+                    double.tryParse(m['bonus_min_qty']?.toString() ?? '1') ??
+                        1.0,
+                bonusQty:
+                    double.tryParse(m['bonus_qty']?.toString() ?? '0') ?? 0.0,
               );
               await localDb.addProduct(p);
             } else if (isLocalPrimaryServer) {
@@ -795,6 +802,13 @@ class MySqlService {
                         existing.alertQuantity,
                 batchNumber: m['batch_number'] ?? existing.batchNumber,
                 expiryDate: m['expiry_date'] ?? existing.expiryDate,
+                packSize: double.tryParse(m['pack_size']?.toString() ?? '') ??
+                    existing.packSize,
+                bonusMinQty:
+                    double.tryParse(m['bonus_min_qty']?.toString() ?? '') ??
+                        existing.bonusMinQty,
+                bonusQty: double.tryParse(m['bonus_qty']?.toString() ?? '') ??
+                    existing.bonusQty,
               );
               await localDb.updateProduct(p);
             }
@@ -1050,6 +1064,10 @@ class MySqlService {
             :purchasePrice, :sellingPrice, :stockQty, :alertQty,
             :batch, :expiry, :packSize, :bonusMinQty, :bonusQty
           ) ON DUPLICATE KEY UPDATE
+            `barcode` = VALUES(`barcode`),
+            `category_name` = VALUES(`category_name`),
+            `brand_name` = VALUES(`brand_name`),
+            `unit` = VALUES(`unit`),
             `name` = VALUES(`name`),
             `purchase_price` = VALUES(`purchase_price`),
             `selling_price` = VALUES(`selling_price`),
@@ -1546,9 +1564,439 @@ class MySqlService {
         });
         break;
 
+      case 'payment_transaction':
+        await _applyPaymentTransactionPayloadToMySql(conn, payload, action);
+        break;
+
+      case 'contact_payment':
+        await _applyContactPaymentPayloadToMySql(conn, payload, action);
+        break;
+
+      case 'user':
+        await _applyUserPayloadToMySql(conn, payload, action);
+        break;
+
+      case 'account_transaction':
+        await _applyAccountTransactionPayloadToMySql(conn, payload, action);
+        break;
+
       default:
         break;
     }
+  }
+
+  static Future<void> _applyPaymentTransactionPayloadToMySql(
+    MySQLConnection conn,
+    Map<String, dynamic> payload,
+    String action,
+  ) async {
+    final txnType = (payload['transaction_type'] ?? 'sale').toString();
+    final parentId = (payload['parent_id'] as num?)?.toInt();
+    final contactId = (payload['contact_id'] as num?)?.toInt();
+    final contactName = (payload['contact_name'] ?? '').toString();
+    final paymentMethod = (payload['payment_method'] ?? 'cash').toString();
+    final amount = (payload['amount'] as num?)?.toDouble() ?? 0.0;
+    final txnDate = (payload['transaction_date'] ?? '').toString();
+    final refNo = (payload['ref_no'] ?? '').toString();
+    final chequeNum = (payload['cheque_number'] ?? '').toString();
+
+    if (action == 'delete') {
+      await conn.execute(
+        '''DELETE FROM `payment_transactions`
+           WHERE `transaction_type` = :txnType
+             AND COALESCE(`parent_id`, -1) = :parentId
+             AND `ref_no` = :refNo
+             AND `transaction_date` = :txnDate''',
+        {
+          'txnType': txnType,
+          'parentId': parentId ?? -1,
+          'refNo': refNo,
+          'txnDate': txnDate,
+        },
+      );
+      return;
+    }
+
+    final existing = await conn.execute(
+      '''SELECT `id` FROM `payment_transactions`
+         WHERE `transaction_type` = :txnType
+           AND COALESCE(`parent_id`, -1) = :parentId
+           AND `ref_no` = :refNo
+           AND `transaction_date` = :txnDate
+           AND `cheque_number` = :chequeNum
+         LIMIT 1''',
+      {
+        'txnType': txnType,
+        'parentId': parentId ?? -1,
+        'refNo': refNo,
+        'txnDate': txnDate,
+        'chequeNum': chequeNum,
+      },
+    );
+
+    final params = <String, dynamic>{
+      'txnType': txnType,
+      'parentId': parentId,
+      'contactId': contactId,
+      'contactName': contactName,
+      'paymentMethod': paymentMethod,
+      'amount': amount,
+      'accountId': (payload['account_id'] as num?)?.toInt(),
+      'accountName': (payload['account_name'] ?? 'Cash Till').toString(),
+      'txnDate': txnDate,
+      'refNo': refNo,
+      'note': (payload['note'] ?? '').toString(),
+      'createdBy': (payload['created_by'] ?? 'Cashier').toString(),
+      'createdAt': (payload['created_at'] ?? txnDate).toString(),
+      'chequeNum': chequeNum,
+      'bankName': (payload['bank_name'] ?? '').toString(),
+      'chequeDueDate': (payload['cheque_due_date'] ?? '').toString(),
+      'chequeStatus': (payload['cheque_status'] ?? '').toString(),
+      'chequeClearedAt': (payload['cheque_cleared_at'] ?? '').toString(),
+      'documentPath': (payload['document_path'] ?? '').toString(),
+    };
+
+    if (existing.rows.isNotEmpty) {
+      final rowId = int.tryParse(existing.rows.first.colByName('id') ?? '');
+      if (rowId != null) {
+        params['rowId'] = rowId;
+        await conn.execute('''
+          UPDATE `payment_transactions` SET
+            `contact_id` = :contactId,
+            `contact_name` = :contactName,
+            `payment_method` = :paymentMethod,
+            `amount` = :amount,
+            `account_id` = :accountId,
+            `account_name` = :accountName,
+            `note` = :note,
+            `bank_name` = :bankName,
+            `cheque_due_date` = :chequeDueDate,
+            `cheque_status` = :chequeStatus,
+            `cheque_cleared_at` = :chequeClearedAt,
+            `document_path` = :documentPath
+          WHERE `id` = :rowId
+        ''', params);
+        return;
+      }
+    }
+
+    await conn.execute('''
+      INSERT INTO `payment_transactions` (
+        `transaction_type`, `parent_id`, `contact_id`, `contact_name`,
+        `payment_method`, `amount`, `account_id`, `account_name`,
+        `transaction_date`, `ref_no`, `note`, `created_by`, `created_at`,
+        `cheque_number`, `bank_name`, `cheque_due_date`, `cheque_status`,
+        `cheque_cleared_at`, `document_path`
+      ) VALUES (
+        :txnType, :parentId, :contactId, :contactName,
+        :paymentMethod, :amount, :accountId, :accountName,
+        :txnDate, :refNo, :note, :createdBy, :createdAt,
+        :chequeNum, :bankName, :chequeDueDate, :chequeStatus,
+        :chequeClearedAt, :documentPath
+      )
+    ''', params);
+  }
+
+  static Future<void> _applyContactPaymentPayloadToMySql(
+    MySQLConnection conn,
+    Map<String, dynamic> payload,
+    String action,
+  ) async {
+    final contactId = (payload['contact_id'] as num?)?.toInt() ?? 0;
+    final contactName = (payload['contact_name'] ?? '').toString();
+    final paymentType = (payload['payment_type'] ?? 'receive').toString();
+    final amount = (payload['amount'] as num?)?.toDouble() ?? 0.0;
+    final date = (payload['date'] ?? '').toString();
+    final refNo = (payload['ref_no'] ?? '').toString();
+
+    if (action == 'delete') {
+      await conn.execute(
+        '''DELETE FROM `contact_payments`
+           WHERE `contact_id` = :contactId
+             AND `payment_type` = :paymentType
+             AND `date` = :date
+             AND `ref_no` = :refNo''',
+        {
+          'contactId': contactId,
+          'paymentType': paymentType,
+          'date': date,
+          'refNo': refNo,
+        },
+      );
+      return;
+    }
+
+    final existing = await conn.execute(
+      '''SELECT `id` FROM `contact_payments`
+         WHERE `contact_id` = :contactId
+           AND `payment_type` = :paymentType
+           AND `date` = :date
+           AND `ref_no` = :refNo
+           AND `amount` = :amount
+         LIMIT 1''',
+      {
+        'contactId': contactId,
+        'paymentType': paymentType,
+        'date': date,
+        'refNo': refNo,
+        'amount': amount,
+      },
+    );
+
+    final params = <String, dynamic>{
+      'contactId': contactId,
+      'contactName': contactName,
+      'paymentType': paymentType,
+      'amount': amount,
+      'paymentMethod': (payload['payment_method'] ?? 'cash').toString(),
+      'date': date,
+      'refNo': refNo,
+      'note': (payload['note'] ?? '').toString(),
+      'repName': (payload['representative_name'] ?? '').toString(),
+      'documentPath': (payload['document_path'] ?? '').toString(),
+      'chequeNum': (payload['cheque_number'] ?? '').toString(),
+      'bankName': (payload['bank_name'] ?? '').toString(),
+      'chequeDueDate': (payload['cheque_due_date'] ?? '').toString(),
+      'chequeStatus': (payload['cheque_status'] ?? '').toString(),
+    };
+
+    if (existing.rows.isNotEmpty) {
+      final rowId = int.tryParse(existing.rows.first.colByName('id') ?? '');
+      if (rowId != null) {
+        params['rowId'] = rowId;
+        await conn.execute('''
+          UPDATE `contact_payments` SET
+            `contact_name` = :contactName,
+            `payment_method` = :paymentMethod,
+            `note` = :note,
+            `representative_name` = :repName,
+            `document_path` = :documentPath,
+            `cheque_number` = :chequeNum,
+            `bank_name` = :bankName,
+            `cheque_due_date` = :chequeDueDate,
+            `cheque_status` = :chequeStatus
+          WHERE `id` = :rowId
+        ''', params);
+        return;
+      }
+    }
+
+    await conn.execute('''
+      INSERT INTO `contact_payments` (
+        `contact_id`, `contact_name`, `payment_type`, `amount`,
+        `payment_method`, `date`, `ref_no`, `note`, `representative_name`,
+        `document_path`, `cheque_number`, `bank_name`,
+        `cheque_due_date`, `cheque_status`
+      ) VALUES (
+        :contactId, :contactName, :paymentType, :amount,
+        :paymentMethod, :date, :refNo, :note, :repName,
+        :documentPath, :chequeNum, :bankName,
+        :chequeDueDate, :chequeStatus
+      )
+    ''', params);
+  }
+
+  static Future<void> _applyUserPayloadToMySql(
+    MySQLConnection conn,
+    Map<String, dynamic> payload,
+    String action,
+  ) async {
+    final username = (payload['username'] ?? '').toString().trim();
+    final userId = (payload['id'] as num?)?.toInt();
+
+    if (action == 'delete') {
+      if (username.isNotEmpty) {
+        await conn.execute(
+          'DELETE FROM `users` WHERE `username` = :username',
+          {'username': username},
+        );
+      } else if (userId != null) {
+        await conn.execute(
+          'DELETE FROM `users` WHERE `id` = :id',
+          {'id': userId},
+        );
+      }
+      return;
+    }
+
+    if (username.isEmpty) return;
+
+    int toIntFlag(dynamic v, {int fallback = 0}) {
+      if (v is bool) return v ? 1 : 0;
+      if (v is num) return v.toInt();
+      return int.tryParse(v?.toString() ?? '') ?? fallback;
+    }
+
+    await conn.execute('''
+      INSERT INTO `users` (
+        `name`, `username`, `password`, `email`, `role`, `role_id`, `status`,
+        `branch_id`, `branch_name`, `phone`, `can_edit_price`, `can_give_discount`,
+        `max_discount_percent`, `can_view_cost_price`, `can_delete_sale`,
+        `can_process_return`, `can_access_khata`, `can_access_inventory`,
+        `can_access_reports`, `can_access_settings`, `can_manage_users`,
+        `permissions`, `must_change_password`, `failed_login_attempts`,
+        `locked_until`, `password_changed_at`
+      ) VALUES (
+        :name, :username, :password, :email, :role, :roleId, :status,
+        :branchId, :branchName, :phone, :canEditPrice, :canGiveDiscount,
+        :maxDiscountPercent, :canViewCostPrice, :canDeleteSale,
+        :canProcessReturn, :canAccessKhata, :canAccessInventory,
+        :canAccessReports, :canAccessSettings, :canManageUsers,
+        :permissions, :mustChangePassword, :failedLoginAttempts,
+        :lockedUntil, :passwordChangedAt
+      ) ON DUPLICATE KEY UPDATE
+        `name` = VALUES(`name`),
+        `password` = COALESCE(NULLIF(VALUES(`password`), ''), `password`),
+        `email` = VALUES(`email`),
+        `role` = VALUES(`role`),
+        `role_id` = VALUES(`role_id`),
+        `status` = VALUES(`status`),
+        `branch_id` = VALUES(`branch_id`),
+        `branch_name` = VALUES(`branch_name`),
+        `phone` = VALUES(`phone`),
+        `can_edit_price` = VALUES(`can_edit_price`),
+        `can_give_discount` = VALUES(`can_give_discount`),
+        `max_discount_percent` = VALUES(`max_discount_percent`),
+        `can_view_cost_price` = VALUES(`can_view_cost_price`),
+        `can_delete_sale` = VALUES(`can_delete_sale`),
+        `can_process_return` = VALUES(`can_process_return`),
+        `can_access_khata` = VALUES(`can_access_khata`),
+        `can_access_inventory` = VALUES(`can_access_inventory`),
+        `can_access_reports` = VALUES(`can_access_reports`),
+        `can_access_settings` = VALUES(`can_access_settings`),
+        `can_manage_users` = VALUES(`can_manage_users`),
+        `permissions` = VALUES(`permissions`),
+        `must_change_password` = VALUES(`must_change_password`),
+        `failed_login_attempts` = VALUES(`failed_login_attempts`),
+        `locked_until` = VALUES(`locked_until`),
+        `password_changed_at` = VALUES(`password_changed_at`),
+        `updated_at` = NOW()
+    ''', {
+      'name': (payload['name'] ?? '').toString(),
+      'username': username,
+      'password': (payload['password'] ?? '').toString(),
+      'email': (payload['email'] ?? '').toString(),
+      'role': (payload['role'] ?? 'salesman').toString(),
+      'roleId': (payload['role_id'] as num?)?.toInt(),
+      'status': (payload['status'] ?? 'active').toString(),
+      'branchId': (payload['branch_id'] as num?)?.toInt() ?? 1,
+      'branchName': (payload['branch_name'] ?? 'Main Branch HQ').toString(),
+      'phone': (payload['phone'] ?? '').toString(),
+      'canEditPrice': toIntFlag(payload['can_edit_price']),
+      'canGiveDiscount': toIntFlag(payload['can_give_discount'], fallback: 1),
+      'maxDiscountPercent':
+          (payload['max_discount_percent'] as num?)?.toDouble() ?? 5.0,
+      'canViewCostPrice': toIntFlag(payload['can_view_cost_price']),
+      'canDeleteSale': toIntFlag(payload['can_delete_sale']),
+      'canProcessReturn': toIntFlag(payload['can_process_return']),
+      'canAccessKhata': toIntFlag(payload['can_access_khata'], fallback: 1),
+      'canAccessInventory': toIntFlag(payload['can_access_inventory']),
+      'canAccessReports': toIntFlag(payload['can_access_reports']),
+      'canAccessSettings': toIntFlag(payload['can_access_settings']),
+      'canManageUsers': toIntFlag(payload['can_manage_users']),
+      'permissions': (payload['permissions'] ?? '').toString(),
+      'mustChangePassword': toIntFlag(payload['must_change_password']),
+      'failedLoginAttempts':
+          (payload['failed_login_attempts'] as num?)?.toInt() ?? 0,
+      'lockedUntil': payload['locked_until']?.toString(),
+      'passwordChangedAt': payload['password_changed_at']?.toString(),
+    });
+  }
+
+  static Future<void> _applyAccountTransactionPayloadToMySql(
+    MySQLConnection conn,
+    Map<String, dynamic> payload,
+    String action,
+  ) async {
+    final accountId = (payload['account_id'] as num?)?.toInt() ?? 0;
+    final type = (payload['type'] ?? '').toString();
+    final subType = (payload['sub_type'] ?? 'purchase').toString();
+    final amount = (payload['amount'] as num?)?.toDouble() ?? 0.0;
+    final refNo = (payload['ref_no'] ?? '').toString();
+    final opDate = (payload['operation_date'] ?? '').toString();
+    final createdAt = (payload['created_at'] ?? opDate).toString();
+
+    if (action == 'delete') {
+      await conn.execute(
+        '''DELETE FROM `account_transactions`
+           WHERE `account_id` = :accountId
+             AND `type` = :type
+             AND `sub_type` = :subType
+             AND `operation_date` = :opDate
+             AND `ref_no` = :refNo''',
+        {
+          'accountId': accountId,
+          'type': type,
+          'subType': subType,
+          'opDate': opDate,
+          'refNo': refNo,
+        },
+      );
+      return;
+    }
+
+    final existing = await conn.execute(
+      '''SELECT `id` FROM `account_transactions`
+         WHERE `account_id` = :accountId
+           AND `type` = :type
+           AND `sub_type` = :subType
+           AND `operation_date` = :opDate
+           AND `ref_no` = :refNo
+           AND `amount` = :amount
+         LIMIT 1''',
+      {
+        'accountId': accountId,
+        'type': type,
+        'subType': subType,
+        'opDate': opDate,
+        'refNo': refNo,
+        'amount': amount,
+      },
+    );
+
+    final params = <String, dynamic>{
+      'accountId': accountId,
+      'type': type,
+      'subType': subType,
+      'amount': amount,
+      'refNo': refNo,
+      'opDate': opDate,
+      'note': (payload['note'] ?? '').toString(),
+      'transactionId': (payload['transaction_id'] as num?)?.toInt(),
+      'txnPaymentId': (payload['transaction_payment_id'] as num?)?.toInt(),
+      'transferTxnId': (payload['transfer_transaction_id'] as num?)?.toInt(),
+      'createdBy': (payload['created_by'] ?? 'System').toString(),
+      'deletedAt': payload['deleted_at']?.toString(),
+      'createdAt': createdAt,
+    };
+
+    if (existing.rows.isNotEmpty) {
+      final rowId = int.tryParse(existing.rows.first.colByName('id') ?? '');
+      if (rowId != null) {
+        params['rowId'] = rowId;
+        await conn.execute('''
+          UPDATE `account_transactions` SET
+            `note` = :note,
+            `deleted_at` = :deletedAt
+          WHERE `id` = :rowId
+        ''', params);
+        return;
+      }
+    }
+
+    await conn.execute('''
+      INSERT INTO `account_transactions` (
+        `account_id`, `type`, `sub_type`, `amount`, `ref_no`,
+        `operation_date`, `note`, `transaction_id`,
+        `transaction_payment_id`, `transfer_transaction_id`,
+        `created_by`, `deleted_at`, `created_at`
+      ) VALUES (
+        :accountId, :type, :subType, :amount, :refNo,
+        :opDate, :note, :transactionId,
+        :txnPaymentId, :transferTxnId,
+        :createdBy, :deletedAt, :createdAt
+      )
+    ''', params);
   }
 
   /// Pushes all locally seeded categories, brands, units, contacts, and products directly to MySQL tables
@@ -2873,6 +3321,580 @@ class MySqlService {
         conn, 'expenses', 'recurring_unit', "VARCHAR(20) DEFAULT 'Days'");
     await _addMySqlColumnIfMissing(
         conn, 'expenses', 'recurring_repetitions', 'INT NULL');
+
+    // Full SQLite <-> MySQL table parity (v4-v36 missing tables)
+    const missingTableDdls = <String>[
+      '''
+      CREATE TABLE IF NOT EXISTS `schema_migrations` (
+        `version` INT PRIMARY KEY,
+        `name` VARCHAR(255) NOT NULL,
+        `applied_at` VARCHAR(100) NOT NULL
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+      ''',
+      '''
+      CREATE TABLE IF NOT EXISTS `account_transactions` (
+        `id` INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+        `account_id` INT NOT NULL,
+        `type` VARCHAR(50) NOT NULL,
+        `sub_type` VARCHAR(50) NOT NULL DEFAULT 'purchase',
+        `amount` DOUBLE NOT NULL,
+        `ref_no` VARCHAR(100) DEFAULT '',
+        `operation_date` VARCHAR(100) NOT NULL,
+        `note` TEXT NULL,
+        `transaction_id` INT NULL,
+        `transaction_payment_id` INT NULL,
+        `transfer_transaction_id` INT NULL,
+        `created_by` VARCHAR(100) DEFAULT 'System',
+        `deleted_at` VARCHAR(100) NULL,
+        `created_at` VARCHAR(100) NOT NULL,
+        INDEX `idx_at_account_id` (`account_id`),
+        INDEX `idx_at_operation_date` (`operation_date`)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+      ''',
+      '''
+      CREATE TABLE IF NOT EXISTS `activity_log` (
+        `id` INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+        `user_id` INT NULL,
+        `user_name` VARCHAR(150) NOT NULL,
+        `action` VARCHAR(100) NOT NULL,
+        `entity_type` VARCHAR(100) NOT NULL,
+        `entity_id` INT NULL,
+        `old_values` LONGTEXT NULL,
+        `new_values` LONGTEXT NULL,
+        `ip_address` VARCHAR(100) NULL,
+        `created_at` VARCHAR(100) NOT NULL,
+        INDEX `idx_actlog_entity` (`entity_type`, `entity_id`)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+      ''',
+      '''
+      CREATE TABLE IF NOT EXISTS `ai_settings` (
+        `id` INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+        `provider` VARCHAR(50) DEFAULT 'gemini',
+        `api_key` TEXT NULL,
+        `model_name` VARCHAR(100) DEFAULT 'gemini-1.5-flash',
+        `is_enabled` TINYINT(1) DEFAULT 1,
+        `preferred_language` VARCHAR(50) DEFAULT 'roman_urdu',
+        `system_prompt` TEXT NULL
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+      ''',
+      '''
+      CREATE TABLE IF NOT EXISTS `cash_register_movements` (
+        `id` INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+        `cash_register_id` INT NOT NULL,
+        `type` VARCHAR(50) NOT NULL,
+        `amount` DOUBLE NOT NULL,
+        `reason` TEXT NULL,
+        `created_by` VARCHAR(100) DEFAULT 'Cashier',
+        `created_at` VARCHAR(100) NOT NULL,
+        INDEX `idx_crm_reg` (`cash_register_id`)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+      ''',
+      '''
+      CREATE TABLE IF NOT EXISTS `commission_agents` (
+        `id` INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+        `name` VARCHAR(255) NOT NULL,
+        `phone` VARCHAR(50) DEFAULT '',
+        `email` VARCHAR(150) DEFAULT '',
+        `address` TEXT NULL,
+        `commission_percent` DOUBLE DEFAULT 0.0,
+        `is_active` TINYINT(1) DEFAULT 1,
+        `notes` TEXT NULL,
+        `created_at` VARCHAR(100) NOT NULL
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+      ''',
+      '''
+      CREATE TABLE IF NOT EXISTS `expense_categories` (
+        `id` INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+        `name` VARCHAR(191) NOT NULL UNIQUE,
+        `code` VARCHAR(50) DEFAULT '',
+        `created_at` VARCHAR(100) NOT NULL
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+      ''',
+      '''
+      CREATE TABLE IF NOT EXISTS `message_logs` (
+        `id` INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+        `recipient_name` VARCHAR(150) NULL,
+        `phone_number` VARCHAR(50) NOT NULL,
+        `channel` VARCHAR(50) NOT NULL,
+        `message_body` TEXT NOT NULL,
+        `status` VARCHAR(50) NOT NULL,
+        `gateway_name` VARCHAR(100) NULL,
+        `error_details` TEXT NULL,
+        `created_at` VARCHAR(100) NOT NULL
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+      ''',
+      '''
+      CREATE TABLE IF NOT EXISTS `module_records` (
+        `id` INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+        `module_key` VARCHAR(100) NOT NULL,
+        `record_type` VARCHAR(100) NOT NULL,
+        `title` VARCHAR(255) DEFAULT '',
+        `data_json` LONGTEXT NOT NULL,
+        `status` VARCHAR(50) DEFAULT 'active',
+        `created_at` VARCHAR(100) NOT NULL,
+        `updated_at` VARCHAR(100) NOT NULL,
+        INDEX `idx_modrec_key` (`module_key`)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+      ''',
+      '''
+      CREATE TABLE IF NOT EXISTS `narcotic_prescriptions` (
+        `id` INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+        `sale_id` INT NULL,
+        `invoice_no` VARCHAR(100) NOT NULL,
+        `product_id` INT NULL,
+        `product_name` VARCHAR(255) NOT NULL,
+        `quantity` DOUBLE DEFAULT 1.0,
+        `patient_name` VARCHAR(255) NOT NULL,
+        `patient_cnic` VARCHAR(50) DEFAULT '',
+        `patient_phone` VARCHAR(50) DEFAULT '',
+        `doctor_name` VARCHAR(255) NOT NULL,
+        `doctor_license_no` VARCHAR(100) DEFAULT '',
+        `clinic_hospital` VARCHAR(255) DEFAULT '',
+        `prescription_date` VARCHAR(100) DEFAULT '',
+        `dispensed_at` VARCHAR(100) NOT NULL
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+      ''',
+      '''
+      CREATE TABLE IF NOT EXISTS `product_group_prices` (
+        `id` INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+        `product_id` INT NOT NULL,
+        `variation_id` INT NOT NULL DEFAULT 0,
+        `selling_price_group_id` INT NOT NULL,
+        `group_price` DOUBLE NOT NULL DEFAULT 0.0,
+        `updated_at` VARCHAR(100) NOT NULL,
+        UNIQUE KEY `uniq_pgp` (`product_id`, `variation_id`, `selling_price_group_id`)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+      ''',
+      '''
+      CREATE TABLE IF NOT EXISTS `product_locations` (
+        `id` INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+        `product_id` INT NOT NULL,
+        `location_id` INT NOT NULL DEFAULT 1,
+        `qty_available` DOUBLE NOT NULL DEFAULT 0.0,
+        `updated_at` VARCHAR(100) DEFAULT '',
+        UNIQUE KEY `uniq_prod_loc` (`product_id`, `location_id`)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+      ''',
+      '''
+      CREATE TABLE IF NOT EXISTS `receipt_printers` (
+        `id` INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+        `name` VARCHAR(255) NOT NULL,
+        `connection_type` VARCHAR(50) DEFAULT 'network',
+        `capability_profile` VARCHAR(50) DEFAULT 'default',
+        `paper_width` VARCHAR(20) DEFAULT '80mm',
+        `char_per_line` INT DEFAULT 48,
+        `ip_address` VARCHAR(100) DEFAULT '192.168.1.100',
+        `port` INT DEFAULT 9100,
+        `windows_printer_path` TEXT NULL,
+        `is_default` TINYINT(1) DEFAULT 0,
+        `is_kot_printer` TINYINT(1) DEFAULT 0,
+        `auto_cut` TINYINT(1) DEFAULT 1,
+        `open_cash_drawer` TINYINT(1) DEFAULT 0,
+        `created_at` VARCHAR(100) NULL
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+      ''',
+      '''
+      CREATE TABLE IF NOT EXISTS `roles` (
+        `id` INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+        `name` VARCHAR(150) NOT NULL UNIQUE,
+        `display_name` VARCHAR(150) NOT NULL,
+        `description` TEXT NULL,
+        `is_system` TINYINT(1) DEFAULT 0,
+        `created_at` VARCHAR(100) NULL
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+      ''',
+      '''
+      CREATE TABLE IF NOT EXISTS `role_permissions` (
+        `id` INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+        `role_id` INT NOT NULL,
+        `permission_key` VARCHAR(150) NOT NULL,
+        UNIQUE KEY `uniq_role_perm` (`role_id`, `permission_key`)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+      ''',
+      '''
+      CREATE TABLE IF NOT EXISTS `sms_gateways` (
+        `id` INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+        `name` VARCHAR(150) NOT NULL,
+        `provider` VARCHAR(100) NOT NULL,
+        `api_url` TEXT NOT NULL,
+        `api_key` TEXT NULL,
+        `api_secret` TEXT NULL,
+        `sender_id` VARCHAR(100) NULL,
+        `http_method` VARCHAR(20) DEFAULT 'POST',
+        `payload_format` TEXT NULL,
+        `is_active` TINYINT(1) DEFAULT 1,
+        `created_at` VARCHAR(100) NOT NULL
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+      ''',
+      '''
+      CREATE TABLE IF NOT EXISTS `tax_groups` (
+        `id` INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+        `name` VARCHAR(191) NOT NULL UNIQUE,
+        `sub_tax_ids` TEXT NULL,
+        `is_compound` TINYINT(1) DEFAULT 0,
+        `effective_rate` DOUBLE DEFAULT 0.0,
+        `is_active` TINYINT(1) DEFAULT 1,
+        `created_at` VARCHAR(100) NULL
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+      ''',
+    ];
+    for (final ddl in missingTableDdls) {
+      await conn.execute(ddl);
+    }
+
+    // Full column parity across existing MySQL tables (v4-v36)
+    const missingColumnsByTable = <String, Map<String, String>>{
+      'business_locations': {
+        'default_payment_accounts': 'TEXT NULL',
+      },
+      'business_settings': {
+        'allow_overselling': 'TINYINT(1) DEFAULT 0',
+        'auto_backup_enabled': 'TINYINT(1) DEFAULT 0',
+        'auto_focus_barcode_search': 'TINYINT(1) DEFAULT 1',
+        'auto_print_kot': 'TINYINT(1) DEFAULT 0',
+        'auto_print_receipt': 'TINYINT(1) DEFAULT 0',
+        'auto_send_whatsapp_receipt': 'TINYINT(1) DEFAULT 0',
+        'auto_start_embedded_server': 'TINYINT(1) DEFAULT 1',
+        'backup_frequency': 'TEXT NULL',
+        'backup_interval_hours': 'INT DEFAULT 24',
+        'backup_retention_count': 'INT DEFAULT 10',
+        'blind_register_closing': 'TINYINT(1) DEFAULT 0',
+        'compact_pos_product_list': 'TINYINT(1) DEFAULT 1',
+        'confirm_before_cancel_sale': 'TINYINT(1) DEFAULT 1',
+        'confirm_before_cash_sale': 'TINYINT(1) DEFAULT 1',
+        'currency_placement': 'TEXT NULL',
+        'currency_precision': 'INT DEFAULT 2',
+        'custom_backup_dir': 'TEXT NULL',
+        'date_format': 'TEXT NULL',
+        'db_password': 'TEXT NULL',
+        'default_barcode_type': 'TEXT NULL',
+        'default_invoice_layout_id': 'INT NULL',
+        'default_printer_id': 'INT NULL',
+        'default_profit_percent': 'DOUBLE DEFAULT 25.0',
+        'deployment_mode': 'TEXT NULL',
+        'dl_warrantor': 'TEXT NULL',
+        'drug_license_no': 'TEXT NULL',
+        'embedded_server_port': 'INT DEFAULT 8080',
+        'enable_bank_transfer': 'TINYINT(1) DEFAULT 1',
+        'enable_bonus_system': 'TINYINT(1) DEFAULT 1',
+        'enable_card_payment': 'TINYINT(1) DEFAULT 1',
+        'enable_cheque_payment': 'TINYINT(1) DEFAULT 1',
+        'enable_counter_token_queue': 'TINYINT(1) DEFAULT 0',
+        'enable_credit_sale': 'TINYINT(1) DEFAULT 1',
+        'enable_easypaisa': 'TINYINT(1) DEFAULT 1',
+        'enable_jazzcash': 'TINYINT(1) DEFAULT 1',
+        'enable_tax': 'TINYINT(1) DEFAULT 1',
+        'enable_voice_search': 'TINYINT(1) DEFAULT 0',
+        'fbr_pos_id': 'TEXT NULL',
+        'financial_year_start_month': 'TEXT NULL',
+        'fiscal_compliance_mode': 'TEXT NULL',
+        'fiscal_lock_date': 'TEXT NULL',
+        'hardware_id': 'TEXT NULL',
+        'industry_presets': 'TEXT NULL',
+        'invoice_print_copies': 'INT DEFAULT 1',
+        'keyboard_shortcuts_json': 'TEXT NULL',
+        'last_auto_backup_at': 'TEXT NULL',
+        'last_sync_timestamp': 'TEXT NULL',
+        'login_banner_path': 'TEXT NULL',
+        'login_banner_url': 'TEXT NULL',
+        'login_headline': 'TEXT NULL',
+        'login_primary_color': 'TEXT NULL',
+        'login_side_subtitle': 'TEXT NULL',
+        'login_side_title': 'TEXT NULL',
+        'login_subheadline': 'TEXT NULL',
+        'logo_path': 'TEXT NULL',
+        'pos_default_print_format': 'TEXT NULL',
+        'prompt_walkin_customer_name': 'TINYINT(1) DEFAULT 0',
+        'quantity_precision': 'INT DEFAULT 2',
+        'receipt_header_note': 'TEXT NULL',
+        'receipt_header_tagline': 'TEXT NULL',
+        'receipt_paper_size': 'TEXT NULL',
+        'receipt_return_policy': 'TEXT NULL',
+        'server_host': 'TEXT NULL',
+        'server_port': 'INT DEFAULT 8080',
+        'session_timeout_minutes': 'INT DEFAULT 30',
+        'show_barcode_on_receipt': 'TINYINT(1) DEFAULT 1',
+        'show_cashier_name_on_receipt': 'TINYINT(1) DEFAULT 1',
+        'show_customer_balance_on_receipt': 'TINYINT(1) DEFAULT 1',
+        'show_logo_on_receipt': 'TINYINT(1) DEFAULT 1',
+        'show_pos_product_panel': 'TINYINT(1) DEFAULT 1',
+        'show_qr_on_receipt': 'TINYINT(1) DEFAULT 0',
+        'show_tax_breakdown_on_receipt': 'TINYINT(1) DEFAULT 1',
+        'start_date': 'TEXT NULL',
+        'stock_accounting_method': 'TEXT NULL',
+        'sync_api_key': 'TEXT NULL',
+        'sync_auto_interval_minutes': 'INT DEFAULT 5',
+        'sync_branch_id': 'INT DEFAULT 1',
+        'sync_enabled': 'TINYINT(1) DEFAULT 0',
+        'sync_server_url': 'TEXT NULL',
+        'tax_inclusive_pricing': 'TINYINT(1) DEFAULT 0',
+        'tax_number': 'TEXT NULL',
+        'time_format': 'TEXT NULL',
+        'time_zone': 'TEXT NULL',
+        'touch_friendly_mode': 'TINYINT(1) DEFAULT 0',
+        'transaction_edit_days': 'INT DEFAULT 30',
+        'trial_start_date': 'TEXT NULL',
+        'whatsapp_cloud_token': 'TEXT NULL',
+        'whatsapp_phone_number_id': 'TEXT NULL',
+        'zatca_vat_number': 'TEXT NULL',
+      },
+      'cash_registers': {
+        'total_cash_in': 'DOUBLE DEFAULT 0.0',
+        'total_cash_out': 'DOUBLE DEFAULT 0.0',
+      },
+      'categories': {
+        'parent_id': 'INT NULL',
+      },
+      'contact_payments': {
+        'bank_name': "VARCHAR(150) DEFAULT ''",
+        'cheque_due_date': "VARCHAR(50) DEFAULT ''",
+        'cheque_number': "VARCHAR(100) DEFAULT ''",
+        'cheque_status': "VARCHAR(50) DEFAULT ''",
+      },
+      'contacts': {
+        'customer_group_id': 'INT NULL',
+        'is_default_walk_in': 'TINYINT(1) DEFAULT 0',
+        'opening_balance': 'DOUBLE DEFAULT 0.0',
+        'opening_balance_date': 'VARCHAR(50) NULL',
+        'tax_number': 'VARCHAR(100) NULL',
+      },
+      'discounts': {
+        'applicable_in_pos': 'TINYINT(1) DEFAULT 1',
+        'buy_quantity': 'DOUBLE DEFAULT 0.0',
+        'days_of_week': 'VARCHAR(100) NULL',
+        'end_time': 'VARCHAR(20) NULL',
+        'free_quantity': 'DOUBLE DEFAULT 0.0',
+        'min_order_amount': 'DOUBLE DEFAULT 0.0',
+        'min_quantity': 'DOUBLE DEFAULT 0.0',
+        'product_id': 'INT NULL',
+        'rule_type': "VARCHAR(50) DEFAULT 'percentage'",
+        'start_time': 'VARCHAR(20) NULL',
+      },
+      'expenses': {
+        'cash_register_id': 'INT NULL',
+      },
+      'financial_years': {
+        'payables': 'DOUBLE DEFAULT 0.0',
+        'receivables': 'DOUBLE DEFAULT 0.0',
+      },
+      'gym_members': {
+        'end_date': 'VARCHAR(50) NULL',
+        'fee_status': "VARCHAR(50) DEFAULT 'paid'",
+        'locker_no': 'VARCHAR(50) NULL',
+        'start_date': 'VARCHAR(50) NULL',
+      },
+      'invoice_layouts': {
+        'design': "VARCHAR(50) DEFAULT 'classic'",
+        'discount_label': "VARCHAR(100) DEFAULT 'Discount'",
+        'enable_pos_sounds': 'TINYINT(1) DEFAULT 1',
+        'font_size': 'INT DEFAULT 12',
+        'highlight_color': "VARCHAR(20) DEFAULT '#1E3A8A'",
+        'invoice_heading': "VARCHAR(100) DEFAULT 'INVOICE'",
+        'paper_orientation': "VARCHAR(20) DEFAULT 'portrait'",
+        'paper_size': "VARCHAR(20) DEFAULT '80mm'",
+        'show_address': 'TINYINT(1) DEFAULT 1',
+        'show_batch': 'TINYINT(1) DEFAULT 0',
+        'show_brand': 'TINYINT(1) DEFAULT 0',
+        'show_business_name': 'TINYINT(1) DEFAULT 1',
+        'show_customer_balance': 'TINYINT(1) DEFAULT 1',
+        'show_email': 'TINYINT(1) DEFAULT 0',
+        'show_expiry': 'TINYINT(1) DEFAULT 0',
+        'show_image': 'TINYINT(1) DEFAULT 0',
+        'show_phone': 'TINYINT(1) DEFAULT 1',
+        'show_qr_code': 'TINYINT(1) DEFAULT 0',
+        'show_signature': 'TINYINT(1) DEFAULT 0',
+        'show_sku': 'TINYINT(1) DEFAULT 1',
+        'show_tax_number': 'TINYINT(1) DEFAULT 0',
+        'show_total_in_words': 'TINYINT(1) DEFAULT 0',
+        'show_warranty': 'TINYINT(1) DEFAULT 0',
+        'signature_label': "VARCHAR(100) DEFAULT 'Authorized Signature'",
+        'sub_total_label': "VARCHAR(100) DEFAULT 'Subtotal'",
+        'tax_label': "VARCHAR(100) DEFAULT 'Tax'",
+        'terms_text': 'TEXT NULL',
+        'total_label': "VARCHAR(100) DEFAULT 'Total'",
+      },
+      'parked_sales': {
+        'commission_agent_id': 'INT NULL',
+        'commission_agent_name': "VARCHAR(150) DEFAULT ''",
+        'customer_id': 'INT NULL',
+        'discount_type': "VARCHAR(20) DEFAULT 'fixed'",
+        'discount_value': 'DOUBLE DEFAULT 0.0',
+        'is_tax_inclusive': 'TINYINT(1) DEFAULT 0',
+        'is_wholesale': 'TINYINT(1) DEFAULT 0',
+        'order_tax': 'DOUBLE DEFAULT 0.0',
+        'shipping_charge': 'DOUBLE DEFAULT 0.0',
+      },
+      'payment_accounts': {
+        'is_closed': 'TINYINT(1) DEFAULT 0',
+      },
+      'payment_transactions': {
+        'account_id': 'INT NULL',
+        'bank_name': "VARCHAR(150) DEFAULT ''",
+        'cash_register_id': 'INT NULL',
+        'cheque_cleared_at': "VARCHAR(100) DEFAULT ''",
+        'cheque_due_date': "VARCHAR(50) DEFAULT ''",
+        'cheque_number': "VARCHAR(100) DEFAULT ''",
+        'cheque_status': "VARCHAR(50) DEFAULT ''",
+        'expense_id': 'INT NULL',
+      },
+      'products': {
+        'barcode_type': "VARCHAR(50) DEFAULT 'Code 128'",
+        'brand_id': 'INT NULL',
+        'category_id': 'INT NULL',
+        'description': 'TEXT NULL',
+        'image_color': 'VARCHAR(50) NULL',
+        'image_path': 'TEXT NULL',
+        'is_expirable': 'TINYINT(1) DEFAULT 0',
+        'is_featured': 'TINYINT(1) DEFAULT 0',
+        'manage_stock': 'TINYINT(1) DEFAULT 1',
+        'rack_location': 'VARCHAR(100) NULL',
+        'secondary_unit': 'VARCHAR(50) NULL',
+        'secondary_units_json': 'TEXT NULL',
+        'sub_category': "VARCHAR(150) DEFAULT ''",
+        'sub_unit_ids': 'TEXT NULL',
+        'tax_group_id': 'INT NULL',
+        'tax_inclusive': 'TINYINT(1) DEFAULT 0',
+        'tax_rate_id': 'INT NULL',
+        'type': "VARCHAR(50) DEFAULT 'single'",
+        'warranty': 'VARCHAR(150) NULL',
+      },
+      'purchase_return_items': {
+        'unit_multiplier': 'DOUBLE DEFAULT 1.0',
+        'variation_id': 'INT NULL',
+        'variation_name': 'VARCHAR(150) NULL',
+      },
+      'purchase_returns': {
+        'reason': 'TEXT NULL',
+      },
+      'purchases': {
+        'additional_expenses': 'DOUBLE DEFAULT 0.0',
+        'converted_from_po_id': 'INT NULL',
+        'discount_amount': 'DOUBLE DEFAULT 0.0',
+        'discount_type': "VARCHAR(20) DEFAULT 'none'",
+        'document_path': 'TEXT NULL',
+        'is_purchase_order': 'TINYINT(1) DEFAULT 0',
+        'items_json': 'LONGTEXT NULL',
+        'location_id': 'INT DEFAULT 1',
+        'location_name': "VARCHAR(150) DEFAULT 'Main Branch HQ'",
+        'note': 'TEXT NULL',
+        'pay_term_number': 'INT NULL',
+        'pay_term_type': "VARCHAR(20) DEFAULT 'days'",
+        'payment_account_id': 'INT NULL',
+        'payment_method': "VARCHAR(50) DEFAULT 'cash'",
+        'payment_note': 'TEXT NULL',
+        'purchase_date': "VARCHAR(100) DEFAULT ''",
+        'shipping_charges': 'DOUBLE DEFAULT 0.0',
+        'shipping_details': 'TEXT NULL',
+        'tax_amount': 'DOUBLE DEFAULT 0.0',
+        'tax_rate': 'DOUBLE DEFAULT 0.0',
+      },
+      'repair_jobs': {
+        'checklist': 'TEXT NULL',
+        'estimated_cost': 'DOUBLE DEFAULT 0.0',
+        'issue': 'TEXT NULL',
+        'used_parts': 'TEXT NULL',
+      },
+      'restaurant_tables': {
+        'modifiers': 'TEXT NULL',
+      },
+      'sale_items': {
+        'bonus_quantity': 'DOUBLE DEFAULT 0.0',
+        'discount': 'DOUBLE DEFAULT 0.0',
+        'discount_type': "VARCHAR(20) DEFAULT 'fixed'",
+        'discount_value': 'DOUBLE DEFAULT 0.0',
+        'expiry_date': 'VARCHAR(100) NULL',
+        'fulfilled_quantity': 'DOUBLE DEFAULT 0.0',
+        'net_tax_amount': 'DOUBLE DEFAULT 0.0',
+        'pack_discount': 'DOUBLE DEFAULT 0.0',
+        'tax_amount': 'DOUBLE DEFAULT 0.0',
+        'tax_inclusive': 'TINYINT(1) DEFAULT 0',
+        'tax_name': 'VARCHAR(100) NULL',
+        'unit_cost_at_sale': 'DOUBLE DEFAULT 0.0',
+        'unit_multiplier': 'DOUBLE DEFAULT 1.0',
+        'unit_name': 'VARCHAR(50) NULL',
+        'variation_id': 'INT NULL',
+        'variation_name': 'VARCHAR(150) NULL',
+      },
+      'sale_return_items': {
+        'destination': "VARCHAR(50) DEFAULT 'active'",
+        'is_damaged': 'TINYINT(1) DEFAULT 0',
+        'sale_item_id': 'INT NULL',
+        'unit_multiplier': 'DOUBLE DEFAULT 1.0',
+        'variation_id': 'INT NULL',
+        'variation_name': 'VARCHAR(150) NULL',
+      },
+      'sale_returns': {
+        'cash_register_id': 'INT NULL',
+        'created_by': "VARCHAR(100) DEFAULT 'Admin'",
+        'reason': 'TEXT NULL',
+      },
+      'sales': {
+        'cash_register_id': 'INT NULL',
+        'commission_agent_id': 'INT NULL',
+        'commission_agent_name': "VARCHAR(150) DEFAULT ''",
+        'commission_amount': 'DOUBLE DEFAULT 0.0',
+        'commission_percent': 'DOUBLE DEFAULT 0.0',
+        'converted_from_order_id': 'INT NULL',
+        'converted_from_quotation_id': 'INT NULL',
+        'converted_to_sale_id': 'INT NULL',
+        'delivery_mode': "VARCHAR(50) DEFAULT 'counter'",
+        'discount_amount': 'DOUBLE DEFAULT 0.0',
+        'due_amount': 'DOUBLE DEFAULT 0.0',
+        'location_id': 'INT DEFAULT 1',
+        'order_status': "VARCHAR(50) DEFAULT ''",
+        'project_address': 'TEXT NULL',
+        'project_name': 'VARCHAR(255) NULL',
+        'sale_type': "VARCHAR(50) DEFAULT 'final'",
+        'table_id': 'INT NULL',
+        'table_name': 'VARCHAR(100) NULL',
+        'tax_breakdown_json': 'TEXT NULL',
+        'tax_group_id': 'INT NULL',
+        'user_name': 'VARCHAR(150) NULL',
+        'waiter_id': 'INT NULL',
+        'waiter_name': 'VARCHAR(150) NULL',
+        'warranty_summary': 'TEXT NULL',
+      },
+      'sync_queue': {
+        'attempts': 'INT DEFAULT 0',
+        'conflict_resolution': "VARCHAR(50) DEFAULT ''",
+        'entity_updated_at': "VARCHAR(100) DEFAULT ''",
+        'next_retry_at': "VARCHAR(100) DEFAULT ''",
+        'payload': 'LONGTEXT NULL',
+      },
+      'units': {
+        'category': "VARCHAR(50) DEFAULT 'count'",
+        'unit_role': "VARCHAR(50) DEFAULT 'base'",
+      },
+      'users': {
+        'can_access_inventory': 'TINYINT(1) DEFAULT 0',
+        'can_access_khata': 'TINYINT(1) DEFAULT 1',
+        'can_access_reports': 'TINYINT(1) DEFAULT 0',
+        'can_access_settings': 'TINYINT(1) DEFAULT 0',
+        'can_delete_sale': 'TINYINT(1) DEFAULT 0',
+        'can_edit_price': 'TINYINT(1) DEFAULT 0',
+        'can_give_discount': 'TINYINT(1) DEFAULT 1',
+        'can_manage_users': 'TINYINT(1) DEFAULT 0',
+        'can_process_return': 'TINYINT(1) DEFAULT 0',
+        'can_view_cost_price': 'TINYINT(1) DEFAULT 0',
+        'failed_login_attempts': 'INT DEFAULT 0',
+        'locked_until': 'VARCHAR(100) NULL',
+        'max_discount_percent': 'DOUBLE DEFAULT 5.0',
+        'must_change_password': 'TINYINT(1) DEFAULT 0',
+        'password_changed_at': 'VARCHAR(100) NULL',
+        'permissions': 'TEXT NULL',
+        'role_id': 'INT NULL',
+      },
+    };
+    for (final tableEntry in missingColumnsByTable.entries) {
+      for (final colEntry in tableEntry.value.entries) {
+        await _addMySqlColumnIfMissing(
+          conn,
+          tableEntry.key,
+          colEntry.key,
+          colEntry.value,
+        );
+      }
+    }
   }
 
   static Future<void> _seedSettings(

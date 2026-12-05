@@ -67,10 +67,27 @@ class AuthRepository extends BaseRepository {
       final map = user.toMap();
       map['id'] = existingId;
       await db.update('users', map, where: 'id = ?', whereArgs: [existingId]);
+      await queueSyncItemInTxn(
+        db,
+        entityType: 'user',
+        entityId: existingId.toString(),
+        action: 'update',
+        payload: {'user': map},
+      );
       return existingId;
     }
-    final id = await db.insert('users', user.toMap(),
+    final userMap = user.toMap();
+    final id = await db.insert('users', userMap,
         conflictAlgorithm: ConflictAlgorithm.abort);
+    await queueSyncItemInTxn(
+      db,
+      entityType: 'user',
+      entityId: id.toString(),
+      action: 'create',
+      payload: {
+        'user': {...userMap, 'id': id}
+      },
+    );
     await recordActivity(
       action: 'created',
       entityType: 'user',
@@ -153,9 +170,19 @@ class AuthRepository extends BaseRepository {
         }
       }
 
+      final updateMap = user.toMap();
       await db
-          .update('users', user.toMap(), where: 'id = ?', whereArgs: [user.id]);
+          .update('users', updateMap, where: 'id = ?', whereArgs: [user.id]);
       await _syncLinkedHrmRecordInExecutor(db, user);
+      await queueSyncItemInTxn(
+        db,
+        entityType: 'user',
+        entityId: user.id.toString(),
+        action: 'update',
+        payload: {
+          'user': {...updateMap, 'id': user.id}
+        },
+      );
       await recordActivity(
         action: 'updated',
         entityType: 'user',
@@ -212,6 +239,13 @@ class AuthRepository extends BaseRepository {
       extraUpdates: const {'status': 'inactive'},
     );
     await _syncLinkedHrmRecordInExecutor(db, target, markTerminated: true);
+    await queueSyncItemInTxn(
+      db,
+      entityType: 'user',
+      entityId: id.toString(),
+      action: 'delete',
+      payload: {'id': id, 'username': target.username},
+    );
     await recordActivity(
       action: 'deleted',
       entityType: 'user',
@@ -756,6 +790,15 @@ class AuthRepository extends BaseRepository {
             loginRole.trim().isNotEmpty ? loginRole.trim() : existingUser.role;
         final targetUsername =
             cleanUsername.isNotEmpty ? cleanUsername : existingUser.username;
+        if (cleanPassword.isNotEmpty) {
+          final strengthErr = AuthService.validatePasswordStrength(
+            cleanPassword,
+            username: targetUsername,
+          );
+          if (strengthErr != null) {
+            throw ArgumentError(strengthErr);
+          }
+        }
 
         // Check duplicate username if changed
         if (targetUsername.toLowerCase() !=
@@ -838,6 +881,13 @@ class AuthRepository extends BaseRepository {
           throw ArgumentError(
               'Password is required when creating a new POS login account.');
         }
+        final strengthErr = AuthService.validatePasswordStrength(
+          cleanPassword,
+          username: cleanUsername,
+        );
+        if (strengthErr != null) {
+          throw ArgumentError(strengthErr);
+        }
         final dup = await txn.query(
           'users',
           columns: ['id'],
@@ -894,6 +944,24 @@ class AuthRepository extends BaseRepository {
         );
         linkedUsername = cleanUsername;
         linkedLoginRole = targetRole;
+      }
+
+      if (linkedUserId != null && linkedUserId > 0) {
+        final uSyncRows = await txn.query(
+          'users',
+          where: 'id = ?',
+          whereArgs: [linkedUserId],
+          limit: 1,
+        );
+        if (uSyncRows.isNotEmpty) {
+          await queueSyncItemInTxn(
+            txn,
+            entityType: 'user',
+            entityId: linkedUserId.toString(),
+            action: existingUser != null ? 'update' : 'create',
+            payload: {'user': Map<String, dynamic>.from(uSyncRows.first)},
+          );
+        }
       }
 
       final empPayload = <String, dynamic>{

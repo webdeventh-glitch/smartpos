@@ -592,34 +592,64 @@ class ProductRepository extends BaseRepository {
   }
 
   Future<int> addProductWithVariations(
-      Product product, List<ProductVariation> variations) async {
+    Product product,
+    List<ProductVariation> variations, {
+    bool allowAutoSuffix = false,
+  }) async {
     requirePermission('product.create', anyOf: const ['product.import']);
     return await db.transaction((txn) async {
       String uniqueSku = product.sku.trim();
       if (uniqueSku.isEmpty) {
         uniqueSku = 'PRD-${DateTime.now().millisecondsSinceEpoch % 1000000}';
       }
-      final existingSku = await txn.query('products',
-          where: 'sku = ? COLLATE NOCASE', whereArgs: [uniqueSku], limit: 1);
-      if (existingSku.isNotEmpty) {
+      final existingActiveSku = await txn.query('products',
+          where: 'sku = ? COLLATE NOCASE AND deleted_at IS NULL',
+          whereArgs: [uniqueSku],
+          limit: 1);
+      if (existingActiveSku.isNotEmpty) {
+        if (!allowAutoSuffix) {
+          throw StateError('A product with SKU "$uniqueSku" already exists.');
+        }
         uniqueSku = '$uniqueSku-${Random().nextInt(900) + 100}';
+      } else {
+        final existingAnySku = await txn.query('products',
+            columns: ['id'],
+            where: 'sku = ? COLLATE NOCASE',
+            whereArgs: [uniqueSku],
+            limit: 1);
+        if (existingAnySku.isNotEmpty) {
+          uniqueSku = '$uniqueSku-${Random().nextInt(900) + 100}';
+        }
       }
 
       String uniqueBarcode = product.barcode.trim();
       if (uniqueBarcode.isEmpty) {
         uniqueBarcode = uniqueSku;
       }
-      final existingBarcode = await txn.query('products',
-          where: 'barcode = ? COLLATE NOCASE',
+      final existingActiveBarcode = await txn.query('products',
+          where: 'barcode = ? COLLATE NOCASE AND deleted_at IS NULL',
           whereArgs: [uniqueBarcode],
           limit: 1);
-      if (existingBarcode.isNotEmpty) {
+      if (existingActiveBarcode.isNotEmpty) {
+        if (!allowAutoSuffix) {
+          throw StateError(
+              'A product with Barcode "$uniqueBarcode" already exists.');
+        }
         uniqueBarcode = '$uniqueBarcode-${Random().nextInt(900) + 100}';
+      } else {
+        final existingAnyBarcode = await txn.query('products',
+            columns: ['id'],
+            where: 'barcode = ? COLLATE NOCASE',
+            whereArgs: [uniqueBarcode],
+            limit: 1);
+        if (existingAnyBarcode.isNotEmpty) {
+          uniqueBarcode = '$uniqueBarcode-${Random().nextInt(900) + 100}';
+        }
       }
 
       final pToSave = product.copyWith(sku: uniqueSku, barcode: uniqueBarcode);
       final prodId = await txn.insert('products', pToSave.toMap(),
-          conflictAlgorithm: ConflictAlgorithm.replace);
+          conflictAlgorithm: ConflictAlgorithm.abort);
       final defaultLocId = await resolveDefaultLocationId(txn);
       await txn.rawInsert(
         'INSERT OR REPLACE INTO product_locations (product_id, location_id, qty_available, updated_at) VALUES (?, ?, ?, ?)',
@@ -632,7 +662,7 @@ class ProductRepository extends BaseRepository {
       );
       for (var v in variations) {
         await txn.insert('variations', v.toMap(prodId),
-            conflictAlgorithm: ConflictAlgorithm.replace);
+            conflictAlgorithm: ConflictAlgorithm.abort);
       }
       await queueProductSnapshotsInTxn(txn, [prodId]);
       return prodId;
@@ -1637,7 +1667,7 @@ class ProductRepository extends BaseRepository {
     if (updatePurchasePrice) {
       requirePermission('report.view_cost_price');
     }
-    final whereParts = <String>[];
+    final whereParts = <String>['deleted_at IS NULL'];
     final whereArgs = <dynamic>[];
     if (categoryId != null) {
       whereParts.add('category_id = ?');
@@ -1647,7 +1677,7 @@ class ProductRepository extends BaseRepository {
       whereParts.add('brand_id = ?');
       whereArgs.add(brandId);
     }
-    final whereClause = whereParts.isEmpty ? null : whereParts.join(' AND ');
+    final whereClause = whereParts.join(' AND ');
 
     int updated = 0;
     final updatedProductIds = <int>[];

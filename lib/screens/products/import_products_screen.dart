@@ -273,7 +273,31 @@ Sony WH-1000XM5,Electronics,Sony,Pc,ELEC-503,260.00,20,312.00,10,2''';
       int importedCount = 0;
       final rng = Random();
       final nowStr = DateTime.now().toIso8601String();
+      final importedIds = <int>[];
       await db.db.transaction((txn) async {
+        final defaultLocId = await db.productRepo.resolveDefaultLocationId(txn);
+        final existingRows = await txn.query(
+          'products',
+          columns: ['id', 'sku', 'barcode', 'deleted_at'],
+        );
+        final activeSkus = <String>{};
+        final activeBarcodes = <String>{};
+        final allSkus = <String>{};
+        final allBarcodes = <String>{};
+        for (final r in existingRows) {
+          final s = (r['sku'] as String? ?? '').trim().toLowerCase();
+          final b = (r['barcode'] as String? ?? '').trim().toLowerCase();
+          final isDel = r['deleted_at'] != null;
+          if (s.isNotEmpty) {
+            allSkus.add(s);
+            if (!isDel) activeSkus.add(s);
+          }
+          if (b.isNotEmpty) {
+            allBarcodes.add(b);
+            if (!isDel) activeBarcodes.add(b);
+          }
+        }
+
         for (var row in _parsedRows) {
           final name = (row['Product Name'] ?? '').trim();
           if (name.isEmpty) continue;
@@ -287,12 +311,45 @@ Sony WH-1000XM5,Electronics,Sony,Pc,ELEC-503,260.00,20,312.00,10,2''';
           final unit = (row['Unit']?.trim().isNotEmpty == true)
               ? row['Unit']!.trim()
               : 'Pc';
-          final sku = (row['SKU']?.trim().isNotEmpty == true)
-              ? row['SKU']!.trim()
-              : 'IMP-${10000 + rng.nextInt(89999)}';
-          final barcode = (row['Barcode']?.trim().isNotEmpty == true)
-              ? row['Barcode']!.trim()
-              : sku;
+          final explicitSku = row['SKU']?.trim() ?? '';
+          String sku;
+          if (explicitSku.isNotEmpty) {
+            final low = explicitSku.toLowerCase();
+            if (activeSkus.contains(low)) {
+              throw StateError(
+                  'Duplicate SKU "$explicitSku" for "$name" already exists.');
+            }
+            sku = allSkus.contains(low)
+                ? '$explicitSku-${100 + rng.nextInt(900)}'
+                : explicitSku;
+          } else {
+            do {
+              sku = 'IMP-${10000 + rng.nextInt(89999)}';
+            } while (allSkus.contains(sku.toLowerCase()));
+          }
+
+          final explicitBarcode = row['Barcode']?.trim() ?? '';
+          String barcode;
+          if (explicitBarcode.isNotEmpty) {
+            final lowB = explicitBarcode.toLowerCase();
+            if (activeBarcodes.contains(lowB)) {
+              throw StateError(
+                  'Duplicate Barcode "$explicitBarcode" for "$name" already exists.');
+            }
+            barcode = allBarcodes.contains(lowB)
+                ? '$explicitBarcode-${100 + rng.nextInt(900)}'
+                : explicitBarcode;
+          } else {
+            barcode = sku;
+            while (allBarcodes.contains(barcode.toLowerCase())) {
+              barcode = '$sku-${100 + rng.nextInt(900)}';
+            }
+          }
+          activeSkus.add(sku.toLowerCase());
+          allSkus.add(sku.toLowerCase());
+          activeBarcodes.add(barcode.toLowerCase());
+          allBarcodes.add(barcode.toLowerCase());
+
           final purchase = (_parseNumericCell(row['Purchase Price']) ?? 0.0)
               .clamp(0.0, double.infinity);
           final marginPct = _parseNumericCell(row['Margin %']) ??
@@ -332,16 +389,14 @@ Sony WH-1000XM5,Electronics,Sony,Pc,ELEC-503,260.00,20,312.00,10,2''';
           );
 
           final prodId = await txn.insert('products', product.toMap());
-          if (stock > 0) {
-            await txn.insert('product_locations', {
-              'product_id': prodId,
-              'location_id': 1,
-              'qty_available': stock,
-              'updated_at': nowStr,
-            });
-          }
+          importedIds.add(prodId);
+          await txn.rawInsert(
+            'INSERT OR REPLACE INTO product_locations (product_id, location_id, qty_available, updated_at) VALUES (?, ?, ?, ?)',
+            [prodId, defaultLocId, stock, nowStr],
+          );
           importedCount++;
         }
+        await db.productRepo.queueProductSnapshotsInTxn(txn, importedIds);
       });
       db.invalidateReportCache();
       db.triggerAsyncMySqlSync();

@@ -2258,7 +2258,7 @@ class _HrmEmployeeScreenState extends State<HrmEmployeeScreen>
   @override
   Widget build(BuildContext context) {
     final actor = AuthService.currentUser;
-    if (actor != null && !actor.isSuperAdmin) {
+    if (actor == null || !actor.isSuperAdmin) {
       return Scaffold(
         appBar: AppBar(
             title: Text(PosLocalization.tr('HR & Employee Management',

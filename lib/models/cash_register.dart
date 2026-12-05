@@ -35,6 +35,37 @@ class CashRegister {
             .toStringAsFixed(2),
       );
 
+  CashRegister copyWith({
+    int? id,
+    String? cashierName,
+    double? openingAmount,
+    double? closingAmount,
+    double? totalSalesCash,
+    double? totalSalesCard,
+    double? totalSalesOther,
+    double? totalCashIn,
+    double? totalCashOut,
+    String? status,
+    String? openedAt,
+    String? closedAt,
+    String? note,
+  }) =>
+      CashRegister(
+        id: id ?? this.id,
+        cashierName: cashierName ?? this.cashierName,
+        openingAmount: openingAmount ?? this.openingAmount,
+        closingAmount: closingAmount ?? this.closingAmount,
+        totalSalesCash: totalSalesCash ?? this.totalSalesCash,
+        totalSalesCard: totalSalesCard ?? this.totalSalesCard,
+        totalSalesOther: totalSalesOther ?? this.totalSalesOther,
+        totalCashIn: totalCashIn ?? this.totalCashIn,
+        totalCashOut: totalCashOut ?? this.totalCashOut,
+        status: status ?? this.status,
+        openedAt: openedAt ?? this.openedAt,
+        closedAt: closedAt ?? this.closedAt,
+        note: note ?? this.note,
+      );
+
   Map<String, dynamic> toMap() => {
         if (id != null) 'id': id,
         'cashier_name': cashierName,

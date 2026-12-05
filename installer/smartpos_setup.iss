@@ -3,7 +3,7 @@
 
 #define MyAppName "Smart POS Enterprise"
 #ifndef MyAppVersion
-#define MyAppVersion "1.3.3"
+#define MyAppVersion "1.3.4"
 #endif
 #define MyAppPublisher "Webdeventh"
 #define MyAppURL "https://webpixels.net"
@@ -57,7 +57,7 @@ Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; WorkingDi
 
 [Run]
 Filename: "netsh.exe"; Parameters: "advfirewall firewall add rule name=""Smart POS LAN Access"" dir=in action=allow protocol=TCP localport=3307,8080 profile=any"; Tasks: firewall; Flags: runhidden; StatusMsg: "Configuring Windows Firewall for local network multi-counter access..."; Check: IsAdminInstallMode
-Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"; Description: "{cm:LaunchProgram,{#MyAppName}}"; Flags: nowait postinstall skipifsilent runasoriginaluser
+Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"; Description: "{cm:LaunchProgram,{#MyAppName}}"; Flags: nowait postinstall runasoriginaluser
 
 [UninstallRun]
 Filename: "netsh.exe"; Parameters: "advfirewall firewall delete rule name=""Smart POS LAN Access"""; Flags: runhidden; RunOnceId: "DelFirewallRule"; Check: IsAdminInstallMode

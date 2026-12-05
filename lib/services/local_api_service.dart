@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import '../models/models.dart';
 import '../repositories/base_repository.dart';
 import 'app_logger.dart';
+import 'backup_update_service.dart';
 import 'database_service.dart';
 import 'lan_realtime_service.dart';
 import 'qulop_service.dart';
@@ -308,7 +309,7 @@ class LocalApiService {
         await _sendJson(response, HttpStatus.ok, {
           'status': 'ok',
           'app': 'Smart POS',
-          'version': '2.5.0',
+          'version': BackupUpdateService.currentAppVersion,
           'uptime_seconds': _startedAt != null
               ? DateTime.now().difference(_startedAt!).inSeconds
               : 0,
@@ -518,7 +519,10 @@ class LocalApiService {
                   'category_name': p.categoryName,
                 })
             .toList();
-        await _sendJson(response, HttpStatus.ok, {'products': list});
+        await _sendJson(response, HttpStatus.ok, {
+          'products': list,
+          'currency': settings.currencySymbol,
+        });
         return;
       }
 
@@ -666,11 +670,13 @@ class LocalApiService {
           }
         }
 
-        final newStock = await db.applyRemoteStockDelta(
-          productId: resolvedProductId,
-          variationId: variationId,
-          delta: delta,
-          locationId: locationId,
+        final newStock = await BaseRepository.runWithSystemServiceAuth(
+          () => db.applyRemoteStockDelta(
+            productId: resolvedProductId,
+            variationId: variationId,
+            delta: delta,
+            locationId: locationId,
+          ),
         );
         db.triggerAsyncMySqlSync();
 
@@ -766,8 +772,10 @@ class LocalApiService {
           discountValue: (data['discount_value'] as num?)?.toDouble() ?? 0.0,
           orderTax: (data['order_tax'] as num?)?.toDouble() ?? 0.0,
           shippingCharge: (data['shipping_charge'] as num?)?.toDouble() ?? 0.0,
-          isWholesale: data['is_wholesale'] == true ||
-              (data['is_wholesale'] as int? ?? 0) == 1,
+          isWholesale:
+              data['is_wholesale'] == true || data['is_wholesale'] == 1,
+          isTaxInclusive:
+              data['is_tax_inclusive'] == true || data['is_tax_inclusive'] == 1,
           commissionAgentId: data['commission_agent_id'] as int?,
           commissionAgentName: data['commission_agent_name'] as String? ?? '',
           createdAt: (data['created_at'] as String?)?.isNotEmpty == true
@@ -855,9 +863,39 @@ class LocalApiService {
         final locationId = (data['location_id'] as num?)?.toInt() ?? 1;
         final rawDiscount = (data['discount'] as num?)?.toDouble() ?? 0.0;
         final rawTaxAmount = (data['tax_amount'] as num?)?.toDouble() ?? 0.0;
+        final rawTaxRate = (data['tax_rate'] as num?)?.toDouble() ?? 0.0;
         final rawShipping = (data['shipping'] as num?)?.toDouble() ?? 0.0;
         final paymentMethod = data['payment_method'] as String? ?? 'cash';
         final saleStatus = data['sale_status'] as String? ?? 'final';
+        final chequeNumber = (data['cheque_number'] as String? ?? '').trim();
+        final bankName = (data['bank_name'] as String? ?? '').trim();
+        final chequeDueDate = (data['cheque_due_date'] as String? ?? '').trim();
+        final chequeDocumentPath =
+            (data['cheque_document_path'] as String? ?? '').trim();
+        final pointsRedeemed = ((data['loyalty_points_redeemed'] ??
+                    data['points_redeemed']) as num?)
+                ?.toInt()
+                .clamp(0, 10000000) ??
+            0;
+        final pointsEarned =
+            ((data['loyalty_points_earned'] ?? data['points_earned']) as num?)
+                    ?.toInt()
+                    .clamp(0, 10000000) ??
+                0;
+        final commissionAgentId =
+            (data['commission_agent_id'] as num?)?.toInt();
+        final commissionAgentName =
+            (data['commission_agent_name'] as String? ?? '').trim();
+        final commissionPercent =
+            ((data['commission_percent'] as num?)?.toDouble() ?? 0.0)
+                .clamp(0.0, 100.0)
+                .toDouble();
+        final commissionAmount =
+            ((data['commission_amount'] as num?)?.toDouble() ?? 0.0)
+                .clamp(0.0, double.infinity)
+                .toDouble();
+        final representativeName =
+            (data['representative_name'] as String? ?? '').trim();
         final itemsData = (data['items'] as List<dynamic>?) ?? [];
         final splitTendersRaw = data['split_tenders'] as List<dynamic>?;
         final splitTenders = splitTendersRaw
@@ -934,11 +972,36 @@ class LocalApiService {
               (storedProd != null || variationSellPrice != null)
                   ? (baseAuthoritativePrice * unitMultiplier)
                   : baseAuthoritativePrice;
-          final lineDiscount = ((item['discount'] as num?)?.toDouble() ?? 0.0)
-              .clamp(0.0, double.infinity);
+          final bonusQty = ((item['bonus_quantity'] as num?)?.toDouble() ?? 0.0)
+              .clamp(0.0, double.infinity)
+              .toDouble();
+          final dType = item['discount_type'] as String? ?? 'fixed';
+          final dVal = ((item['discount_value'] as num?)?.toDouble() ?? 0.0)
+              .clamp(0.0, double.infinity)
+              .toDouble();
           final maxLineDiscount = authoritativeUnitPrice * qty;
-          final clampedLineDiscount =
-              lineDiscount > maxLineDiscount ? maxLineDiscount : lineDiscount;
+          final rawFixedDiscount =
+              ((item['discount'] as num?)?.toDouble() ?? 0.0)
+                  .clamp(0.0, double.infinity)
+                  .toDouble();
+          final computedLineDiscount = dType == 'percentage'
+              ? (authoritativeUnitPrice *
+                  qty *
+                  (dVal.clamp(0.0, 100.0) / 100.0))
+              : (dVal > 0 ? dVal : rawFixedDiscount);
+          final clampedLineDiscount = computedLineDiscount > maxLineDiscount
+              ? maxLineDiscount
+              : computedLineDiscount;
+          final taxInclusive = item['tax_inclusive'] == true ||
+              item['tax_inclusive'] == 1 ||
+              (storedProd?.taxInclusive ?? false);
+          final itemTaxAmt = ((item['tax_amount'] as num?)?.toDouble() ?? 0.0)
+              .clamp(0.0, double.infinity)
+              .toDouble();
+          final itemNetTaxAmt =
+              ((item['net_tax_amount'] as num?)?.toDouble() ?? itemTaxAmt)
+                  .clamp(0.0, double.infinity)
+                  .toDouble();
 
           final cartItem = CartItem(
             product: storedProd ??
@@ -957,10 +1020,24 @@ class LocalApiService {
             selectedUnitName: item['unit_name'] as String?,
             unitMultiplier: unitMultiplier,
             quantity: qty,
+            bonusQuantity: bonusQty,
             unitPrice: authoritativeUnitPrice,
-            discount: clampedLineDiscount,
-            discountType: item['discount_type'] as String? ?? 'fixed',
-            discountValue: (item['discount_value'] as num?)?.toDouble() ?? 0.0,
+            discount: dType == 'percentage' ? 0.0 : clampedLineDiscount,
+            discountType: dType,
+            discountValue: dType == 'percentage' ? dVal : clampedLineDiscount,
+            taxInclusive: taxInclusive,
+            taxAmount: itemTaxAmt,
+            netTaxAmount: itemNetTaxAmt,
+            taxName: item['tax_name'] as String?,
+            batchNumber:
+                (item['batch_number'] as String?)?.trim().isNotEmpty == true
+                    ? (item['batch_number'] as String).trim()
+                    : null,
+            expiryDate:
+                (item['expiry_date'] as String?)?.trim().isNotEmpty == true
+                    ? (item['expiry_date'] as String).trim()
+                    : null,
+            unitCostAtSale: (item['unit_cost_at_sale'] as num?)?.toDouble(),
           );
           cartItems.add(cartItem);
           computedSubtotal +=
@@ -970,10 +1047,25 @@ class LocalApiService {
         computedSubtotal = double.parse(computedSubtotal.toStringAsFixed(2));
         final clampedOrderDiscount =
             rawDiscount.clamp(0.0, computedSubtotal).toDouble();
-        final safeTax = rawTaxAmount < 0 ? 0.0 : rawTaxAmount;
+        final safeTaxRate = rawTaxRate < 0 ? 0.0 : rawTaxRate;
+        final safeTax = rawTaxAmount > 0
+            ? rawTaxAmount
+            : (safeTaxRate > 0 && !cartItems.every((i) => i.taxInclusive)
+                ? double.parse(
+                    ((computedSubtotal - clampedOrderDiscount) *
+                            (safeTaxRate / 100.0))
+                        .clamp(0.0, double.infinity)
+                        .toStringAsFixed(2),
+                  )
+                : 0.0);
+        final exclusiveTax =
+            cartItems.every((i) => i.taxInclusive) ? 0.0 : safeTax;
         final safeShipping = rawShipping < 0 ? 0.0 : rawShipping;
         final computedTotal = double.parse(
-          (computedSubtotal - clampedOrderDiscount + safeTax + safeShipping)
+          (computedSubtotal -
+                  clampedOrderDiscount +
+                  exclusiveTax +
+                  safeShipping)
               .clamp(0.0, double.infinity)
               .toStringAsFixed(2),
         );
@@ -981,15 +1073,15 @@ class LocalApiService {
         final paid =
             (rawPaid ?? computedTotal).clamp(0.0, double.infinity).toDouble();
 
-        final invoiceNo = await db.generateNextInvoiceNumber();
         final sale = Sale(
-          invoiceNo: invoiceNo,
+          invoiceNo: '',
           customerId: customerId,
           customerName: customerName,
           locationId: locationId,
           subtotal: computedSubtotal,
           discount: clampedOrderDiscount,
           taxAmount: safeTax,
+          taxRate: safeTaxRate,
           shipping: safeShipping,
           totalAmount: computedTotal,
           paidAmount: paid,
@@ -999,6 +1091,11 @@ class LocalApiService {
           saleStatus: saleStatus,
           createdAt: DateTime.now().toIso8601String(),
           note: data['note'] as String? ?? 'Pushed from LAN / Mobile Terminal',
+          commissionAgentId: commissionAgentId,
+          commissionAgentName: commissionAgentName,
+          commissionPercent: commissionPercent,
+          commissionAmount: commissionAmount,
+          representativeName: representativeName,
         );
 
         final completed = await BaseRepository.runWithSystemServiceAuth(
@@ -1006,6 +1103,12 @@ class LocalApiService {
             sale: sale,
             items: cartItems,
             splitTenders: splitTenders,
+            chequeNumber: chequeNumber,
+            bankName: bankName,
+            chequeDueDate: chequeDueDate,
+            chequeDocumentPath: chequeDocumentPath,
+            pointsRedeemed: pointsRedeemed,
+            pointsEarned: pointsEarned,
             enforceStock: !settings.allowOverselling,
           ),
         );
@@ -1013,10 +1116,13 @@ class LocalApiService {
         if (saleStatus == 'final') {
           for (final item in cartItems) {
             if (item.product.id != null) {
-              final itemQty = item.quantity *
+              final itemQty = (item.quantity + item.bonusQuantity) *
                   (item.unitMultiplier > 0 ? item.unitMultiplier : 1.0);
               broadcastEvent('stock_delta', {
                 'product_id': item.product.id,
+                if (item.product.sku.isNotEmpty) 'sku': item.product.sku,
+                if (item.product.barcode.isNotEmpty)
+                  'barcode': item.product.barcode,
                 'variation_id': item.variationId,
                 'delta': -itemQty,
                 'location_id': locationId,
@@ -1329,6 +1435,7 @@ class LocalApiService {
     let allProducts = [];
     let cart = {};
     let activeCategory = 'All';
+    let currencySymbol = 'Rs.';
 
     async function loadMenu() {
       try {
@@ -1336,8 +1443,10 @@ class LocalApiService {
         if (!res.ok) throw new Error('HTTP ' + res.status);
         const data = await res.json();
         allProducts = data.products || [];
+        currencySymbol = data.currency || 'Rs.';
         renderCategories();
         renderMenu();
+        updateCartBar();
       } catch (e) {
         document.getElementById('menuContainer').innerHTML = '<div style="grid-column:1/-1;text-align:center;color:#ef4444;">Failed to load menu. Check LAN connection &amp; API token.</div>';
       }
@@ -1378,7 +1487,7 @@ class LocalApiService {
             '<div class="item-cat">' + esc(p.category_name || 'General') + '</div>' +
           '</div>' +
           '<div>' +
-            '<div class="item-price">Rs. ' + Number(p.selling_price || 0).toFixed(2) + '</div>' +
+            '<div class="item-price">' + esc(currencySymbol) + ' ' + Number(p.selling_price || 0).toFixed(2) + '</div>' +
             '<button class="btn-add">' + (qty > 0 ? ('Added (' + qty + ')') : '+ Add') + '</button>' +
           '</div>' +
         '</div>';
@@ -1404,7 +1513,7 @@ class LocalApiService {
         count += cart[id].qty;
         total += cart[id].qty * cart[id].price;
       }
-      document.getElementById('cartTotal').textContent = 'Rs. ' + total.toFixed(2);
+      document.getElementById('cartTotal').textContent = currencySymbol + ' ' + total.toFixed(2);
       document.getElementById('cartCount').textContent = count + ' items selected';
       document.getElementById('btnSend').disabled = count === 0;
     }
@@ -1430,7 +1539,6 @@ class LocalApiService {
         if (res.ok) {
           showToast('KOT Sent for ' + table + '!');
           cart = {};
-          updateCartBar();
           renderMenu();
         } else {
           alert('Failed to send order');
@@ -1439,6 +1547,7 @@ class LocalApiService {
         alert('Network error sending order to POS server');
       } finally {
         btn.textContent = 'Send KOT';
+        updateCartBar();
       }
     }
 

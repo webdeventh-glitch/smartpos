@@ -35,6 +35,7 @@ void main([List<String> args = const []]) {
     _appLaunchArgs = args;
     _handledLaunchResetArg = false;
     WidgetsFlutterBinding.ensureInitialized();
+    BaseRepository.enforceStrictUnauthenticatedRbac = true;
     AppLogger.info(
       'Startup',
       'Smart POS Dart engine initialized (exe=${Platform.resolvedExecutable}, logs=${AppLogger.getLogsDirectory().path})',
@@ -153,226 +154,224 @@ class _DatabaseInitializerState extends State<_DatabaseInitializer> {
 
   Future<BusinessSettings> _bootstrap() async {
     AppLogger.info('Bootstrap', 'Starting system bootstrap...');
-    // Allow bootstrap system migrations/settings writes before user login;
-    // strict unauthenticated RBAC is re-enabled at the very end of bootstrap.
-    BaseRepository.enforceStrictUnauthenticatedRbac = false;
-    await PdfExportService.preloadBundledFonts();
-    final dbService = await DatabaseService.initialize();
-    AppLogger.info('Bootstrap', 'Local SQLite database initialized.');
+    return BaseRepository.runWithSystemServiceAuth(() async {
+      await PdfExportService.preloadBundledFonts();
+      final dbService = await DatabaseService.initialize();
+      AppLogger.info('Bootstrap', 'Local SQLite database initialized.');
 
-    if (!_handledLaunchResetArg &&
-        (_appLaunchArgs.contains('--setup') ||
-            _appLaunchArgs.contains('--reset') ||
-            _appLaunchArgs.contains('--fresh-install'))) {
-      _handledLaunchResetArg = true;
-      if (kDebugMode) {
-        AppLogger.info(
-            'Bootstrap', 'Forced setup requested via debug launch argument.');
-        await dbService.factoryResetForNewBusiness();
-        try {
-          await EmbeddedDatabaseService.stopServer();
-          final embeddedDir = EmbeddedDatabaseService.getEmbeddedDataDir();
-          if (embeddedDir.existsSync()) {
-            embeddedDir.deleteSync(recursive: true);
-          }
-        } catch (e, st) {
-          AppLogger.warning(
-            'Bootstrap',
-            'Could not wipe embedded MySQL data directory during debug reset.',
-            e,
-            st,
-          );
-        }
-      } else {
-        AppLogger.warning(
-          'Bootstrap',
-          'Ignored destructive launch arguments (--setup/--reset/--fresh-install) in non-debug build.',
-        );
-      }
-    }
-
-    var settings = await dbService.getBusinessSettings();
-    PosLocalization.setActiveSettings(settings);
-    final users = await dbService.getUsers();
-
-    // If database has 0 users, force isConfigured to false so Setup Wizard runs to create initial Super Admin
-    if (users.isEmpty && settings.isConfigured) {
-      AppLogger.info('Bootstrap',
-          'No users detected in database. Routing to Setup Wizard.');
-      settings = settings.copyWith(isConfigured: false);
-      await dbService.updateBusinessSettings(settings);
-      PosLocalization.setActiveSettings(settings);
-    }
-
-    ThemeService.setTouchFriendly(settings.touchFriendlyMode);
-    AuthService.configureSessionTimeout(settings.sessionTimeoutMinutes);
-
-    // Upgrade unconfigured installs from legacy external 3306 default to built-in 3307
-    if (!settings.isConfigured &&
-        settings.isMySql &&
-        settings.dbPort == 3306 &&
-        !settings.autoStartEmbeddedServer &&
-        settings.dbPassword.isEmpty) {
-      final defaultEmbeddedPort =
-          settings.embeddedServerPort > 0 ? settings.embeddedServerPort : 3307;
-      settings = settings.copyWith(
-        dbPort: defaultEmbeddedPort,
-        embeddedServerPort: defaultEmbeddedPort,
-        autoStartEmbeddedServer: true,
-      );
-      await dbService.updateBusinessSettings(settings);
-      PosLocalization.setActiveSettings(settings);
-    }
-
-    // Auto-start built-in database engine (including during first-time Setup Wizard)
-    if (settings.isMySql) {
-      final port =
-          settings.dbPort > 0 ? settings.dbPort : settings.embeddedServerPort;
-      final isLocalhost =
-          settings.dbHost == 'localhost' || settings.dbHost == '127.0.0.1';
-      if (isLocalhost &&
-          port != 3306 &&
-          (settings.autoStartEmbeddedServer || !settings.isConfigured) &&
-          !await EmbeddedDatabaseService.isPortOpen(port)) {
-        final engine = EmbeddedDatabaseService.findEngineExecutable();
-        if (engine != null) {
-          AppLogger.info('Bootstrap',
-              'Detected built-in database engine ($engine). Auto-starting on port $port...');
-          await EmbeddedDatabaseService.startServer(
-            port: port,
-            allowLanAccess: settings.isConfigured && settings.isPrimaryServer,
-          );
-        }
-      }
-    }
-
-    // Primary Database Sync:
-    // Push pending local offline queue BEFORE pulling from MySQL so offline edits
-    // and checkouts are never overwritten by stale server rows!
-    if (settings.isConfigured && settings.isMySql) {
-      try {
-        final isConfiguredInMySql =
-            await MySqlService.isMySqlDatabaseConfigured(settings);
-        if (isConfiguredInMySql) {
-          await MySqlService.connectAndSync(
-            settings: settings,
-            localDb: dbService,
-          );
-          await MySqlService.pullDataFromMySql(
-            settings: settings,
-            localDb: dbService,
-          );
-        } else if (MySqlService.isMySqlOnline.value) {
+      if (!_handledLaunchResetArg &&
+          (_appLaunchArgs.contains('--setup') ||
+              _appLaunchArgs.contains('--reset') ||
+              _appLaunchArgs.contains('--fresh-install'))) {
+        _handledLaunchResetArg = true;
+        if (kDebugMode) {
           AppLogger.info(
-            'Bootstrap',
-            'MySQL is online but uninitialized. Syncing local configuration to MySQL...',
-          );
+              'Bootstrap', 'Forced setup requested via debug launch argument.');
+          await dbService.factoryResetForNewBusiness();
           try {
-            await MySqlService.initializeDatabaseAndTables(
-              host: settings.dbHost,
-              port: settings.dbPort > 0 ? settings.dbPort : 3306,
-              user: settings.dbUser.isNotEmpty ? settings.dbUser : 'root',
-              password: settings.dbPassword,
-              databaseName: settings.dbName,
-              initialSettings: settings,
-            );
-            await MySqlService.syncAllLocalCatalogToMySql(
-              settings: settings,
-              localDb: dbService,
-            );
-            await MySqlService.connectAndSync(
-              settings: settings,
-              localDb: dbService,
-            );
+            await EmbeddedDatabaseService.stopServer();
+            final embeddedDir = EmbeddedDatabaseService.getEmbeddedDataDir();
+            if (embeddedDir.existsSync()) {
+              embeddedDir.deleteSync(recursive: true);
+            }
           } catch (e, st) {
             AppLogger.warning(
               'Bootstrap',
-              'Failed to auto-provision MySQL; operating in resilient local SQLite mode.',
+              'Could not wipe embedded MySQL data directory during debug reset.',
               e,
               st,
             );
           }
         } else {
-          AppLogger.info(
+          AppLogger.warning(
             'Bootstrap',
-            'MySQL database not yet configured or offline. Operating in resilient local SQLite mode.',
+            'Ignored destructive launch arguments (--setup/--reset/--fresh-install) in non-debug build.',
           );
         }
+      }
+
+      var settings = await dbService.getBusinessSettings();
+      PosLocalization.setActiveSettings(settings);
+      final users = await dbService.getUsers();
+
+      // If database has 0 users, force isConfigured to false so Setup Wizard runs to create initial Super Admin
+      if (users.isEmpty && settings.isConfigured) {
+        AppLogger.info('Bootstrap',
+            'No users detected in database. Routing to Setup Wizard.');
+        settings = settings.copyWith(isConfigured: false);
+        await dbService.updateBusinessSettings(settings);
+        PosLocalization.setActiveSettings(settings);
+      }
+
+      ThemeService.setTouchFriendly(settings.touchFriendlyMode);
+      AuthService.configureSessionTimeout(settings.sessionTimeoutMinutes);
+
+      // Upgrade unconfigured installs from legacy external 3306 default to built-in 3307
+      if (!settings.isConfigured &&
+          settings.isMySql &&
+          settings.dbPort == 3306 &&
+          !settings.autoStartEmbeddedServer &&
+          settings.dbPassword.isEmpty) {
+        final defaultEmbeddedPort = settings.embeddedServerPort > 0
+            ? settings.embeddedServerPort
+            : 3307;
+        settings = settings.copyWith(
+          dbPort: defaultEmbeddedPort,
+          embeddedServerPort: defaultEmbeddedPort,
+          autoStartEmbeddedServer: true,
+        );
+        await dbService.updateBusinessSettings(settings);
+        PosLocalization.setActiveSettings(settings);
+      }
+
+      // Auto-start built-in database engine (including during first-time Setup Wizard)
+      if (settings.isMySql) {
+        final port =
+            settings.dbPort > 0 ? settings.dbPort : settings.embeddedServerPort;
+        final isLocalhost =
+            settings.dbHost == 'localhost' || settings.dbHost == '127.0.0.1';
+        if (isLocalhost &&
+            port != 3306 &&
+            (settings.autoStartEmbeddedServer || !settings.isConfigured) &&
+            !await EmbeddedDatabaseService.isPortOpen(port)) {
+          final engine = EmbeddedDatabaseService.findEngineExecutable();
+          if (engine != null) {
+            AppLogger.info('Bootstrap',
+                'Detected built-in database engine ($engine). Auto-starting on port $port...');
+            await EmbeddedDatabaseService.startServer(
+              port: port,
+              allowLanAccess: settings.isConfigured && settings.isPrimaryServer,
+            );
+          }
+        }
+      }
+
+      // Primary Database Sync:
+      // Push pending local offline queue BEFORE pulling from MySQL so offline edits
+      // and checkouts are never overwritten by stale server rows!
+      if (settings.isConfigured && settings.isMySql) {
+        try {
+          final isConfiguredInMySql =
+              await MySqlService.isMySqlDatabaseConfigured(settings);
+          if (isConfiguredInMySql) {
+            await MySqlService.connectAndSync(
+              settings: settings,
+              localDb: dbService,
+            );
+            await MySqlService.pullDataFromMySql(
+              settings: settings,
+              localDb: dbService,
+            );
+          } else if (MySqlService.isMySqlOnline.value) {
+            AppLogger.info(
+              'Bootstrap',
+              'MySQL is online but uninitialized. Syncing local configuration to MySQL...',
+            );
+            try {
+              await MySqlService.initializeDatabaseAndTables(
+                host: settings.dbHost,
+                port: settings.dbPort > 0 ? settings.dbPort : 3306,
+                user: settings.dbUser.isNotEmpty ? settings.dbUser : 'root',
+                password: settings.dbPassword,
+                databaseName: settings.dbName,
+                initialSettings: settings,
+              );
+              await MySqlService.syncAllLocalCatalogToMySql(
+                settings: settings,
+                localDb: dbService,
+              );
+              await MySqlService.connectAndSync(
+                settings: settings,
+                localDb: dbService,
+              );
+            } catch (e, st) {
+              AppLogger.warning(
+                'Bootstrap',
+                'Failed to auto-provision MySQL; operating in resilient local SQLite mode.',
+                e,
+                st,
+              );
+            }
+          } else {
+            AppLogger.info(
+              'Bootstrap',
+              'MySQL database not yet configured or offline. Operating in resilient local SQLite mode.',
+            );
+          }
+        } catch (e, st) {
+          AppLogger.warning(
+            'Bootstrap',
+            'MySQL sync notice; operating in local SQLite mode.',
+            e,
+            st,
+          );
+        }
+      }
+      // Persist initial trial timestamp if missing so the 30-day countdown advances properly
+      if (settings.trialStartDate.trim().isEmpty) {
+        settings = settings.copyWith(
+          trialStartDate: DateTime.now().toIso8601String(),
+        );
+        await dbService.updateBusinessSettings(settings);
+      }
+
+      await QulopService.checkCurrentQulop(settings);
+      final activeLicense = QulopService.qulopNotifier.value;
+      if (activeLicense != null && activeLicense.isValid) {
+        if ((activeLicense.isSecondaryLicense ||
+                settings.isLanSecondaryTerminal) &&
+            settings.isConfigured &&
+            settings.serverHost.trim().isNotEmpty &&
+            !Platform.environment.containsKey('FLUTTER_TEST')) {
+          await LanRealtimeService.instance
+              .fetchPrimaryLicenseEntitlements(settings: settings);
+        }
+        settings = QulopService.applyLicenseToSettings(settings, activeLicense);
+        PosLocalization.setActiveSettings(settings);
+        if (!Platform.environment.containsKey('FLUTTER_TEST')) {
+          unawaited(() async {
+            try {
+              final feedUrl =
+                  await BackupUpdateService.instance.loadUpdateFeedUrl();
+              if (feedUrl.isNotEmpty) {
+                await BackupUpdateService.instance.checkOnlineUpdate(
+                  settings: settings,
+                  feedUrlOverride: feedUrl,
+                );
+              }
+            } catch (_) {}
+          }());
+        }
+      }
+      await CloudSyncService.initialize(settings);
+      try {
+        if (settings.isPrimaryServer &&
+            settings.isModuleEnabled(BusinessSettings.moduleLanMultiPc) &&
+            !LocalApiService.instance.isRunning) {
+          if (settings.syncApiKey.trim().isEmpty) {
+            settings = settings.copyWith(
+              syncApiKey: LocalApiService.generateSecureApiKey(),
+            );
+            await dbService.updateBusinessSettings(settings);
+          }
+          await LocalApiService.instance.startServer(port: settings.serverPort);
+        }
+        await LanRealtimeService.instance.configure(settings);
       } catch (e, st) {
         AppLogger.warning(
           'Bootstrap',
-          'MySQL sync notice; operating in local SQLite mode.',
+          'Local API server could not start on port ${settings.serverPort}.',
           e,
           st,
         );
       }
-    }
-    // Persist initial trial timestamp if missing so the 30-day countdown advances properly
-    if (settings.trialStartDate.trim().isEmpty) {
-      settings = settings.copyWith(
-        trialStartDate: DateTime.now().toIso8601String(),
-      );
-      await dbService.updateBusinessSettings(settings);
-    }
-
-    await QulopService.checkCurrentQulop(settings);
-    final activeLicense = QulopService.qulopNotifier.value;
-    if (activeLicense != null && activeLicense.isValid) {
-      if ((activeLicense.isSecondaryLicense ||
-              settings.isLanSecondaryTerminal) &&
-          settings.isConfigured &&
-          settings.serverHost.trim().isNotEmpty &&
-          !Platform.environment.containsKey('FLUTTER_TEST')) {
-        await LanRealtimeService.instance
-            .fetchPrimaryLicenseEntitlements(settings: settings);
-      }
-      settings = QulopService.applyLicenseToSettings(settings, activeLicense);
-      PosLocalization.setActiveSettings(settings);
-      if (!Platform.environment.containsKey('FLUTTER_TEST')) {
-        unawaited(() async {
-          try {
-            final feedUrl =
-                await BackupUpdateService.instance.loadUpdateFeedUrl();
-            if (feedUrl.isNotEmpty) {
-              await BackupUpdateService.instance.checkOnlineUpdate(
-                settings: settings,
-                feedUrlOverride: feedUrl,
-              );
-            }
-          } catch (_) {}
-        }());
-      }
-    }
-    await CloudSyncService.initialize(settings);
-    try {
-      if (settings.isPrimaryServer &&
-          settings.isModuleEnabled(BusinessSettings.moduleLanMultiPc) &&
-          !LocalApiService.instance.isRunning) {
-        if (settings.syncApiKey.trim().isEmpty) {
-          settings = settings.copyWith(
-            syncApiKey: LocalApiService.generateSecureApiKey(),
-          );
-          await dbService.updateBusinessSettings(settings);
-        }
-        await LocalApiService.instance.startServer(port: settings.serverPort);
-      }
-      await LanRealtimeService.instance.configure(settings);
-    } catch (e, st) {
-      AppLogger.warning(
-        'Bootstrap',
-        'Local API server could not start on port ${settings.serverPort}.',
-        e,
-        st,
-      );
-    }
-    if (settings.isConfigured) {
       BaseRepository.enforceStrictUnauthenticatedRbac = true;
-    }
-    AppLogger.info(
-      'Bootstrap',
-      'Bootstrap complete (configured=${settings.isConfigured}, mode=${settings.deploymentMode}, db=${settings.primaryDbType}).',
-    );
-    return settings;
+      AppLogger.info(
+        'Bootstrap',
+        'Bootstrap complete (configured=${settings.isConfigured}, mode=${settings.deploymentMode}, db=${settings.primaryDbType}).',
+      );
+      return settings;
+    });
   }
 
   @override

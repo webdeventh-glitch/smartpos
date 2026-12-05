@@ -1061,16 +1061,30 @@ class _SmartSidebarState extends State<SmartSidebar> {
       if (canSettings) _sectionHeader('System Settings'),
 
       if (canSettings) ...[
-        _navItem(
-          icon: Icons.settings_suggest_outlined,
-          title: 'Settings',
-          route: AppRoute.settings,
-          hasSubmenu: true,
-          isExpanded: _settingsExpanded,
-          isActiveParent: isSettingsActive,
-          onToggleSubmenu: () =>
-              setState(() => _settingsExpanded = !_settingsExpanded),
-          onTapDirect: () => widget.onSelect(AppRoute.settings),
+        ValueListenableBuilder<Map<String, dynamic>?>(
+          valueListenable: BackupUpdateService.availableUpdateNotifier,
+          builder: (context, updateInfo, _) {
+            final hasUpdate = updateInfo != null &&
+                updateInfo['has_update'] == true &&
+                updateInfo['update_allowed'] == true;
+            final verLabel =
+                (updateInfo?['latest_version'] ?? '').toString().trim();
+            return _navItem(
+              icon: Icons.settings_suggest_outlined,
+              title: 'Settings',
+              route: AppRoute.settings,
+              hasSubmenu: true,
+              isExpanded: _settingsExpanded,
+              isActiveParent: isSettingsActive,
+              badgeText: hasUpdate
+                  ? (verLabel.isNotEmpty ? 'v$verLabel' : 'NEW')
+                  : null,
+              badgeColor: hasUpdate ? const Color(0xFF10B981) : null,
+              onToggleSubmenu: () =>
+                  setState(() => _settingsExpanded = !_settingsExpanded),
+              onTapDirect: () => widget.onSelect(AppRoute.settings),
+            );
+          },
         ),
         if (!_renderCompact && _settingsExpanded) ...[
           _subItem(title: 'Business Settings', route: AppRoute.settings),

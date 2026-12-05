@@ -8,6 +8,7 @@ import '../../../services/database_encryption_service.dart';
 import '../../../services/database_service.dart';
 import '../../../services/local_api_service.dart';
 import '../../../services/localization_service.dart';
+import '../../../services/mysql_service.dart';
 import '../../../services/qulop_service.dart';
 import '../../../services/regional_data_service.dart';
 import '../../../widgets/smart_menu_dropdown.dart';
@@ -168,6 +169,10 @@ class _SoftwareUpdateBackupTabState extends State<SoftwareUpdateBackupTab>
 
   Future<void> _createInstantBackup() async {
     final passCtrl = TextEditingController();
+    final isMySqlMode = widget.settings.isMySql;
+    final hasMysqldump = isMySqlMode &&
+        BackupUpdateService.instance.hasMySqlCliTool('mysqldump');
+    bool backupMySqlSql = isMySqlMode;
     bool includeImages = true;
     String oneOffDirPath = _resolvedBackupDirPath;
 
@@ -175,28 +180,56 @@ class _SoftwareUpdateBackupTabState extends State<SoftwareUpdateBackupTab>
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDlgState) => AlertDialog(
-          title: const Text('Create Encrypted Backup'),
+          title: Text(isMySqlMode
+              ? 'Create Database Backup (MySQL / Local)'
+              : 'Create Encrypted Backup'),
           content: SizedBox(
             width: 460,
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                SwitchListTile.adaptive(
-                  contentPadding: EdgeInsets.zero,
-                  dense: true,
-                  value: includeImages,
-                  activeThumbColor: const Color(0xFF10B981),
-                  onChanged: (v) => setDlgState(() => includeImages = v),
-                  title: const Text(
-                    'Include Product Images & Store Logo (.zip)',
-                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                if (isMySqlMode) ...[
+                  SwitchListTile.adaptive(
+                    contentPadding: EdgeInsets.zero,
+                    dense: true,
+                    value: backupMySqlSql,
+                    activeThumbColor: const Color(0xFF00758F),
+                    onChanged: (v) => setDlgState(() => backupMySqlSql = v),
+                    title: const Text(
+                      'Export MySQL Database SQL Dump (.sql)',
+                      style:
+                          TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                    ),
+                    subtitle: Text(
+                      hasMysqldump
+                          ? 'Runs mysqldump on "${widget.settings.dbName}" (${widget.settings.dbHost}:${widget.settings.dbPort > 0 ? widget.settings.dbPort : 3307}).'
+                          : 'mysqldump.exe not found in bundled engine or PATH. Turn OFF to save encrypted local SQLite cache instead.',
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: hasMysqldump ? null : const Color(0xFFD97706),
+                      ),
+                    ),
                   ),
-                  subtitle: const Text(
-                    'Bundles encrypted SQLite database + all product photos for complete disaster recovery.',
-                    style: TextStyle(fontSize: 11),
+                  const SizedBox(height: 8),
+                ],
+                if (!backupMySqlSql)
+                  SwitchListTile.adaptive(
+                    contentPadding: EdgeInsets.zero,
+                    dense: true,
+                    value: includeImages,
+                    activeThumbColor: const Color(0xFF10B981),
+                    onChanged: (v) => setDlgState(() => includeImages = v),
+                    title: const Text(
+                      'Include Product Images & Store Logo (.zip)',
+                      style:
+                          TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                    ),
+                    subtitle: const Text(
+                      'Bundles encrypted SQLite database + all product photos for complete disaster recovery.',
+                      style: TextStyle(fontSize: 11),
+                    ),
                   ),
-                ),
                 const SizedBox(height: 10),
                 Container(
                   padding: const EdgeInsets.all(10),
@@ -248,21 +281,23 @@ class _SoftwareUpdateBackupTabState extends State<SoftwareUpdateBackupTab>
                     ],
                   ),
                 ),
-                const SizedBox(height: 12),
-                const Text(
-                  'Optional: Enter a portable passphrase if you want to restore this backup on another PC. Leave blank to use this PC\'s local vault key.',
-                  style: TextStyle(fontSize: 12),
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: passCtrl,
-                  obscureText: true,
-                  decoration: const InputDecoration(
-                    labelText: 'Portable Backup Passphrase (Optional)',
-                    border: OutlineInputBorder(),
-                    isDense: true,
+                if (!backupMySqlSql) ...[
+                  const SizedBox(height: 12),
+                  const Text(
+                    'Optional: Enter a portable passphrase if you want to restore this backup on another PC. Leave blank to use this PC\'s local vault key.',
+                    style: TextStyle(fontSize: 12),
                   ),
-                ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: passCtrl,
+                    obscureText: true,
+                    decoration: const InputDecoration(
+                      labelText: 'Portable Backup Passphrase (Optional)',
+                      border: OutlineInputBorder(),
+                      isDense: true,
+                    ),
+                  ),
+                ],
               ],
             ),
           ),
@@ -273,13 +308,19 @@ class _SoftwareUpdateBackupTabState extends State<SoftwareUpdateBackupTab>
             ),
             ElevatedButton(
               style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF10B981),
+                backgroundColor: backupMySqlSql
+                    ? const Color(0xFF00758F)
+                    : const Color(0xFF10B981),
                 foregroundColor: Colors.white,
               ),
-              onPressed: () => Navigator.pop(ctx, true),
-              child: Text(includeImages
-                  ? 'Create Full Backup (.zip)'
-                  : 'Create DB Backup'),
+              onPressed: (backupMySqlSql && !hasMysqldump)
+                  ? null
+                  : () => Navigator.pop(ctx, true),
+              child: Text(backupMySqlSql
+                  ? 'Create MySQL Dump (.sql)'
+                  : (includeImages
+                      ? 'Create Full Backup (.zip)'
+                      : 'Create DB Backup')),
             ),
           ],
         ),
@@ -294,24 +335,36 @@ class _SoftwareUpdateBackupTabState extends State<SoftwareUpdateBackupTab>
       final targetDir = oneOffDirPath.trim().isNotEmpty
           ? Directory(oneOffDirPath.trim())
           : null;
-      final file = includeImages
-          ? await BackupUpdateService.instance.createFullBackupWithImages(
-              targetDir: targetDir,
-              passphrase: enteredPass.isNotEmpty ? enteredPass : null,
-            )
-          : await BackupUpdateService.instance.createBackup(
-              targetDir: targetDir,
-              passphrase: enteredPass.isNotEmpty ? enteredPass : null,
-            );
+      final File file;
+      if (backupMySqlSql) {
+        final db = await DatabaseService.initialize();
+        final latestSettings = await db.getBusinessSettings();
+        file = await BackupUpdateService.instance.createMySqlSqlBackup(
+          latestSettings,
+          targetDir: targetDir,
+        );
+      } else {
+        file = includeImages
+            ? await BackupUpdateService.instance.createFullBackupWithImages(
+                targetDir: targetDir,
+                passphrase: enteredPass.isNotEmpty ? enteredPass : null,
+              )
+            : await BackupUpdateService.instance.createBackup(
+                targetDir: targetDir,
+                passphrase: enteredPass.isNotEmpty ? enteredPass : null,
+              );
+      }
       await _loadBackups();
       if (mounted) {
         AppToast.of(context).showSnackBar(
           SnackBar(
             backgroundColor: const Color(0xFF10B981),
             content: Text(
-              includeImages
-                  ? 'Full backup (DB + Images) saved:\n${file.path}'
-                  : 'Database backup saved:\n${file.path}',
+              backupMySqlSql
+                  ? 'MySQL SQL dump saved:\n${file.path}'
+                  : (includeImages
+                      ? 'Full backup (DB + Images) saved:\n${file.path}'
+                      : 'Database backup saved:\n${file.path}'),
             ),
           ),
         );
@@ -331,9 +384,13 @@ class _SoftwareUpdateBackupTabState extends State<SoftwareUpdateBackupTab>
 
   Future<void> _confirmAndRestoreBackup(FileSystemEntity entity) async {
     final fileName = entity.path.split(Platform.pathSeparator).last;
-    final isZipBundle = fileName.toLowerCase().endsWith('.zip');
-    final needsPassphrase = await BackupUpdateService.instance
-        .isBackupPassphraseRequired(File(entity.path));
+    final lowerName = fileName.toLowerCase();
+    final isZipBundle = lowerName.endsWith('.zip');
+    final isSqlDump = lowerName.endsWith('.sql');
+    final needsPassphrase = isSqlDump
+        ? false
+        : await BackupUpdateService.instance
+            .isBackupPassphraseRequired(File(entity.path));
     final passCtrl = TextEditingController();
     String? enteredPassphrase;
     if (!mounted) {
@@ -344,11 +401,14 @@ class _SoftwareUpdateBackupTabState extends State<SoftwareUpdateBackupTab>
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Row(
+        title: Row(
           children: [
-            Icon(Icons.warning_amber_rounded, color: Colors.orange, size: 28),
-            SizedBox(width: 10),
-            Text('Confirm Backup Restore'),
+            const Icon(Icons.warning_amber_rounded,
+                color: Colors.orange, size: 28),
+            const SizedBox(width: 10),
+            Text(isSqlDump
+                ? 'Confirm MySQL SQL Restore'
+                : 'Confirm Backup Restore'),
           ],
         ),
         content: Column(
@@ -356,13 +416,23 @@ class _SoftwareUpdateBackupTabState extends State<SoftwareUpdateBackupTab>
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              isZipBundle
-                  ? 'Are you sure you want to restore full bundle "$fileName"?\n\n'
-                      'This will restore SQLite data, product images, and store logo, then sign out the active session.'
-                  : 'Are you sure you want to restore from "$fileName"?\n\n'
-                      'WARNING: This will overwrite current SQLite data with this backup copy '
-                      'and sign out the active session.',
+              isSqlDump
+                  ? 'Are you sure you want to restore MySQL SQL dump "$fileName"?\n\n'
+                      'WARNING: This will execute the SQL statements against your configured MySQL database ("${widget.settings.dbName}") and overwrite existing tables.'
+                  : (isZipBundle
+                      ? 'Are you sure you want to restore full bundle "$fileName"?\n\n'
+                          'This will restore SQLite data, product images, and store logo, then sign out the active session.'
+                      : 'Are you sure you want to restore from "$fileName"?\n\n'
+                          'WARNING: This will overwrite current SQLite data with this backup copy '
+                          'and sign out the active session.'),
             ),
+            if (isSqlDump && !widget.settings.isMySql) ...[
+              const SizedBox(height: 10),
+              const Text(
+                'Note: Your active database engine is SQLite. Switch to MySQL / MariaDB in Database Engine settings before restoring a .sql dump.',
+                style: TextStyle(fontSize: 11.5, color: Color(0xFFD97706)),
+              ),
+            ],
             if (needsPassphrase) ...[
               const SizedBox(height: 14),
               TextField(
@@ -398,20 +468,45 @@ class _SoftwareUpdateBackupTabState extends State<SoftwareUpdateBackupTab>
       if (!mounted) return;
       try {
         final messenger = ScaffoldMessenger.maybeOf(context);
-        final success = await BackupUpdateService.instance.restoreFromBackup(
-          entity.path,
-          passphrase: enteredPassphrase,
-          onSettingsReloaded: widget.onSettingsUpdated,
-        );
+        final bool success;
+        if (isSqlDump) {
+          final db = await DatabaseService.initialize();
+          final latestSettings = await db.getBusinessSettings();
+          if (!latestSettings.isMySql) {
+            throw StateError(
+              'Active database engine is SQLite. Switch to MySQL / MariaDB in Settings -> Database Engine before restoring a .sql file.',
+            );
+          }
+          success = await BackupUpdateService.instance.restoreMySqlSqlBackup(
+            latestSettings,
+            entity.path,
+          );
+          if (success) {
+            await MySqlService.pullDataFromMySql(
+              settings: latestSettings,
+              localDb: db,
+            );
+          }
+        } else {
+          success = await BackupUpdateService.instance.restoreFromBackup(
+            entity.path,
+            passphrase: enteredPassphrase,
+            onSettingsReloaded: widget.onSettingsUpdated,
+          );
+        }
         messenger?.showSnackBar(
           SnackBar(
             backgroundColor: success ? const Color(0xFF10B981) : Colors.red,
             content: Text(success
-                ? 'Database restored successfully! Please sign in again.'
-                : 'Failed to restore database (invalid passphrase or corrupted backup).'),
+                ? (isSqlDump
+                    ? 'MySQL database restored and pulled cleanly!'
+                    : 'Database restored successfully! Please sign in again.')
+                : (isSqlDump
+                    ? 'MySQL restore failed. Verify mysql.exe and MySQL server connectivity.'
+                    : 'Failed to restore database (invalid passphrase or corrupted backup).')),
           ),
         );
-        if (success && mounted) {
+        if (success && mounted && !isSqlDump) {
           Navigator.of(context, rootNavigator: true)
               .popUntil((route) => route.isFirst);
         }
@@ -441,6 +536,10 @@ class _SoftwareUpdateBackupTabState extends State<SoftwareUpdateBackupTab>
         settings: widget.settings,
         feedUrlOverride: enteredUrl.isNotEmpty ? enteredUrl : null,
       );
+      BackupUpdateService.availableUpdateNotifier.value =
+          (info['has_update'] == true && info['update_allowed'] == true)
+              ? info
+              : null;
       if (mounted) {
         setState(() {
           _updateInfo = info;
@@ -1054,25 +1153,33 @@ class _SoftwareUpdateBackupTabState extends State<SoftwareUpdateBackupTab>
                         child: Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            Text(
+                            Flexible(
+                              child: Text(
                                 PosLocalization.tr('Installed Version:',
                                     settings: widget.settings),
                                 style: const TextStyle(
-                                    fontSize: 12, fontWeight: FontWeight.w600)),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 8, vertical: 3),
-                              decoration: BoxDecoration(
-                                color: const Color(0xFF0038B8)
-                                    .withValues(alpha: 0.15),
-                                borderRadius: BorderRadius.circular(6),
+                                    fontSize: 12, fontWeight: FontWeight.w600),
+                                overflow: TextOverflow.ellipsis,
                               ),
-                              child: Text(
-                                'v${BackupUpdateService.currentAppVersion}+${BackupUpdateService.currentBuildNumber} ${QulopService.qulopNotifier.value?.packageTierLabel ?? 'Standard'}',
-                                style: const TextStyle(
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 12,
-                                    color: Color(0xFF0038B8)),
+                            ),
+                            const SizedBox(width: 8),
+                            Flexible(
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 8, vertical: 3),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFF0038B8)
+                                      .withValues(alpha: 0.15),
+                                  borderRadius: BorderRadius.circular(6),
+                                ),
+                                child: Text(
+                                  'v${BackupUpdateService.currentAppVersion}+${BackupUpdateService.currentBuildNumber} ${QulopService.qulopNotifier.value?.packageTierLabel ?? 'Standard'}',
+                                  style: const TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 12,
+                                      color: Color(0xFF0038B8)),
+                                  overflow: TextOverflow.ellipsis,
+                                ),
                               ),
                             ),
                           ],
@@ -1087,8 +1194,7 @@ class _SoftwareUpdateBackupTabState extends State<SoftwareUpdateBackupTab>
                           labelText: PosLocalization.tr(
                               'Vendor Update Feed URL (version.json)',
                               settings: widget.settings),
-                          hintText:
-                              'https://yourdomain.com/updates/smartpos/version.json',
+                          hintText: BackupUpdateService.defaultUpdateFeedUrl,
                           prefixIcon: const Icon(Icons.link_rounded, size: 18),
                           border: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(8)),
@@ -1686,15 +1792,18 @@ class _SoftwareUpdateBackupTabState extends State<SoftwareUpdateBackupTab>
                       const SizedBox(height: 16),
                       Row(
                         children: [
-                          Text(
-                            PosLocalization.trParams(
-                                'Stored Database Backups ({count})',
-                                {'count': '${_backupFiles.length}'},
-                                settings: widget.settings),
-                            style: const TextStyle(
-                                fontSize: 12, fontWeight: FontWeight.bold),
+                          Expanded(
+                            child: Text(
+                              PosLocalization.trParams(
+                                  'Stored Database Backups ({count})',
+                                  {'count': '${_backupFiles.length}'},
+                                  settings: widget.settings),
+                              style: const TextStyle(
+                                  fontSize: 12, fontWeight: FontWeight.bold),
+                              overflow: TextOverflow.ellipsis,
+                            ),
                           ),
-                          const Spacer(),
+                          const SizedBox(width: 8),
                           OutlinedButton.icon(
                             style: OutlinedButton.styleFrom(
                               foregroundColor: const Color(0xFFEF4444),
@@ -1781,6 +1890,8 @@ class _SoftwareUpdateBackupTabState extends State<SoftwareUpdateBackupTab>
                                             .last;
                                         final isZip =
                                             name.toLowerCase().endsWith('.zip');
+                                        final isSql =
+                                            name.toLowerCase().endsWith('.sql');
                                         FileStat? stat;
                                         try {
                                           stat = item.statSync();
@@ -1792,10 +1903,15 @@ class _SoftwareUpdateBackupTabState extends State<SoftwareUpdateBackupTab>
                                           leading: Icon(
                                               isZip
                                                   ? Icons.folder_zip_rounded
-                                                  : Icons.storage_rounded,
+                                                  : (isSql
+                                                      ? Icons.dns_rounded
+                                                      : Icons.storage_rounded),
                                               color: isZip
                                                   ? const Color(0xFF10B981)
-                                                  : const Color(0xFF0038B8),
+                                                  : (isSql
+                                                      ? const Color(0xFF00758F)
+                                                      : const Color(
+                                                          0xFF0038B8)),
                                               size: 20),
                                           title: Text(
                                             name,
@@ -1807,7 +1923,7 @@ class _SoftwareUpdateBackupTabState extends State<SoftwareUpdateBackupTab>
                                           ),
                                           subtitle: Text(
                                             stat != null
-                                                ? '${isZip ? 'Full Bundle (DB + Images)' : 'DB Backup'} • ${_formatFileSize(stat.size)} • ${_formatFileDate(stat.modified)}'
+                                                ? '${isSql ? 'MySQL SQL Dump' : (isZip ? 'Full Bundle (DB + Images)' : 'DB Backup')} • ${_formatFileSize(stat.size)} • ${_formatFileDate(stat.modified)}'
                                                 : 'Backup file unavailable',
                                             style: const TextStyle(
                                                 fontSize: 10,

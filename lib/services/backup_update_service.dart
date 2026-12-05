@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:typed_data';
 import 'package:archive/archive.dart';
 import 'package:crypto/crypto.dart';
+import 'package:flutter/foundation.dart' show ValueNotifier;
 import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as path;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -23,8 +24,13 @@ import 'qulop_service.dart';
 
 /// Enterprise Software Update & Encrypted Database Backup Center Service
 class BackupUpdateService {
-  static const String currentAppVersion = '1.3.3';
-  static const int currentBuildNumber = 6;
+  static const String currentAppVersion = '1.3.4';
+  static const int currentBuildNumber = 9;
+  static const String defaultUpdateFeedUrl =
+      'https://webpixels.net/updates/smartpos/version.json';
+
+  static final ValueNotifier<Map<String, dynamic>?> availableUpdateNotifier =
+      ValueNotifier<Map<String, dynamic>?>(null);
 
   static BackupUpdateService? _instance;
   static BackupUpdateService get instance =>
@@ -72,13 +78,15 @@ class BackupUpdateService {
   Future<String> loadUpdateFeedUrl({Directory? baseDirOverride}) async {
     try {
       final f = _updateConfigFile(baseDirOverride: baseDirOverride);
-      if (!f.existsSync()) return '';
-      final decoded = jsonDecode(await f.readAsString());
-      if (decoded is Map && decoded['feed_url'] is String) {
-        return (decoded['feed_url'] as String).trim();
+      if (f.existsSync()) {
+        final decoded = jsonDecode(await f.readAsString());
+        if (decoded is Map && decoded['feed_url'] is String) {
+          final configured = (decoded['feed_url'] as String).trim();
+          if (configured.isNotEmpty) return configured;
+        }
       }
     } catch (_) {}
-    return '';
+    return defaultUpdateFeedUrl;
   }
 
   Future<void> saveUpdateFeedUrl(String url,
@@ -225,11 +233,15 @@ class BackupUpdateService {
     final checkNow = now ?? DateTime.now();
     if (!isAutoBackupDue(settings, now: checkNow)) return null;
 
-    final file = await createBackup(
-      customNote: 'scheduled_${settings.backupFrequency}',
-      targetDir: targetDir,
-      dbPathOverride: dbPathOverride,
-    );
+    final file = (settings.isMySql &&
+            !Platform.environment.containsKey('FLUTTER_TEST') &&
+            hasMySqlCliTool('mysqldump'))
+        ? await createMySqlSqlBackup(settings, targetDir: targetDir)
+        : await createBackup(
+            customNote: 'scheduled_${settings.backupFrequency}',
+            targetDir: targetDir,
+            dbPathOverride: dbPathOverride,
+          );
     await enforceBackupRetention(
       keepCount: settings.backupRetentionCount,
       targetDir: targetDir,
@@ -935,8 +947,34 @@ class BackupUpdateService {
       final candidate = File(path.join(path.dirname(engineExe), exeName));
       if (candidate.existsSync()) return candidate.path;
     }
-    return exeName;
+
+    // Check system PATH entries directly so we never blindly assume availability.
+    final envPath = Platform.environment['PATH'] ?? '';
+    final sep = Platform.isWindows ? ';' : ':';
+    for (final dirPath in envPath.split(sep)) {
+      final cleanDir = dirPath.trim().replaceAll('"', '');
+      if (cleanDir.isEmpty) continue;
+      final candidate = File(path.join(cleanDir, exeName));
+      if (candidate.existsSync()) return candidate.path;
+    }
+
+    if (Platform.isWindows) {
+      const commonDirs = [
+        r'C:\xampp\mysql\bin',
+        r'C:\laragon\bin\mysql',
+      ];
+      for (final d in commonDirs) {
+        final candidate = File(path.join(d, exeName));
+        if (candidate.existsSync()) return candidate.path;
+      }
+    }
+    return null;
   }
+
+  /// Returns whether a MySQL CLI utility (`mysqldump` or `mysql`) is available
+  /// either in the bundled engine or system PATH.
+  bool hasMySqlCliTool(String toolName) =>
+      _resolveMySqlCliTool(toolName) != null;
 
   Future<String> _resolveEffectiveMySqlPassword(
       BusinessSettings settings) async {
@@ -955,6 +993,12 @@ class BackupUpdateService {
     BusinessSettings settings, {
     Directory? targetDir,
   }) async {
+    final tool = _resolveMySqlCliTool('mysqldump');
+    if (tool == null) {
+      throw StateError(
+        'MySQL backup CLI (mysqldump) was not found in the bundled engine or system PATH.',
+      );
+    }
     final safeDbName = MySqlService.sanitizeDbIdentifier(settings.dbName);
     final backupDir = targetDir ?? await getBackupDirectory();
     if (!backupDir.existsSync()) backupDir.createSync(recursive: true);
@@ -965,7 +1009,6 @@ class BackupUpdateService {
     final dest = File(
         path.join(backupDir.path, 'smartpos_mysql_${safeDbName}_$stamp.sql'));
 
-    final tool = _resolveMySqlCliTool('mysqldump')!;
     final effectivePassword = await _resolveEffectiveMySqlPassword(settings);
     final args = <String>[
       '--protocol=TCP',
@@ -1009,8 +1052,13 @@ class BackupUpdateService {
   ) async {
     final sqlFile = File(sqlFilePath);
     if (!sqlFile.existsSync()) return false;
+    final tool = _resolveMySqlCliTool('mysql');
+    if (tool == null) {
+      throw StateError(
+        'MySQL restore CLI (mysql) was not found in the bundled engine or system PATH.',
+      );
+    }
     final safeDbName = MySqlService.sanitizeDbIdentifier(settings.dbName);
-    final tool = _resolveMySqlCliTool('mysql')!;
     final effectivePassword = await _resolveEffectiveMySqlPassword(settings);
     final args = <String>[
       '--protocol=TCP',
@@ -1049,6 +1097,39 @@ class BackupUpdateService {
     }
     AppLogger.info('BackupUpdateService', 'MySQL restored from $sqlFilePath');
     return true;
+  }
+
+  /// Non-blocking startup update check that populates [availableUpdateNotifier]
+  /// when a licensed, newer release exists on the update manifest server.
+  Future<Map<String, dynamic>?> checkForUpdatesInBackground({
+    BusinessSettings? settings,
+    http.Client? httpClient,
+    String? feedUrlOverride,
+    Directory? baseDirOverride,
+    bool allowInTest = false,
+  }) async {
+    if (!allowInTest && Platform.environment.containsKey('FLUTTER_TEST')) {
+      return null;
+    }
+    try {
+      final info = await checkOnlineUpdate(
+        settings: settings,
+        feedUrlOverride: feedUrlOverride,
+        httpClient: httpClient,
+        baseDirOverride: baseDirOverride,
+      );
+      if (info['has_update'] == true && info['update_allowed'] == true) {
+        availableUpdateNotifier.value = info;
+        return info;
+      }
+      if (info['error'] == null) {
+        availableUpdateNotifier.value = null;
+      }
+    } catch (e, st) {
+      AppLogger.warning(
+          'BackupUpdateService', 'Background update check failed', e, st);
+    }
+    return null;
   }
 
   /// Checks license eligibility, fetches `version.json` manifest, and enforces
@@ -1658,6 +1739,7 @@ class BackupUpdateService {
     String packagePath, {
     bool launchExe = false,
     bool launchUpdater = false,
+    String? expectedSha256,
     Directory? targetAppDirOverride,
     Directory? backupDirOverride,
     Directory? stagingDirOverride,
@@ -1670,6 +1752,26 @@ class BackupUpdateService {
         'success': false,
         'error': 'Update package file not found at $packagePath',
       };
+    }
+
+    final cleanSha = (expectedSha256 ?? '').trim().toLowerCase();
+    if (cleanSha.isNotEmpty) {
+      if (!RegExp(r'^[0-9a-f]{64}$').hasMatch(cleanSha)) {
+        return {
+          'success': false,
+          'error':
+              'SHA-256 verification failed: expected checksum must be a 64-character hex digest.',
+        };
+      }
+      final pkgBytes = await file.readAsBytes();
+      final actualSha = sha256.convert(pkgBytes).toString().toLowerCase();
+      if (actualSha != cleanSha) {
+        return {
+          'success': false,
+          'error':
+              'SHA-256 verification failed! Offline update package digest mismatch ($actualSha != $cleanSha).',
+        };
+      }
     }
 
     final lowerPath = packagePath.toLowerCase();

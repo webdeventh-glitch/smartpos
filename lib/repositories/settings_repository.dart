@@ -578,43 +578,52 @@ class SettingsRepository extends BaseRepository {
   }
 
   Future<String> generateNextInvoiceNumber({int? schemeId}) async {
-    return await db.transaction((txn) async {
-      List<Map<String, dynamic>> schemes;
-      if (schemeId != null) {
-        schemes = await txn.query('invoice_schemes',
-            where: 'id = ?', whereArgs: [schemeId], limit: 1);
-      } else {
-        schemes = await txn.query('invoice_schemes',
-            where: 'is_default = 1', limit: 1);
-      }
-      if (schemes.isEmpty) {
-        schemes = await txn.query('invoice_schemes', limit: 1);
-      }
+    return await db.transaction(
+      (txn) => generateNextInvoiceNumberInTxn(txn, schemeId: schemeId),
+    );
+  }
 
-      if (schemes.isNotEmpty) {
-        final s = InvoiceScheme.fromMap(schemes.first);
-        final nextNumber = s.startNumber + s.invoiceCount;
-        final padded = nextNumber.toString().padLeft(s.totalDigits, '0');
-        final code = s.schemeType == 'year'
-            ? '${s.prefix}${DateTime.now().year}-$padded'
-            : '${s.prefix}$padded';
-        await txn.rawUpdate(
-            'UPDATE invoice_schemes SET invoice_count = invoice_count + 1 WHERE id = ?',
-            [s.id]);
-        return code;
-      }
-      final settingsRows = await txn.query(
-        'business_settings',
-        columns: ['invoice_prefix'],
-        orderBy: 'id DESC',
-        limit: 1,
-      );
-      final rawPrefix = settingsRows.isNotEmpty
-          ? (settingsRows.first['invoice_prefix'] as String? ?? 'INV-')
-          : 'INV-';
-      final prefix = rawPrefix.trim().isNotEmpty ? rawPrefix.trim() : 'INV-';
-      return '$prefix${DateTime.now().microsecondsSinceEpoch % 1000000}';
-    });
+  /// Allocates and increments the next invoice number inside an active DB
+  /// transaction so concurrent POS/LAN sales cannot collide or leak numbers.
+  Future<String> generateNextInvoiceNumberInTxn(
+    DatabaseExecutor txn, {
+    int? schemeId,
+  }) async {
+    List<Map<String, dynamic>> schemes;
+    if (schemeId != null) {
+      schemes = await txn.query('invoice_schemes',
+          where: 'id = ?', whereArgs: [schemeId], limit: 1);
+    } else {
+      schemes =
+          await txn.query('invoice_schemes', where: 'is_default = 1', limit: 1);
+    }
+    if (schemes.isEmpty) {
+      schemes = await txn.query('invoice_schemes', limit: 1);
+    }
+
+    if (schemes.isNotEmpty) {
+      final s = InvoiceScheme.fromMap(schemes.first);
+      final nextNumber = s.startNumber + s.invoiceCount;
+      final padded = nextNumber.toString().padLeft(s.totalDigits, '0');
+      final code = s.schemeType == 'year'
+          ? '${s.prefix}${DateTime.now().year}-$padded'
+          : '${s.prefix}$padded';
+      await txn.rawUpdate(
+          'UPDATE invoice_schemes SET invoice_count = invoice_count + 1 WHERE id = ?',
+          [s.id]);
+      return code;
+    }
+    final settingsRows = await txn.query(
+      'business_settings',
+      columns: ['invoice_prefix'],
+      orderBy: 'id DESC',
+      limit: 1,
+    );
+    final rawPrefix = settingsRows.isNotEmpty
+        ? (settingsRows.first['invoice_prefix'] as String? ?? 'INV-')
+        : 'INV-';
+    final prefix = rawPrefix.trim().isNotEmpty ? rawPrefix.trim() : 'INV-';
+    return '$prefix${DateTime.now().microsecondsSinceEpoch % 1000000}';
   }
 
   // ===================== THERMAL PRINTERS (ESC/POS) =====================

@@ -2,7 +2,7 @@ name: desktop_starter
 description: Offline point of sale and inventory workspace with local SQLite storage.
 publish_to: 'none'
 
-version: 1.3.3+8
+version: 1.3.4+9
 
 environment:
   sdk: '>=3.3.0 <4.0.0'

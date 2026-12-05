@@ -20,6 +20,17 @@ class RegisterRepository extends BaseRepository {
     return null;
   }
 
+  Future<CashRegister?> getRegisterById(int id) async {
+    final rows = await db.query(
+      'cash_registers',
+      where: 'id = ?',
+      whereArgs: [id],
+      limit: 1,
+    );
+    if (rows.isNotEmpty) return CashRegister.fromMap(rows.first);
+    return null;
+  }
+
   Future<void> openRegister(
     String cashierName,
     double openingAmount, {
@@ -28,20 +39,33 @@ class RegisterRepository extends BaseRepository {
     requirePermission('pos.register_manage', anyOf: const ['pos.access']);
     final now = DateFormat('yyyy-MM-dd HH:mm:ss').format(DateTime.now());
     await db.transaction((txn) async {
-      // Close any lingering prior open register session
-      await txn.update(
+      // Auto-close any lingering prior open register sessions with computed closing balance
+      final lingeringRows = await txn.query(
         'cash_registers',
-        {
-          'status': 'closed',
-          'closed_at': now,
-          'note': 'Auto-closed prior to opening new shift',
-        },
         where: 'status = ?',
         whereArgs: ['open'],
       );
+      for (final row in lingeringRows) {
+        final oldReg = CashRegister.fromMap(row);
+        if (oldReg.id != null) {
+          await txn.update(
+            'cash_registers',
+            {
+              'closing_amount': Money.round2(oldReg.totalCashInRegister),
+              'status': 'closed',
+              'closed_at': now,
+              'note': oldReg.note.isNotEmpty
+                  ? '${oldReg.note} (Auto-closed prior to opening new shift)'
+                  : 'Auto-closed prior to opening new shift',
+            },
+            where: 'id = ?',
+            whereArgs: [oldReg.id],
+          );
+        }
+      }
 
       final cleanOpening = Money.round2(openingAmount);
-      await txn.insert('cash_registers', {
+      final newRegId = await txn.insert('cash_registers', {
         'cashier_name': cashierName,
         'opening_amount': cleanOpening,
         'closing_amount': 0.0,
@@ -56,13 +80,12 @@ class RegisterRepository extends BaseRepository {
         'note': note.trim(),
       });
 
-      // Keep primary Cash Payment Account ("Main Store Cash Drawer") at least at
-      // the physical opening cash counted into the register (without double-counting
-      // if the cash account already holds >= cleanOpening).
+      // Keep primary Cash Payment Account synchronized via an audited ledger
+      // deposit transaction without mutating historical payment_accounts.opening_balance.
       if (cleanOpening >= 0) {
         final cashRows = await txn.query(
           'payment_accounts',
-          columns: ['id', 'opening_balance', 'current_balance'],
+          columns: ['id', 'current_balance'],
           where: "LOWER(account_type) = 'cash'",
           orderBy: 'id ASC',
           limit: 1,
@@ -71,19 +94,26 @@ class RegisterRepository extends BaseRepository {
           final cashId = cashRows.first['id'] as int?;
           final curBal =
               (cashRows.first['current_balance'] as num?)?.toDouble() ?? 0.0;
-          final openBal =
-              (cashRows.first['opening_balance'] as num?)?.toDouble() ?? 0.0;
           if (cashId != null &&
               Money.toPaisa(curBal) < Money.toPaisa(cleanOpening)) {
             final shortfall = Money.round2(cleanOpening - curBal);
             await txn.update(
               'payment_accounts',
-              {
-                'opening_balance': Money.round2(openBal + shortfall),
-                'current_balance': cleanOpening,
-              },
+              {'current_balance': cleanOpening},
               where: 'id = ?',
               whereArgs: [cashId],
+            );
+            await recordAccountTransactionInTxn(
+              txn,
+              accountId: cashId,
+              type: 'credit',
+              subType: 'deposit',
+              amount: shortfall,
+              refNo: 'REG-OPEN-$newRegId',
+              operationDate: now,
+              note: 'Cash register opening float top-up',
+              transactionId: newRegId,
+              createdBy: cashierName,
             );
           }
         }
@@ -276,19 +306,12 @@ class RegisterRepository extends BaseRepository {
         if (accRows.isNotEmpty) {
           double curBal =
               (accRows.first['current_balance'] as num?)?.toDouble() ?? 0.0;
-          double openBal =
-              (accRows.first['opening_balance'] as num?)?.toDouble() ?? 0.0;
-          if (curBal < 0) {
-            openBal = Money.round2(openBal - curBal);
-            curBal = 0.0;
-          }
           final nextBal = normalizedType == 'cash_in'
               ? Money.round2(curBal + cleanAmt)
               : Money.round2(curBal - cleanAmt);
           await txn.update(
             'payment_accounts',
             {
-              'opening_balance': openBal,
               'current_balance': nextBal,
             },
             where: 'id = ?',

@@ -63,7 +63,7 @@ class _CloudSyncScreenState extends State<CloudSyncScreen> {
   Future<void> _loadQueueData() async {
     try {
       final db = await DatabaseService.initialize();
-      final count = await db.getPendingSyncCount();
+      final count = await db.syncRepo.getPendingCloudSyncCount();
       final recentLogs = await db.getRecentSyncLogs(limit: 20);
       if (mounted) {
         setState(() {

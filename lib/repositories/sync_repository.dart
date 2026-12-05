@@ -48,9 +48,12 @@ class SyncRepository extends BaseRepository {
 
   Future<List<Map<String, dynamic>>> getPendingSyncItems(
       {int limit = 100}) async {
+    final nowIso = DateTime.now().toIso8601String();
     return await db.query(
       'sync_queue',
-      where: "status = 'pending'",
+      where:
+          "status = 'pending' AND (next_retry_at IS NULL OR next_retry_at = '' OR next_retry_at <= ?)",
+      whereArgs: [nowIso],
       orderBy: 'id ASC',
       limit: limit,
     );
@@ -60,9 +63,12 @@ class SyncRepository extends BaseRepository {
   /// and items already mirrored locally to MySQL as `'mysql_synced'`).
   Future<List<Map<String, dynamic>>> getPendingCloudSyncItems(
       {int limit = 100}) async {
+    final nowIso = DateTime.now().toIso8601String();
     return await db.query(
       'sync_queue',
-      where: "status IN ('pending', 'mysql_synced')",
+      where:
+          "status IN ('pending', 'mysql_synced') AND (next_retry_at IS NULL OR next_retry_at = '' OR next_retry_at <= ?)",
+      whereArgs: [nowIso],
       orderBy: 'id ASC',
       limit: limit,
     );
@@ -112,23 +118,52 @@ class SyncRepository extends BaseRepository {
     DatabaseService.onSyncQueueUpdated?.call();
   }
 
-  /// Increments retry_count for transient failures and marks item `'failed'`
-  /// only once [maxRetries] attempts have been exhausted.
+  /// Increments retry_count for transient failures, schedules exponential backoff
+  /// in `next_retry_at`, preserves `'mysql_synced'` vs `'pending'`, and marks item
+  /// `'failed'` only once [maxRetries] attempts have been exhausted.
   Future<void> recordSyncAttemptFailure(
     List<int> ids,
     String error, {
     int maxRetries = 5,
+    bool scheduleBackoff = true,
   }) async {
     if (ids.isEmpty) return;
+    final placeholders = List.filled(ids.length, '?').join(',');
+    final rows = await db.query(
+      'sync_queue',
+      columns: ['id', 'retry_count', 'status'],
+      where: 'id IN ($placeholders)',
+      whereArgs: ids,
+    );
+    final rowMap = <int, Map<String, dynamic>>{
+      for (final r in rows) (r['id'] as num).toInt(): r,
+    };
+    final now = DateTime.now();
     final batch = db.batch();
     for (final id in ids) {
-      batch.rawUpdate('''
-        UPDATE sync_queue
-        SET retry_count = retry_count + 1,
-            status = CASE WHEN retry_count + 1 >= ? THEN 'failed' ELSE 'pending' END,
-            last_error = ?
-        WHERE id = ?
-      ''', [maxRetries, error, id]);
+      final row = rowMap[id];
+      final currentRetries = (row?['retry_count'] as num?)?.toInt() ?? 0;
+      final currentStatus = (row?['status'] as String?) ?? 'pending';
+      final nextRetries = currentRetries + 1;
+      final exhausted = nextRetries >= maxRetries;
+      final nextStatus = exhausted
+          ? 'failed'
+          : (currentStatus == 'mysql_synced' ? 'mysql_synced' : 'pending');
+      final backoffSeconds = 30 * (1 << (nextRetries - 1).clamp(0, 6));
+      final nextRetryAt = (!exhausted && scheduleBackoff)
+          ? now.add(Duration(seconds: backoffSeconds)).toIso8601String()
+          : '';
+      batch.update(
+        'sync_queue',
+        {
+          'retry_count': nextRetries,
+          'status': nextStatus,
+          'last_error': error,
+          'next_retry_at': nextRetryAt,
+        },
+        where: 'id = ?',
+        whereArgs: [id],
+      );
     }
     await batch.commit(noResult: true);
     DatabaseService.onSyncQueueUpdated?.call();

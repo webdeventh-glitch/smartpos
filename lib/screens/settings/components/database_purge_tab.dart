@@ -291,7 +291,7 @@ class _DatabasePurgeTabState extends State<DatabasePurgeTab>
         _isTestingDbConnection = false;
         _dbConnectionSuccess = false;
         _dbConnectionResult =
-            'PostgreSQL wire-protocol sync is not supported in this desktop build. Please select MySQL / MariaDB or SQLite Standalone.';
+            'PostgreSQL Server is Coming Soon (Phase 7: Embedded PostgreSQL + PostgresService). Please select MySQL / MariaDB or SQLite Standalone for active operation.';
       });
     } catch (e) {
       setState(() {
@@ -873,14 +873,46 @@ class _DatabasePurgeTabState extends State<DatabasePurgeTab>
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    Text(
-                                        PosLocalization.tr('PostgreSQL Server'),
-                                        style: const TextStyle(
-                                            fontWeight: FontWeight.bold,
-                                            fontSize: 13)),
+                                    Wrap(
+                                      crossAxisAlignment:
+                                          WrapCrossAlignment.center,
+                                      spacing: 6,
+                                      runSpacing: 2,
+                                      children: [
+                                        Text(
+                                            PosLocalization.tr(
+                                                'PostgreSQL Server'),
+                                            style: const TextStyle(
+                                                fontWeight: FontWeight.bold,
+                                                fontSize: 13)),
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(
+                                              horizontal: 6, vertical: 2),
+                                          decoration: BoxDecoration(
+                                            color: const Color(0xFFF59E0B)
+                                                .withValues(alpha: 0.16),
+                                            borderRadius:
+                                                BorderRadius.circular(5),
+                                            border: Border.all(
+                                              color: const Color(0xFFF59E0B)
+                                                  .withValues(alpha: 0.5),
+                                            ),
+                                          ),
+                                          child: Text(
+                                            PosLocalization.tr(
+                                                'Coming Soon (Phase 7)'),
+                                            style: const TextStyle(
+                                              fontSize: 9.5,
+                                              fontWeight: FontWeight.w700,
+                                              color: Color(0xFFB45309),
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
                                     Text(
                                         PosLocalization.tr(
-                                            'Port 5432 • Enterprise Relational'),
+                                            'Port 5432 • Coming Soon (Phase 7)'),
                                         style: TextStyle(
                                             fontSize: 11,
                                             color: Colors.grey.shade600)),
