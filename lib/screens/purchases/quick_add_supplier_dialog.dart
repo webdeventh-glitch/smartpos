@@ -318,7 +318,14 @@ class _QuickAddSupplierDialogState extends State<QuickAddSupplierDialog> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                  'Opening Payable (${widget.settings.currencySymbol})',
+                                  PosLocalization.trParams(
+                                    'Opening Payable ({currency})',
+                                    {
+                                      'currency':
+                                          widget.settings.currencySymbol,
+                                    },
+                                    settings: widget.settings,
+                                  ),
                                   style: TextStyle(
                                       fontSize: 12,
                                       fontWeight: FontWeight.w600,
@@ -335,7 +342,9 @@ class _QuickAddSupplierDialogState extends State<QuickAddSupplierDialog> {
                                   final parsed =
                                       double.tryParse(raw.replaceAll(',', ''));
                                   if (parsed == null || !parsed.isFinite) {
-                                    return 'Enter a valid number';
+                                    return PosLocalization.tr(
+                                        'Enter a valid number',
+                                        settings: widget.settings);
                                   }
                                   return null;
                                 },

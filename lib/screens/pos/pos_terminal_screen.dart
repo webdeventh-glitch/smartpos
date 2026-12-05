@@ -4722,7 +4722,14 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
                                           Icons.add_business_rounded,
                                           size: 16),
                                       label: Text(
-                                        'Create & Add "${_searchController.text.trim()}" to Products',
+                                        PosLocalization.trParams(
+                                          'Create & Add "{query}" to Products',
+                                          {
+                                            'query':
+                                                _searchController.text.trim(),
+                                          },
+                                          settings: widget.settings,
+                                        ),
                                         style: const TextStyle(
                                             fontSize: 12,
                                             fontWeight: FontWeight.bold),
@@ -4742,8 +4749,12 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
                                       },
                                       icon: const Icon(Icons.flash_on_rounded,
                                           size: 15),
-                                      label: const Text('One-Time Custom Item',
-                                          style: TextStyle(fontSize: 12)),
+                                      label: Text(
+                                          PosLocalization.tr(
+                                            'One-Time Custom Item',
+                                            settings: widget.settings,
+                                          ),
+                                          style: const TextStyle(fontSize: 12)),
                                     ),
                                   ],
                                 ),

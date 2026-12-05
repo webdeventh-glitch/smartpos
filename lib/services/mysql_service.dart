@@ -1905,6 +1905,7 @@ class MySqlService {
         `secondary_language` VARCHAR(20) DEFAULT 'ur',
         `urdu_font_family` VARCHAR(100) DEFAULT 'system',
         `secondary_font_scale` DECIMAL(4,2) DEFAULT 0.82,
+        `ui_font_scale` DECIMAL(4,2) DEFAULT 1.00,
         `auto_urdu_keyboard` TINYINT(1) DEFAULT 0,
         `print_config_json` LONGTEXT NULL,
         `invoice_heading` VARCHAR(150) DEFAULT 'TAX INVOICE',
@@ -2826,6 +2827,10 @@ class MySqlService {
       'tax_inclusive_pricing': 'TINYINT(1) DEFAULT 0',
       'blind_register_closing': 'TINYINT(1) DEFAULT 0',
       'fiscal_lock_date': "VARCHAR(40) DEFAULT ''",
+      'urdu_font_family': "VARCHAR(100) DEFAULT 'system'",
+      'secondary_font_scale': 'DECIMAL(4,2) DEFAULT 0.82',
+      'ui_font_scale': 'DECIMAL(4,2) DEFAULT 1.00',
+      'auto_urdu_keyboard': 'TINYINT(1) DEFAULT 0',
     };
     for (final entry in extraBusinessSettingsColumns.entries) {
       await _addMySqlColumnIfMissing(

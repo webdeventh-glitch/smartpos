@@ -41,6 +41,7 @@ class ReceiptSettingsController extends ChangeNotifier {
   String secondaryLanguage = 'ur';
   String urduFontFamily = 'system';
   double secondaryFontScale = 0.82;
+  double uiFontScale = 1.0;
   bool autoUrduKeyboard = false;
 
   PrintDocumentConfig printConfig = const PrintDocumentConfig();
@@ -114,6 +115,7 @@ class ReceiptSettingsController extends ChangeNotifier {
             : 'ur';
     urduFontFamily = s.urduFontFamily.isNotEmpty ? s.urduFontFamily : 'system';
     secondaryFontScale = s.secondaryFontScale.clamp(0.68, 1.0);
+    uiFontScale = s.uiFontScale.clamp(0.75, 1.35).toDouble();
     autoUrduKeyboard = s.autoUrduKeyboard;
     printConfig = s.printConfig;
   }
@@ -213,6 +215,7 @@ class ReceiptSettingsController extends ChangeNotifier {
       secondaryLanguage: secondaryLanguage,
       urduFontFamily: urduFontFamily,
       secondaryFontScale: secondaryFontScale,
+      uiFontScale: uiFontScale.clamp(0.75, 1.35).toDouble(),
       autoUrduKeyboard: primaryLanguage == 'ur' ? autoUrduKeyboard : false,
       printConfigJson: printConfig.toJson(),
       invoiceHeading: invoiceHeadingCtrl.text.trim(),

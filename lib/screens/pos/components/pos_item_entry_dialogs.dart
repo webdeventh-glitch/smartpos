@@ -100,14 +100,17 @@ class PosItemEntryDialogs {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Add Custom Item',
+                        PosLocalization.tr('Add Custom Item',
+                            settings: settings),
                         style: TextStyle(
                             fontSize: 15,
                             fontWeight: FontWeight.bold,
                             color: textPrimary),
                       ),
                       Text(
-                        'Sell uncataloged walk-in item, loose weight, cut or service directly',
+                        PosLocalization.tr(
+                            'Sell uncataloged walk-in item, loose weight, cut or service directly',
+                            settings: settings),
                         style: TextStyle(fontSize: 11, color: textSecondary),
                       ),
                     ],
@@ -261,8 +264,12 @@ class PosItemEntryDialogs {
                             children: [
                               Text(
                                   isCustomUnitDecimalAllowed(selectedUnit)
-                                      ? 'Quantity (Decimals OK) *'
-                                      : 'Quantity (Whole #) *',
+                                      ? PosLocalization.tr(
+                                          'Quantity (Decimals OK) *',
+                                          settings: settings)
+                                      : PosLocalization.tr(
+                                          'Quantity (Whole #) *',
+                                          settings: settings),
                                   style: TextStyle(
                                       fontSize: 12,
                                       fontWeight: FontWeight.bold,
@@ -278,16 +285,21 @@ class PosItemEntryDialogs {
                                   final parsed = double.tryParse(val.trim());
                                   String? nextErr;
                                   if (val.trim().isNotEmpty && parsed == null) {
-                                    nextErr = 'Enter a valid number';
+                                    nextErr = PosLocalization.tr(
+                                        'Enter a valid number',
+                                        settings: settings);
                                   } else if (parsed != null && parsed <= 0) {
-                                    nextErr = 'Must be > 0';
+                                    nextErr = PosLocalization.tr('Must be > 0',
+                                        settings: settings);
                                   } else if (!decOk &&
                                       (val.contains('.') ||
                                           (parsed != null &&
                                               parsed !=
                                                   parsed.roundToDouble()))) {
-                                    nextErr =
-                                        'Decimals not allowed for $selectedUnit';
+                                    nextErr = PosLocalization.trParams(
+                                        'Decimals not allowed for {unit}',
+                                        {'unit': selectedUnit},
+                                        settings: settings);
                                   }
                                   setDlgState(() {
                                     qtyError = nextErr;
@@ -329,7 +341,8 @@ class PosItemEntryDialogs {
                     // Quick decimal quantity presets
                     Row(
                       children: [
-                        Text('Quick Qty: ',
+                        Text(
+                            '${PosLocalization.tr('Quick Qty', settings: settings)}: ',
                             style:
                                 TextStyle(fontSize: 11, color: textSecondary)),
                         Wrap(
@@ -377,7 +390,9 @@ class PosItemEntryDialogs {
                     ),
                     const SizedBox(height: 14),
 
-                    Text('Measurement Unit',
+                    Text(
+                        PosLocalization.tr('Measurement Unit',
+                            settings: settings),
                         style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.bold,
@@ -397,7 +412,10 @@ class PosItemEntryDialogs {
                                 (qtyCtrl.text.contains('.') ||
                                     (parsed != null &&
                                         parsed != parsed.roundToDouble()))) {
-                              qtyError = 'Decimals not allowed for $u';
+                              qtyError = PosLocalization.trParams(
+                                  'Decimals not allowed for {unit}',
+                                  {'unit': u},
+                                  settings: settings);
                             } else {
                               qtyError = null;
                             }

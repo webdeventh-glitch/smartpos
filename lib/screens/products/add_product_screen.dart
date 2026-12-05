@@ -2524,7 +2524,12 @@ class _AddProductScreenState extends State<AddProductScreen> {
                                       settings: widget.settings),
                                   selectedItem: _selectedWarranty,
                                   items: _warranties,
-                                  labelBuilder: (w) => w.name,
+                                  labelBuilder: (w) =>
+                                      w.name.trim().toLowerCase() ==
+                                              'no warranty'
+                                          ? PosLocalization.tr('No Warranty',
+                                              settings: widget.settings)
+                                          : w.name,
                                   placeholder: PosLocalization.tr('No Warranty',
                                       settings: widget.settings),
                                   searchHint: PosLocalization.tr(
@@ -2570,7 +2575,11 @@ class _AddProductScreenState extends State<AddProductScreen> {
                                     settings: widget.settings),
                                 selectedItem: _selectedWarranty,
                                 items: _warranties,
-                                labelBuilder: (w) => w.name,
+                                labelBuilder: (w) =>
+                                    w.name.trim().toLowerCase() == 'no warranty'
+                                        ? PosLocalization.tr('No Warranty',
+                                            settings: widget.settings)
+                                        : w.name,
                                 placeholder: PosLocalization.tr('No Warranty',
                                     settings: widget.settings),
                                 searchHint: PosLocalization.tr(
@@ -3985,12 +3994,14 @@ class _AddProductScreenState extends State<AddProductScreen> {
                   controller: _descCtrl,
                   maxLines: 4,
                   inputFormatters: InputValidators.urduPhoneticFormatters,
-                  decoration: const InputDecoration(
-                    hintText:
-                        'Enter product description, key highlights, specifications...',
+                  decoration: InputDecoration(
+                    hintText: PosLocalization.tr(
+                      'Enter product description, key highlights, specifications...',
+                      settings: widget.settings,
+                    ),
                     hintStyle:
-                        TextStyle(fontSize: 12, color: Color(0xFF94A3B8)),
-                    contentPadding: EdgeInsets.all(12),
+                        const TextStyle(fontSize: 12, color: Color(0xFF94A3B8)),
+                    contentPadding: const EdgeInsets.all(12),
                     border: InputBorder.none,
                   ),
                 ),

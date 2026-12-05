@@ -705,7 +705,12 @@ class _WarrantiesScreenState extends State<WarrantiesScreen> {
                                           padding: const EdgeInsets.symmetric(
                                               horizontal: 16, vertical: 14),
                                           child: Text(
-                                            w.name,
+                                            w.name.trim().toLowerCase() ==
+                                                    'no warranty'
+                                                ? PosLocalization.tr(
+                                                    'No Warranty',
+                                                    settings: widget.settings)
+                                                : w.name,
                                             style: TextStyle(
                                               fontWeight: FontWeight.w700,
                                               fontSize: 13,
@@ -736,8 +741,30 @@ class _WarrantiesScreenState extends State<WarrantiesScreen> {
                                             ),
                                             child: Text(
                                               w.duration > 0
-                                                  ? '${w.duration} ${w.durationType.toUpperCase()}'
-                                                  : 'No Warranty',
+                                                  ? PosLocalization.trParams(
+                                                      '{count} {unit}',
+                                                      {
+                                                        'count':
+                                                            '${w.duration}',
+                                                        'unit':
+                                                            PosLocalization.tr(
+                                                          switch (w.durationType
+                                                              .trim()
+                                                              .toLowerCase()) {
+                                                            'days' => 'Days',
+                                                            'years' => 'Years',
+                                                            _ => 'Months',
+                                                          },
+                                                          settings:
+                                                              widget.settings,
+                                                        ),
+                                                      },
+                                                      settings: widget.settings,
+                                                    )
+                                                  : PosLocalization.tr(
+                                                      'No Warranty',
+                                                      settings:
+                                                          widget.settings),
                                               style: TextStyle(
                                                 fontSize: 11,
                                                 fontWeight: FontWeight.bold,
@@ -838,7 +865,7 @@ class _WarrantiesScreenState extends State<WarrantiesScreen> {
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       child: Text(
         text,
-        textAlign: alignRight ? TextAlign.right : TextAlign.left,
+        textAlign: alignRight ? TextAlign.end : TextAlign.start,
         style: TextStyle(
           fontSize: 11,
           fontWeight: FontWeight.w700,

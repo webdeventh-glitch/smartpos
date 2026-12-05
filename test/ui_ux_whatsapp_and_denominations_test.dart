@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:desktop_starter/models/models.dart';
 import 'package:desktop_starter/navigation/app_routes.dart';
 import 'package:desktop_starter/services/auth_service.dart';
+import 'package:desktop_starter/services/backup_update_service.dart';
 import 'package:desktop_starter/widgets/smart_sidebar.dart';
 import 'package:desktop_starter/screens/pos/receipt_dialog.dart';
 
@@ -49,7 +50,10 @@ void main() {
       expect(find.text('Home'), findsOneWidget);
       expect(find.text('Products'), findsOneWidget);
       expect(find.text('Search menu...'), findsOneWidget);
-      expect(find.textContaining('v1.2'), findsOneWidget);
+      expect(
+        find.textContaining('v${BackupUpdateService.currentAppVersion}'),
+        findsOneWidget,
+      );
     });
 
     testWidgets(

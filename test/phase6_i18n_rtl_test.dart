@@ -91,26 +91,102 @@ void main() {
     });
 
     test(
-        'UrduFontService scales down Noto Nastaliq Urdu font size for UI balance',
+        'UrduFontService scales Jameel Noori slightly larger than Noto Nastaliq and applies custom uiFontScale',
         () {
       final nastaliqUrdu = BusinessSettings(
         primaryLanguage: 'ur',
         urduFontFamily: UrduFontService.fontNotoNastaliq,
+      );
+      final jameelNooriUrdu = BusinessSettings(
+        primaryLanguage: 'ur',
+        urduFontFamily: UrduFontService.fontJameelNoori,
       );
       final naskhUrdu = BusinessSettings(
         primaryLanguage: 'ur',
         urduFontFamily: UrduFontService.fontNotoNaskh,
       );
 
-      expect(UrduFontService.uiTextScaleFactor(nastaliqUrdu), lessThan(1.0));
       expect(UrduFontService.uiTextScaleFactor(nastaliqUrdu), 0.86);
       expect(UrduFontService.uiTextScaleFactor(naskhUrdu), 1.0);
+      expect(UrduFontService.uiTextScaleFactor(jameelNooriUrdu),
+          greaterThan(UrduFontService.uiTextScaleFactor(nastaliqUrdu)));
+      expect(UrduFontService.uiTextScaleFactor(jameelNooriUrdu), 1.06);
+
+      final customLarge = jameelNooriUrdu.copyWith(uiFontScale: 1.2);
+      expect(UrduFontService.uiTextScaleFactor(customLarge),
+          closeTo(1.06 * 1.2, 0.0001));
+
+      final roundTripped = BusinessSettings.fromMap(customLarge.toMap());
+      expect(roundTripped.uiFontScale, 1.2);
 
       final nastaliqStyle =
           UrduFontService.urduTextStyle(nastaliqUrdu, fontSize: 16);
+      final jameelStyle =
+          UrduFontService.urduTextStyle(jameelNooriUrdu, fontSize: 16);
       final naskhStyle = UrduFontService.urduTextStyle(naskhUrdu, fontSize: 16);
       expect(nastaliqStyle?.fontSize, lessThan(16));
+      expect(jameelStyle?.fontSize, greaterThan(nastaliqStyle!.fontSize!));
       expect(naskhStyle?.fontSize, 16);
+    });
+
+    test('Newly fixed Urdu UI strings resolve properly without English leaks',
+        () {
+      final urSettings = BusinessSettings(primaryLanguage: 'ur');
+      for (final key in const [
+        'Stock',
+        'Secondary',
+        'Base',
+        'Yes',
+        'No',
+        'Main Category',
+        'My Favorites',
+        'File',
+        'Insert',
+        'Format',
+        'Table',
+        'Help',
+        'Enter product description, key highlights, specifications...',
+        'No products added to purchase invoice yet',
+        'Total Line Items',
+        'Net Goods Total',
+        'One-Time Custom Item',
+        'Add Custom Item',
+        'Sell uncataloged walk-in item, loose weight, cut or service directly',
+        'Quantity (Whole #) *',
+        'Quantity (Decimals OK) *',
+        'Quick Qty',
+        'Measurement Unit',
+        'UI Font Size',
+        'Reset',
+        'Customer Name *',
+        'Mobile Phone',
+        'Email Address',
+        'Credit Limit',
+        'Opening Balance (Khata)',
+        'Address / Location',
+        'Customer Group / Pricing Tier',
+        'Save & Select',
+      ]) {
+        final translated = PosLocalization.tr(key, settings: urSettings);
+        expect(translated, isNot(key),
+            reason: 'Expected Urdu translation for "$key"');
+      }
+      expect(
+        PosLocalization.tr('Save & Select', settings: urSettings),
+        isNot(contains('&')),
+      );
+
+      expect(
+        PosLocalization.trParams('{count} Categories', {'count': '6'},
+            settings: urSettings),
+        contains('6'),
+      );
+      expect(
+        PosLocalization.trParams(
+            'Create & Add "{query}" to Products', {'query': 'سولر'},
+            settings: urSettings),
+        contains('سولر'),
+      );
     });
 
     testWidgets(

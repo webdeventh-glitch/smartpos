@@ -255,11 +255,20 @@ class UrduFontService {
     return opt.cssFontFamily;
   }
 
-  /// Noto Nastaliq Urdu renders glyphs noticeably taller/larger than standard
-  /// UI fonts at the same nominal `fontSize`; scale slightly down so cards,
-  /// tables, and subtitles stay crisp and well-proportioned.
+  /// Per-font baseline scale so script metrics align comfortably in the UI.
+  /// - [fontNotoNastaliq] renders tall glyphs/line-height (`0.86`).
+  /// - [fontJameelNoori] is visually more compact than Noto Nastaliq (`1.06`).
+  static double baseFontScaleForFamily(String? familyId) {
+    final selected = optionFor(familyId).id;
+    if (selected == fontNotoNastaliq) return 0.86;
+    if (selected == fontJameelNoori) return 1.06;
+    return 1.0;
+  }
+
   static double uiTextScaleFactor(BusinessSettings? settings) {
-    return resolvedUiFontFamily(settings) == fontNotoNastaliq ? 0.86 : 1.0;
+    final base = baseFontScaleForFamily(settings?.urduFontFamily);
+    final custom = (settings?.uiFontScale ?? 1.0).clamp(0.75, 1.35).toDouble();
+    return (base * custom).clamp(0.65, 1.50).toDouble();
   }
 
   static TextStyle? urduTextStyle(
@@ -273,9 +282,8 @@ class UrduFontService {
     final family =
         opt.id != fontSystem && isFontAvailableOnDevice(opt.id) ? opt.id : null;
     final isNastaliq = opt.id == fontJameelNoori || opt.id == fontNotoNastaliq;
-    final scaledSize = fontSize != null && opt.id == fontNotoNastaliq
-        ? fontSize * 0.86
-        : fontSize;
+    final scale = uiTextScaleFactor(settings);
+    final scaledSize = fontSize != null ? fontSize * scale : null;
     return TextStyle(
       fontFamily: family,
       fontFamilyFallback: resolvedFallbackFamilies(settings),

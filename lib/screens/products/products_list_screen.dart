@@ -2137,17 +2137,23 @@ class _ProductsListScreenState extends State<ProductsListScreen> {
                                                               .withValues(
                                                                   alpha: 0.4)),
                                                     ),
-                                                    child: const Row(
+                                                    child: Row(
                                                       mainAxisSize:
                                                           MainAxisSize.min,
                                                       children: [
-                                                        Icon(Icons.add_rounded,
+                                                        const Icon(
+                                                            Icons.add_rounded,
                                                             size: 12,
                                                             color: Color(
                                                                 0xFF059669)),
-                                                        SizedBox(width: 2),
-                                                        Text('Stock',
-                                                            style: TextStyle(
+                                                        const SizedBox(
+                                                            width: 2),
+                                                        Text(
+                                                            PosLocalization.tr(
+                                                                'Stock',
+                                                                settings: widget
+                                                                    .settings),
+                                                            style: const TextStyle(
                                                                 fontSize: 10,
                                                                 fontWeight:
                                                                     FontWeight
@@ -2167,7 +2173,8 @@ class _ProductsListScreenState extends State<ProductsListScreen> {
                                           padding: const EdgeInsets.symmetric(
                                               horizontal: 8, vertical: 8),
                                           child: Align(
-                                            alignment: Alignment.centerRight,
+                                            alignment:
+                                                AlignmentDirectional.centerEnd,
                                             child: _buildProductActionsMenu(
                                                 p, isDark),
                                           ),
@@ -2296,7 +2303,7 @@ class _ProductsListScreenState extends State<ProductsListScreen> {
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       child: Text(
         text,
-        textAlign: alignRight ? TextAlign.right : TextAlign.left,
+        textAlign: alignRight ? TextAlign.end : TextAlign.start,
         style: TextStyle(
           fontSize: 11,
           fontWeight: FontWeight.w700,
@@ -2393,7 +2400,7 @@ class _ProductsListScreenState extends State<ProductsListScreen> {
       ],
       child: FittedBox(
         fit: BoxFit.scaleDown,
-        alignment: Alignment.centerRight,
+        alignment: AlignmentDirectional.centerEnd,
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
           decoration: BoxDecoration(

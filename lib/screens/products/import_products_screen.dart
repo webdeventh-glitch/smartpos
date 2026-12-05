@@ -405,7 +405,8 @@ Sony WH-1000XM5,Electronics,Sony,Pc,ELEC-503,260.00,20,312.00,10,2''';
                       const SizedBox(height: 4),
                       Text(
                         PosLocalization.tr(
-                            'Bulk upload products from CSV or spreadsheet template'),
+                            'Bulk upload products from CSV or spreadsheet template',
+                            settings: widget.settings),
                         style: TextStyle(fontSize: 13, color: textSecondary),
                       ),
                     ],
@@ -433,8 +434,13 @@ Sony WH-1000XM5,Electronics,Sony,Pc,ELEC-503,260.00,20,312.00,10,2''';
                               strokeWidth: 2, color: Colors.white))
                       : const Icon(Icons.file_upload_outlined, size: 16),
                   label: Text(_isImporting
-                      ? 'Importing...'
-                      : 'Import ${_parsedRows.length} Products'),
+                      ? PosLocalization.tr('Importing...',
+                          settings: widget.settings)
+                      : PosLocalization.trParams(
+                          'Import {count} Products',
+                          {'count': '${_parsedRows.length}'},
+                          settings: widget.settings,
+                        )),
                 ),
               ],
             ),
@@ -648,7 +654,12 @@ Sony WH-1000XM5,Electronics,Sony,Pc,ELEC-503,260.00,20,312.00,10,2''';
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Text('Data Preview (${_parsedRows.length} Items Found)',
+                        Text(
+                            PosLocalization.trParams(
+                              'Data Preview ({count} Items Found)',
+                              {'count': '${_parsedRows.length}'},
+                              settings: widget.settings,
+                            ),
                             style: const TextStyle(
                                 fontSize: 15,
                                 fontWeight: FontWeight.w800,
@@ -659,7 +670,12 @@ Sony WH-1000XM5,Electronics,Sony,Pc,ELEC-503,260.00,20,312.00,10,2''';
                           decoration: BoxDecoration(
                               color: const Color(0xFFEEF2FF),
                               borderRadius: BorderRadius.circular(12)),
-                          child: Text('${_parsedRows.length} ready to import',
+                          child: Text(
+                              PosLocalization.trParams(
+                                '{count} ready to import',
+                                {'count': '${_parsedRows.length}'},
+                                settings: widget.settings,
+                              ),
                               style: const TextStyle(
                                   fontSize: 12,
                                   fontWeight: FontWeight.w700,

@@ -841,7 +841,7 @@ class _BrandsScreenState extends State<BrandsScreen> {
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       child: Text(
         text,
-        textAlign: alignRight ? TextAlign.right : TextAlign.left,
+        textAlign: alignRight ? TextAlign.end : TextAlign.start,
         style: TextStyle(
           fontSize: 11,
           fontWeight: FontWeight.w700,

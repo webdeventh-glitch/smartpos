@@ -2271,7 +2271,9 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
                                         textSecondary.withValues(alpha: 0.4)),
                                 const SizedBox(height: 12),
                                 Text(
-                                  'No products added to purchase invoice yet',
+                                  PosLocalization.tr(
+                                      'No products added to purchase invoice yet',
+                                      settings: widget.settings),
                                   style: TextStyle(
                                       fontSize: 16,
                                       fontWeight: FontWeight.bold,
@@ -2279,7 +2281,9 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
                                 ),
                                 const SizedBox(height: 6),
                                 Text(
-                                  'Scan barcode, enter SKU, or click "+ Add New Product" or "Browse Catalog" above.',
+                                  PosLocalization.tr(
+                                      'Scan barcode, enter SKU, or click "+ Add New Product" or "Browse Catalog" above.',
+                                      settings: widget.settings),
                                   style: TextStyle(
                                       fontSize: 13, color: textSecondary),
                                 ),
@@ -3246,7 +3250,7 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
                                 crossAxisAlignment: WrapCrossAlignment.center,
                                 children: [
                                   Text(
-                                    'Total Line Items: ',
+                                    '${PosLocalization.tr('Total Line Items', settings: widget.settings)}: ',
                                     style: TextStyle(
                                         fontSize: 13,
                                         fontWeight: FontWeight.w600,
@@ -3256,8 +3260,39 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
                                     (_totalBaseUnitsCount - _totalUnitsCount)
                                                 .abs() >
                                             0.01
-                                        ? '${CurrencyFormatter.count(_lineItems.length)} products (${_totalUnitsCount % 1 == 0 ? CurrencyFormatter.count(_totalUnitsCount.toInt()) : _totalUnitsCount.toStringAsFixed(2)} units • ${_totalBaseUnitsCount % 1 == 0 ? CurrencyFormatter.count(_totalBaseUnitsCount.toInt()) : _totalBaseUnitsCount.toStringAsFixed(2)} base stock)'
-                                        : '${CurrencyFormatter.count(_lineItems.length)} products (${_totalUnitsCount % 1 == 0 ? CurrencyFormatter.count(_totalUnitsCount.toInt()) : _totalUnitsCount.toStringAsFixed(2)} units)',
+                                        ? PosLocalization.trParams(
+                                            '{count} products ({units} units • {base} base stock)',
+                                            {
+                                              'count': CurrencyFormatter.count(
+                                                  _lineItems.length),
+                                              'units': _totalUnitsCount % 1 == 0
+                                                  ? CurrencyFormatter.count(
+                                                      _totalUnitsCount.toInt())
+                                                  : _totalUnitsCount
+                                                      .toStringAsFixed(2),
+                                              'base':
+                                                  _totalBaseUnitsCount % 1 == 0
+                                                      ? CurrencyFormatter.count(
+                                                          _totalBaseUnitsCount
+                                                              .toInt())
+                                                      : _totalBaseUnitsCount
+                                                          .toStringAsFixed(2),
+                                            },
+                                            settings: widget.settings,
+                                          )
+                                        : PosLocalization.trParams(
+                                            '{count} products ({units} units)',
+                                            {
+                                              'count': CurrencyFormatter.count(
+                                                  _lineItems.length),
+                                              'units': _totalUnitsCount % 1 == 0
+                                                  ? CurrencyFormatter.count(
+                                                      _totalUnitsCount.toInt())
+                                                  : _totalUnitsCount
+                                                      .toStringAsFixed(2),
+                                            },
+                                            settings: widget.settings,
+                                          ),
                                     style: TextStyle(
                                         fontSize: 13,
                                         fontWeight: FontWeight.bold,
@@ -3269,7 +3304,7 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
                                   Text(
-                                    'Net Goods Total: ',
+                                    '${PosLocalization.tr('Net Goods Total', settings: widget.settings)}: ',
                                     style: TextStyle(
                                         fontSize: 14,
                                         fontWeight: FontWeight.bold,

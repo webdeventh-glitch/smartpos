@@ -133,6 +133,7 @@ class BusinessSettings {
   final String fiscalLockDate;
   final String urduFontFamily;
   final double secondaryFontScale;
+  final double uiFontScale;
   final bool autoUrduKeyboard;
   final String printConfigJson;
 
@@ -263,6 +264,7 @@ class BusinessSettings {
     this.fiscalLockDate = '',
     this.urduFontFamily = 'system',
     this.secondaryFontScale = 0.82,
+    this.uiFontScale = 1.0,
     this.autoUrduKeyboard = false,
     this.printConfigJson = '',
   }) : startDate = (startDate != null && startDate.isNotEmpty)
@@ -1027,6 +1029,7 @@ class BusinessSettings {
     String? fiscalLockDate,
     String? urduFontFamily,
     double? secondaryFontScale,
+    double? uiFontScale,
     bool? autoUrduKeyboard,
     String? printConfigJson,
   }) {
@@ -1177,6 +1180,8 @@ class BusinessSettings {
       fiscalLockDate: fiscalLockDate ?? this.fiscalLockDate,
       urduFontFamily: urduFontFamily ?? this.urduFontFamily,
       secondaryFontScale: secondaryFontScale ?? this.secondaryFontScale,
+      uiFontScale:
+          (uiFontScale ?? this.uiFontScale).clamp(0.75, 1.35).toDouble(),
       autoUrduKeyboard: autoUrduKeyboard ?? this.autoUrduKeyboard,
       printConfigJson: printConfigJson ?? this.printConfigJson,
     );
@@ -1309,6 +1314,7 @@ class BusinessSettings {
         'fiscal_lock_date': fiscalLockDate,
         'urdu_font_family': urduFontFamily,
         'secondary_font_scale': secondaryFontScale,
+        'ui_font_scale': uiFontScale,
         'auto_urdu_keyboard': autoUrduKeyboard ? 1 : 0,
         'print_config_json': printConfigJson,
       };
@@ -1470,6 +1476,9 @@ class BusinessSettings {
         urduFontFamily: modelAsString(map['urdu_font_family'], 'system'),
         secondaryFontScale:
             modelAsDouble(map['secondary_font_scale'], 0.82).clamp(0.65, 1.0),
+        uiFontScale: modelAsDouble(map['ui_font_scale'], 1.0)
+            .clamp(0.75, 1.35)
+            .toDouble(),
         autoUrduKeyboard: modelAsBool(map['auto_urdu_keyboard'], false),
         printConfigJson: modelAsString(map['print_config_json']),
       );

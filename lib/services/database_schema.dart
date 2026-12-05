@@ -443,6 +443,19 @@ class DatabaseSchema {
         'payment_transaction_document_path',
       );
     }
+    if (fromVersion < 35 && toVersion >= 35) {
+      await _addColumnIfMissing(
+        db,
+        'business_settings',
+        'ui_font_scale',
+        'REAL DEFAULT 1.0',
+      );
+      await _recordMigration(
+        db,
+        35,
+        'business_settings_ui_font_scale',
+      );
+    }
   }
 
   static const Map<String, String> _businessSettingsColumnDefinitions = {
@@ -524,6 +537,7 @@ class DatabaseSchema {
     'secondary_language': "TEXT DEFAULT 'ur'",
     'urdu_font_family': "TEXT DEFAULT 'system'",
     'secondary_font_scale': 'REAL DEFAULT 0.82',
+    'ui_font_scale': 'REAL DEFAULT 1.0',
     'auto_urdu_keyboard': 'INTEGER DEFAULT 0',
     'print_config_json': "TEXT DEFAULT ''",
     'invoice_heading': "TEXT DEFAULT 'TAX INVOICE'",
@@ -3092,6 +3106,8 @@ class DatabaseSchema {
     await _addColumnIfMissing(
         db, 'business_settings', 'secondary_font_scale', 'REAL DEFAULT 0.82');
     await _addColumnIfMissing(
+        db, 'business_settings', 'ui_font_scale', 'REAL DEFAULT 1.0');
+    await _addColumnIfMissing(
         db, 'business_settings', 'auto_urdu_keyboard', 'INTEGER DEFAULT 0');
     await _addColumnIfMissing(
         db, 'business_settings', 'print_config_json', "TEXT DEFAULT ''");
@@ -4099,6 +4115,7 @@ class DatabaseSchema {
         secondary_language TEXT DEFAULT 'ur',
         urdu_font_family TEXT DEFAULT 'system',
         secondary_font_scale REAL DEFAULT 0.82,
+        ui_font_scale REAL DEFAULT 1.0,
         auto_urdu_keyboard INTEGER DEFAULT 0,
         print_config_json TEXT DEFAULT '',
         invoice_heading TEXT DEFAULT 'TAX INVOICE',

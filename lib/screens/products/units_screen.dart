@@ -703,7 +703,10 @@ class _UnitsScreenState extends State<UnitsScreen> {
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        'Define measurement units (Count, Weight, Volume, Length/Area, Time/Services) with multipliers & decimal allowances.',
+                        PosLocalization.tr(
+                          'Define measurement units (Count, Weight, Volume, Length/Area, Time/Services) with multipliers & decimal allowances.',
+                          settings: widget.settings,
+                        ),
                         style: TextStyle(
                           fontSize: 13,
                           color: isDark
@@ -1065,8 +1068,14 @@ class _UnitsScreenState extends State<UnitsScreen> {
                                                           ),
                                                           child: Text(
                                                             u.isSecondary
-                                                                ? 'Secondary'
-                                                                : 'Base',
+                                                                ? PosLocalization.tr(
+                                                                    'Secondary',
+                                                                    settings: widget
+                                                                        .settings)
+                                                                : PosLocalization.tr(
+                                                                    'Base',
+                                                                    settings: widget
+                                                                        .settings),
                                                             style: TextStyle(
                                                               fontSize: 10,
                                                               fontWeight:
@@ -1119,7 +1128,11 @@ class _UnitsScreenState extends State<UnitsScreen> {
                                           padding: const EdgeInsets.symmetric(
                                               horizontal: 16, vertical: 14),
                                           child: Text(
-                                            u.allowDecimal ? 'Yes' : 'No',
+                                            u.allowDecimal
+                                                ? PosLocalization.tr('Yes',
+                                                    settings: widget.settings)
+                                                : PosLocalization.tr('No',
+                                                    settings: widget.settings),
                                             style: TextStyle(
                                               fontSize: 12,
                                               fontWeight: FontWeight.w600,
@@ -1209,8 +1222,8 @@ class _UnitsScreenState extends State<UnitsScreen> {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       child: Text(
-        text,
-        textAlign: alignRight ? TextAlign.right : TextAlign.left,
+        PosLocalization.tr(text, settings: widget.settings),
+        textAlign: alignRight ? TextAlign.end : TextAlign.start,
         style: TextStyle(
           fontSize: 11,
           fontWeight: FontWeight.w700,

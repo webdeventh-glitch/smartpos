@@ -901,6 +901,158 @@ class InvoiceLayoutsSection extends StatelessWidget {
                           ),
                       ],
                     ),
+                    const SizedBox(height: 10),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 12, vertical: 10),
+                      decoration: BoxDecoration(
+                        color: isDark
+                            ? const Color(0xFF0F172A)
+                            : const Color(0xFFF8FAFC),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(
+                            color: isDark
+                                ? const Color(0xFF334155)
+                                : const Color(0xFFE2E8F0)),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              const Icon(Icons.format_size_rounded,
+                                  size: 16, color: Color(0xFF6366F1)),
+                              const SizedBox(width: 6),
+                              Expanded(
+                                child: Text(
+                                  PosLocalization.tr('UI Font Size',
+                                      settings: settings),
+                                  style: const TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.bold),
+                                ),
+                              ),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 8, vertical: 2),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFF6366F1)
+                                      .withValues(alpha: 0.12),
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                child: Text(
+                                  '${(controller.uiFontScale * 100).round()}%',
+                                  style: const TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w700,
+                                    color: Color(0xFF6366F1),
+                                  ),
+                                ),
+                              ),
+                              if ((controller.uiFontScale - 1.0).abs() >=
+                                  0.01) ...[
+                                const SizedBox(width: 8),
+                                TextButton(
+                                  style: TextButton.styleFrom(
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 8, vertical: 2),
+                                    minimumSize: Size.zero,
+                                    tapTargetSize:
+                                        MaterialTapTargetSize.shrinkWrap,
+                                  ),
+                                  onPressed: () {
+                                    controller.update(
+                                        () => controller.uiFontScale = 1.0);
+                                    controller.save(context,
+                                        buildFullSnapshot: buildFullSnapshot,
+                                        onSettingsUpdated: onSettingsUpdated,
+                                        showSnackbar: false);
+                                  },
+                                  child: Text(
+                                    PosLocalization.tr('Reset',
+                                        settings: settings),
+                                    style: const TextStyle(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w600),
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            PosLocalization.tr(
+                                'Adjust interface text size across menus, tables & forms',
+                                settings: settings),
+                            style: const TextStyle(
+                                fontSize: 10.5, color: Color(0xFF64748B)),
+                          ),
+                          const SizedBox(height: 6),
+                          Row(
+                            children: [
+                              const Text('A', style: TextStyle(fontSize: 11)),
+                              Expanded(
+                                child: Slider(
+                                  value: controller.uiFontScale
+                                      .clamp(0.75, 1.35)
+                                      .toDouble(),
+                                  min: 0.75,
+                                  max: 1.35,
+                                  divisions: 12,
+                                  activeColor: const Color(0xFF6366F1),
+                                  label:
+                                      '${(controller.uiFontScale * 100).round()}%',
+                                  onChanged: (val) => controller.update(
+                                      () => controller.uiFontScale = val),
+                                  onChangeEnd: (_) {
+                                    controller.save(context,
+                                        buildFullSnapshot: buildFullSnapshot,
+                                        onSettingsUpdated: onSettingsUpdated,
+                                        showSnackbar: false);
+                                  },
+                                ),
+                              ),
+                              const Text('A',
+                                  style: TextStyle(
+                                      fontSize: 16,
+                                      fontWeight: FontWeight.bold)),
+                              const SizedBox(width: 8),
+                              Wrap(
+                                spacing: 6,
+                                children: [
+                                  for (final opt in const [
+                                    (0.90, '90%'),
+                                    (1.00, '100%'),
+                                    (1.10, '110%'),
+                                    (1.20, '120%'),
+                                  ])
+                                    ChoiceChip(
+                                      label: Text(opt.$2,
+                                          style: const TextStyle(fontSize: 11)),
+                                      visualDensity: VisualDensity.compact,
+                                      selected:
+                                          (controller.uiFontScale - opt.$1)
+                                                  .abs() <
+                                              0.025,
+                                      onSelected: (_) {
+                                        controller.update(() =>
+                                            controller.uiFontScale = opt.$1);
+                                        controller.save(context,
+                                            buildFullSnapshot:
+                                                buildFullSnapshot,
+                                            onSettingsUpdated:
+                                                onSettingsUpdated,
+                                            showSnackbar: false);
+                                      },
+                                    ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
                     const SizedBox(height: 8),
                     Container(
                       width: double.infinity,
@@ -930,10 +1082,13 @@ class InvoiceLayoutsSection extends StatelessWidget {
                           Text(
                             'ٹیکس انوائس • کل رقم: 3,650.00 • خوش آمدید',
                             textDirection: TextDirection.rtl,
+                            textScaler: TextScaler.noScaling,
                             style: (UrduFontService.urduTextStyle(
                                       settings.copyWith(
-                                          urduFontFamily:
-                                              controller.urduFontFamily),
+                                        urduFontFamily:
+                                            controller.urduFontFamily,
+                                        uiFontScale: controller.uiFontScale,
+                                      ),
                                       fontSize: 14,
                                     ) ??
                                     const TextStyle(fontSize: 14))

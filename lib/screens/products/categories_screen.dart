@@ -556,7 +556,11 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
                               : const Color(0xFFC7D2FE)),
                     ),
                     child: Text(
-                      '${filtered.length} Categories',
+                      PosLocalization.trParams(
+                        '{count} Categories',
+                        {'count': '${filtered.length}'},
+                        settings: widget.settings,
+                      ),
                       style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.bold,
@@ -793,8 +797,14 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
                                               horizontal: 16, vertical: 14),
                                           child: Text(
                                             isSub
-                                                ? 'Sub ($parentName)'
-                                                : 'Main Category',
+                                                ? PosLocalization.trParams(
+                                                    'Sub ({name})',
+                                                    {'name': parentName},
+                                                    settings: widget.settings,
+                                                  )
+                                                : PosLocalization.tr(
+                                                    'Main Category',
+                                                    settings: widget.settings),
                                             style: TextStyle(
                                               fontSize: 12,
                                               fontWeight: FontWeight.w600,
@@ -827,7 +837,11 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
                                           padding: const EdgeInsets.symmetric(
                                               horizontal: 16, vertical: 14),
                                           child: Text(
-                                            '$count Items',
+                                            PosLocalization.trParams(
+                                              '{count} Items',
+                                              {'count': '$count'},
+                                              settings: widget.settings,
+                                            ),
                                             style: TextStyle(
                                               fontSize: 12,
                                               fontWeight: FontWeight.w700,
@@ -917,8 +931,8 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       child: Text(
-        text,
-        textAlign: alignRight ? TextAlign.right : TextAlign.left,
+        PosLocalization.tr(text, settings: widget.settings),
+        textAlign: alignRight ? TextAlign.end : TextAlign.start,
         style: TextStyle(
           fontSize: 11,
           fontWeight: FontWeight.w700,

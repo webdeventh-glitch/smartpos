@@ -156,7 +156,7 @@ class _QuickCustomerDialogState extends State<QuickCustomerDialog> {
     return Padding(
       padding: const EdgeInsets.only(bottom: 6),
       child: Text(
-        label,
+        PosLocalization.tr(label),
         style: TextStyle(
           fontSize: 12,
           fontWeight: FontWeight.w600,
