@@ -263,12 +263,12 @@ class _MyDailySalesDialogState extends State<MyDailySalesDialog> {
                     ),
                   ),
                   IconButton(
-                    tooltip: 'Refresh',
+                    tooltip: PosLocalization.tr('Refresh'),
                     onPressed: _load,
                     icon: const Icon(Icons.refresh_rounded, size: 20),
                   ),
                   IconButton(
-                    tooltip: 'Close',
+                    tooltip: PosLocalization.tr('Close'),
                     onPressed: () => Navigator.of(context).pop(),
                     icon: const Icon(Icons.close_rounded, size: 20),
                   ),

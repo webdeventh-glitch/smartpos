@@ -176,7 +176,8 @@ class PosCatalogPane extends StatelessWidget {
                     children: [
                       // Grid View Button
                       Tooltip(
-                        message: 'Grid View [F5]',
+                        message: PosLocalization.tr('Grid View [F5]',
+                            settings: settings),
                         child: InkWell(
                           onTap: () {
                             if (!isGridView) {
@@ -222,7 +223,8 @@ class PosCatalogPane extends StatelessWidget {
 
                       // List View Button
                       Tooltip(
-                        message: 'List View [F5]',
+                        message: PosLocalization.tr('List View [F5]',
+                            settings: settings),
                         child: InkWell(
                           onTap: () {
                             if (isGridView) {

@@ -329,8 +329,8 @@ class _UnitsScreenState extends State<UnitsScreen> {
                           ),
                           const SizedBox(width: 6),
                           Tooltip(
-                            message:
-                                'Define conversion relative to a primary base unit.\nExample: 1 Box = 12 Pieces, or 1 Gram = 0.001 Kilograms.',
+                            message: PosLocalization.tr(
+                                'Define conversion relative to a primary base unit.\nExample: 1 Box = 12 Pieces, or 1 Gram = 0.001 Kilograms.'),
                             child: Icon(
                               Icons.info_rounded,
                               size: 16,
@@ -1139,7 +1139,8 @@ class _UnitsScreenState extends State<UnitsScreen> {
                                             children: [
                                               if (_canWriteCatalog)
                                                 IconButton(
-                                                  tooltip: 'Edit Unit',
+                                                  tooltip: PosLocalization.tr(
+                                                      'Edit Unit'),
                                                   icon: Icon(
                                                       Icons.edit_outlined,
                                                       size: 18,
@@ -1153,7 +1154,8 @@ class _UnitsScreenState extends State<UnitsScreen> {
                                                 ),
                                               if (_canDeleteCatalog)
                                                 IconButton(
-                                                  tooltip: 'Delete Unit',
+                                                  tooltip: PosLocalization.tr(
+                                                      'Delete Unit'),
                                                   icon: Icon(
                                                       Icons
                                                           .delete_outline_rounded,

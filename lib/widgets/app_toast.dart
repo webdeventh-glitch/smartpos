@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import '../services/localization_service.dart';
 
 /// App-wide top-right, closable toast notification system.
 ///
@@ -167,7 +168,7 @@ class _TopRightToastOverlayState extends State<_TopRightToastOverlay> {
                       ],
                       const SizedBox(width: 6),
                       IconButton(
-                        tooltip: 'Close',
+                        tooltip: PosLocalization.tr('Close'),
                         padding: EdgeInsets.zero,
                         constraints:
                             const BoxConstraints(minWidth: 26, minHeight: 26),

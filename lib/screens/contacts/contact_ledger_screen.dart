@@ -750,7 +750,11 @@ class _ContactLedgerScreenState extends State<ContactLedgerScreen> {
         elevation: 0.5,
         leading: IconButton(
           icon: Icon(Icons.arrow_back, color: textPrimary),
-          tooltip: 'Back to ${isCustomer ? "Customers" : "Suppliers"}',
+          tooltip: isCustomer
+              ? PosLocalization.tr('Back to Customers',
+                  settings: widget.settings)
+              : PosLocalization.tr('Back to Suppliers',
+                  settings: widget.settings),
           onPressed: () {
             widget.onPaymentRecorded?.call();
             if (widget.onBack != null) {
@@ -835,7 +839,9 @@ class _ContactLedgerScreenState extends State<ContactLedgerScreen> {
         actions: [
           // Reconcile Balance Diagnostic
           IconButton(
-            tooltip: 'Reconcile Balance with Double-Entry Ledger',
+            tooltip: PosLocalization.tr(
+                'Reconcile Balance with Double-Entry Ledger',
+                settings: widget.settings),
             icon: const Icon(Icons.fact_check_outlined, size: 20),
             onPressed: () async {
               if (widget.contact.id == null) return;
@@ -890,7 +896,8 @@ class _ContactLedgerScreenState extends State<ContactLedgerScreen> {
           // Print Official A4 Ledger (Responsive)
           if (screenWidth < 850)
             IconButton(
-              tooltip: 'Print Official A4 Ledger',
+              tooltip: PosLocalization.tr('Print Official A4 Ledger',
+                  settings: widget.settings),
               icon: const Icon(Icons.print_rounded, size: 20),
               onPressed: _printOfficialLedger,
             )
@@ -2173,7 +2180,9 @@ class _ContactLedgerScreenState extends State<ContactLedgerScreen> {
                                               Icons.remove_red_eye_outlined,
                                               size: 16,
                                               color: Color(0xFF4F46E5)),
-                                          tooltip: 'View Invoice Items',
+                                          tooltip: PosLocalization.tr(
+                                              'View Invoice Items',
+                                              settings: widget.settings),
                                           onPressed: () =>
                                               _viewInvoiceDetails(e.refNo),
                                           padding: EdgeInsets.zero,

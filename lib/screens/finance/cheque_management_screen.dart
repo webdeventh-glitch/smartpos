@@ -255,8 +255,16 @@ class _ChequeManagementScreenState extends State<ChequeManagementScreen> {
                                   children: [
                                     Text(
                                       c.chequeNumber.isNotEmpty
-                                          ? 'Cheque #${c.chequeNumber}'
-                                          : 'Ref: ${c.refNo}',
+                                          ? PosLocalization.trParams(
+                                              'Cheque #{number}',
+                                              {'number': c.chequeNumber},
+                                              settings: widget.settings,
+                                            )
+                                          : PosLocalization.trParams(
+                                              'Ref: {ref}',
+                                              {'ref': c.refNo},
+                                              settings: widget.settings,
+                                            ),
                                       style: const TextStyle(
                                           fontWeight: FontWeight.bold,
                                           fontSize: 13),
@@ -285,7 +293,21 @@ class _ChequeManagementScreenState extends State<ChequeManagementScreen> {
                                   ],
                                 ),
                                 subtitle: Text(
-                                  '${c.contactName} (${c.transactionType.replaceAll('_', ' ')}) • Due: ${c.chequeDueDate.isNotEmpty ? c.chequeDueDate : "Not set"}',
+                                  PosLocalization.trParams(
+                                    '{contact} ({type}) • Due: {due}',
+                                    {
+                                      'contact': c.contactName,
+                                      'type': PosLocalization.tr(
+                                        c.transactionType.replaceAll('_', ' '),
+                                        settings: widget.settings,
+                                      ),
+                                      'due': c.chequeDueDate.isNotEmpty
+                                          ? c.chequeDueDate
+                                          : PosLocalization.tr('Not set',
+                                              settings: widget.settings),
+                                    },
+                                    settings: widget.settings,
+                                  ),
                                   style: const TextStyle(fontSize: 12),
                                 ),
                                 trailing: Row(

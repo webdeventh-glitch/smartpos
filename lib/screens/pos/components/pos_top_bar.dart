@@ -305,7 +305,8 @@ class PosTopBar extends StatelessWidget {
                         }
                       },
                       color: const Color(0xFF4F46E5),
-                      tooltip: 'Back to Dashboard',
+                      tooltip: PosLocalization.tr('Back to Dashboard',
+                          settings: settings),
                       isDark: isDark,
                     ),
 
@@ -313,7 +314,11 @@ class PosTopBar extends StatelessWidget {
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 3),
                       child: Tooltip(
-                        message: 'Suspended Bills ($parkedCount held) [F4]',
+                        message: PosLocalization.trParams(
+                          'Suspended Bills ({count} held) [F4]',
+                          {'count': '$parkedCount'},
+                          settings: settings,
+                        ),
                         child: InkWell(
                           onTap: onOpenParkedSales,
                           borderRadius: BorderRadius.circular(6),
@@ -396,7 +401,8 @@ class PosTopBar extends StatelessWidget {
                         ),
                       ),
                       color: const Color(0xFFEF4444),
-                      tooltip: 'Sales Return / Refund',
+                      tooltip: PosLocalization.tr('Sales Return / Refund',
+                          settings: settings),
                       isDark: isDark,
                     ),
 
@@ -408,7 +414,8 @@ class PosTopBar extends StatelessWidget {
                             RegisterDetailsDialog(settings: settings),
                       ),
                       color: const Color(0xFF10B981),
-                      tooltip: 'Cash Register Details [F10]',
+                      tooltip: PosLocalization.tr('Cash Register Details [F10]',
+                          settings: settings),
                       isDark: isDark,
                     ),
 
@@ -419,8 +426,10 @@ class PosTopBar extends StatelessWidget {
                             : Icons.grid_view_rounded,
                         onTap: onToggleProductLayout,
                         tooltip: isGridView
-                            ? 'Switch to List View [F5]'
-                            : 'Switch to Grid View [F5]',
+                            ? PosLocalization.tr('Switch to List View [F5]',
+                                settings: settings)
+                            : PosLocalization.tr('Switch to Grid View [F5]',
+                                settings: settings),
                         color: const Color(0xFF4F46E5),
                         isDark: isDark,
                       ),
@@ -432,8 +441,11 @@ class PosTopBar extends StatelessWidget {
                           : Icons.view_sidebar_outlined,
                       onTap: onToggleProductPanelVisibility,
                       tooltip: showProductPanel
-                          ? 'Hide Product Panel (Full-Width Cart + Barcode)'
-                          : 'Show Product Grid / List Panel',
+                          ? PosLocalization.tr(
+                              'Hide Product Panel (Full-Width Cart + Barcode)',
+                              settings: settings)
+                          : PosLocalization.tr('Show Product Grid / List Panel',
+                              settings: settings),
                       color: showProductPanel
                           ? const Color(0xFF0D9488)
                           : const Color(0xFF4F46E5),
@@ -446,9 +458,27 @@ class PosTopBar extends StatelessWidget {
                       Tooltip(
                         message: settings.isLanSecondaryTerminal
                             ? (lanWsConnected
-                                ? 'LAN Live Sync Connected (${settings.serverHost}:${settings.serverPort})'
-                                : 'LAN Offline / Reconnecting to ${settings.serverHost}')
-                            : 'LAN Multi-Counter Hub Active (${LocalApiService.instance.connectedClientCount} counters live)',
+                                ? PosLocalization.trParams(
+                                    'LAN Live Sync Connected ({host}:{port})',
+                                    {
+                                      'host': settings.serverHost,
+                                      'port': '${settings.serverPort}',
+                                    },
+                                    settings: settings,
+                                  )
+                                : PosLocalization.trParams(
+                                    'LAN Offline / Reconnecting to {host}',
+                                    {'host': settings.serverHost},
+                                    settings: settings,
+                                  ))
+                            : PosLocalization.trParams(
+                                'LAN Multi-Counter Hub Active ({count} counters live)',
+                                {
+                                  'count':
+                                      '${LocalApiService.instance.connectedClientCount}',
+                                },
+                                settings: settings,
+                              ),
                         child: Container(
                           height: 28,
                           padding: const EdgeInsets.symmetric(horizontal: 7),
@@ -506,7 +536,8 @@ class PosTopBar extends StatelessWidget {
 
                     // Compact "More Tools" menu replaces overflowed duplicate buttons
                     PopupMenuButton<String>(
-                      tooltip: 'More POS Tools & Shortcuts',
+                      tooltip: PosLocalization.tr('More POS Tools & Shortcuts',
+                          settings: settings),
                       color: isDark ? const Color(0xFF1E293B) : Colors.white,
                       offset: const Offset(0, 36),
                       shape: RoundedRectangleBorder(
@@ -575,25 +606,27 @@ class PosTopBar extends StatelessWidget {
                             ],
                           ),
                         ),
-                        const PopupMenuItem(
+                        PopupMenuItem(
                           value: 'calc',
                           child: Row(
                             children: [
-                              Icon(Icons.calculate_outlined,
+                              const Icon(Icons.calculate_outlined,
                                   size: 16, color: Color(0xFF4F46E5)),
-                              SizedBox(width: 10),
-                              Text('Calculator'),
+                              const SizedBox(width: 10),
+                              Text(PosLocalization.tr('Calculator',
+                                  settings: settings)),
                             ],
                           ),
                         ),
-                        const PopupMenuItem(
+                        PopupMenuItem(
                           value: 'display',
                           child: Row(
                             children: [
-                              Icon(Icons.desktop_windows_outlined,
+                              const Icon(Icons.desktop_windows_outlined,
                                   size: 16, color: Color(0xFF0D9488)),
-                              SizedBox(width: 10),
-                              Text('Customer Facing Display'),
+                              const SizedBox(width: 10),
+                              Text(PosLocalization.tr('Customer Facing Display',
+                                  settings: settings)),
                             ],
                           ),
                         ),
@@ -624,8 +657,10 @@ class PosTopBar extends StatelessWidget {
                                   color: textSecondary),
                               const SizedBox(width: 10),
                               Text(isFullscreen
-                                  ? 'Exit Fullscreen'
-                                  : 'Fullscreen Mode'),
+                                  ? PosLocalization.tr('Exit Fullscreen',
+                                      settings: settings)
+                                  : PosLocalization.tr('Fullscreen Mode',
+                                      settings: settings)),
                             ],
                           ),
                         ),
@@ -636,7 +671,10 @@ class PosTopBar extends StatelessWidget {
                               const Icon(Icons.restart_alt_rounded,
                                   size: 16, color: Color(0xFFEF4444)),
                               const SizedBox(width: 10),
-                              const Expanded(child: Text('Reset / Clear Cart')),
+                              Expanded(
+                                  child: Text(PosLocalization.tr(
+                                      'Reset / Clear Cart',
+                                      settings: settings))),
                               _posShortcutBadge('F8', isDark: isDark),
                             ],
                           ),
@@ -689,7 +727,9 @@ class PosTopBar extends StatelessWidget {
                     ),
                     const SizedBox(width: 4),
                     Tooltip(
-                      message: 'Keyboard Shortcuts Guide [F1]',
+                      message: PosLocalization.tr(
+                          'Keyboard Shortcuts Guide [F1]',
+                          settings: settings),
                       child: InkWell(
                         onTap: onShowShortcuts,
                         borderRadius: BorderRadius.circular(6),

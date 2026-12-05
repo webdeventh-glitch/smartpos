@@ -19,6 +19,8 @@ import 'package:desktop_starter/services/vendor_license_registry_service.dart';
 import 'package:desktop_starter/utils/input_validators.dart';
 import 'package:desktop_starter/widgets/record_contact_payment_dialog.dart';
 import 'package:desktop_starter/widgets/smart_app_bar.dart';
+import 'package:desktop_starter/widgets/smart_sidebar.dart';
+import 'package:desktop_starter/widgets/status_pill.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -1316,6 +1318,130 @@ void main() {
         parsed.paperSizeFor(PrintableDocType.quotation, baseSettings),
         equals('a5'),
       );
+    });
+
+    test(
+        'All tooltips, StatusPill badges, and remaining screens translate into Urdu',
+        () {
+      final urSettings = BusinessSettings(primaryLanguage: 'ur');
+      final prevSettings = PosLocalization.currentSettings;
+      PosLocalization.currentSettings = urSettings;
+      try {
+        final requiredKeys = <String>[
+          'Back to Dashboard',
+          'Cash Register Details [F10]',
+          'Refresh live dashboard data',
+          'Hide Product Panel (Full-Width Cart + Barcode)',
+          'Show Product Grid / List Panel',
+          'Previous Page',
+          'Next Page',
+          'Auto-generate SKU',
+          'Clear',
+          'Fast Price & Stock Checker',
+          'Unlock',
+          'Customer Facing Display',
+          'Reset / Clear Cart',
+          'List POS',
+          'Column Visibility',
+          'Export PDF',
+          'Convert to Invoice',
+          'Resume in POS',
+          'Purchase Orders',
+          'Total Payables Due',
+          'Expense Records',
+          'Credit Limit Exceeded',
+          'Total Overdue Receivables',
+          'User Management & Authorization Control Center',
+          'Add Staff Member',
+          'Roles & Permissions Matrix',
+          'TOTAL SALES REVENUE',
+          'NET PROFIT / LOSS',
+          'INVENTORY ASSET VALUE',
+          'SUPERADMIN',
+          'LOW_STOCK',
+          'OUT_OF_STOCK',
+          'IN_STOCK',
+          'Restock',
+        ];
+        for (final key in requiredKeys) {
+          final translated = PosLocalization.tr(key, settings: urSettings);
+          expect(translated, isNotEmpty, reason: 'Empty for "$key"');
+          expect(translated, isNot(equals(key)), reason: 'Untranslated "$key"');
+        }
+        expect(
+          PosLocalization.trParams('{qty} left', {'qty': '4'},
+              settings: urSettings),
+          equals('4 باقی'),
+        );
+      } finally {
+        PosLocalization.currentSettings = prevSettings;
+      }
+    });
+
+    testWidgets(
+        'StatusPill and collapsed SmartSidebar tooltips render Urdu text when primaryLanguage is ur',
+        (tester) async {
+      final urSettings = BusinessSettings(primaryLanguage: 'ur');
+      final prevSettings = PosLocalization.currentSettings;
+      final prevUser = AuthService.currentUserNotifier.value;
+      PosLocalization.currentSettings = urSettings;
+      AuthService.currentUserNotifier.value = User(
+        id: 1,
+        name: 'Owner',
+        username: 'owner',
+        password: 'x',
+        role: 'superadmin',
+        status: 'active',
+      );
+      try {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: Row(
+                children: [
+                  SizedBox(
+                    width: 68,
+                    height: 600,
+                    child: SmartSidebar(
+                      selectedRoute: AppRoute.dashboard,
+                      settings: urSettings,
+                      isCollapsed: true,
+                      onSelect: (_) {},
+                    ),
+                  ),
+                  const Expanded(
+                    child: Column(
+                      children: [
+                        StatusPill(status: 'low_stock'),
+                        StatusPill(status: 'out_of_stock'),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+
+        expect(find.text('کم اسٹاک'), findsOneWidget);
+        expect(find.text('اسٹاک ختم'), findsOneWidget);
+        expect(
+          find.byTooltip(
+              PosLocalization.trPrimary('Home', settings: urSettings)),
+          findsWidgets,
+        );
+        expect(
+          find.byTooltip(
+              PosLocalization.trPrimary('Products', settings: urSettings)),
+          findsWidgets,
+        );
+        expect(find.byTooltip('Home'), findsNothing);
+        expect(find.byTooltip('Products'), findsNothing);
+      } finally {
+        AuthService.currentUserNotifier.value = prevUser;
+        PosLocalization.currentSettings = prevSettings;
+      }
     });
   });
 }

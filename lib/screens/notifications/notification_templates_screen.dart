@@ -368,7 +368,9 @@ class _NotificationTemplatesScreenState
         builder: (ctx, setDlgState) => AlertDialog(
           shape:
               RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-          title: Text('Test SMS Gateway: ${gw.name}',
+          title: Text(
+              PosLocalization.trParams(
+                  'Test SMS Gateway: {name}', {'name': gw.name}),
               style:
                   const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
           content: Column(
@@ -404,7 +406,8 @@ class _NotificationTemplatesScreenState
                   : () async {
                       setDlgState(() {
                         testing = true;
-                        resultMsg = 'Dispatching test SMS...';
+                        resultMsg =
+                            PosLocalization.tr('Dispatching test SMS...');
                       });
 
                       final ok = await MessagingService.sendSms(
@@ -624,17 +627,22 @@ class _NotificationTemplatesScreenState
                   tabs: [
                     Tab(
                         icon: const Icon(Icons.cell_tower_rounded, size: 18),
-                        text: 'SMS Gateways (${_gateways.length})'),
+                        text: PosLocalization.trParams('SMS Gateways ({count})',
+                            {'count': '${_gateways.length}'})),
                     Tab(
                         icon: const Icon(Icons.campaign_rounded, size: 18),
-                        text:
-                            'Bulk SMS Marketing (${_filteredBulkRecipients.length} Target)'),
-                    const Tab(
-                        icon: Icon(Icons.chat_bubble_outline_rounded, size: 18),
-                        text: 'WhatsApp Quick Dispatch'),
+                        text: PosLocalization.trParams(
+                            'Bulk SMS Marketing ({count} Target)',
+                            {'count': '${_filteredBulkRecipients.length}'})),
+                    Tab(
+                        icon: const Icon(Icons.chat_bubble_outline_rounded,
+                            size: 18),
+                        text: PosLocalization.tr('WhatsApp Quick Dispatch')),
                     Tab(
                         icon: const Icon(Icons.history_rounded, size: 18),
-                        text: 'Outgoing Logs (${_logs.length})'),
+                        text: PosLocalization.trParams(
+                            'Outgoing Logs ({count})',
+                            {'count': '${_logs.length}'})),
                   ],
                 ),
               ],
@@ -753,7 +761,9 @@ class _NotificationTemplatesScreenState
                               color: const Color(0xFFF1F5F9),
                               borderRadius: BorderRadius.circular(4),
                             ),
-                            child: Text('Mask: ${gw.senderId}',
+                            child: Text(
+                                PosLocalization.trParams(
+                                    'Mask: {mask}', {'mask': gw.senderId}),
                                 style: const TextStyle(
                                     fontSize: 11,
                                     fontWeight: FontWeight.bold,
@@ -762,7 +772,9 @@ class _NotificationTemplatesScreenState
                         ],
                       ),
                       const SizedBox(height: 4),
-                      Text('URL: ${gw.apiUrl}',
+                      Text(
+                          PosLocalization.trParams(
+                              'URL: {url}', {'url': gw.apiUrl}),
                           style: const TextStyle(
                               fontSize: 12, color: Color(0xFF64748B)),
                           maxLines: 1,
@@ -781,7 +793,9 @@ class _NotificationTemplatesScreenState
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: Text(
-                    gw.isActive ? 'Active' : 'Inactive',
+                    gw.isActive
+                        ? PosLocalization.tr('Active')
+                        : PosLocalization.tr('Inactive'),
                     style: TextStyle(
                         color:
                             gw.isActive ? const Color(0xFF16A34A) : Colors.red,
@@ -840,14 +854,17 @@ class _NotificationTemplatesScreenState
                       fontWeight: FontWeight.bold, fontSize: 14)),
               const SizedBox(width: 12),
               ChoiceChip(
-                label: Text('All Customers (${_customers.length})'),
+                label: Text(PosLocalization.trParams('All Customers ({count})',
+                    {'count': '${_customers.length}'})),
                 selected: _targetAudience == 'all',
                 onSelected: (s) => setState(() => _targetAudience = 'all'),
               ),
               const SizedBox(width: 8),
               ChoiceChip(
-                label: Text(
-                    'Customers with Due Khata (${_customers.where((c) => c.balance > 0).length})'),
+                label: Text(PosLocalization.trParams(
+                    'Customers with Due Khata ({count})', {
+                  'count': '${_customers.where((c) => c.balance > 0).length}'
+                })),
                 selected: _targetAudience == 'dues',
                 onSelected: (s) => setState(() => _targetAudience = 'dues'),
               ),
@@ -927,7 +944,14 @@ class _NotificationTemplatesScreenState
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Text(
-                        'Characters: ${_bulkMsgCtrl.text.length} (Approx ${((_bulkMsgCtrl.text.length / 160).ceil()).clamp(1, 10)} SMS credit / recipient)',
+                        PosLocalization.trParams(
+                          'Characters: {chars} (Approx {credits} SMS credit / recipient)',
+                          {
+                            'chars': '${_bulkMsgCtrl.text.length}',
+                            'credits':
+                                '${((_bulkMsgCtrl.text.length / 160).ceil()).clamp(1, 10)}',
+                          },
+                        ),
                         style:
                             const TextStyle(fontSize: 12, color: Colors.grey),
                       ),
@@ -940,8 +964,14 @@ class _NotificationTemplatesScreenState
                         ),
                         icon: const Icon(Icons.send_rounded, size: 18),
                         label: Text(_isSendingBulk
-                            ? 'Sending ($_bulkSentCount/$_bulkTotalCount)...'
-                            : 'Dispatch to ${recipients.length} Customers'),
+                            ? PosLocalization.trParams(
+                                'Sending ({sent}/{total})...', {
+                                'sent': '$_bulkSentCount',
+                                'total': '$_bulkTotalCount',
+                              })
+                            : PosLocalization.trParams(
+                                'Dispatch to {count} Customers',
+                                {'count': '${recipients.length}'})),
                         onPressed: _isSendingBulk ? null : _startBulkCampaign,
                       ),
                     ],

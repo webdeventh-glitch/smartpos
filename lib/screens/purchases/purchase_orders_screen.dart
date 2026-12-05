@@ -983,7 +983,15 @@ class _PurchaseOrdersScreenState extends State<PurchaseOrdersScreen> {
                                         ],
                                       ),
                                       subtitle: Text(
-                                        'Supplier: ${po.supplierName} • Date: ${po.createdAt.length >= 10 ? po.createdAt.substring(0, 10) : po.createdAt}',
+                                        PosLocalization.trParams(
+                                          'Supplier: {supplier} • Date: {date}',
+                                          {
+                                            'supplier': po.supplierName,
+                                            'date': po.createdAt.length >= 10
+                                                ? po.createdAt.substring(0, 10)
+                                                : po.createdAt,
+                                          },
+                                        ),
                                         style: const TextStyle(fontSize: 12),
                                       ),
                                       trailing: Row(
@@ -1021,8 +1029,13 @@ class _PurchaseOrdersScreenState extends State<PurchaseOrdersScreen> {
                                                   Icons.download_done_rounded,
                                                   size: 15),
                                               label: Text(po.status == 'partial'
-                                                  ? 'Receive Remaining'
-                                                  : 'Receive Goods'),
+                                                  ? PosLocalization.tr(
+                                                      'Receive Remaining',
+                                                      settings: widget.settings)
+                                                  : PosLocalization.tr(
+                                                      'Receive Goods',
+                                                      settings:
+                                                          widget.settings)),
                                             ),
                                         ],
                                       ),

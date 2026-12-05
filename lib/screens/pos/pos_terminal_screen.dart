@@ -1095,7 +1095,10 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
         return ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 118),
           child: SmartPopupMenu<Unit>(
-            tooltip: 'Switch unit (${units.length} available)',
+            tooltip: PosLocalization.trParams(
+              'Switch unit ({count} available)',
+              {'count': '${units.length}'},
+            ),
             minWidth: 256,
             maxWidth: 320,
             maxHeight: 300,
@@ -5571,7 +5574,8 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
                         Row(
                           children: [
                             IconButton(
-                              tooltip: 'Open in Browser / External Dual-Screen',
+                              tooltip: PosLocalization.tr(
+                                  'Open in Browser / External Dual-Screen'),
                               icon: const Icon(Icons.open_in_new_rounded,
                                   color: Color(0xFF4F46E5), size: 20),
                               onPressed: () {
@@ -6149,7 +6153,8 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
                               _closeProductDropdown();
                               _applyProductFilter(immediate: true);
                             },
-                            tooltip: 'Clear',
+                            tooltip: PosLocalization.tr('Clear',
+                                settings: widget.settings),
                           ),
                         Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 6),
@@ -6171,7 +6176,9 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
         ),
         const SizedBox(width: 6),
         Tooltip(
-          message: 'Quick Add New Product to Catalog & Bill [Ctrl+N]',
+          message: PosLocalization.tr(
+              'Quick Add New Product to Catalog & Bill [Ctrl+N]',
+              settings: widget.settings),
           child: InkWell(
             onTap: () => _openQuickCreateCatalogProductDialog(
               initialQuery: _searchController.text.trim(),
@@ -6184,15 +6191,16 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
                 color: const Color(0xFF059669),
                 borderRadius: BorderRadius.circular(8),
               ),
-              child: const Row(
+              child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(Icons.add_business_rounded,
+                  const Icon(Icons.add_business_rounded,
                       color: Colors.white, size: 16),
-                  SizedBox(width: 4),
+                  const SizedBox(width: 4),
                   Text(
-                    'New Product',
-                    style: TextStyle(
+                    PosLocalization.tr('New Product',
+                        settings: widget.settings),
+                    style: const TextStyle(
                       color: Colors.white,
                       fontSize: 11.5,
                       fontWeight: FontWeight.w800,
@@ -6205,7 +6213,8 @@ class _PosTerminalScreenState extends ConsumerState<PosTerminalScreen>
         ),
         const SizedBox(width: 6),
         Tooltip(
-          message: 'Fast Price & Stock Checker',
+          message: PosLocalization.tr('Fast Price & Stock Checker',
+              settings: widget.settings),
           child: InkWell(
             onTap: _openPriceCheckerDialog,
             borderRadius: BorderRadius.circular(8),

@@ -333,8 +333,9 @@ class PosCartPane extends ConsumerWidget {
                                           padding:
                                               const EdgeInsets.only(right: 6),
                                           child: Tooltip(
-                                            message:
+                                            message: PosLocalization.tr(
                                                 'Reset to Walk-in Customer',
+                                                settings: settings),
                                             child: InkWell(
                                               onTap: onResetToWalkInCustomer,
                                               borderRadius:
@@ -704,7 +705,8 @@ class PosCartPane extends ConsumerWidget {
 
                   // Undo / Redo Cart History Buttons
                   Tooltip(
-                    message: 'Undo Cart Change (Ctrl+Z)',
+                    message: PosLocalization.tr('Undo Cart Change (Ctrl+Z)',
+                        settings: settings),
                     child: InkWell(
                       onTap: cartState.canUndo
                           ? () => ref.read(cartProvider.notifier).undo()
@@ -751,7 +753,8 @@ class PosCartPane extends ConsumerWidget {
                   ),
                   const SizedBox(width: 6),
                   Tooltip(
-                    message: 'Redo Cart Change (Ctrl+Y)',
+                    message: PosLocalization.tr('Redo Cart Change (Ctrl+Y)',
+                        settings: settings),
                     child: InkWell(
                       onTap: cartState.canRedo
                           ? () => ref.read(cartProvider.notifier).redo()
@@ -1419,8 +1422,9 @@ class PosCartPane extends ConsumerWidget {
                                 flex: 3,
                                 child: Center(
                                   child: Tooltip(
-                                    message:
+                                    message: PosLocalization.tr(
                                         'Click to edit item price or discount',
+                                        settings: settings),
                                     child: InkWell(
                                       onTap: () =>
                                           onShowItemDiscountDialog(item, index),

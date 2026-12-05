@@ -821,7 +821,8 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
                           color: isDark
                               ? const Color(0xFF94A3B8)
                               : const Color(0xFF475569)),
-                      tooltip: 'Copy Plaintext Invoice',
+                      tooltip: PosLocalization.tr('Copy Plaintext Invoice',
+                          settings: widget.settings),
                       onPressed: () {
                         Clipboard.setData(
                             ClipboardData(text: _generatePlainTextReceipt()));
@@ -839,7 +840,9 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
                     final thermalBtn = IconButton(
                       icon: const Icon(Icons.receipt_long_rounded,
                           size: 18, color: Color(0xFF7C3AED)),
-                      tooltip: 'Direct ESC/POS Thermal Print',
+                      tooltip: PosLocalization.tr(
+                          'Direct ESC/POS Thermal Print',
+                          settings: widget.settings),
                       onPressed: () async {
                         final messenger = AppToast.of(context);
                         try {
@@ -878,7 +881,8 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
                     final pdfBtn = IconButton(
                       icon: const Icon(Icons.picture_as_pdf_rounded,
                           size: 18, color: Color(0xFFDC2626)),
-                      tooltip: 'Export PDF Invoice',
+                      tooltip: PosLocalization.tr('Export PDF Invoice',
+                          settings: widget.settings),
                       onPressed: () async {
                         final messenger = AppToast.of(context);
                         final db = await DatabaseService.initialize();
@@ -917,7 +921,8 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
                     final emailBtn = IconButton(
                       icon: const Icon(Icons.email_outlined,
                           size: 18, color: Color(0xFF0284C7)),
-                      tooltip: 'Email PDF Invoice',
+                      tooltip: PosLocalization.tr('Email PDF Invoice',
+                          settings: widget.settings),
                       onPressed: () async {
                         final messenger = AppToast.of(context);
                         final db = await DatabaseService.initialize();

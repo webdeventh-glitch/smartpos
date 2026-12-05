@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../../models/models.dart';
 import '../../../services/database_service.dart';
+import '../../../services/localization_service.dart';
 import '../../../widgets/smart_menu_dropdown.dart';
 
 /// Product-wise Secondary Units configuration widget for Add/Edit Product
@@ -240,7 +241,7 @@ class ProductSecondaryUnitsSection extends StatelessWidget {
                       ),
                     ),
                     IconButton(
-                      tooltip: 'Edit secondary unit',
+                      tooltip: PosLocalization.tr('Edit secondary unit'),
                       icon: const Icon(
                         Icons.edit_outlined,
                         size: 18,
@@ -251,7 +252,7 @@ class ProductSecondaryUnitsSection extends StatelessWidget {
                       visualDensity: VisualDensity.compact,
                     ),
                     IconButton(
-                      tooltip: 'Remove secondary unit',
+                      tooltip: PosLocalization.tr('Remove secondary unit'),
                       icon: const Icon(
                         Icons.delete_outline,
                         size: 18,

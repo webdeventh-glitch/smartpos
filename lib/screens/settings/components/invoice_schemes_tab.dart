@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../../models/models.dart';
 import '../../../services/database_service.dart';
+import '../../../services/localization_service.dart';
 import '../../../widgets/smart_menu_dropdown.dart';
 import '../invoice_layouts_manager.dart';
 import 'bill_customization_tab.dart';
@@ -382,14 +383,16 @@ class InvoiceSchemesTab extends StatelessWidget {
                                 ),
                               ),
                             IconButton(
-                              tooltip: 'Edit Scheme',
+                              tooltip: PosLocalization.tr('Edit Scheme',
+                                  settings: settings),
                               icon: const Icon(Icons.edit_outlined, size: 18),
                               onPressed: () =>
                                   _showSchemeDialog(context, existing: sc),
                             ),
                             if (sc.id != null && !sc.isDefault)
                               IconButton(
-                                tooltip: 'Delete Scheme',
+                                tooltip: PosLocalization.tr('Delete Scheme',
+                                    settings: settings),
                                 icon: const Icon(
                                   Icons.delete_outline_rounded,
                                   size: 18,

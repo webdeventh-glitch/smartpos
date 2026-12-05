@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../../widgets/app_toast.dart';
 import '../../../models/models.dart';
 import '../../../services/database_service.dart';
+import '../../../services/localization_service.dart';
 import '../../../utils/input_validators.dart';
 import '../../../widgets/smart_menu_dropdown.dart';
 
@@ -935,7 +936,9 @@ class _TaxRatesTabState extends State<TaxRatesTab>
                                         Icons.edit_outlined,
                                         color: Color(0xFF4F46E5),
                                       ),
-                                      tooltip: 'Edit Tax Group',
+                                      tooltip: PosLocalization.tr(
+                                          'Edit Tax Group',
+                                          settings: widget.settings),
                                       onPressed: () =>
                                           _showTaxGroupDialog(group),
                                     ),
@@ -944,7 +947,9 @@ class _TaxRatesTabState extends State<TaxRatesTab>
                                         Icons.delete_outline,
                                         color: Colors.redAccent,
                                       ),
-                                      tooltip: 'Delete Tax Group',
+                                      tooltip: PosLocalization.tr(
+                                          'Delete Tax Group',
+                                          settings: widget.settings),
                                       onPressed: () async {
                                         if (group.id != null) {
                                           final db = await DatabaseService

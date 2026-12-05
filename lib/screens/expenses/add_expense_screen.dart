@@ -663,7 +663,8 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
                                       ),
                                       if (_documentPath.isNotEmpty)
                                         IconButton(
-                                          tooltip: 'Remove Document',
+                                          tooltip: PosLocalization.tr(
+                                              'Remove Document'),
                                           onPressed: () => setState(
                                               () => _documentPath = ''),
                                           icon: const Icon(Icons.close,

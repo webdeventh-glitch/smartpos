@@ -1698,8 +1698,13 @@ class _StockTransfersScreenState extends State<StockTransfersScreen>
                                                 _showUpdateTransferStatusDialog(
                                                     t),
                                             child: Tooltip(
-                                              message:
-                                                  'Click to change status (${t.status.toUpperCase()})',
+                                              message: PosLocalization.trParams(
+                                                'Click to change status ({status})',
+                                                {
+                                                  'status': PosLocalization.tr(
+                                                      t.status.toUpperCase())
+                                                },
+                                              ),
                                               child: Container(
                                                 padding:
                                                     const EdgeInsets.symmetric(

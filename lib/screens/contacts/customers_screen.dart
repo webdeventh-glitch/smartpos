@@ -347,13 +347,21 @@ class _CustomersScreenState extends State<CustomersScreen> {
                                   );
                           tag = spg != null
                               ? 'Selling Price Group: ${spg.name}'
-                              : 'Selling Price Group';
+                              : PosLocalization.tr('Selling Price Group');
                         } else {
                           tag = g.amount == 0
-                              ? 'Base Price (0%)'
+                              ? PosLocalization.tr('Base Price (0%)')
                               : g.amount < 0
-                                  ? '${g.amount.abs().toStringAsFixed(1)}% Discount'
-                                  : '+${g.amount.toStringAsFixed(1)}% Markup';
+                                  ? PosLocalization.trParams(
+                                      '{pct}% Discount',
+                                      {
+                                        'pct': g.amount.abs().toStringAsFixed(1)
+                                      },
+                                    )
+                                  : PosLocalization.trParams(
+                                      '+{pct}% Markup',
+                                      {'pct': g.amount.toStringAsFixed(1)},
+                                    );
                         }
                         return ListTile(
                           leading: const Icon(Icons.groups_rounded,
@@ -361,7 +369,8 @@ class _CustomersScreenState extends State<CustomersScreen> {
                           title: Text(g.name,
                               style:
                                   const TextStyle(fontWeight: FontWeight.bold)),
-                          subtitle: Text('Tier Rule: $tag'),
+                          subtitle: Text(PosLocalization.trParams(
+                              'Tier Rule: {tag}', {'tag': tag})),
                           trailing: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
@@ -609,8 +618,11 @@ class _CustomersScreenState extends State<CustomersScreen> {
                 final c1 = _miniCard('Total Customers', '$_totalCustomersCount',
                     const Color(0xFF4F46E5),
                     isDark: isDark);
-                final c2 = _miniCard('Defaulters (Pending Due)',
-                    '$_defaultersCount customers', const Color(0xFFEF4444),
+                final c2 = _miniCard(
+                    'Defaulters (Pending Due)',
+                    PosLocalization.trParams(
+                        '{count} customers', {'count': '$_defaultersCount'}),
+                    const Color(0xFFEF4444),
                     isDark: isDark);
                 final c3 = _miniCard(
                     'Total Overdue Receivables',
@@ -618,8 +630,11 @@ class _CustomersScreenState extends State<CustomersScreen> {
                         currency: currency),
                     const Color(0xFFDC2626),
                     isDark: isDark);
-                final c4 = _miniCard('Credit Limit Exceeded',
-                    '$_overLimitCount accounts', const Color(0xFFF59E0B),
+                final c4 = _miniCard(
+                    'Credit Limit Exceeded',
+                    PosLocalization.trParams(
+                        '{count} accounts', {'count': '$_overLimitCount'}),
+                    const Color(0xFFF59E0B),
                     isDark: isDark);
 
                 if (constraints.maxWidth >= 1050) {
@@ -678,14 +693,29 @@ class _CustomersScreenState extends State<CustomersScreen> {
                   runSpacing: 8,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    _filterChip('all', 'All ($_totalCustomersCount)', isDark),
-                    _filterChip('defaulters',
-                        'Defaulters / Dues ($_defaultersCount)', isDark,
-                        isHighlight: true, icon: Icons.warning_amber_rounded),
-                    _filterChip('over_limit',
-                        'Limit Exceeded ($_overLimitCount)', isDark,
+                    _filterChip(
+                        'all',
+                        PosLocalization.trParams('All ({count})',
+                            {'count': '$_totalCustomersCount'}),
+                        isDark),
+                    _filterChip(
+                        'defaulters',
+                        PosLocalization.trParams('Defaulters / Dues ({count})',
+                            {'count': '$_defaultersCount'}),
+                        isDark,
+                        isHighlight: true,
+                        icon: Icons.warning_amber_rounded),
+                    _filterChip(
+                        'over_limit',
+                        PosLocalization.trParams('Limit Exceeded ({count})',
+                            {'count': '$_overLimitCount'}),
+                        isDark,
                         icon: Icons.block_rounded),
-                    _filterChip('clear', 'Zero Balance ($_clearCount)', isDark,
+                    _filterChip(
+                        'clear',
+                        PosLocalization.trParams('Zero Balance ({count})',
+                            {'count': '$_clearCount'}),
+                        isDark,
                         icon: Icons.check_circle_outline_rounded),
                   ],
                 );
@@ -1346,7 +1376,7 @@ class _CustomersScreenState extends State<CustomersScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            label,
+            PosLocalization.tr(label),
             style: TextStyle(
               fontSize: 11,
               color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
@@ -1367,7 +1397,7 @@ class _CustomersScreenState extends State<CustomersScreen> {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
       child: Text(
-        label,
+        PosLocalization.tr(label),
         style: TextStyle(
           fontWeight: FontWeight.bold,
           color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF475569),

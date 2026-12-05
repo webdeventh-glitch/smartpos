@@ -170,9 +170,10 @@ class _SmartAppBarState extends State<SmartAppBar> {
                   TextField(
                     controller: currentCtrl,
                     obscureText: true,
-                    decoration: const InputDecoration(
-                      labelText: 'Current Password',
-                      border: OutlineInputBorder(),
+                    decoration: InputDecoration(
+                      labelText: PosLocalization.tr('Current Password',
+                          settings: widget.settings),
+                      border: const OutlineInputBorder(),
                       isDense: true,
                     ),
                   ),
@@ -180,10 +181,11 @@ class _SmartAppBarState extends State<SmartAppBar> {
                   TextField(
                     controller: newCtrl,
                     obscureText: true,
-                    decoration: const InputDecoration(
-                      labelText:
+                    decoration: InputDecoration(
+                      labelText: PosLocalization.tr(
                           'New Password (min 8 chars, letters + numbers)',
-                      border: OutlineInputBorder(),
+                          settings: widget.settings),
+                      border: const OutlineInputBorder(),
                       isDense: true,
                     ),
                   ),
@@ -191,9 +193,10 @@ class _SmartAppBarState extends State<SmartAppBar> {
                   TextField(
                     controller: confirmCtrl,
                     obscureText: true,
-                    decoration: const InputDecoration(
-                      labelText: 'Confirm New Password',
-                      border: OutlineInputBorder(),
+                    decoration: InputDecoration(
+                      labelText: PosLocalization.tr('Confirm New Password',
+                          settings: widget.settings),
+                      border: const OutlineInputBorder(),
                       isDense: true,
                     ),
                   ),
@@ -240,9 +243,11 @@ class _SmartAppBarState extends State<SmartAppBar> {
                         Navigator.pop(ctx);
                         if (mounted) {
                           AppToast.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text('Password updated successfully!'),
-                              backgroundColor: Color(0xFF10B981),
+                            SnackBar(
+                              content: Text(PosLocalization.tr(
+                                  'Password updated successfully!',
+                                  settings: widget.settings)),
+                              backgroundColor: const Color(0xFF10B981),
                             ),
                           );
                         }
@@ -1643,7 +1648,18 @@ class _SmartAppBarState extends State<SmartAppBar> {
                                                         fontSize: 15,
                                                         fontWeight:
                                                             FontWeight.bold)),
-                                                Text('Role: $roleName',
+                                                Text(
+                                                    PosLocalization.trParams(
+                                                      'Role: {role}',
+                                                      {
+                                                        'role':
+                                                            PosLocalization.tr(
+                                                                roleName,
+                                                                settings: widget
+                                                                    .settings),
+                                                      },
+                                                      settings: widget.settings,
+                                                    ),
                                                     style: const TextStyle(
                                                         fontSize: 11,
                                                         color:
@@ -1661,18 +1677,33 @@ class _SmartAppBarState extends State<SmartAppBar> {
                                               CrossAxisAlignment.start,
                                           children: [
                                             Text(
-                                                'Username: @${user?.username ?? 'operator'}',
+                                                PosLocalization.trParams(
+                                                  'Username: @{username}',
+                                                  {
+                                                    'username':
+                                                        user?.username ??
+                                                            'operator',
+                                                  },
+                                                  settings: widget.settings,
+                                                ),
                                                 style: const TextStyle(
                                                     fontSize: 13)),
                                             if (user != null &&
                                                 user.email.isNotEmpty)
-                                              Text('Email: ${user.email}',
+                                              Text(
+                                                  PosLocalization.trParams(
+                                                    'Email: {email}',
+                                                    {'email': user.email},
+                                                    settings: widget.settings,
+                                                  ),
                                                   style: const TextStyle(
                                                       fontSize: 13)),
                                             const SizedBox(height: 12),
-                                            const Text(
-                                                'Active Role Capabilities:',
-                                                style: TextStyle(
+                                            Text(
+                                                PosLocalization.tr(
+                                                    'Active Role Capabilities:',
+                                                    settings: widget.settings),
+                                                style: const TextStyle(
                                                     fontWeight: FontWeight.bold,
                                                     fontSize: 12)),
                                             const SizedBox(height: 6),
@@ -1895,7 +1926,8 @@ class _SmartAppBarState extends State<SmartAppBar> {
                                           ),
                                         ),
                                         Text(
-                                          roleName,
+                                          PosLocalization.tr(roleName,
+                                              settings: widget.settings),
                                           style: const TextStyle(
                                             color: Color(0xFF94A3B8),
                                             fontWeight: FontWeight.w500,

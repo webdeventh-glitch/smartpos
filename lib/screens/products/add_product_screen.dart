@@ -2109,7 +2109,9 @@ class _AddProductScreenState extends State<AddProductScreen> {
                                           icon: const Icon(Icons.auto_awesome,
                                               size: 16,
                                               color: Color(0xFF4F46E5)),
-                                          tooltip: 'Auto-generate SKU',
+                                          tooltip: PosLocalization.tr(
+                                              'Auto-generate SKU',
+                                              settings: widget.settings),
                                           onPressed: _autoGenerateSku,
                                         ),
                                       ),
@@ -2177,7 +2179,9 @@ class _AddProductScreenState extends State<AddProductScreen> {
                                       suffixIcon: IconButton(
                                         icon: const Icon(Icons.auto_awesome,
                                             size: 16, color: Color(0xFF4F46E5)),
-                                        tooltip: 'Auto-generate SKU',
+                                        tooltip: PosLocalization.tr(
+                                            'Auto-generate SKU',
+                                            settings: widget.settings),
                                         onPressed: _autoGenerateSku,
                                       ),
                                     ),
@@ -2800,8 +2804,10 @@ class _AddProductScreenState extends State<AddProductScreen> {
                                                         size: 20,
                                                         color:
                                                             Color(0xFF4F46E5)),
-                                                    tooltip:
+                                                    tooltip: PosLocalization.tr(
                                                         'Select Expiry Date',
+                                                        settings:
+                                                            widget.settings),
                                                     onPressed: () =>
                                                         _pickExpiryDate(
                                                             _expiryCtrl),
@@ -2883,8 +2889,10 @@ class _AddProductScreenState extends State<AddProductScreen> {
                                                             size: 18,
                                                             color: Color(
                                                                 0xFF004EEB)),
-                                                        tooltip:
+                                                        tooltip: PosLocalization.tr(
                                                             'Select Expiry Date',
+                                                            settings: widget
+                                                                .settings),
                                                         onPressed: () =>
                                                             _pickExpiryDate(
                                                                 _expiryCtrl),

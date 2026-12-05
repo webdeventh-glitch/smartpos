@@ -3860,8 +3860,8 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
                                 children: [
                                   if (_lanDbPassCtrl.text.isNotEmpty)
                                     IconButton(
-                                      tooltip:
-                                          'Clear password for Laragon / XAMPP default root',
+                                      tooltip: PosLocalization.tr(
+                                          'Clear password for Laragon / XAMPP default root'),
                                       icon: const Icon(Icons.backspace_outlined,
                                           size: 16, color: Colors.orange),
                                       onPressed: () {

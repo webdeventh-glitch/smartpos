@@ -769,8 +769,14 @@ class _RecentTransactionsDialogState extends State<RecentTransactionsDialog> {
                                                 Icons.delete_outline,
                                                 size: 18,
                                                 color: Color(0xFFEF4444)),
-                                            tooltip:
-                                                'Delete ${sale.saleStatus.toUpperCase()}',
+                                            tooltip: PosLocalization.trParams(
+                                              'Delete {status}',
+                                              {
+                                                'status': PosLocalization.tr(
+                                                    sale.saleStatus
+                                                        .toUpperCase())
+                                              },
+                                            ),
                                             onPressed: () async {
                                               final db = await DatabaseService
                                                   .initialize();

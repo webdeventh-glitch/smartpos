@@ -677,7 +677,8 @@ class _GymFitnessScreenState extends State<GymFitnessScreen> {
           ),
           IconButton(
             icon: const Icon(Icons.refresh_rounded),
-            tooltip: 'Reload SQLite Data',
+            tooltip: PosLocalization.tr('Reload SQLite Data',
+                settings: widget.settings),
             onPressed: _loadMembers,
           ),
           Padding(
@@ -1051,7 +1052,9 @@ class _GymFitnessScreenState extends State<GymFitnessScreen> {
                                             icon: const Icon(Icons.how_to_reg,
                                                 size: 18,
                                                 color: Color(0xFF10B981)),
-                                            tooltip: 'Mark Attendance Check-In',
+                                            tooltip: PosLocalization.tr(
+                                                'Mark Attendance Check-In',
+                                                settings: widget.settings),
                                             onPressed: () async {
                                               final db = await DatabaseService
                                                   .initialize();
@@ -1083,8 +1086,9 @@ class _GymFitnessScreenState extends State<GymFitnessScreen> {
                                                 Icons.autorenew_rounded,
                                                 size: 18,
                                                 color: Color(0xFF3B82F6)),
-                                            tooltip:
+                                            tooltip: PosLocalization.tr(
                                                 'Renew Membership (+30 Days)',
+                                                settings: widget.settings),
                                             onPressed: () =>
                                                 _renewMembership(m),
                                           ),
@@ -1093,7 +1097,9 @@ class _GymFitnessScreenState extends State<GymFitnessScreen> {
                                                 Icons.delete_outline_rounded,
                                                 size: 18,
                                                 color: Color(0xFFEF4444)),
-                                            tooltip: 'Delete Member',
+                                            tooltip: PosLocalization.tr(
+                                                'Delete Member',
+                                                settings: widget.settings),
                                             onPressed: () {
                                               if (m['id'] is int) {
                                                 _deleteMember(

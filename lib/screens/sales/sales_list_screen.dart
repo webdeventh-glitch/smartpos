@@ -180,7 +180,14 @@ class _SalesListScreenState extends State<SalesListScreen> {
       AppToast.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            'Locked: Transaction edit limit (${widget.settings.transactionEditDays} days) expired for #${s.invoiceNo}.',
+            PosLocalization.trParams(
+              'Locked: Transaction edit limit ({days} days) expired for #{invoice}.',
+              {
+                'days': '${widget.settings.transactionEditDays}',
+                'invoice': s.invoiceNo,
+              },
+              settings: widget.settings,
+            ),
           ),
           backgroundColor: const Color(0xFFEF4444),
         ),
@@ -201,9 +208,10 @@ class _SalesListScreenState extends State<SalesListScreen> {
     if (currentUser != null &&
         !currentUser.hasPermission('quotation.convert')) {
       AppToast.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-              'Permission denied: Your role cannot convert quotations to invoices.'),
+        SnackBar(
+          content: Text(PosLocalization.tr(
+              'Permission denied: Your role cannot convert quotations to invoices.',
+              settings: widget.settings)),
           backgroundColor: Colors.red,
         ),
       );
@@ -231,7 +239,11 @@ class _SalesListScreenState extends State<SalesListScreen> {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  'Convert Quotation #${quotation.invoiceNo} to Invoice',
+                  PosLocalization.trParams(
+                    'Convert Quotation #{invoice} to Invoice',
+                    {'invoice': quotation.invoiceNo},
+                    settings: widget.settings,
+                  ),
                   style: const TextStyle(
                       fontSize: 16, fontWeight: FontWeight.bold),
                 ),
@@ -245,7 +257,16 @@ class _SalesListScreenState extends State<SalesListScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Customer: ${quotation.customerName}  •  Total: ${CurrencyFormatter.exact((quotation.totalAmount).toDouble(), currency: cur)}',
+                  PosLocalization.trParams(
+                    'Customer: {customer} • Total: {total}',
+                    {
+                      'customer': quotation.customerName,
+                      'total': CurrencyFormatter.exact(
+                          (quotation.totalAmount).toDouble(),
+                          currency: cur),
+                    },
+                    settings: widget.settings,
+                  ),
                   style: const TextStyle(
                       fontSize: 13, fontWeight: FontWeight.w600),
                 ),
@@ -253,13 +274,19 @@ class _SalesListScreenState extends State<SalesListScreen> {
                 SmartMenuDropdown<String>(
                   value: paymentMethod,
                   items: const ['cash', 'card', 'bank_transfer', 'credit'],
-                  decoration: const InputDecoration(
-                      labelText: 'Payment Method', isDense: true),
+                  decoration: InputDecoration(
+                      labelText: PosLocalization.tr('Payment Method',
+                          settings: widget.settings),
+                      isDense: true),
                   labelBuilder: (val) => switch (val) {
-                    'card' => 'Card / POS Machine',
-                    'bank_transfer' => 'Bank Transfer',
-                    'credit' => 'Credit / Customer Khata (Due)',
-                    _ => 'Cash',
+                    'card' => PosLocalization.tr('Card / POS Machine',
+                        settings: widget.settings),
+                    'bank_transfer' => PosLocalization.tr('Bank Transfer',
+                        settings: widget.settings),
+                    'credit' => PosLocalization.tr(
+                        'Credit / Customer Khata (Due)',
+                        settings: widget.settings),
+                    _ => PosLocalization.tr('Cash', settings: widget.settings),
                   },
                   onChanged: (val) {
                     setDlgState(() {
@@ -281,15 +308,21 @@ class _SalesListScreenState extends State<SalesListScreen> {
                   keyboardType:
                       const TextInputType.numberWithOptions(decimal: true),
                   decoration: InputDecoration(
-                    labelText: 'Amount Paid Now ($cur)',
+                    labelText: PosLocalization.trParams(
+                      'Amount Paid Now ({currency})',
+                      {'currency': cur},
+                      settings: widget.settings,
+                    ),
                     isDense: true,
                   ),
                 ),
                 const SizedBox(height: 12),
                 TextField(
                   controller: noteCtrl,
-                  decoration: const InputDecoration(
-                      labelText: 'Invoice Note', isDense: true),
+                  decoration: InputDecoration(
+                      labelText: PosLocalization.tr('Invoice Note',
+                          settings: widget.settings),
+                      isDense: true),
                 ),
               ],
             ),
@@ -297,7 +330,8 @@ class _SalesListScreenState extends State<SalesListScreen> {
           actions: [
             TextButton(
               onPressed: isConverting ? null : () => Navigator.pop(ctx),
-              child: const Text('Cancel'),
+              child:
+                  Text(PosLocalization.tr('Cancel', settings: widget.settings)),
             ),
             ElevatedButton.icon(
               style: ElevatedButton.styleFrom(
@@ -306,8 +340,10 @@ class _SalesListScreenState extends State<SalesListScreen> {
               ),
               icon: const Icon(Icons.check_circle_outline, size: 18),
               label: Text(isConverting
-                  ? 'Converting...'
-                  : 'Confirm & Finalize Invoice'),
+                  ? PosLocalization.tr('Converting...',
+                      settings: widget.settings)
+                  : PosLocalization.tr('Confirm & Finalize Invoice',
+                      settings: widget.settings)),
               onPressed: isConverting
                   ? null
                   : () async {
@@ -329,7 +365,14 @@ class _SalesListScreenState extends State<SalesListScreen> {
                           messenger.showSnackBar(
                             SnackBar(
                               content: Text(
-                                'Quotation #${quotation.invoiceNo} converted to Invoice #${invoice.invoiceNo}!',
+                                PosLocalization.trParams(
+                                  'Quotation #{quote} converted to Invoice #{invoice}!',
+                                  {
+                                    'quote': quotation.invoiceNo,
+                                    'invoice': invoice.invoiceNo,
+                                  },
+                                  settings: widget.settings,
+                                ),
                               ),
                               backgroundColor: const Color(0xFF10B981),
                             ),
@@ -342,7 +385,11 @@ class _SalesListScreenState extends State<SalesListScreen> {
                         if (mounted) {
                           messenger.showSnackBar(
                             SnackBar(
-                                content: Text('Conversion failed: $e'),
+                                content: Text(PosLocalization.trParams(
+                                  'Conversion failed: {error}',
+                                  {'error': '$e'},
+                                  settings: widget.settings,
+                                )),
                                 backgroundColor: Colors.red),
                           );
                         }
@@ -359,10 +406,11 @@ class _SalesListScreenState extends State<SalesListScreen> {
     final currentUser = AuthService.currentUser;
     if (currentUser != null && !currentUser.hasPermission('sale.delete')) {
       AppToast.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-              'Access Denied: You do not have permission to delete sales invoices. Contact Super Admin.'),
-          backgroundColor: Color(0xFFEF4444),
+        SnackBar(
+          content: Text(PosLocalization.tr(
+              'Access Denied: You do not have permission to delete sales invoices. Contact Super Admin.',
+              settings: widget.settings)),
+          backgroundColor: const Color(0xFFEF4444),
         ),
       );
       return;
@@ -372,7 +420,14 @@ class _SalesListScreenState extends State<SalesListScreen> {
       AppToast.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            'Locked: Transaction edit limit (${widget.settings.transactionEditDays} days) expired for #${s.invoiceNo}.',
+            PosLocalization.trParams(
+              'Locked: Transaction edit limit ({days} days) expired for #{invoice}.',
+              {
+                'days': '${widget.settings.transactionEditDays}',
+                'invoice': s.invoiceNo,
+              },
+              settings: widget.settings,
+            ),
           ),
           backgroundColor: const Color(0xFFEF4444),
         ),
@@ -383,19 +438,35 @@ class _SalesListScreenState extends State<SalesListScreen> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text('Delete ${s.saleStatus.toUpperCase()} #${s.invoiceNo}?'),
-        content: Text(
-            'Are you sure you want to permanently delete this ${s.saleStatus}?'),
+        title: Text(PosLocalization.trParams(
+          'Delete {status} #{invoice}?',
+          {
+            'status': PosLocalization.tr(s.saleStatus.toUpperCase(),
+                settings: widget.settings),
+            'invoice': s.invoiceNo,
+          },
+          settings: widget.settings,
+        )),
+        content: Text(PosLocalization.trParams(
+          'Are you sure you want to permanently delete this {status}?',
+          {
+            'status':
+                PosLocalization.tr(s.saleStatus, settings: widget.settings),
+          },
+          settings: widget.settings,
+        )),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Cancel')),
+              child: Text(
+                  PosLocalization.tr('Cancel', settings: widget.settings))),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
                 backgroundColor: const Color(0xFFEF4444),
                 foregroundColor: Colors.white),
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Delete'),
+            child:
+                Text(PosLocalization.tr('Delete', settings: widget.settings)),
           ),
         ],
       ),
@@ -528,7 +599,12 @@ class _SalesListScreenState extends State<SalesListScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        title: Text('Edit Shipping — ${s.invoiceNo}',
+        title: Text(
+            PosLocalization.trParams(
+              'Edit Shipping — {invoice}',
+              {'invoice': s.invoiceNo},
+              settings: widget.settings,
+            ),
             style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
         content: SizedBox(
           width: 380,
@@ -540,8 +616,11 @@ class _SalesListScreenState extends State<SalesListScreen> {
                 keyboardType:
                     const TextInputType.numberWithOptions(decimal: true),
                 decoration: InputDecoration(
-                  labelText:
-                      'Shipping Charges (${widget.settings.currencySymbol})',
+                  labelText: PosLocalization.trParams(
+                    'Shipping Charges ({currency})',
+                    {'currency': widget.settings.currencySymbol},
+                    settings: widget.settings,
+                  ),
                   border: const OutlineInputBorder(),
                   isDense: true,
                 ),
@@ -550,9 +629,11 @@ class _SalesListScreenState extends State<SalesListScreen> {
               TextField(
                 controller: noteCtrl,
                 maxLines: 3,
-                decoration: const InputDecoration(
-                  labelText: 'Shipping Address / Delivery Note',
-                  border: OutlineInputBorder(),
+                decoration: InputDecoration(
+                  labelText: PosLocalization.tr(
+                      'Shipping Address / Delivery Note',
+                      settings: widget.settings),
+                  border: const OutlineInputBorder(),
                   isDense: true,
                 ),
               ),
@@ -562,10 +643,12 @@ class _SalesListScreenState extends State<SalesListScreen> {
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Cancel')),
+              child: Text(
+                  PosLocalization.tr('Cancel', settings: widget.settings))),
           ElevatedButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Save Shipping'),
+            child: Text(
+                PosLocalization.tr('Save Shipping', settings: widget.settings)),
           ),
         ],
       ),
@@ -594,7 +677,11 @@ class _SalesListScreenState extends State<SalesListScreen> {
       if (mounted) {
         AppToast.of(context).showSnackBar(
           SnackBar(
-            content: Text('Shipping details updated for ${s.invoiceNo}.'),
+            content: Text(PosLocalization.trParams(
+              'Shipping details updated for {invoice}.',
+              {'invoice': s.invoiceNo},
+              settings: widget.settings,
+            )),
             backgroundColor: const Color(0xFF10B981),
           ),
         );
@@ -644,7 +731,11 @@ class _SalesListScreenState extends State<SalesListScreen> {
       if (mounted) {
         AppToast.of(context).showSnackBar(
           SnackBar(
-              content: Text('Opening WhatsApp for ${s.customerName}...'),
+              content: Text(PosLocalization.trParams(
+                'Opening WhatsApp for {name}...',
+                {'name': s.customerName},
+                settings: widget.settings,
+              )),
               backgroundColor: const Color(0xFF25D366)),
         );
       }
@@ -658,37 +749,47 @@ class _SalesListScreenState extends State<SalesListScreen> {
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Row(
+        title: Row(
           children: [
-            Icon(Icons.chat_rounded, color: Color(0xFF25D366)),
-            SizedBox(width: 8),
-            Text('Send WhatsApp Bill Receipt'),
+            const Icon(Icons.chat_rounded, color: Color(0xFF25D366)),
+            const SizedBox(width: 8),
+            Text(PosLocalization.tr('Send WhatsApp Bill Receipt',
+                settings: widget.settings)),
           ],
         ),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Enter WhatsApp mobile number for ${s.customerName}:'),
+            Text(PosLocalization.trParams(
+              'Enter WhatsApp mobile number for {name}:',
+              {'name': s.customerName},
+              settings: widget.settings,
+            )),
             const SizedBox(height: 12),
             TextField(
               controller: phoneCtrl,
               autofocus: true,
-              decoration: const InputDecoration(
-                  labelText: 'WhatsApp Number (e.g. 03001234567)',
-                  border: OutlineInputBorder()),
+              decoration: InputDecoration(
+                  labelText: PosLocalization.tr(
+                      'WhatsApp Number (e.g. 03001234567)',
+                      settings: widget.settings),
+                  border: const OutlineInputBorder()),
             ),
           ],
         ),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+              onPressed: () => Navigator.pop(ctx),
+              child: Text(
+                  PosLocalization.tr('Cancel', settings: widget.settings))),
           ElevatedButton.icon(
             style: ElevatedButton.styleFrom(
                 backgroundColor: const Color(0xFF25D366),
                 foregroundColor: Colors.white),
             icon: const Icon(Icons.send_rounded, size: 16),
-            label: const Text('Send via WhatsApp'),
+            label: Text(PosLocalization.tr('Send via WhatsApp',
+                settings: widget.settings)),
             onPressed: () {
               final p = phoneCtrl.text.trim();
               if (p.isNotEmpty) {
@@ -697,8 +798,11 @@ class _SalesListScreenState extends State<SalesListScreen> {
                 Navigator.pop(ctx);
                 AppToast.of(context).showSnackBar(
                   SnackBar(
-                      content:
-                          Text('Opening WhatsApp for ${s.customerName}...'),
+                      content: Text(PosLocalization.trParams(
+                        'Opening WhatsApp for {name}...',
+                        {'name': s.customerName},
+                        settings: widget.settings,
+                      )),
                       backgroundColor: const Color(0xFF25D366)),
                 );
               }
@@ -723,10 +827,11 @@ class _SalesListScreenState extends State<SalesListScreen> {
     if (!mounted) return;
     if (selectableCustomers.isEmpty) {
       AppToast.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-              'No registered khata customers found. Please add a customer first in Contacts > Customers.'),
-          backgroundColor: Color(0xFFD97706),
+        SnackBar(
+          content: Text(PosLocalization.tr(
+              'No registered khata customers found. Please add a customer first in Contacts > Customers.',
+              settings: widget.settings)),
+          backgroundColor: const Color(0xFFD97706),
         ),
       );
       return;
@@ -765,16 +870,21 @@ class _SalesListScreenState extends State<SalesListScreen> {
                         color: Color(0xFF0D9488), size: 22),
                   ),
                   const SizedBox(width: 12),
-                  const Expanded(
+                  Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('Transfer Bill to Khata Ledger',
-                            style: TextStyle(
+                        Text(
+                            PosLocalization.tr('Transfer Bill to Khata Ledger',
+                                settings: widget.settings),
+                            style: const TextStyle(
                                 fontSize: 16, fontWeight: FontWeight.bold)),
                         Text(
-                          'Assign this walk-in bill & payments to a customer ledger',
-                          style: TextStyle(fontSize: 12, color: Colors.grey),
+                          PosLocalization.tr(
+                              'Assign this walk-in bill & payments to a customer ledger',
+                              settings: widget.settings),
+                          style:
+                              const TextStyle(fontSize: 12, color: Colors.grey),
                         ),
                       ],
                     ),
@@ -805,11 +915,21 @@ class _SalesListScreenState extends State<SalesListScreen> {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text('Invoice #${s.invoiceNo}',
+                                Text(
+                                    PosLocalization.trParams(
+                                      'Invoice #{invoice}',
+                                      {'invoice': s.invoiceNo},
+                                      settings: widget.settings,
+                                    ),
                                     style: const TextStyle(
                                         fontWeight: FontWeight.bold,
                                         fontSize: 13)),
-                                Text('Current on Bill: ${s.customerName}',
+                                Text(
+                                    PosLocalization.trParams(
+                                      'Current on Bill: {name}',
+                                      {'name': s.customerName},
+                                      settings: widget.settings,
+                                    ),
                                     style: const TextStyle(
                                         fontSize: 12, color: Colors.grey)),
                               ],
@@ -819,20 +939,38 @@ class _SalesListScreenState extends State<SalesListScreen> {
                             crossAxisAlignment: CrossAxisAlignment.end,
                             children: [
                               Text(
-                                  'Total: ${CurrencyFormatter.exact((s.totalAmount).toDouble(), currency: currency)}',
+                                  PosLocalization.trParams(
+                                    'Total: {amount}',
+                                    {
+                                      'amount': CurrencyFormatter.exact(
+                                          (s.totalAmount).toDouble(),
+                                          currency: currency)
+                                    },
+                                    settings: widget.settings,
+                                  ),
                                   style: const TextStyle(
                                       fontWeight: FontWeight.bold,
                                       fontSize: 13)),
                               if (s.dueAmount > 0)
                                 Text(
-                                    'Due: ${CurrencyFormatter.exact((s.dueAmount).toDouble(), currency: currency)}',
+                                    PosLocalization.trParams(
+                                      'Due: {amount}',
+                                      {
+                                        'amount': CurrencyFormatter.exact(
+                                            (s.dueAmount).toDouble(),
+                                            currency: currency)
+                                      },
+                                      settings: widget.settings,
+                                    ),
                                     style: const TextStyle(
                                         fontSize: 12,
                                         fontWeight: FontWeight.bold,
                                         color: Color(0xFFEF4444)))
                               else
-                                const Text('Paid in Full',
-                                    style: TextStyle(
+                                Text(
+                                    PosLocalization.tr('Paid in Full',
+                                        settings: widget.settings),
+                                    style: const TextStyle(
                                         fontSize: 12,
                                         fontWeight: FontWeight.bold,
                                         color: Color(0xFF059669))),
@@ -845,7 +983,9 @@ class _SalesListScreenState extends State<SalesListScreen> {
                     TextField(
                       controller: searchCtrl,
                       decoration: InputDecoration(
-                        hintText: 'Search customer name or phone...',
+                        hintText: PosLocalization.tr(
+                            'Search customer name or phone...',
+                            settings: widget.settings),
                         prefixIcon: const Icon(Icons.search, size: 20),
                         isDense: true,
                         contentPadding: const EdgeInsets.symmetric(
@@ -858,8 +998,10 @@ class _SalesListScreenState extends State<SalesListScreen> {
                       },
                     ),
                     const SizedBox(height: 12),
-                    const Text('Select Target Customer:',
-                        style: TextStyle(
+                    Text(
+                        PosLocalization.tr('Select Target Customer:',
+                            settings: widget.settings),
+                        style: const TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w600,
                             color: Colors.grey)),
@@ -874,9 +1016,12 @@ class _SalesListScreenState extends State<SalesListScreen> {
                         borderRadius: BorderRadius.circular(8),
                       ),
                       child: filtered.isEmpty
-                          ? const Center(
-                              child: Text('No customers found matching search.',
-                                  style: TextStyle(
+                          ? Center(
+                              child: Text(
+                                  PosLocalization.tr(
+                                      'No customers found matching search.',
+                                      settings: widget.settings),
+                                  style: const TextStyle(
                                       color: Colors.grey, fontSize: 12)))
                           : ListView.separated(
                               shrinkWrap: true,
@@ -961,11 +1106,13 @@ class _SalesListScreenState extends State<SalesListScreen> {
               actions: [
                 TextButton(
                   onPressed: () => Navigator.pop(dialogCtx, false),
-                  child: const Text('Cancel'),
+                  child: Text(
+                      PosLocalization.tr('Cancel', settings: widget.settings)),
                 ),
                 ElevatedButton.icon(
                   icon: const Icon(Icons.swap_horiz_rounded, size: 16),
-                  label: const Text('Confirm Transfer'),
+                  label: Text(PosLocalization.tr('Confirm Transfer',
+                      settings: widget.settings)),
                   style: ElevatedButton.styleFrom(
                     backgroundColor: const Color(0xFF0D9488),
                     foregroundColor: Colors.white,
@@ -1285,14 +1432,18 @@ class _SalesListScreenState extends State<SalesListScreen> {
         builder: (ctx, setDlgState) => AlertDialog(
           shape:
               RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-          title: const Text('Column Visibility',
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+          title: Text(
+              PosLocalization.tr('Column Visibility',
+                  settings: widget.settings),
+              style:
+                  const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               CheckboxListTile(
                 dense: true,
-                title: const Text('Contact Number'),
+                title: Text(PosLocalization.tr('Contact Number',
+                    settings: widget.settings)),
                 value: _showContactCol,
                 onChanged: (v) {
                   setDlgState(() => _showContactCol = v ?? true);
@@ -1301,7 +1452,8 @@ class _SalesListScreenState extends State<SalesListScreen> {
               ),
               CheckboxListTile(
                 dense: true,
-                title: const Text('Location'),
+                title: Text(
+                    PosLocalization.tr('Location', settings: widget.settings)),
                 value: _showLocationCol,
                 onChanged: (v) {
                   setDlgState(() => _showLocationCol = v ?? true);
@@ -1310,7 +1462,8 @@ class _SalesListScreenState extends State<SalesListScreen> {
               ),
               CheckboxListTile(
                 dense: true,
-                title: const Text('Payment Method'),
+                title: Text(PosLocalization.tr('Payment Method',
+                    settings: widget.settings)),
                 value: _showMethodCol,
                 onChanged: (v) {
                   setDlgState(() => _showMethodCol = v ?? true);
@@ -1319,7 +1472,8 @@ class _SalesListScreenState extends State<SalesListScreen> {
               ),
               CheckboxListTile(
                 dense: true,
-                title: const Text('Total Paid'),
+                title: Text(PosLocalization.tr('Total Paid',
+                    settings: widget.settings)),
                 value: _showPaidCol,
                 onChanged: (v) {
                   setDlgState(() => _showPaidCol = v ?? true);
@@ -1328,7 +1482,8 @@ class _SalesListScreenState extends State<SalesListScreen> {
               ),
               CheckboxListTile(
                 dense: true,
-                title: const Text('Sell Due'),
+                title: Text(
+                    PosLocalization.tr('Sell Due', settings: widget.settings)),
                 value: _showDueCol,
                 onChanged: (v) {
                   setDlgState(() => _showDueCol = v ?? true);
@@ -1339,7 +1494,9 @@ class _SalesListScreenState extends State<SalesListScreen> {
           ),
           actions: [
             ElevatedButton(
-                onPressed: () => Navigator.pop(ctx), child: const Text('Done')),
+                onPressed: () => Navigator.pop(ctx),
+                child: Text(
+                    PosLocalization.tr('Done', settings: widget.settings))),
           ],
         ),
       ),
@@ -1363,7 +1520,7 @@ class _SalesListScreenState extends State<SalesListScreen> {
         icon: Icon(icon,
             size: 14,
             color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B)),
-        label: Text(label,
+        label: Text(PosLocalization.tr(label, settings: widget.settings),
             style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
         onPressed: onTap,
       ),
@@ -1417,7 +1574,7 @@ class _SalesListScreenState extends State<SalesListScreen> {
           children: [
             // Title: POS (Matching Screenshot 3)
             Text(
-              'POS',
+              PosLocalization.tr('POS', settings: widget.settings),
               style: TextStyle(
                 fontSize: 24,
                 fontWeight: FontWeight.w900,
@@ -1444,7 +1601,7 @@ class _SalesListScreenState extends State<SalesListScreen> {
                 leading: const Icon(Icons.filter_alt_outlined,
                     color: Color(0xFF004EEB), size: 20),
                 title: Text(
-                  'Filters',
+                  PosLocalization.tr('Filters', settings: widget.settings),
                   style: TextStyle(
                     fontWeight: FontWeight.bold,
                     fontSize: 14,
@@ -1458,7 +1615,8 @@ class _SalesListScreenState extends State<SalesListScreen> {
                       children: [
                         Expanded(
                           child: SearchableDropdownField<BusinessLocation>(
-                            label: 'Business Location',
+                            label: PosLocalization.tr('Business Location',
+                                settings: widget.settings),
                             selectedItem: _selectedLocationId == null
                                 ? null
                                 : _locations
@@ -1466,12 +1624,15 @@ class _SalesListScreenState extends State<SalesListScreen> {
                                     .firstOrNull,
                             items: _locations,
                             labelBuilder: (loc) => loc.name,
-                            placeholder: 'All Locations',
-                            searchHint: 'Search location...',
+                            placeholder: PosLocalization.tr('All Locations',
+                                settings: widget.settings),
+                            searchHint: PosLocalization.tr('Search location...',
+                                settings: widget.settings),
                             prefixIcon: Icons.location_on_outlined,
                             height: 40,
                             allowClear: true,
-                            clearLabel: 'All Locations',
+                            clearLabel: PosLocalization.tr('All Locations',
+                                settings: widget.settings),
                             onChanged: (val) {
                               setState(() {
                                 _selectedLocationId = val?.id;
@@ -1484,7 +1645,8 @@ class _SalesListScreenState extends State<SalesListScreen> {
                         const SizedBox(width: 12),
                         Expanded(
                           child: SearchableDropdownField<Contact>(
-                            label: 'Customer',
+                            label: PosLocalization.tr('Customer',
+                                settings: widget.settings),
                             selectedItem: _selectedCustomerId == null
                                 ? null
                                 : _customers
@@ -1497,12 +1659,15 @@ class _SalesListScreenState extends State<SalesListScreen> {
                             filter: (cust, q) =>
                                 cust.name.toLowerCase().contains(q) ||
                                 cust.phone.toLowerCase().contains(q),
-                            placeholder: 'All Customers',
-                            searchHint: 'Search customer...',
+                            placeholder: PosLocalization.tr('All Customers',
+                                settings: widget.settings),
+                            searchHint: PosLocalization.tr('Search customer...',
+                                settings: widget.settings),
                             prefixIcon: Icons.person_outline_rounded,
                             height: 40,
                             allowClear: true,
-                            clearLabel: 'All Customers',
+                            clearLabel: PosLocalization.tr('All Customers',
+                                settings: widget.settings),
                             onChanged: (val) {
                               setState(() {
                                 _selectedCustomerId = val?.id;
@@ -1517,10 +1682,15 @@ class _SalesListScreenState extends State<SalesListScreen> {
                           child: SmartMenuDropdown<String>(
                             value: _selectedPaymentStatus,
                             items: const ['All', 'Paid', 'Due', 'Partial'],
-                            decoration: const InputDecoration(
-                                labelText: 'Payment Status', isDense: true),
-                            labelBuilder: (val) =>
-                                val == 'All' ? 'All Payment Statuses' : val,
+                            decoration: InputDecoration(
+                                labelText: PosLocalization.tr('Payment Status',
+                                    settings: widget.settings),
+                                isDense: true),
+                            labelBuilder: (val) => val == 'All'
+                                ? PosLocalization.tr('All Payment Statuses',
+                                    settings: widget.settings)
+                                : PosLocalization.tr(val,
+                                    settings: widget.settings),
                             onChanged: (val) {
                               setState(() {
                                 _selectedPaymentStatus = val;
@@ -1565,7 +1735,8 @@ class _SalesListScreenState extends State<SalesListScreen> {
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Text(
-                        'List POS',
+                        PosLocalization.tr('List POS',
+                            settings: widget.settings),
                         style: TextStyle(
                           fontSize: 18,
                           fontWeight: FontWeight.bold,
@@ -1639,7 +1810,8 @@ class _SalesListScreenState extends State<SalesListScreen> {
                         crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
                           Text(
-                            'Conversion Status:',
+                            PosLocalization.tr('Conversion Status:',
+                                settings: widget.settings),
                             style: TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.w600,
@@ -1649,8 +1821,10 @@ class _SalesListScreenState extends State<SalesListScreen> {
                             ),
                           ),
                           ChoiceChip(
-                            label: const Text('All Quotations',
-                                style: TextStyle(fontSize: 11.5)),
+                            label: Text(
+                                PosLocalization.tr('All Quotations',
+                                    settings: widget.settings),
+                                style: const TextStyle(fontSize: 11.5)),
                             selected: _quotationFilter == 'all',
                             onSelected: (_) {
                               setState(() {
@@ -1661,8 +1835,10 @@ class _SalesListScreenState extends State<SalesListScreen> {
                             },
                           ),
                           ChoiceChip(
-                            label: const Text('Pending Conversion',
-                                style: TextStyle(fontSize: 11.5)),
+                            label: Text(
+                                PosLocalization.tr('Pending Conversion',
+                                    settings: widget.settings),
+                                style: const TextStyle(fontSize: 11.5)),
                             selected: _quotationFilter == 'pending',
                             onSelected: (_) {
                               setState(() {
@@ -1673,8 +1849,10 @@ class _SalesListScreenState extends State<SalesListScreen> {
                             },
                           ),
                           ChoiceChip(
-                            label: const Text('Converted to Invoice',
-                                style: TextStyle(fontSize: 11.5)),
+                            label: Text(
+                                PosLocalization.tr('Converted to Invoice',
+                                    settings: widget.settings),
+                                style: const TextStyle(fontSize: 11.5)),
                             selected: _quotationFilter == 'converted',
                             onSelected: (_) {
                               setState(() {
@@ -1694,7 +1872,8 @@ class _SalesListScreenState extends State<SalesListScreen> {
                       final showDropdown = Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Text('Show ',
+                          Text(
+                              '${PosLocalization.tr('Show', settings: widget.settings)} ',
                               style: TextStyle(
                                   fontSize: 12,
                                   color: isDark
@@ -1730,7 +1909,8 @@ class _SalesListScreenState extends State<SalesListScreen> {
                               },
                             ),
                           ),
-                          Text(' entries',
+                          Text(
+                              ' ${PosLocalization.tr('entries', settings: widget.settings)}',
                               style: TextStyle(
                                   fontSize: 12,
                                   color: isDark
@@ -1799,16 +1979,18 @@ class _SalesListScreenState extends State<SalesListScreen> {
                               );
                             }
                           },
-                          decoration: const InputDecoration(
-                            hintText: 'Search sales, invoices, customers...',
-                            prefixIcon: Icon(Icons.search,
+                          decoration: InputDecoration(
+                            hintText: PosLocalization.tr(
+                                'Search sales, invoices, customers...',
+                                settings: widget.settings),
+                            prefixIcon: const Icon(Icons.search,
                                 size: 16, color: Color(0xFF94A3B8)),
-                            hintStyle: TextStyle(
+                            hintStyle: const TextStyle(
                                 fontSize: 12, color: Color(0xFF94A3B8)),
                             border: InputBorder.none,
                             enabledBorder: InputBorder.none,
                             focusedBorder: InputBorder.none,
-                            contentPadding: EdgeInsets.symmetric(
+                            contentPadding: const EdgeInsets.symmetric(
                                 horizontal: 10, vertical: 8),
                             isDense: true,
                           ),
@@ -1843,11 +2025,14 @@ class _SalesListScreenState extends State<SalesListScreen> {
                           padding: EdgeInsets.all(40),
                           child: Center(child: CircularProgressIndicator()))
                       : _sales.isEmpty
-                          ? const Padding(
-                              padding: EdgeInsets.all(40),
+                          ? Padding(
+                              padding: const EdgeInsets.all(40),
                               child: Center(
-                                  child: Text('No POS records found',
-                                      style: TextStyle(color: Colors.grey))),
+                                  child: Text(
+                                      PosLocalization.tr('No POS records found',
+                                          settings: widget.settings),
+                                      style:
+                                          const TextStyle(color: Colors.grey))),
                             )
                           : LayoutBuilder(
                               builder: (context, constraints) {
@@ -2021,7 +2206,18 @@ class _SalesListScreenState extends State<SalesListScreen> {
                                                             if (retAmt > 0)
                                                               Tooltip(
                                                                 message:
-                                                                    'Returned: ${CurrencyFormatter.exact(retAmt, currency: currency)}',
+                                                                    PosLocalization
+                                                                        .trParams(
+                                                                  'Returned: {amount}',
+                                                                  {
+                                                                    'amount': CurrencyFormatter.exact(
+                                                                        retAmt,
+                                                                        currency:
+                                                                            currency)
+                                                                  },
+                                                                  settings: widget
+                                                                      .settings,
+                                                                ),
                                                                 child:
                                                                     Container(
                                                                   padding:
@@ -2054,7 +2250,18 @@ class _SalesListScreenState extends State<SalesListScreen> {
                                                                     .only(
                                                                     top: 2),
                                                             child: Text(
-                                                              'Ret: ${CurrencyFormatter.exact(retAmt, currency: currency)}',
+                                                              PosLocalization
+                                                                  .trParams(
+                                                                'Ret: {amount}',
+                                                                {
+                                                                  'amount': CurrencyFormatter.exact(
+                                                                      retAmt,
+                                                                      currency:
+                                                                          currency)
+                                                                },
+                                                                settings: widget
+                                                                    .settings,
+                                                              ),
                                                               style:
                                                                   const TextStyle(
                                                                 fontSize: 10,
@@ -2088,7 +2295,17 @@ class _SalesListScreenState extends State<SalesListScreen> {
                                                           .trim()
                                                           .isNotEmpty)
                                                         Text(
-                                                          'Rep: ${s.representativeName.trim()}',
+                                                          PosLocalization
+                                                              .trParams(
+                                                            'Rep: {name}',
+                                                            {
+                                                              'name': s
+                                                                  .representativeName
+                                                                  .trim()
+                                                            },
+                                                            settings:
+                                                                widget.settings,
+                                                          ),
                                                           style:
                                                               const TextStyle(
                                                             fontSize: 10.5,
@@ -2260,10 +2477,15 @@ class _SalesListScreenState extends State<SalesListScreen> {
   }
 
   Widget _th(String label, bool isDark) {
+    final hasSort = label.endsWith(' ⇅');
+    final cleanLabel =
+        hasSort ? label.substring(0, label.length - 2).trim() : label;
+    final translated =
+        PosLocalization.tr(cleanLabel, settings: widget.settings);
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
       child: Text(
-        label,
+        hasSort ? '$translated ⇅' : translated,
         style: TextStyle(
           fontWeight: FontWeight.bold,
           color: isDark ? Colors.white : const Color(0xFF1E293B),
@@ -2290,9 +2512,10 @@ class _SalesListScreenState extends State<SalesListScreen> {
                       borderRadius: BorderRadius.circular(5),
                       border: Border.all(color: const Color(0xFF86EFAC)),
                     ),
-                    child: const Text(
-                      'Converted',
-                      style: TextStyle(
+                    child: Text(
+                      PosLocalization.tr('Converted',
+                          settings: widget.settings),
+                      style: const TextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.bold,
                           color: Color(0xFF15803D)),
@@ -2311,8 +2534,10 @@ class _SalesListScreenState extends State<SalesListScreen> {
                         elevation: 0,
                       ),
                       icon: const Icon(Icons.receipt_long_rounded, size: 13),
-                      label: const Text('Convert to Invoice',
-                          style: TextStyle(
+                      label: Text(
+                          PosLocalization.tr('Convert to Invoice',
+                              settings: widget.settings),
+                          style: const TextStyle(
                               fontSize: 10.5, fontWeight: FontWeight.bold)),
                       onPressed: () => _showConvertQuotationDialog(s),
                     ),
@@ -2329,8 +2554,10 @@ class _SalesListScreenState extends State<SalesListScreen> {
                         elevation: 0,
                       ),
                       icon: const Icon(Icons.play_arrow_rounded, size: 14),
-                      label: const Text('Resume in POS',
-                          style: TextStyle(
+                      label: Text(
+                          PosLocalization.tr('Resume in POS',
+                              settings: widget.settings),
+                          style: const TextStyle(
                               fontSize: 10.5, fontWeight: FontWeight.bold)),
                       onPressed: () => _resumeInPos(s),
                     ),
@@ -2638,7 +2865,7 @@ class _SalesListScreenState extends State<SalesListScreen> {
             ),
             const SizedBox(width: 8),
             Text(
-              title,
+              PosLocalization.tr(title, settings: widget.settings),
               style: TextStyle(
                 fontSize: 13,
                 fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,

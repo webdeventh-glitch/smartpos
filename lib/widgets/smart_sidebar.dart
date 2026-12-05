@@ -225,8 +225,8 @@ class _SmartSidebarState extends State<SmartSidebar> {
         padding: const EdgeInsets.symmetric(vertical: 3, horizontal: 8),
         child: Tooltip(
           message: activeSubtitle != null && activeSubtitle.isNotEmpty
-              ? '$title ($activeSubtitle)'
-              : title,
+              ? '$displayTitle ($activeSubtitle)'
+              : displayTitle,
           preferBelow: false,
           decoration: BoxDecoration(
             color: const Color(0xFF0F172A),
@@ -473,8 +473,8 @@ class _SmartSidebarState extends State<SmartSidebar> {
         color: Colors.transparent,
         child: Tooltip(
           message: activeSubtitle != null && activeSubtitle.isNotEmpty
-              ? '$title ($activeSubtitle)'
-              : title,
+              ? '$displayTitle ($activeSubtitle)'
+              : displayTitle,
           waitDuration: const Duration(milliseconds: 350),
           child: InkWell(
             onTap: onTapCustom ??
@@ -1308,8 +1308,16 @@ class _SmartSidebarState extends State<SmartSidebar> {
                   ),
                   child: _renderCompact
                       ? Tooltip(
-                          message:
-                              '$userName ($userRole)\n$branchName\n● Smart POS Live',
+                          message: PosLocalization.trParams(
+                            '{user} ({role})\n{branch}\n● Smart POS Live',
+                            {
+                              'user': userName,
+                              'role': PosLocalization.tr(userRole,
+                                  settings: widget.settings),
+                              'branch': branchName,
+                            },
+                            settings: widget.settings,
+                          ),
                           preferBelow: false,
                           child: Center(
                             child: Stack(

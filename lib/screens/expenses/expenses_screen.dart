@@ -77,8 +77,13 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(PosLocalization.tr('Delete Expense?')),
-        content: Text(
-            'Are you sure you want to delete "${e.title.isNotEmpty ? e.title : e.category}" (${e.refNo})?'),
+        content: Text(PosLocalization.trParams(
+          'Are you sure you want to delete "{name}" ({ref})?',
+          {
+            'name': e.title.isNotEmpty ? e.title : e.category,
+            'ref': e.refNo,
+          },
+        )),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(ctx, false),
@@ -102,7 +107,8 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
         if (mounted) {
           AppToast.of(context).showSnackBar(
             SnackBar(
-              content: Text('Failed to delete expense: $err'),
+              content: Text(PosLocalization.trParams(
+                  'Failed to delete expense: {error}', {'error': '$err'})),
               backgroundColor: const Color(0xFFDC2626),
             ),
           );
@@ -125,7 +131,8 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDlgState) => AlertDialog(
-          title: Text('Add Payment • ${e.refNo}'),
+          title: Text(PosLocalization.trParams(
+              'Add Payment • {ref}', {'ref': e.refNo})),
           content: SizedBox(
             width: 420,
             child: SingleChildScrollView(
@@ -134,7 +141,13 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'Remaining Due: ${CurrencyFormatter.exact(e.dueAmount, currency: cur)}',
+                    PosLocalization.trParams(
+                      'Remaining Due: {amount}',
+                      {
+                        'amount':
+                            CurrencyFormatter.exact(e.dueAmount, currency: cur)
+                      },
+                    ),
                     style: const TextStyle(
                         fontWeight: FontWeight.bold, color: Color(0xFFDC2626)),
                   ),
@@ -148,7 +161,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                           RegExp(r'^\d*\.?\d{0,2}')),
                     ],
                     decoration: InputDecoration(
-                      labelText: 'Amount *',
+                      labelText: PosLocalization.tr('Amount *'),
                       prefixText: cur,
                       border: const OutlineInputBorder(),
                       isDense: true,
@@ -163,12 +176,12 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                       'Card / POS',
                       'Cheque'
                     ],
-                    decoration: const InputDecoration(
-                      labelText: 'Payment Method *',
-                      border: OutlineInputBorder(),
+                    decoration: InputDecoration(
+                      labelText: PosLocalization.tr('Payment Method *'),
+                      border: const OutlineInputBorder(),
                       isDense: true,
                     ),
-                    labelBuilder: (m) => m,
+                    labelBuilder: (m) => PosLocalization.tr(m),
                     onChanged: (v) => setDlgState(() => method = v),
                   ),
                   const SizedBox(height: 12),
@@ -176,9 +189,9 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                     controller: noteCtrl,
                     inputFormatters: InputValidators.urduPhoneticFormatters,
                     maxLines: 2,
-                    decoration: const InputDecoration(
-                      labelText: 'Payment Note',
-                      border: OutlineInputBorder(),
+                    decoration: InputDecoration(
+                      labelText: PosLocalization.tr('Payment Note'),
+                      border: const OutlineInputBorder(),
                       isDense: true,
                     ),
                   ),
@@ -200,8 +213,9 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                           !amt.isFinite ||
                           amt > e.dueAmount + 0.01) {
                         AppToast.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text('Enter a valid payment amount.'),
+                          SnackBar(
+                            content: Text(PosLocalization.tr(
+                                'Enter a valid payment amount.')),
                             backgroundColor: Colors.orange,
                           ),
                         );
@@ -236,7 +250,9 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                         if (mounted) {
                           AppToast.of(context).showSnackBar(
                             SnackBar(
-                              content: Text('Payment failed: $err'),
+                              content: Text(PosLocalization.trParams(
+                                  'Payment failed: {error}',
+                                  {'error': '$err'})),
                               backgroundColor: const Color(0xFFDC2626),
                             ),
                           );
@@ -264,7 +280,8 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
     await showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text('Expense Details • ${e.refNo}'),
+        title: Text(PosLocalization.trParams(
+            'Expense Details • {ref}', {'ref': e.refNo})),
         content: SizedBox(
           width: 520,
           child: SingleChildScrollView(
@@ -303,9 +320,9 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                 if (e.note.isNotEmpty) _detailRow('Note', e.note),
                 if (payments.isNotEmpty) ...[
                   const SizedBox(height: 12),
-                  const Text('Payment History:',
-                      style:
-                          TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                  Text(PosLocalization.tr('Payment History:'),
+                      style: const TextStyle(
+                          fontWeight: FontWeight.bold, fontSize: 13)),
                   const SizedBox(height: 6),
                   ...payments.map((p) {
                     final amt = (p['amount'] as num?)?.toDouble() ?? 0.0;
@@ -339,7 +356,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
         children: [
           SizedBox(
             width: 140,
-            child: Text('$label:',
+            child: Text('${PosLocalization.tr(label)}:',
                 style: const TextStyle(
                     fontWeight: FontWeight.bold, fontSize: 12.5)),
           ),
@@ -486,7 +503,8 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                 const SizedBox(width: 14),
                 _statPill(
                   label: 'Expense Records',
-                  value: '${_expenses.length} entries',
+                  value: PosLocalization.trParams(
+                      '{count} entries', {'count': '${_expenses.length}'}),
                   color: const Color(0xFF4F46E5),
                   icon: Icons.format_list_bulleted_rounded,
                   iconBg: isDark
@@ -560,12 +578,13 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                           menuMinWidth: 140,
                           textStyle:
                               TextStyle(fontSize: 12, color: textPrimary),
-                          labelBuilder: (val) => switch (val) {
+                          labelBuilder: (val) =>
+                              PosLocalization.tr(switch (val) {
                             'paid' => 'Paid',
                             'partial' => 'Partial',
                             'due' => 'Due',
                             _ => 'Payment: All',
-                          },
+                          }),
                           onChanged: (v) => setState(() => _statusFilter = v),
                         ),
                       ),
@@ -580,7 +599,8 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                         ),
                         alignment: Alignment.center,
                         child: Text(
-                          '${filtered.length} Results',
+                          PosLocalization.trParams('{count} Results',
+                              {'count': '${filtered.length}'}),
                           style: TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.bold,
@@ -640,24 +660,30 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                                       dataRowMinHeight: 52,
                                       dataRowMaxHeight: 60,
                                       columns: [
-                                        const DataColumn(label: Text('DATE')),
+                                        DataColumn(
+                                            label: Text(
+                                                PosLocalization.tr('DATE'))),
                                         DataColumn(
                                             label: Text(
                                                 PosLocalization.tr('REF NO'))),
                                         DataColumn(
                                             label: Text(PosLocalization.tr(
                                                 'TITLE / CATEGORY'))),
-                                        const DataColumn(
-                                            label: Text('PAYMENT TO / FOR')),
-                                        const DataColumn(
-                                            label: Text('PAYMENT STATUS')),
+                                        DataColumn(
+                                            label: Text(PosLocalization.tr(
+                                                'PAYMENT TO / FOR'))),
+                                        DataColumn(
+                                            label: Text(PosLocalization.tr(
+                                                'PAYMENT STATUS'))),
                                         DataColumn(
                                             label: Text(PosLocalization.tr(
                                                 'TOTAL AMOUNT'))),
-                                        const DataColumn(
-                                            label: Text('PAYMENT DUE')),
-                                        const DataColumn(
-                                            label: Text('ACTIONS')),
+                                        DataColumn(
+                                            label: Text(PosLocalization.tr(
+                                                'PAYMENT DUE'))),
+                                        DataColumn(
+                                            label: Text(
+                                                PosLocalization.tr('ACTIONS'))),
                                       ],
                                       rows: filtered.map((e) {
                                         final payee = e.paymentTo.isNotEmpty

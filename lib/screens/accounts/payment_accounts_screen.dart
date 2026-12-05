@@ -1837,9 +1837,10 @@ class _PaymentAccountsScreenState extends State<PaymentAccountsScreen>
                                               ? const Color(0xFF0F172A)
                                               : const Color(0xFFF8FAFC)),
                                       columns: [
-                                        const DataColumn(
-                                            label: Text('DATE',
-                                                style: TextStyle(
+                                        DataColumn(
+                                            label: Text(
+                                                PosLocalization.tr('DATE'),
+                                                style: const TextStyle(
                                                     fontWeight:
                                                         FontWeight.bold))),
                                         DataColumn(
@@ -1869,9 +1870,10 @@ class _PaymentAccountsScreenState extends State<PaymentAccountsScreen>
                                                 style: const TextStyle(
                                                     fontWeight:
                                                         FontWeight.bold))),
-                                        const DataColumn(
-                                            label: Text('NOTE',
-                                                style: TextStyle(
+                                        DataColumn(
+                                            label: Text(
+                                                PosLocalization.tr('NOTE'),
+                                                style: const TextStyle(
                                                     fontWeight:
                                                         FontWeight.bold))),
                                         DataColumn(

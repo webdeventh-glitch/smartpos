@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../../widgets/app_toast.dart';
 import '../../../models/models.dart';
 import '../../../services/database_service.dart';
+import '../../../services/localization_service.dart';
 import '../../../utils/input_validators.dart';
 
 /// Business locations and branches management tab (Tab 1 in SettingsScreen).
@@ -220,7 +221,7 @@ class LocationsTab extends StatelessWidget {
                 size: 20,
                 color: Color(0xFF0284C7),
               ),
-              tooltip: 'Edit Location',
+              tooltip: PosLocalization.tr('Edit Location'),
               onPressed: () => _showLocationFormDialog(context, existing: loc),
             ),
             IconButton(
@@ -229,7 +230,7 @@ class LocationsTab extends StatelessWidget {
                 size: 20,
                 color: Color(0xFFEF4444),
               ),
-              tooltip: 'Delete Location',
+              tooltip: PosLocalization.tr('Delete Location'),
               onPressed: () => _deleteLocation(context, loc),
             ),
           ],

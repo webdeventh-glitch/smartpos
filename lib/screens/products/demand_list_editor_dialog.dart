@@ -234,7 +234,7 @@ class _DemandListEditorDialogState extends State<DemandListEditorDialog> {
                     ),
                   ),
                   IconButton(
-                    tooltip: 'Close',
+                    tooltip: PosLocalization.tr('Close'),
                     onPressed: () => Navigator.of(context).pop(),
                     icon: const Icon(Icons.close_rounded, size: 20),
                   ),
@@ -536,7 +536,8 @@ class _DemandListEditorDialogState extends State<DemandListEditorDialog> {
                                   )),
                                   DataCell(
                                     IconButton(
-                                      tooltip: 'Remove item',
+                                      tooltip:
+                                          PosLocalization.tr('Remove item'),
                                       icon: const Icon(
                                           Icons.delete_outline_rounded,
                                           size: 18,

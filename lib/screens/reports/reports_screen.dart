@@ -524,7 +524,11 @@ class _ReportsScreenState extends State<ReportsScreen>
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  'Low Stock Inventory (${_lowStock.length} Items)',
+                  PosLocalization.trParams(
+                    'Low Stock Inventory ({count} Items)',
+                    {'count': '${_lowStock.length}'},
+                    settings: widget.settings,
+                  ),
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
@@ -534,8 +538,10 @@ class _ReportsScreenState extends State<ReportsScreen>
             width: 600,
             height: 400,
             child: _lowStock.isEmpty
-                ? const Center(
-                    child: Text('All products are adequately stocked.'))
+                ? Center(
+                    child: Text(PosLocalization.tr(
+                        'All products are adequately stocked.',
+                        settings: widget.settings)))
                 : ListView.separated(
                     itemCount: _lowStock.length,
                     separatorBuilder: (_, __) => const Divider(height: 1),
@@ -547,7 +553,16 @@ class _ReportsScreenState extends State<ReportsScreen>
                             style:
                                 const TextStyle(fontWeight: FontWeight.bold)),
                         subtitle: Text(
-                            'SKU: ${p.sku} • Alert Level: ${p.alertQuantity} ${p.unit}'),
+                          PosLocalization.trParams(
+                            'SKU: {sku} • Alert Level: {qty} {unit}',
+                            {
+                              'sku': p.sku,
+                              'qty': '${p.alertQuantity}',
+                              'unit': p.unit,
+                            },
+                            settings: widget.settings,
+                          ),
+                        ),
                         trailing: Container(
                           padding: const EdgeInsets.symmetric(
                               horizontal: 10, vertical: 4),
@@ -572,7 +587,8 @@ class _ReportsScreenState extends State<ReportsScreen>
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx),
-              child: const Text('Close'),
+              child:
+                  Text(PosLocalization.tr('Close', settings: widget.settings)),
             ),
           ],
         );
@@ -1492,7 +1508,9 @@ class _ReportsScreenState extends State<ReportsScreen>
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'AI Business Intelligence & Advisory',
+                        PosLocalization.tr(
+                            'AI Business Intelligence & Advisory',
+                            settings: widget.settings),
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           fontWeight: FontWeight.bold,
@@ -1501,10 +1519,13 @@ class _ReportsScreenState extends State<ReportsScreen>
                               isDark ? Colors.white : const Color(0xFF0F172A),
                         ),
                       ),
-                      const Text(
-                        'Powered by Google Gemini / OpenAI - Executive Analysis in Roman Urdu',
+                      Text(
+                        PosLocalization.tr(
+                            'Powered by Google Gemini / OpenAI - Executive Analysis in Roman Urdu',
+                            settings: widget.settings),
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontSize: 12, color: Colors.grey),
+                        style:
+                            const TextStyle(fontSize: 12, color: Colors.grey),
                       ),
                     ],
                   ),
@@ -1515,22 +1536,27 @@ class _ReportsScreenState extends State<ReportsScreen>
               width: 680,
               height: 480,
               child: analyzing
-                  ? const Center(
+                  ? Center(
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          CircularProgressIndicator(color: Color(0xFF7C3AED)),
-                          SizedBox(height: 16),
+                          const CircularProgressIndicator(
+                              color: Color(0xFF7C3AED)),
+                          const SizedBox(height: 16),
                           Text(
-                            'AI is analyzing your store sales, margins, expenses, and batch expirations...',
-                            style: TextStyle(
+                            PosLocalization.tr(
+                                'AI is analyzing your store sales, margins, expenses, and batch expirations...',
+                                settings: widget.settings),
+                            style: const TextStyle(
                                 fontWeight: FontWeight.bold, fontSize: 13),
                           ),
-                          SizedBox(height: 6),
+                          const SizedBox(height: 6),
                           Text(
-                              'Generating executive Roman Urdu summary and strategic advice...',
-                              style:
-                                  TextStyle(color: Colors.grey, fontSize: 11)),
+                              PosLocalization.tr(
+                                  'Generating executive Roman Urdu summary and strategic advice...',
+                                  settings: widget.settings),
+                              style: const TextStyle(
+                                  color: Colors.grey, fontSize: 11)),
                         ],
                       ),
                     )
@@ -1564,13 +1590,16 @@ class _ReportsScreenState extends State<ReportsScreen>
               if (!analyzing && aiResponse.isNotEmpty)
                 OutlinedButton.icon(
                   icon: const Icon(Icons.copy_rounded, size: 16),
-                  label: const Text('Copy to Clipboard'),
+                  label: Text(PosLocalization.tr('Copy to Clipboard',
+                      settings: widget.settings)),
                   onPressed: () {
                     Clipboard.setData(ClipboardData(text: aiResponse));
                     AppToast.of(context).showSnackBar(
-                      const SnackBar(
-                          content: Text('AI Summary copied to clipboard!'),
-                          backgroundColor: Color(0xFF10B981)),
+                      SnackBar(
+                          content: Text(PosLocalization.tr(
+                              'AI Summary copied to clipboard!',
+                              settings: widget.settings)),
+                          backgroundColor: const Color(0xFF10B981)),
                     );
                   },
                 ),
@@ -1580,7 +1609,8 @@ class _ReportsScreenState extends State<ReportsScreen>
                   foregroundColor: Colors.white,
                 ),
                 onPressed: () => Navigator.pop(ctx),
-                child: const Text('Close'),
+                child: Text(
+                    PosLocalization.tr('Close', settings: widget.settings)),
               ),
             ],
           );
@@ -1631,7 +1661,8 @@ class _ReportsScreenState extends State<ReportsScreen>
                 ),
                 const SizedBox(height: 20),
                 Text(
-                  'Access Restricted',
+                  PosLocalization.tr('Access Restricted',
+                      settings: widget.settings),
                   style: TextStyle(
                     fontSize: 20,
                     fontWeight: FontWeight.bold,
@@ -1640,7 +1671,9 @@ class _ReportsScreenState extends State<ReportsScreen>
                 ),
                 const SizedBox(height: 10),
                 Text(
-                  'Your account does not have permission to view Business Intelligence, Profit/Loss, and Sales Reports. Please contact your Super Administrator.',
+                  PosLocalization.tr(
+                      'Your account does not have permission to view Business Intelligence, Profit/Loss, and Sales Reports. Please contact your Super Administrator.',
+                      settings: widget.settings),
                   textAlign: TextAlign.center,
                   style: TextStyle(
                       fontSize: 13,
@@ -1833,7 +1866,7 @@ class _ReportsScreenState extends State<ReportsScreen>
                         size: 18, color: Color(0xFF4F46E5)),
                     const SizedBox(width: 8),
                     Text(
-                      'Period: ',
+                      '${PosLocalization.tr('Period:', settings: widget.settings)} ',
                       style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.bold,
@@ -1911,7 +1944,15 @@ class _ReportsScreenState extends State<ReportsScreen>
                 _topKpi(
                     'TOTAL SALES REVENUE',
                     CurrencyFormatter.compact(totalSales, currency: '$cur '),
-                    '${_report['invoiceCount'] ?? 0} Invoices (${CurrencyFormatter.exact(totalSales, currency: cur)})',
+                    PosLocalization.trParams(
+                      '{count} Invoices ({amount})',
+                      {
+                        'count': '${_report['invoiceCount'] ?? 0}',
+                        'amount':
+                            CurrencyFormatter.exact(totalSales, currency: cur),
+                      },
+                      settings: widget.settings,
+                    ),
                     const Color(0xFF4F46E5),
                     Icons.point_of_sale_rounded,
                     isDark),
@@ -1920,10 +1961,20 @@ class _ReportsScreenState extends State<ReportsScreen>
                   'NET PROFIT / LOSS',
                   (user?.hasPermission('report.view_profit') ?? true)
                       ? CurrencyFormatter.compact(netProfit, currency: '$cur ')
-                      : 'Restricted',
+                      : PosLocalization.tr('Restricted',
+                          settings: widget.settings),
                   (user?.hasPermission('report.view_profit') ?? true)
-                      ? 'Gross Margin: ${CurrencyFormatter.compact((_report['grossProfit'] as double?) ?? 0.0, currency: cur)}'
-                      : 'Requires report.view_profit',
+                      ? PosLocalization.trParams(
+                          'Gross Margin: {amount}',
+                          {
+                            'amount': CurrencyFormatter.compact(
+                                (_report['grossProfit'] as double?) ?? 0.0,
+                                currency: cur),
+                          },
+                          settings: widget.settings,
+                        )
+                      : PosLocalization.tr('Requires report.view_profit',
+                          settings: widget.settings),
                   netProfit >= 0
                       ? const Color(0xFF10B981)
                       : const Color(0xFFEF4444),
@@ -1935,7 +1986,15 @@ class _ReportsScreenState extends State<ReportsScreen>
                     'TOTAL PURCHASES',
                     CurrencyFormatter.compact(totalPurchases,
                         currency: '$cur '),
-                    '${_report['poCount'] ?? 0} POs (${CurrencyFormatter.exact(totalPurchases, currency: cur)})',
+                    PosLocalization.trParams(
+                      '{count} POs ({amount})',
+                      {
+                        'count': '${_report['poCount'] ?? 0}',
+                        'amount': CurrencyFormatter.exact(totalPurchases,
+                            currency: cur),
+                      },
+                      settings: widget.settings,
+                    ),
                     const Color(0xFFF59E0B),
                     Icons.shopping_cart_checkout_rounded,
                     isDark),
@@ -1944,8 +2003,16 @@ class _ReportsScreenState extends State<ReportsScreen>
                   'INVENTORY ASSET VALUE',
                   (user?.hasPermission('report.view_cost_price') ?? true)
                       ? CurrencyFormatter.compact(stockCost, currency: '$cur ')
-                      : 'Restricted',
-                  '${CurrencyFormatter.count((stockVal['totalQuantity'] as num?)?.toInt() ?? 0)} Total Units',
+                      : PosLocalization.tr('Restricted',
+                          settings: widget.settings),
+                  PosLocalization.trParams(
+                    '{count} Total Units',
+                    {
+                      'count': CurrencyFormatter.count(
+                          (stockVal['totalQuantity'] as num?)?.toInt() ?? 0),
+                    },
+                    settings: widget.settings,
+                  ),
                   const Color(0xFF0284C7),
                   Icons.inventory_2_rounded,
                   isDark,
@@ -2145,7 +2212,7 @@ class _ReportsScreenState extends State<ReportsScreen>
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(label,
+                  Text(PosLocalization.tr(label, settings: widget.settings),
                       style: const TextStyle(
                           fontSize: 10,
                           fontWeight: FontWeight.bold,
@@ -2451,8 +2518,10 @@ class _ReportsScreenState extends State<ReportsScreen>
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text('SALES BREAKDOWN',
-                            style: TextStyle(
+                        Text(
+                            PosLocalization.tr('SALES BREAKDOWN',
+                                settings: widget.settings),
+                            style: const TextStyle(
                                 fontSize: 12,
                                 fontWeight: FontWeight.bold,
                                 color: Color(0xFF4F46E5))),
@@ -2472,8 +2541,16 @@ class _ReportsScreenState extends State<ReportsScreen>
                             CurrencyFormatter.withCompactHint(dueSales,
                                 currency: cur),
                             color: const Color(0xFFEF4444)),
-                        _miniPnl('Total Invoice Count',
-                            '${CurrencyFormatter.count(_report['invoiceCount'] ?? 0)} invoices'),
+                        _miniPnl(
+                            'Total Invoice Count',
+                            PosLocalization.trParams(
+                              '{count} invoices',
+                              {
+                                'count': CurrencyFormatter.count(
+                                    _report['invoiceCount'] ?? 0),
+                              },
+                              settings: widget.settings,
+                            )),
                       ],
                     ),
                   ),
@@ -2493,8 +2570,10 @@ class _ReportsScreenState extends State<ReportsScreen>
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text('PURCHASES BREAKDOWN',
-                            style: TextStyle(
+                        Text(
+                            PosLocalization.tr('PURCHASES BREAKDOWN',
+                                settings: widget.settings),
+                            style: const TextStyle(
                                 fontSize: 12,
                                 fontWeight: FontWeight.bold,
                                 color: Color(0xFFD97706))),
@@ -2514,8 +2593,16 @@ class _ReportsScreenState extends State<ReportsScreen>
                             CurrencyFormatter.withCompactHint(duePurchases,
                                 currency: cur),
                             color: const Color(0xFFEF4444)),
-                        _miniPnl('Total Purchase Orders',
-                            '${CurrencyFormatter.count(_report['poCount'] ?? 0)} orders'),
+                        _miniPnl(
+                            'Total Purchase Orders',
+                            PosLocalization.trParams(
+                              '{count} orders',
+                              {
+                                'count': CurrencyFormatter.count(
+                                    _report['poCount'] ?? 0),
+                              },
+                              settings: widget.settings,
+                            )),
                       ],
                     ),
                   ),
@@ -2553,9 +2640,10 @@ class _ReportsScreenState extends State<ReportsScreen>
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
-                    'QUOTATION -> INVOICE CONVERSION FUNNEL',
-                    style: TextStyle(
+                  Text(
+                    PosLocalization.tr('QUOTATION -> INVOICE CONVERSION FUNNEL',
+                        settings: widget.settings),
+                    style: const TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.bold,
                         color: Color(0xFF0284C7)),
@@ -2650,7 +2738,9 @@ class _ReportsScreenState extends State<ReportsScreen>
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Cashier Sales & Daily Collection Handover',
+                      PosLocalization.tr(
+                          'Cashier Sales & Daily Collection Handover',
+                          settings: widget.settings),
                       style: TextStyle(
                           fontSize: 17,
                           fontWeight: FontWeight.bold,
@@ -2658,7 +2748,11 @@ class _ReportsScreenState extends State<ReportsScreen>
                     ),
                     const SizedBox(height: 3),
                     Text(
-                      'Per-user sales, Cash/Card/Bank collections, Khata recoveries & Net Cash Handover (${_formatPeriod()})',
+                      PosLocalization.trParams(
+                        'Per-user sales, Cash/Card/Bank collections, Khata recoveries & Net Cash Handover ({period})',
+                        {'period': _formatPeriod()},
+                        settings: widget.settings,
+                      ),
                       style: TextStyle(fontSize: 12, color: textSecondary),
                     ),
                   ],
@@ -2676,15 +2770,19 @@ class _ReportsScreenState extends State<ReportsScreen>
                       value: safeValue,
                       items: dropdownOptions,
                       decoration: InputDecoration(
-                        labelText: 'Filter by Cashier / User',
+                        labelText: PosLocalization.tr(
+                            'Filter by Cashier / User',
+                            settings: widget.settings),
                         isDense: true,
                         contentPadding: const EdgeInsets.symmetric(
                             horizontal: 10, vertical: 8),
                         border: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(8)),
                       ),
-                      labelBuilder: (name) =>
-                          name == 'All' ? 'All Cashiers / Users' : name,
+                      labelBuilder: (name) => name == 'All'
+                          ? PosLocalization.tr('All Cashiers / Users',
+                              settings: widget.settings)
+                          : name,
                       onChanged: (v) {
                         setState(() => _selectedCashierFilter = v);
                         _reloadCashierCollection();
@@ -2703,8 +2801,13 @@ class _ReportsScreenState extends State<ReportsScreen>
                     icon: const Icon(Icons.print_rounded, size: 16),
                     label: Text(
                       _selectedCashierFilter == 'All'
-                          ? 'Print Daily Cashier Sales'
-                          : 'Print $_selectedCashierFilter Sales',
+                          ? PosLocalization.tr('Print Daily Cashier Sales',
+                              settings: widget.settings)
+                          : PosLocalization.trParams(
+                              'Print {name} Sales',
+                              {'name': _selectedCashierFilter},
+                              settings: widget.settings,
+                            ),
                       style: const TextStyle(
                           fontWeight: FontWeight.bold, fontSize: 12),
                     ),
@@ -2720,7 +2823,11 @@ class _ReportsScreenState extends State<ReportsScreen>
             runSpacing: 12,
             children: [
               _miniCollectionCard(
-                'Gross Sales ($invoiceCount bills)',
+                PosLocalization.trParams(
+                  'Gross Sales ({count} bills)',
+                  {'count': '$invoiceCount'},
+                  settings: widget.settings,
+                ),
                 CurrencyFormatter.exact(grossSales, currency: cur),
                 const Color(0xFF4F46E5),
                 isDark,
@@ -2758,7 +2865,9 @@ class _ReportsScreenState extends State<ReportsScreen>
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 16),
               child: Text(
-                'No cashier sales or collections recorded in this period.',
+                PosLocalization.tr(
+                    'No cashier sales or collections recorded in this period.',
+                    settings: widget.settings),
                 style: TextStyle(color: textSecondary, fontSize: 12.5),
               ),
             )
@@ -3075,7 +3184,7 @@ class _ReportsScreenState extends State<ReportsScreen>
         mainAxisSize: MainAxisSize.min,
         children: [
           Text(
-            label,
+            PosLocalization.tr(label, settings: widget.settings),
             style: TextStyle(
               fontSize: 11,
               fontWeight: FontWeight.w700,
@@ -3151,13 +3260,19 @@ class _ReportsScreenState extends State<ReportsScreen>
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text(
-                              'Cash Register Sessions & Shift Reconciliation Audit',
-                              style: TextStyle(
+                          Text(
+                              PosLocalization.tr(
+                                  'Cash Register Sessions & Shift Reconciliation Audit',
+                                  settings: widget.settings),
+                              style: const TextStyle(
                                   fontSize: 17, fontWeight: FontWeight.bold)),
                           const SizedBox(height: 3),
                           Text(
-                              'Auditing cashier shifts, drawer cash floats, and discrepancy reconciliation in ${_formatPeriod()}',
+                              PosLocalization.trParams(
+                                'Auditing cashier shifts, drawer cash floats, and discrepancy reconciliation in {period}',
+                                {'period': _formatPeriod()},
+                                settings: widget.settings,
+                              ),
                               style: TextStyle(
                                   fontSize: 12,
                                   color: isDark
@@ -3177,8 +3292,10 @@ class _ReportsScreenState extends State<ReportsScreen>
                             borderRadius: BorderRadius.circular(8)),
                       ),
                       icon: const Icon(Icons.print_rounded, size: 16),
-                      label: const Text('Print Shift Audit',
-                          style: TextStyle(
+                      label: Text(
+                          PosLocalization.tr('Print Shift Audit',
+                              settings: widget.settings),
+                          style: const TextStyle(
                               fontWeight: FontWeight.bold, fontSize: 12)),
                       onPressed: _printRegisterReport,
                     ),
@@ -3191,12 +3308,20 @@ class _ReportsScreenState extends State<ReportsScreen>
                   children: [
                     _kpiBox(
                         'Total Shifts Audited',
-                        '${_registerReports.length} Shifts',
+                        PosLocalization.trParams(
+                          '{count} Shifts',
+                          {'count': '${_registerReports.length}'},
+                          settings: widget.settings,
+                        ),
                         const Color(0xFF4F46E5)),
                     const SizedBox(width: 12),
                     _kpiBox(
                         'Active Open Shifts',
-                        '$openCount Active',
+                        PosLocalization.trParams(
+                          '{count} Active',
+                          {'count': '$openCount'},
+                          settings: widget.settings,
+                        ),
                         openCount > 0
                             ? const Color(0xFF10B981)
                             : const Color(0xFF64748B)),
@@ -3231,19 +3356,33 @@ class _ReportsScreenState extends State<ReportsScreen>
                   children: [
                     _statusChip(
                         'all',
-                        'All Shifts (${_registerReports.length})',
+                        PosLocalization.trParams(
+                          'All Shifts ({count})',
+                          {'count': '${_registerReports.length}'},
+                          settings: widget.settings,
+                        ),
                         _registerStatusFilter == 'all', (val) {
                       setState(() => _registerStatusFilter = val);
                       _reloadRegisters();
                     }),
-                    _statusChip('open', 'Open Shifts ($openCount)',
+                    _statusChip(
+                        'open',
+                        PosLocalization.trParams(
+                          'Open Shifts ({count})',
+                          {'count': '$openCount'},
+                          settings: widget.settings,
+                        ),
                         _registerStatusFilter == 'open', (val) {
                       setState(() => _registerStatusFilter = val);
                       _reloadRegisters();
                     }),
                     _statusChip(
                         'closed',
-                        'Closed Shifts (${_registerReports.length - openCount})',
+                        PosLocalization.trParams(
+                          'Closed Shifts ({count})',
+                          {'count': '${_registerReports.length - openCount}'},
+                          settings: widget.settings,
+                        ),
                         _registerStatusFilter == 'closed', (val) {
                       setState(() => _registerStatusFilter = val);
                       _reloadRegisters();
@@ -3254,7 +3393,8 @@ class _ReportsScreenState extends State<ReportsScreen>
                       child: TextField(
                         controller: _registerSearchCtrl,
                         decoration: InputDecoration(
-                          hintText: 'Search Cashier Name...',
+                          hintText: PosLocalization.tr('Search Cashier Name...',
+                              settings: widget.settings),
                           hintStyle: const TextStyle(fontSize: 12),
                           prefixIcon: const Icon(Icons.search, size: 16),
                           contentPadding:
@@ -3271,11 +3411,12 @@ class _ReportsScreenState extends State<ReportsScreen>
 
                 // Row 4: Data Table
                 _registerReports.isEmpty
-                    ? const Padding(
-                        padding: EdgeInsets.symmetric(vertical: 32),
+                    ? Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 32),
                         child: Center(
-                          child: Text(
-                              'No cash register shifts logged for this period.'),
+                          child: Text(PosLocalization.tr(
+                              'No cash register shifts logged for this period.',
+                              settings: widget.settings)),
                         ),
                       )
                     : AppResponsiveTable(
@@ -3284,71 +3425,95 @@ class _ReportsScreenState extends State<ReportsScreen>
                               ? const Color(0xFF0F172A)
                               : const Color(0xFFF8FAFC)),
                           columnSpacing: 18,
-                          columns: const [
+                          columns: [
                             DataColumn(
-                                label: Text('# SHIFT',
-                                    style: TextStyle(
+                                label: Text(
+                                    PosLocalization.tr('# SHIFT',
+                                        settings: widget.settings),
+                                    style: const TextStyle(
                                         fontWeight: FontWeight.bold,
                                         fontSize: 11))),
                             DataColumn(
-                                label: Text('CASHIER',
-                                    style: TextStyle(
+                                label: Text(
+                                    PosLocalization.tr('CASHIER',
+                                        settings: widget.settings),
+                                    style: const TextStyle(
                                         fontWeight: FontWeight.bold,
                                         fontSize: 11))),
                             DataColumn(
-                                label: Text('STATUS',
-                                    style: TextStyle(
+                                label: Text(
+                                    PosLocalization.tr('STATUS',
+                                        settings: widget.settings),
+                                    style: const TextStyle(
                                         fontWeight: FontWeight.bold,
                                         fontSize: 11))),
                             DataColumn(
-                                label: Text('SHIFT STARTED',
-                                    style: TextStyle(
+                                label: Text(
+                                    PosLocalization.tr('SHIFT STARTED',
+                                        settings: widget.settings),
+                                    style: const TextStyle(
                                         fontWeight: FontWeight.bold,
                                         fontSize: 11))),
                             DataColumn(
-                                label: Text('SHIFT CLOSED',
-                                    style: TextStyle(
-                                        fontWeight: FontWeight.bold,
-                                        fontSize: 11))),
-                            DataColumn(
-                                numeric: true,
-                                label: Text('OPENING',
-                                    style: TextStyle(
-                                        fontWeight: FontWeight.bold,
-                                        fontSize: 11))),
-                            DataColumn(
-                                numeric: true,
-                                label: Text('CASH SALES',
-                                    style: TextStyle(
-                                        fontWeight: FontWeight.bold,
-                                        fontSize: 11))),
-                            DataColumn(
-                                numeric: true,
-                                label: Text('CARD / OTHER',
-                                    style: TextStyle(
+                                label: Text(
+                                    PosLocalization.tr('SHIFT CLOSED',
+                                        settings: widget.settings),
+                                    style: const TextStyle(
                                         fontWeight: FontWeight.bold,
                                         fontSize: 11))),
                             DataColumn(
                                 numeric: true,
-                                label: Text('TOTAL SALES',
-                                    style: TextStyle(
+                                label: Text(
+                                    PosLocalization.tr('OPENING',
+                                        settings: widget.settings),
+                                    style: const TextStyle(
                                         fontWeight: FontWeight.bold,
                                         fontSize: 11))),
                             DataColumn(
                                 numeric: true,
-                                label: Text('COUNTED CASH',
-                                    style: TextStyle(
+                                label: Text(
+                                    PosLocalization.tr('CASH SALES',
+                                        settings: widget.settings),
+                                    style: const TextStyle(
                                         fontWeight: FontWeight.bold,
                                         fontSize: 11))),
                             DataColumn(
                                 numeric: true,
-                                label: Text('VARIANCE',
-                                    style: TextStyle(
+                                label: Text(
+                                    PosLocalization.tr('CARD / OTHER',
+                                        settings: widget.settings),
+                                    style: const TextStyle(
                                         fontWeight: FontWeight.bold,
                                         fontSize: 11))),
                             DataColumn(
-                                label: Text('ACTION',
-                                    style: TextStyle(
+                                numeric: true,
+                                label: Text(
+                                    PosLocalization.tr('TOTAL SALES',
+                                        settings: widget.settings),
+                                    style: const TextStyle(
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 11))),
+                            DataColumn(
+                                numeric: true,
+                                label: Text(
+                                    PosLocalization.tr('COUNTED CASH',
+                                        settings: widget.settings),
+                                    style: const TextStyle(
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 11))),
+                            DataColumn(
+                                numeric: true,
+                                label: Text(
+                                    PosLocalization.tr('VARIANCE',
+                                        settings: widget.settings),
+                                    style: const TextStyle(
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 11))),
+                            DataColumn(
+                                label: Text(
+                                    PosLocalization.tr('ACTION',
+                                        settings: widget.settings),
+                                    style: const TextStyle(
                                         fontWeight: FontWeight.bold,
                                         fontSize: 11))),
                           ],
@@ -3479,8 +3644,9 @@ class _ReportsScreenState extends State<ReportsScreen>
                                 ),
                                 DataCell(
                                   IconButton(
-                                    tooltip:
+                                    tooltip: PosLocalization.tr(
                                         'View Shift Z-Report / Reconciliation',
+                                        settings: widget.settings),
                                     icon: const Icon(Icons.receipt_long_rounded,
                                         size: 18, color: Color(0xFF4F46E5)),
                                     onPressed: () => _showShiftZReport(r),
@@ -3541,12 +3707,17 @@ class _ReportsScreenState extends State<ReportsScreen>
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text('Stock Expiry & Batch Traceability Report',
-                        style: TextStyle(
+                    Text(
+                        PosLocalization.tr(
+                            'Stock Expiry & Batch Traceability Report',
+                            settings: widget.settings),
+                        style: const TextStyle(
                             fontSize: 17, fontWeight: FontWeight.bold)),
                     const SizedBox(height: 3),
                     Text(
-                        'Track batches, expiry dates, and quarantined items with potential financial loss at risk.',
+                        PosLocalization.tr(
+                            'Track batches, expiry dates, and quarantined items with potential financial loss at risk.',
+                            settings: widget.settings),
                         style: TextStyle(
                             fontSize: 12,
                             color: isDark
@@ -3566,9 +3737,11 @@ class _ReportsScreenState extends State<ReportsScreen>
                       borderRadius: BorderRadius.circular(8)),
                 ),
                 icon: const Icon(Icons.print_rounded, size: 16),
-                label: const Text('Print Expiry List',
-                    style:
-                        TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+                label: Text(
+                    PosLocalization.tr('Print Expiry List',
+                        settings: widget.settings),
+                    style: const TextStyle(
+                        fontWeight: FontWeight.bold, fontSize: 12)),
                 onPressed: _printStockExpiryReport,
               ),
             ],
@@ -3578,13 +3751,31 @@ class _ReportsScreenState extends State<ReportsScreen>
           // KPI Cards
           Row(
             children: [
-              _kpiBox('Already Expired', '$expiredCount Products',
+              _kpiBox(
+                  'Already Expired',
+                  PosLocalization.trParams(
+                    '{count} Products',
+                    {'count': '$expiredCount'},
+                    settings: widget.settings,
+                  ),
                   const Color(0xFFDC2626)),
               const SizedBox(width: 12),
-              _kpiBox('Expiring in ≤ 30 Days', '$criticalCount Products',
+              _kpiBox(
+                  'Expiring in ≤ 30 Days',
+                  PosLocalization.trParams(
+                    '{count} Products',
+                    {'count': '$criticalCount'},
+                    settings: widget.settings,
+                  ),
                   const Color(0xFFEA580C)),
               const SizedBox(width: 12),
-              _kpiBox('Expiring in 31-60 Days', '$warningCount Products',
+              _kpiBox(
+                  'Expiring in 31-60 Days',
+                  PosLocalization.trParams(
+                    '{count} Products',
+                    {'count': '$warningCount'},
+                    settings: widget.settings,
+                  ),
                   const Color(0xFFCA8A04)),
               const SizedBox(width: 12),
               _kpiBox(
@@ -3595,7 +3786,11 @@ class _ReportsScreenState extends State<ReportsScreen>
               const SizedBox(width: 12),
               _kpiBox(
                   'Monitored Batches',
-                  '${_stockExpiryReports.length} Items',
+                  PosLocalization.trParams(
+                    '{count} Items',
+                    {'count': '${_stockExpiryReports.length}'},
+                    settings: widget.settings,
+                  ),
                   const Color(0xFF0284C7)),
             ],
           ),
@@ -3607,28 +3802,45 @@ class _ReportsScreenState extends State<ReportsScreen>
             runSpacing: 8,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              _statusChip('all', 'All Tracked (${_stockExpiryReports.length})',
+              _statusChip(
+                  'all',
+                  PosLocalization.trParams(
+                    'All Tracked ({count})',
+                    {'count': '${_stockExpiryReports.length}'},
+                    settings: widget.settings,
+                  ),
                   _stockExpiryFilter == 'all', (val) {
                 setState(() => _stockExpiryFilter = val);
                 _reloadStockExpiry();
               }),
               _statusChip(
-                  'expired', 'Already Expired', _stockExpiryFilter == 'expired',
-                  (val) {
+                  'expired',
+                  PosLocalization.tr('Already Expired',
+                      settings: widget.settings),
+                  _stockExpiryFilter == 'expired', (val) {
                 setState(() => _stockExpiryFilter = val);
                 _reloadStockExpiry();
               }),
-              _statusChip('30_days', 'Expiring in 30 Days',
+              _statusChip(
+                  '30_days',
+                  PosLocalization.tr('Expiring in 30 Days',
+                      settings: widget.settings),
                   _stockExpiryFilter == '30_days', (val) {
                 setState(() => _stockExpiryFilter = val);
                 _reloadStockExpiry();
               }),
-              _statusChip('60_days', 'Expiring in 60 Days',
+              _statusChip(
+                  '60_days',
+                  PosLocalization.tr('Expiring in 60 Days',
+                      settings: widget.settings),
                   _stockExpiryFilter == '60_days', (val) {
                 setState(() => _stockExpiryFilter = val);
                 _reloadStockExpiry();
               }),
-              _statusChip('90_days', 'Expiring in 90 Days',
+              _statusChip(
+                  '90_days',
+                  PosLocalization.tr('Expiring in 90 Days',
+                      settings: widget.settings),
                   _stockExpiryFilter == '90_days', (val) {
                 setState(() => _stockExpiryFilter = val);
                 _reloadStockExpiry();
@@ -3639,7 +3851,9 @@ class _ReportsScreenState extends State<ReportsScreen>
                 child: TextField(
                   controller: _stockExpirySearchCtrl,
                   decoration: InputDecoration(
-                    hintText: 'Search Product, SKU, Batch...',
+                    hintText: PosLocalization.tr(
+                        'Search Product, SKU, Batch...',
+                        settings: widget.settings),
                     hintStyle: const TextStyle(fontSize: 12),
                     prefixIcon: const Icon(Icons.search, size: 16),
                     contentPadding: const EdgeInsets.symmetric(horizontal: 10),
@@ -3656,8 +3870,10 @@ class _ReportsScreenState extends State<ReportsScreen>
           // Table
           Expanded(
             child: _stockExpiryReports.isEmpty
-                ? const Center(
-                    child: Text('No products matching expiry filter.'))
+                ? Center(
+                    child: Text(PosLocalization.tr(
+                        'No products matching expiry filter.',
+                        settings: widget.settings)))
                 : SingleChildScrollView(
                     child: AppResponsiveTable(
                       child: DataTable(
@@ -3773,7 +3989,12 @@ class _ReportsScreenState extends State<ReportsScreen>
                                   borderRadius: BorderRadius.circular(4),
                                   border: Border.all(
                                       color: const Color(0xFFFCA5A5))),
-                              child: Text('EXPIRED (${-days}d ago)',
+                              child: Text(
+                                  PosLocalization.trParams(
+                                    'EXPIRED ({days}d ago)',
+                                    {'days': '${-days}'},
+                                    settings: widget.settings,
+                                  ),
                                   style: const TextStyle(
                                       fontSize: 10,
                                       fontWeight: FontWeight.bold,
@@ -3788,7 +4009,12 @@ class _ReportsScreenState extends State<ReportsScreen>
                                   borderRadius: BorderRadius.circular(4),
                                   border: Border.all(
                                       color: const Color(0xFFFDBA74))),
-                              child: Text('CRITICAL ($days days)',
+                              child: Text(
+                                  PosLocalization.trParams(
+                                    'CRITICAL ({days} days)',
+                                    {'days': '$days'},
+                                    settings: widget.settings,
+                                  ),
                                   style: const TextStyle(
                                       fontSize: 10,
                                       fontWeight: FontWeight.bold,
@@ -3803,7 +4029,12 @@ class _ReportsScreenState extends State<ReportsScreen>
                                   borderRadius: BorderRadius.circular(4),
                                   border: Border.all(
                                       color: const Color(0xFFFDE047))),
-                              child: Text('WARNING ($days days)',
+                              child: Text(
+                                  PosLocalization.trParams(
+                                    'WARNING ({days} days)',
+                                    {'days': '$days'},
+                                    settings: widget.settings,
+                                  ),
                                   style: const TextStyle(
                                       fontSize: 10,
                                       fontWeight: FontWeight.bold,
@@ -3818,7 +4049,12 @@ class _ReportsScreenState extends State<ReportsScreen>
                                   borderRadius: BorderRadius.circular(4),
                                   border: Border.all(
                                       color: const Color(0xFFA7F3D0))),
-                              child: Text('VALID ($days days)',
+                              child: Text(
+                                  PosLocalization.trParams(
+                                    'VALID ({days} days)',
+                                    {'days': '$days'},
+                                    settings: widget.settings,
+                                  ),
                                   style: const TextStyle(
                                       fontSize: 10,
                                       fontWeight: FontWeight.bold,
@@ -3874,7 +4110,9 @@ class _ReportsScreenState extends State<ReportsScreen>
                               )),
                               DataCell(
                                 IconButton(
-                                  tooltip: 'View Product Details',
+                                  tooltip: PosLocalization.tr(
+                                      'View Product Details',
+                                      settings: widget.settings),
                                   icon: const Icon(Icons.visibility_rounded,
                                       size: 18, color: Color(0xFF4F46E5)),
                                   onPressed: () => _viewProductDetails(pId),
@@ -3943,7 +4181,12 @@ class _ReportsScreenState extends State<ReportsScreen>
                         style: const TextStyle(
                             fontSize: 17, fontWeight: FontWeight.bold)),
                     const SizedBox(height: 3),
-                    Text('Ranked performance in ${_formatPeriod()}',
+                    Text(
+                        PosLocalization.trParams(
+                          'Ranked performance in {period}',
+                          {'period': _formatPeriod()},
+                          settings: widget.settings,
+                        ),
                         style: TextStyle(
                             fontSize: 12,
                             color: isDark
@@ -3970,10 +4213,15 @@ class _ReportsScreenState extends State<ReportsScreen>
                   children: [
                     _toggleBtn(
                         'qty',
-                        'By Units Sold (Volume)',
+                        PosLocalization.tr('By Units Sold (Volume)',
+                            settings: widget.settings),
                         _trendingSort == 'qty',
                         (val) => setState(() => _trendingSort = val)),
-                    _toggleBtn('rev', 'By Revenue (Rs)', _trendingSort == 'rev',
+                    _toggleBtn(
+                        'rev',
+                        PosLocalization.tr('By Revenue (Rs)',
+                            settings: widget.settings),
+                        _trendingSort == 'rev',
                         (val) => setState(() => _trendingSort = val)),
                   ],
                 ),
@@ -3983,8 +4231,10 @@ class _ReportsScreenState extends State<ReportsScreen>
           const SizedBox(height: 14),
           Expanded(
             child: rawList.isEmpty
-                ? const Center(
-                    child: Text('No sales records found for this period.'))
+                ? Center(
+                    child: Text(PosLocalization.tr(
+                        'No sales records found for this period.',
+                        settings: widget.settings)))
                 : SingleChildScrollView(
                     child: AppResponsiveTable(
                       child: DataTable(
@@ -4288,14 +4538,21 @@ class _ReportsScreenState extends State<ReportsScreen>
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text('Inventory Valuation & Stock Audit Report',
-                style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
+            Text(
+                PosLocalization.tr('Inventory Valuation & Stock Audit Report',
+                    settings: widget.settings),
+                style:
+                    const TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
             const SizedBox(height: 16),
             Row(
               children: [
                 _kpiBox(
                     'Total Stock Units',
-                    '${CurrencyFormatter.count(totalUnits.toInt())} units',
+                    PosLocalization.trParams(
+                      '{count} units',
+                      {'count': CurrencyFormatter.count(totalUnits.toInt())},
+                      settings: widget.settings,
+                    ),
                     const Color(0xFF004EEB)),
                 const SizedBox(width: 12),
                 _kpiBox(
@@ -4326,11 +4583,16 @@ class _ReportsScreenState extends State<ReportsScreen>
               'Margin Return on Inventory Investment',
               (canViewCost && canViewProfit)
                   ? '${stockCost > 0 ? ((potentialProfit / stockCost) * 100).toStringAsFixed(1) : "0.0"}%'
-                  : 'Restricted',
+                  : PosLocalization.tr('Restricted', settings: widget.settings),
             ),
             const Divider(),
             _reportRow(
-                'Products with Low Stock Alerts', '${_lowStock.length} items',
+                'Products with Low Stock Alerts',
+                PosLocalization.trParams(
+                  '{count} items',
+                  {'count': '${_lowStock.length}'},
+                  settings: widget.settings,
+                ),
                 color: _lowStock.isNotEmpty ? Colors.red : Colors.green),
             if (_lowStock.isNotEmpty) ...[
               const SizedBox(height: 12),
@@ -4344,7 +4606,12 @@ class _ReportsScreenState extends State<ReportsScreen>
                       borderRadius: BorderRadius.circular(8)),
                 ),
                 icon: const Icon(Icons.warning_amber_rounded, size: 16),
-                label: Text('View ${_lowStock.length} Low Stock Alert Items',
+                label: Text(
+                    PosLocalization.trParams(
+                      'View {count} Low Stock Alert Items',
+                      {'count': '${_lowStock.length}'},
+                      settings: widget.settings,
+                    ),
                     style: const TextStyle(
                         fontWeight: FontWeight.bold, fontSize: 12)),
                 onPressed: _showLowStockModal,
@@ -4387,7 +4654,15 @@ class _ReportsScreenState extends State<ReportsScreen>
                 ),
                 const SizedBox(width: 12),
                 Text(
-                    'Total Expenses: ${CurrencyFormatter.exact((totalExpenses).toDouble(), currency: cur)}',
+                    PosLocalization.trParams(
+                      'Total Expenses: {amount}',
+                      {
+                        'amount': CurrencyFormatter.exact(
+                            (totalExpenses).toDouble(),
+                            currency: cur),
+                      },
+                      settings: widget.settings,
+                    ),
                     style: const TextStyle(
                         fontWeight: FontWeight.w900, color: Colors.red)),
               ],
@@ -4395,8 +4670,10 @@ class _ReportsScreenState extends State<ReportsScreen>
             const SizedBox(height: 16),
             Expanded(
               child: expList.isEmpty
-                  ? const Center(
-                      child: Text('No expense records logged for this period.'))
+                  ? Center(
+                      child: Text(PosLocalization.tr(
+                          'No expense records logged for this period.',
+                          settings: widget.settings)))
                   : ListView.separated(
                       itemCount: expList.length,
                       separatorBuilder: (_, __) => const Divider(height: 1),
@@ -4515,7 +4792,9 @@ class _ReportsScreenState extends State<ReportsScreen>
                   const SizedBox(width: 12),
                   Expanded(
                     child: Text(
-                      'Net Tax Payable is calculated according to standard tax regulations (Output Tax on Sales minus Input Tax credit on Purchases).',
+                      PosLocalization.tr(
+                          'Net Tax Payable is calculated according to standard tax regulations (Output Tax on Sales minus Input Tax credit on Purchases).',
+                          settings: widget.settings),
                       style: TextStyle(
                           fontSize: 12,
                           color: isDark
@@ -4566,7 +4845,15 @@ class _ReportsScreenState extends State<ReportsScreen>
                             fontWeight: FontWeight.bold,
                             color: Color(0xFF4F46E5))),
                     Text(
-                        'Total: ${CurrencyFormatter.exact((custDue).toDouble(), currency: cur)}',
+                        PosLocalization.trParams(
+                          'Total: {amount}',
+                          {
+                            'amount': CurrencyFormatter.exact(
+                                (custDue).toDouble(),
+                                currency: cur),
+                          },
+                          settings: widget.settings,
+                        ),
                         style: const TextStyle(
                             fontWeight: FontWeight.bold,
                             color: Color(0xFFEF4444))),
@@ -4575,8 +4862,10 @@ class _ReportsScreenState extends State<ReportsScreen>
                 const SizedBox(height: 12),
                 Expanded(
                   child: topDebtors.isEmpty
-                      ? const Center(
-                          child: Text('No outstanding customer receivables.'))
+                      ? Center(
+                          child: Text(PosLocalization.tr(
+                              'No outstanding customer receivables.',
+                              settings: widget.settings)))
                       : ListView.separated(
                           itemCount: topDebtors.length,
                           separatorBuilder: (_, __) => const Divider(height: 1),
@@ -4652,9 +4941,10 @@ class _ReportsScreenState extends State<ReportsScreen>
                                               color: Color(0xFFEF4444)),
                                         ),
                                         const SizedBox(height: 2),
-                                        const Text(
-                                          'Ledger →',
-                                          style: TextStyle(
+                                        Text(
+                                          PosLocalization.tr('Ledger →',
+                                              settings: widget.settings),
+                                          style: const TextStyle(
                                               fontSize: 10,
                                               color: Color(0xFF4F46E5),
                                               fontWeight: FontWeight.bold),
@@ -4680,13 +4970,23 @@ class _ReportsScreenState extends State<ReportsScreen>
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    const Text('Top Supplier Creditors (Payables)',
-                        style: TextStyle(
+                    Text(
+                        PosLocalization.tr('Top Supplier Creditors (Payables)',
+                            settings: widget.settings),
+                        style: const TextStyle(
                             fontSize: 14,
                             fontWeight: FontWeight.bold,
                             color: Color(0xFFD97706))),
                     Text(
-                        'Total: ${CurrencyFormatter.exact((suppDue).toDouble(), currency: cur)}',
+                        PosLocalization.trParams(
+                          'Total: {amount}',
+                          {
+                            'amount': CurrencyFormatter.exact(
+                                (suppDue).toDouble(),
+                                currency: cur),
+                          },
+                          settings: widget.settings,
+                        ),
                         style: const TextStyle(
                             fontWeight: FontWeight.bold,
                             color: Color(0xFFEF4444))),
@@ -4695,8 +4995,10 @@ class _ReportsScreenState extends State<ReportsScreen>
                 const SizedBox(height: 12),
                 Expanded(
                   child: topCreditors.isEmpty
-                      ? const Center(
-                          child: Text('No outstanding supplier payables.'))
+                      ? Center(
+                          child: Text(PosLocalization.tr(
+                              'No outstanding supplier payables.',
+                              settings: widget.settings)))
                       : ListView.separated(
                           itemCount: topCreditors.length,
                           separatorBuilder: (_, __) => const Divider(height: 1),
@@ -4772,9 +5074,10 @@ class _ReportsScreenState extends State<ReportsScreen>
                                               color: Color(0xFFEF4444)),
                                         ),
                                         const SizedBox(height: 2),
-                                        const Text(
-                                          'Ledger →',
-                                          style: TextStyle(
+                                        Text(
+                                          PosLocalization.tr('Ledger →',
+                                              settings: widget.settings),
+                                          style: const TextStyle(
                                               fontSize: 10,
                                               color: Color(0xFFD97706),
                                               fontWeight: FontWeight.bold),
@@ -4861,7 +5164,7 @@ class _ReportsScreenState extends State<ReportsScreen>
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(title,
+            Text(PosLocalization.tr(title, settings: widget.settings),
                 style: TextStyle(
                     fontSize: 11,
                     color: isDark
@@ -4892,17 +5195,21 @@ class _ReportsScreenState extends State<ReportsScreen>
                 color:
                     isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0)),
           ),
-          child: const Column(
+          child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(Icons.lock_outline_rounded,
+              const Icon(Icons.lock_outline_rounded,
                   size: 42, color: Color(0xFFDC2626)),
-              SizedBox(height: 10),
-              Text('Access Restricted',
-                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-              SizedBox(height: 4),
+              const SizedBox(height: 10),
               Text(
-                  'Permission "report.view_audit_log" is required to inspect system audit trails.'),
+                  PosLocalization.tr('Access Restricted',
+                      settings: widget.settings),
+                  style: const TextStyle(
+                      fontSize: 16, fontWeight: FontWeight.bold)),
+              const SizedBox(height: 4),
+              Text(PosLocalization.tr(
+                  'Permission "report.view_audit_log" is required to inspect system audit trails.',
+                  settings: widget.settings)),
             ],
           ),
         ),
@@ -4948,7 +5255,11 @@ class _ReportsScreenState extends State<ReportsScreen>
                         style: const TextStyle(
                             fontSize: 17, fontWeight: FontWeight.bold)),
                     Text(
-                      'Immutable CRUD history across sales, quotations, products, contacts, roles, and settings (${_activityLogs.length} records)',
+                      PosLocalization.trParams(
+                        'Immutable CRUD history across sales, quotations, products, contacts, roles, and settings ({count} records)',
+                        {'count': '${_activityLogs.length}'},
+                        settings: widget.settings,
+                      ),
                       style: const TextStyle(
                           fontSize: 12, color: Color(0xFF64748B)),
                     ),
@@ -4959,7 +5270,8 @@ class _ReportsScreenState extends State<ReportsScreen>
                       backgroundColor: const Color(0xFF4F46E5),
                       foregroundColor: Colors.white),
                   icon: const Icon(Icons.refresh, size: 16),
-                  label: const Text('Refresh'),
+                  label: Text(
+                      PosLocalization.tr('Refresh', settings: widget.settings)),
                   onPressed: _reloadActivityLogs,
                 ),
               ],
@@ -4986,22 +5298,26 @@ class _ReportsScreenState extends State<ReportsScreen>
                       'role',
                       'business_settings',
                     ],
-                    decoration: const InputDecoration(
-                        labelText: 'Entity Filter', isDense: true),
-                    labelBuilder: (val) => switch (val) {
-                      'All' => 'All Entities',
-                      'sale' => 'Sales',
-                      'quotation' => 'Quotations',
-                      'product' => 'Products',
-                      'purchase' => 'Purchases',
-                      'contact' => 'Contacts',
-                      'customer_group' => 'Customer Groups',
-                      'tax_group' => 'Tax Groups',
-                      'user' => 'Users',
-                      'role' => 'Roles & RBAC',
-                      'business_settings' => 'Settings',
-                      _ => val,
-                    },
+                    decoration: InputDecoration(
+                        labelText: PosLocalization.tr('Entity Filter',
+                            settings: widget.settings),
+                        isDense: true),
+                    labelBuilder: (val) => PosLocalization.tr(
+                        switch (val) {
+                          'All' => 'All Entities',
+                          'sale' => 'Sales',
+                          'quotation' => 'Quotations',
+                          'product' => 'Products',
+                          'purchase' => 'Purchases',
+                          'contact' => 'Contacts',
+                          'customer_group' => 'Customer Groups',
+                          'tax_group' => 'Tax Groups',
+                          'user' => 'Users',
+                          'role' => 'Roles & RBAC',
+                          'business_settings' => 'Settings',
+                          _ => val,
+                        },
+                        settings: widget.settings),
                     onChanged: (val) {
                       setState(() => _activityEntityFilter = val);
                       _reloadActivityLogs();
@@ -5013,15 +5329,19 @@ class _ReportsScreenState extends State<ReportsScreen>
                   child: SmartMenuDropdown<String>(
                     value: _activityActionFilter,
                     items: const ['All', 'created', 'updated', 'deleted'],
-                    decoration: const InputDecoration(
-                        labelText: 'Action Filter', isDense: true),
-                    labelBuilder: (val) => switch (val) {
-                      'All' => 'All Actions',
-                      'created' => 'Created',
-                      'updated' => 'Updated',
-                      'deleted' => 'Deleted',
-                      _ => val,
-                    },
+                    decoration: InputDecoration(
+                        labelText: PosLocalization.tr('Action Filter',
+                            settings: widget.settings),
+                        isDense: true),
+                    labelBuilder: (val) => PosLocalization.tr(
+                        switch (val) {
+                          'All' => 'All Actions',
+                          'created' => 'Created',
+                          'updated' => 'Updated',
+                          'deleted' => 'Deleted',
+                          _ => val,
+                        },
+                        settings: widget.settings),
                     onChanged: (val) {
                       setState(() => _activityActionFilter = val);
                       _reloadActivityLogs();
@@ -5032,9 +5352,10 @@ class _ReportsScreenState extends State<ReportsScreen>
                   width: 240,
                   child: TextField(
                     controller: _activitySearchCtrl,
-                    decoration: const InputDecoration(
-                      labelText: 'Search actor / values',
-                      prefixIcon: Icon(Icons.search, size: 18),
+                    decoration: InputDecoration(
+                      labelText: PosLocalization.tr('Search actor / values',
+                          settings: widget.settings),
+                      prefixIcon: const Icon(Icons.search, size: 18),
                       isDense: true,
                     ),
                     onSubmitted: (_) => _reloadActivityLogs(),
@@ -5045,9 +5366,12 @@ class _ReportsScreenState extends State<ReportsScreen>
             const SizedBox(height: 14),
             Expanded(
               child: _activityLogs.isEmpty
-                  ? const Center(
-                      child: Text('No activity records matching filter.',
-                          style: TextStyle(color: Color(0xFF64748B))),
+                  ? Center(
+                      child: Text(
+                          PosLocalization.tr(
+                              'No activity records matching filter.',
+                              settings: widget.settings),
+                          style: const TextStyle(color: Color(0xFF64748B))),
                     )
                   : ListView.separated(
                       itemCount: _activityLogs.length,
@@ -5082,7 +5406,11 @@ class _ReportsScreenState extends State<ReportsScreen>
                                     fontWeight: FontWeight.bold, fontSize: 13),
                               ),
                               Text(
-                                'by ${entry.userName}',
+                                PosLocalization.trParams(
+                                  'by {user}',
+                                  {'user': entry.userName},
+                                  settings: widget.settings,
+                                ),
                                 style: const TextStyle(
                                     fontSize: 12, color: Color(0xFF64748B)),
                               ),
@@ -5127,13 +5455,23 @@ class _ReportsScreenState extends State<ReportsScreen>
                                                   CrossAxisAlignment.start,
                                               mainAxisSize: MainAxisSize.min,
                                               children: [
-                                                Text(
-                                                    'Actor: ${entry.userName} (${entry.createdAt})'),
+                                                Text(PosLocalization.trParams(
+                                                  'Actor: {user} ({date})',
+                                                  {
+                                                    'user': entry.userName,
+                                                    'date': entry.createdAt,
+                                                  },
+                                                  settings: widget.settings,
+                                                )),
                                                 const SizedBox(height: 10),
                                                 if (entry
                                                     .oldValues.isNotEmpty) ...[
-                                                  const Text('Old Values:',
-                                                      style: TextStyle(
+                                                  Text(
+                                                      PosLocalization.tr(
+                                                          'Old Values:',
+                                                          settings:
+                                                              widget.settings),
+                                                      style: const TextStyle(
                                                           fontWeight:
                                                               FontWeight.bold)),
                                                   SelectableText(
@@ -5142,8 +5480,12 @@ class _ReportsScreenState extends State<ReportsScreen>
                                                 ],
                                                 if (entry
                                                     .newValues.isNotEmpty) ...[
-                                                  const Text('New Values:',
-                                                      style: TextStyle(
+                                                  Text(
+                                                      PosLocalization.tr(
+                                                          'New Values:',
+                                                          settings:
+                                                              widget.settings),
+                                                      style: const TextStyle(
                                                           fontWeight:
                                                               FontWeight.bold)),
                                                   SelectableText(
@@ -5157,14 +5499,18 @@ class _ReportsScreenState extends State<ReportsScreen>
                                           TextButton(
                                             onPressed: () =>
                                                 Navigator.pop(dCtx),
-                                            child: const Text('Close'),
+                                            child: Text(PosLocalization.tr(
+                                                'Close',
+                                                settings: widget.settings)),
                                           ),
                                         ],
                                       ),
                                     );
                                   },
-                                  child: const Text('Inspect Diff',
-                                      style: TextStyle(fontSize: 11.5)),
+                                  child: Text(
+                                      PosLocalization.tr('Inspect Diff',
+                                          settings: widget.settings),
+                                      style: const TextStyle(fontSize: 11.5)),
                                 ),
                             ],
                           ),
@@ -5231,10 +5577,12 @@ class _ReportsScreenState extends State<ReportsScreen>
             ),
             clipBehavior: Clip.antiAlias,
             child: _chequeReportRows.isEmpty
-                ? const Center(
+                ? Center(
                     child: Text(
-                        'No cheque transactions recorded in this system.',
-                        style: TextStyle(color: Colors.grey)))
+                        PosLocalization.tr(
+                            'No cheque transactions recorded in this system.',
+                            settings: widget.settings),
+                        style: const TextStyle(color: Colors.grey)))
                 : ListView.separated(
                     itemCount: _chequeReportRows.length,
                     separatorBuilder: (_, __) =>
@@ -5247,12 +5595,23 @@ class _ReportsScreenState extends State<ReportsScreen>
                       return ListTile(
                         dense: true,
                         title: Text(
-                          '${c.chequeNumber.isNotEmpty ? "Cheque #${c.chequeNumber}" : c.refNo} • ${c.contactName}',
+                          '${c.chequeNumber.isNotEmpty ? "${PosLocalization.tr('Cheque', settings: widget.settings)} #${c.chequeNumber}" : c.refNo} • ${c.contactName}',
                           style: const TextStyle(
                               fontWeight: FontWeight.bold, fontSize: 13),
                         ),
                         subtitle: Text(
-                          'Bank: ${c.bankName.isEmpty ? "-" : c.bankName} • Due: ${c.chequeDueDate.isEmpty ? "-" : c.chequeDueDate} • Status: $st',
+                          PosLocalization.trParams(
+                            'Bank: {bank} • Due: {due} • Status: {status}',
+                            {
+                              'bank': c.bankName.isEmpty ? '-' : c.bankName,
+                              'due': c.chequeDueDate.isEmpty
+                                  ? '-'
+                                  : c.chequeDueDate,
+                              'status': PosLocalization.tr(st,
+                                  settings: widget.settings),
+                            },
+                            settings: widget.settings,
+                          ),
                           style: const TextStyle(fontSize: 11.5),
                         ),
                         trailing: Text(
@@ -5281,9 +5640,11 @@ class _ReportsScreenState extends State<ReportsScreen>
       ),
       clipBehavior: Clip.antiAlias,
       child: _commissionReportRows.isEmpty
-          ? const Center(
-              child: Text('No commission agents registered yet.',
-                  style: TextStyle(color: Colors.grey)))
+          ? Center(
+              child: Text(
+                  PosLocalization.tr('No commission agents registered yet.',
+                      settings: widget.settings),
+                  style: const TextStyle(color: Colors.grey)))
           : ListView.separated(
               itemCount: _commissionReportRows.length,
               separatorBuilder: (_, __) =>
@@ -5297,7 +5658,16 @@ class _ReportsScreenState extends State<ReportsScreen>
                       style: const TextStyle(
                           fontWeight: FontWeight.bold, fontSize: 13)),
                   subtitle: Text(
-                    'Invoices: ${r['saleCount']} • Total Sales: ${CurrencyFormatter.exact((((r['totalSales'] as double?) ?? 0.0)).toDouble(), currency: cur)}',
+                    PosLocalization.trParams(
+                      'Invoices: {count} • Total Sales: {total}',
+                      {
+                        'count': '${r['saleCount']}',
+                        'total': CurrencyFormatter.exact(
+                            (((r['totalSales'] as double?) ?? 0.0)).toDouble(),
+                            currency: cur),
+                      },
+                      settings: widget.settings,
+                    ),
                     style: const TextStyle(fontSize: 11.5),
                   ),
                   trailing: Text(

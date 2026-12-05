@@ -1808,7 +1808,9 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
                                   Navigator.of(context).pop();
                                 }
                               },
-                              tooltip: 'Back to Purchases List',
+                              tooltip: PosLocalization.tr(
+                                  'Back to Purchases List',
+                                  settings: widget.settings),
                             ),
                           const SizedBox(width: 8),
                           Expanded(
@@ -2835,7 +2837,11 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> {
                                               if (it.unitMultiplier > 1)
                                                 Tooltip(
                                                   message:
-                                                      'Click to set single ${it.product.unit} cost directly',
+                                                      PosLocalization.trParams(
+                                                    'Click to set single {unit} cost directly',
+                                                    {'unit': it.product.unit},
+                                                    settings: widget.settings,
+                                                  ),
                                                   child: InkWell(
                                                     onTap: () =>
                                                         _showEditBaseUnitCostDialog(

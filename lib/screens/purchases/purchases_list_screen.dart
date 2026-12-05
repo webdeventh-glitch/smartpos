@@ -175,7 +175,11 @@ class _PurchasesListScreenState extends State<PurchasesListScreen> {
             AppToast.of(context).showSnackBar(
               SnackBar(
                 content: Text(
-                    'Purchase invoice ${p.refNo} deleted and stock reversed.'),
+                  PosLocalization.trParams(
+                    'Purchase invoice {ref} deleted and stock reversed.',
+                    {'ref': p.refNo},
+                  ),
+                ),
                 backgroundColor: const Color(0xFF10B981),
               ),
             );
@@ -237,7 +241,11 @@ class _PurchasesListScreenState extends State<PurchasesListScreen> {
                       Text(PosLocalization.tr('Update Purchase Status'),
                           style: const TextStyle(
                               fontSize: 16, fontWeight: FontWeight.bold)),
-                      Text('Invoice: ${p.refNo} • ${p.supplierName}',
+                      Text(
+                          PosLocalization.trParams(
+                            'Invoice: {ref} • {supplier}',
+                            {'ref': p.refNo, 'supplier': p.supplierName},
+                          ),
                           style: const TextStyle(
                               fontSize: 12, color: Color(0xFF64748B))),
                     ],
@@ -378,7 +386,15 @@ class _PurchasesListScreenState extends State<PurchasesListScreen> {
             AppToast.of(context).showSnackBar(
               SnackBar(
                 content: Text(
-                    'Purchase ${p.refNo} status updated to ${selectedStatus.toUpperCase()}!'),
+                  PosLocalization.trParams(
+                    'Purchase {ref} status updated to {status}!',
+                    {
+                      'ref': p.refNo,
+                      'status':
+                          PosLocalization.tr(selectedStatus.toUpperCase()),
+                    },
+                  ),
+                ),
                 backgroundColor: const Color(0xFF10B981),
               ),
             );
@@ -521,8 +537,11 @@ class _PurchasesListScreenState extends State<PurchasesListScreen> {
                     CurrencyFormatter.exact(totalDue, currency: '$currency '),
                     const Color(0xFFEF4444),
                     isDark: isDark);
-                final c3 = _miniCard('Purchase Orders',
-                    '$_totalOrdersCount orders', const Color(0xFF10B981),
+                final c3 = _miniCard(
+                    'Purchase Orders',
+                    PosLocalization.trParams(
+                        '{count} orders', {'count': '$_totalOrdersCount'}),
+                    const Color(0xFF10B981),
                     isDark: isDark);
 
                 if (constraints.maxWidth < 650) {
@@ -965,7 +984,15 @@ class _PurchasesListScreenState extends State<PurchasesListScreen> {
                                                         .trim()
                                                         .isNotEmpty)
                                                       Text(
-                                                        'Rep: ${p.representativeName.trim()}',
+                                                        PosLocalization
+                                                            .trParams(
+                                                          'Rep: {name}',
+                                                          {
+                                                            'name': p
+                                                                .representativeName
+                                                                .trim()
+                                                          },
+                                                        ),
                                                         style: const TextStyle(
                                                           fontSize: 10.5,
                                                           color:
@@ -985,8 +1012,19 @@ class _PurchasesListScreenState extends State<PurchasesListScreen> {
                                                         _openUpdateStatusDialog(
                                                             p),
                                                     child: Tooltip(
-                                                      message:
-                                                          'Click to update status (${p.status.toUpperCase()})',
+                                                      message: PosLocalization
+                                                          .trParams(
+                                                        'Click to update status ({status})',
+                                                        {
+                                                          'status': PosLocalization.tr(
+                                                              p.status
+                                                                  .toUpperCase(),
+                                                              settings: widget
+                                                                  .settings)
+                                                        },
+                                                        settings:
+                                                            widget.settings,
+                                                      ),
                                                       child: FittedBox(
                                                         fit: BoxFit.scaleDown,
                                                         alignment: Alignment
@@ -1113,7 +1151,7 @@ class _PurchasesListScreenState extends State<PurchasesListScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            label,
+            PosLocalization.tr(label, settings: widget.settings),
             style: TextStyle(
               fontSize: 11,
               color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
@@ -1133,7 +1171,7 @@ class _PurchasesListScreenState extends State<PurchasesListScreen> {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
       child: Text(
-        label,
+        PosLocalization.tr(label, settings: widget.settings),
         style: TextStyle(
           fontWeight: FontWeight.bold,
           color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF475569),
@@ -1181,7 +1219,7 @@ class _PurchasesListScreenState extends State<PurchasesListScreen> {
           mainAxisSize: MainAxisSize.min,
           children: [
             Text(
-              label,
+              PosLocalization.tr(label, settings: widget.settings),
               style: TextStyle(
                 fontSize: 12.5,
                 fontWeight: isActive ? FontWeight.bold : FontWeight.w500,

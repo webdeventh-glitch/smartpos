@@ -572,7 +572,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       const SizedBox(width: 8),
                       // Refresh button
                       Tooltip(
-                        message: 'Refresh live dashboard data',
+                        message: PosLocalization.tr(
+                            'Refresh live dashboard data',
+                            settings: widget.settings),
                         child: InkWell(
                           onTap: _refreshing
                               ? null
@@ -691,7 +693,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
                         value: CurrencyFormatter.exact(totalSellReturn,
                             currency: '$currency '),
                         showInfo: true,
-                        tooltip: 'Total customer product sales returns',
+                        tooltip: PosLocalization.tr(
+                            'Total customer product sales returns',
+                            settings: widget.settings),
                         onTap: () =>
                             widget.onNavigateToRoute(AppRoute.salesReturn),
                       ),
@@ -729,7 +733,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
                         value: CurrencyFormatter.exact(totalPurchaseReturn,
                             currency: '$currency '),
                         showInfo: true,
-                        tooltip: 'Total supplier purchase returns',
+                        tooltip: PosLocalization.tr(
+                            'Total supplier purchase returns',
+                            settings: widget.settings),
                         onTap: () =>
                             widget.onNavigateToRoute(AppRoute.purchaseReturn),
                       ),
@@ -1953,7 +1959,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
                             color: isDark
                                 ? const Color(0xFFA5B4FC)
                                 : const Color(0xFF4F46E5)),
-                        tooltip: 'Print Thermal Receipt',
+                        tooltip: PosLocalization.tr('Print Thermal Receipt',
+                            settings: widget.settings),
                         onPressed: () async {
                           final db = await DatabaseService.initialize();
                           final items = await db.getSaleItems(s.id!);
@@ -2177,7 +2184,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       Expanded(
                         flex: 2,
                         child: Text(
-                          '${p.stockQuantity.toInt()} left',
+                          PosLocalization.trParams(
+                            '{qty} left',
+                            {'qty': '${p.stockQuantity.toInt()}'},
+                            settings: widget.settings,
+                          ),
                           style: const TextStyle(
                               fontWeight: FontWeight.w900,
                               color: Color(0xFFDC2626),
@@ -2200,7 +2211,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
                         onPressed: () =>
                             widget.onNavigateToRoute(AppRoute.purchasesList),
                         child: Text(
-                          'Restock',
+                          PosLocalization.tr('Restock',
+                              settings: widget.settings),
                           style: TextStyle(
                             fontSize: 11,
                             fontWeight: FontWeight.bold,

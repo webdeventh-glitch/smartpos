@@ -2853,7 +2853,9 @@ class _HrmEmployeeScreenState extends State<HrmEmployeeScreen>
                                   IconButton(
                                     icon: const Icon(Icons.edit_outlined,
                                         size: 17, color: Color(0xFF0284C7)),
-                                    tooltip: 'Edit Staff, Salary & Login',
+                                    tooltip: PosLocalization.tr(
+                                        'Edit Staff, Salary & Login',
+                                        settings: widget.settings),
                                     onPressed: () =>
                                         _showEmployeeEditorModal(existing: s),
                                   ),

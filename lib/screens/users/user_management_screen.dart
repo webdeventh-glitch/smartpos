@@ -120,14 +120,15 @@ class _UserManagementScreenState extends State<UserManagementScreen>
         builder: (ctx, setDlgState) => AlertDialog(
           shape:
               RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-          title: const Row(
+          title: Row(
             children: [
-              ContainerIcon(
+              const ContainerIcon(
                   icon: Icons.person_add_alt_1_rounded,
                   color: Color(0xFF4F46E5)),
-              SizedBox(width: 10),
-              Text('Create New Staff / Salesman',
-                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17)),
+              const SizedBox(width: 10),
+              Text(PosLocalization.tr('Create New Staff / Salesman'),
+                  style: const TextStyle(
+                      fontWeight: FontWeight.bold, fontSize: 17)),
             ],
           ),
           content: SizedBox(
@@ -139,10 +140,11 @@ class _UserManagementScreenState extends State<UserManagementScreen>
                   TextField(
                     controller: nameCtrl,
                     inputFormatters: InputValidators.titleCaseFormatters,
-                    decoration: const InputDecoration(
-                        labelText: 'Full Name * (e.g. Ali Raza)',
+                    decoration: InputDecoration(
+                        labelText:
+                            PosLocalization.tr('Full Name * (e.g. Ali Raza)'),
                         isDense: true,
-                        border: OutlineInputBorder()),
+                        border: const OutlineInputBorder()),
                   ),
                   const SizedBox(height: 12),
                   Row(
@@ -151,10 +153,11 @@ class _UserManagementScreenState extends State<UserManagementScreen>
                         child: TextField(
                           controller: usernameCtrl,
                           inputFormatters: InputValidators.usernameFormatters,
-                          decoration: const InputDecoration(
-                              labelText: 'Username (Login ID) *',
+                          decoration: InputDecoration(
+                              labelText:
+                                  PosLocalization.tr('Username (Login ID) *'),
                               isDense: true,
-                              border: OutlineInputBorder()),
+                              border: const OutlineInputBorder()),
                         ),
                       ),
                       const SizedBox(width: 12),
@@ -162,10 +165,10 @@ class _UserManagementScreenState extends State<UserManagementScreen>
                         child: TextField(
                           controller: passwordCtrl,
                           obscureText: true,
-                          decoration: const InputDecoration(
-                              labelText: 'Password *',
+                          decoration: InputDecoration(
+                              labelText: PosLocalization.tr('Password *'),
                               isDense: true,
-                              border: OutlineInputBorder()),
+                              border: const OutlineInputBorder()),
                         ),
                       ),
                     ],
@@ -181,13 +184,18 @@ class _UserManagementScreenState extends State<UserManagementScreen>
                                     r.name: r.displayName
                                 }
                               : <String, String>{
-                                  'salesman': 'Salesman (Counter / Field)',
-                                  'cashier': 'Cashier (Front Desk)',
-                                  'manager': 'Store Manager / Supervisor',
+                                  'salesman': PosLocalization.tr(
+                                      'Salesman (Counter / Field)'),
+                                  'cashier': PosLocalization.tr(
+                                      'Cashier (Front Desk)'),
+                                  'manager': PosLocalization.tr(
+                                      'Store Manager / Supervisor'),
                                   if (actorIsSuperAdmin)
-                                    'admin': 'Admin (Operations)',
+                                    'admin': PosLocalization.tr(
+                                        'Admin (Operations)'),
                                   if (actorIsSuperAdmin)
-                                    'superadmin': 'Owner / Super Admin',
+                                    'superadmin': PosLocalization.tr(
+                                        'Owner / Super Admin'),
                                 };
                           final currentRole = roleMap.containsKey(role)
                               ? role
@@ -195,10 +203,11 @@ class _UserManagementScreenState extends State<UserManagementScreen>
                           return SmartMenuDropdown<String>(
                             value: currentRole,
                             items: roleMap.keys.toList(),
-                            decoration: const InputDecoration(
-                                labelText: 'Role / Designation',
+                            decoration: InputDecoration(
+                                labelText:
+                                    PosLocalization.tr('Role / Designation'),
                                 isDense: true,
-                                border: OutlineInputBorder()),
+                                border: const OutlineInputBorder()),
                             labelBuilder: (k) => roleMap[k] ?? k,
                             onChanged: (val) => setDlgState(() => role = val),
                           );
@@ -258,10 +267,11 @@ class _UserManagementScreenState extends State<UserManagementScreen>
                     value: mustChangePassword,
                     onChanged: (v) =>
                         setDlgState(() => mustChangePassword = v ?? true),
-                    title: const Text(
-                      'Require password change on first login',
-                      style:
-                          TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                    title: Text(
+                      PosLocalization.tr(
+                          'Require password change on first login'),
+                      style: const TextStyle(
+                          fontSize: 12, fontWeight: FontWeight.w600),
                     ),
                   ),
                   const SizedBox(height: 6),
@@ -283,14 +293,16 @@ class _UserManagementScreenState extends State<UserManagementScreen>
                           activeThumbColor: const Color(0xFF059669),
                           onChanged: (v) =>
                               setDlgState(() => includeInPayroll = v),
-                          title: const Text(
-                            'Include in HR Attendance & Monthly Payroll',
-                            style: TextStyle(
+                          title: Text(
+                            PosLocalization.tr(
+                                'Include in HR Attendance & Monthly Payroll'),
+                            style: const TextStyle(
                                 fontSize: 12, fontWeight: FontWeight.bold),
                           ),
-                          subtitle: const Text(
-                            'Automatically creates HR record & monthly salary entry.',
-                            style: TextStyle(fontSize: 11),
+                          subtitle: Text(
+                            PosLocalization.tr(
+                                'Automatically creates HR record & monthly salary entry.'),
+                            style: const TextStyle(fontSize: 11),
                           ),
                         ),
                         if (includeInPayroll) ...[
@@ -298,12 +310,13 @@ class _UserManagementScreenState extends State<UserManagementScreen>
                           TextField(
                             controller: salaryCtrl,
                             keyboardType: TextInputType.number,
-                            decoration: const InputDecoration(
-                              labelText: 'Monthly Basic Salary',
+                            decoration: InputDecoration(
+                              labelText:
+                                  PosLocalization.tr('Monthly Basic Salary'),
                               isDense: true,
-                              border: OutlineInputBorder(),
+                              border: const OutlineInputBorder(),
                               prefixIcon:
-                                  Icon(Icons.payments_outlined, size: 18),
+                                  const Icon(Icons.payments_outlined, size: 18),
                             ),
                           ),
                         ],
@@ -318,15 +331,16 @@ class _UserManagementScreenState extends State<UserManagementScreen>
                       borderRadius: BorderRadius.circular(8),
                       border: Border.all(color: const Color(0xFFC7D2FE)),
                     ),
-                    child: const Row(
+                    child: Row(
                       children: [
-                        Icon(Icons.info_outline,
+                        const Icon(Icons.info_outline,
                             color: Color(0xFF4F46E5), size: 18),
-                        SizedBox(width: 8),
+                        const SizedBox(width: 8),
                         Expanded(
                           child: Text(
-                            'Permissions will be auto-configured based on the selected role. You can customize fine-grained authorizations at any time.',
-                            style: TextStyle(
+                            PosLocalization.tr(
+                                'Permissions will be auto-configured based on the selected role. You can customize fine-grained authorizations at any time.'),
+                            style: const TextStyle(
                                 fontSize: 11,
                                 color: Color(0xFF3730A3),
                                 height: 1.3),
@@ -342,7 +356,7 @@ class _UserManagementScreenState extends State<UserManagementScreen>
           actions: [
             TextButton(
                 onPressed: () => Navigator.pop(ctx),
-                child: const Text('Cancel')),
+                child: Text(PosLocalization.tr('Cancel'))),
             ElevatedButton(
               style: ElevatedButton.styleFrom(
                 backgroundColor: const Color(0xFF4F46E5),
@@ -412,9 +426,9 @@ class _UserManagementScreenState extends State<UserManagementScreen>
                 if (_users.any((u) =>
                     u.username.toLowerCase() == username.toLowerCase())) {
                   AppToast.of(context).showSnackBar(
-                    const SnackBar(
-                        content: Text(
-                            'This username is already taken! Choose another.'),
+                    SnackBar(
+                        content: Text(PosLocalization.tr(
+                            'This username is already taken! Choose another.')),
                         backgroundColor: Colors.red),
                   );
                   return;
@@ -472,8 +486,9 @@ class _UserManagementScreenState extends State<UserManagementScreen>
                   if (!mounted) return;
                   AppToast.of(context).showSnackBar(
                     SnackBar(
-                      content: Text(
-                          'Staff account for "$name" created successfully!'),
+                      content: Text(PosLocalization.trParams(
+                          'Staff account for "{name}" created successfully!',
+                          {'name': name})),
                       backgroundColor: const Color(0xFF10B981),
                     ),
                   );
@@ -492,8 +507,8 @@ class _UserManagementScreenState extends State<UserManagementScreen>
                   }
                 }
               },
-              child: const Text('Save & Create Account',
-                  style: TextStyle(fontWeight: FontWeight.bold)),
+              child: Text(PosLocalization.tr('Save & Create Account'),
+                  style: const TextStyle(fontWeight: FontWeight.bold)),
             ),
           ],
         ),
@@ -563,7 +578,9 @@ class _UserManagementScreenState extends State<UserManagementScreen>
               const ContainerIcon(
                   icon: Icons.edit_note_rounded, color: Color(0xFF0284C7)),
               const SizedBox(width: 10),
-              Text('Edit User: ${user.name}',
+              Text(
+                  PosLocalization.trParams(
+                      'Edit User: {name}', {'name': user.name}),
                   style: const TextStyle(
                       fontWeight: FontWeight.bold, fontSize: 17)),
             ],
@@ -576,10 +593,10 @@ class _UserManagementScreenState extends State<UserManagementScreen>
                 children: [
                   TextField(
                     controller: nameCtrl,
-                    decoration: const InputDecoration(
-                        labelText: 'Full Name *',
+                    decoration: InputDecoration(
+                        labelText: PosLocalization.tr('Full Name *'),
                         isDense: true,
-                        border: OutlineInputBorder()),
+                        border: const OutlineInputBorder()),
                   ),
                   const SizedBox(height: 12),
                   Row(
@@ -592,12 +609,15 @@ class _UserManagementScreenState extends State<UserManagementScreen>
                                     r.name: r.displayName
                                 }
                               : <String, String>{
-                                  'salesman': 'Salesman',
-                                  'cashier': 'Cashier',
-                                  'manager': 'Store Manager',
-                                  if (actorIsSuperAdmin) 'admin': 'Admin',
+                                  'salesman': PosLocalization.tr('Salesman'),
+                                  'cashier': PosLocalization.tr('Cashier'),
+                                  'manager':
+                                      PosLocalization.tr('Store Manager'),
                                   if (actorIsSuperAdmin)
-                                    'superadmin': 'Owner / Superadmin',
+                                    'admin': PosLocalization.tr('Admin'),
+                                  if (actorIsSuperAdmin)
+                                    'superadmin': PosLocalization.tr(
+                                        'Owner / Superadmin'),
                                 };
                           final currentRole = roleMap.containsKey(role)
                               ? role
@@ -606,10 +626,10 @@ class _UserManagementScreenState extends State<UserManagementScreen>
                             value: currentRole,
                             items: roleMap.keys.toList(),
                             enabled: !(!actorIsSuperAdmin && isEditingSelf),
-                            decoration: const InputDecoration(
-                                labelText: 'Role',
+                            decoration: InputDecoration(
+                                labelText: PosLocalization.tr('Role'),
                                 isDense: true,
-                                border: OutlineInputBorder()),
+                                border: const OutlineInputBorder()),
                             labelBuilder: (k) => roleMap[k] ?? k,
                             onChanged: (!actorIsSuperAdmin && isEditingSelf)
                                 ? null
@@ -623,13 +643,13 @@ class _UserManagementScreenState extends State<UserManagementScreen>
                           value: status,
                           items: const ['active', 'inactive'],
                           enabled: !isEditingSelf,
-                          decoration: const InputDecoration(
-                              labelText: 'Account Status',
+                          decoration: InputDecoration(
+                              labelText: PosLocalization.tr('Account Status'),
                               isDense: true,
-                              border: OutlineInputBorder()),
+                              border: const OutlineInputBorder()),
                           labelBuilder: (val) => val == 'inactive'
-                              ? 'Disabled / Suspended'
-                              : 'Active (Can Login)',
+                              ? PosLocalization.tr('Disabled / Suspended')
+                              : PosLocalization.tr('Active (Can Login)'),
                           onChanged: isEditingSelf
                               ? null
                               : (val) => setDlgState(() => status = val),
@@ -648,10 +668,11 @@ class _UserManagementScreenState extends State<UserManagementScreen>
                     return SmartMenuDropdown<String>(
                       value: currentBranch,
                       items: branchItems,
-                      decoration: const InputDecoration(
-                          labelText: 'Assigned Branch / Location',
+                      decoration: InputDecoration(
+                          labelText:
+                              PosLocalization.tr('Assigned Branch / Location'),
                           isDense: true,
-                          border: OutlineInputBorder()),
+                          border: const OutlineInputBorder()),
                       labelBuilder: (val) => val,
                       onChanged: (val) => setDlgState(() => branch = val),
                     );
@@ -662,20 +683,20 @@ class _UserManagementScreenState extends State<UserManagementScreen>
                       Expanded(
                         child: TextField(
                           controller: phoneCtrl,
-                          decoration: const InputDecoration(
-                              labelText: 'Mobile Phone',
+                          decoration: InputDecoration(
+                              labelText: PosLocalization.tr('Mobile Phone'),
                               isDense: true,
-                              border: OutlineInputBorder()),
+                              border: const OutlineInputBorder()),
                         ),
                       ),
                       const SizedBox(width: 12),
                       Expanded(
                         child: TextField(
                           controller: emailCtrl,
-                          decoration: const InputDecoration(
-                              labelText: 'Email Address',
+                          decoration: InputDecoration(
+                              labelText: PosLocalization.tr('Email Address'),
                               isDense: true,
-                              border: OutlineInputBorder()),
+                              border: const OutlineInputBorder()),
                         ),
                       ),
                     ],
@@ -685,11 +706,13 @@ class _UserManagementScreenState extends State<UserManagementScreen>
                     controller: newPassCtrl,
                     obscureText: true,
                     onChanged: (_) => setDlgState(() {}),
-                    decoration: const InputDecoration(
-                      labelText: 'Reset Password (leave blank to keep current)',
+                    decoration: InputDecoration(
+                      labelText: PosLocalization.tr(
+                          'Reset Password (leave blank to keep current)'),
                       isDense: true,
-                      border: OutlineInputBorder(),
-                      prefixIcon: Icon(Icons.lock_reset_rounded, size: 20),
+                      border: const OutlineInputBorder(),
+                      prefixIcon:
+                          const Icon(Icons.lock_reset_rounded, size: 20),
                     ),
                   ),
                   if (newPassCtrl.text.trim().isNotEmpty)
@@ -699,9 +722,10 @@ class _UserManagementScreenState extends State<UserManagementScreen>
                       value: requireChangeOnReset,
                       onChanged: (v) =>
                           setDlgState(() => requireChangeOnReset = v ?? true),
-                      title: const Text(
-                        'Require password change on next login',
-                        style: TextStyle(
+                      title: Text(
+                        PosLocalization.tr(
+                            'Require password change on next login'),
+                        style: const TextStyle(
                             fontSize: 12, fontWeight: FontWeight.w600),
                       ),
                     ),
@@ -712,9 +736,10 @@ class _UserManagementScreenState extends State<UserManagementScreen>
                       value: clearLockout,
                       onChanged: (v) =>
                           setDlgState(() => clearLockout = v ?? false),
-                      title: const Text(
-                        'Unlock account (clear brute-force lockout)',
-                        style: TextStyle(
+                      title: Text(
+                        PosLocalization.tr(
+                            'Unlock account (clear brute-force lockout)'),
+                        style: const TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w600,
                             color: Color(0xFFD97706)),
@@ -739,15 +764,18 @@ class _UserManagementScreenState extends State<UserManagementScreen>
                           activeThumbColor: const Color(0xFF059669),
                           onChanged: (v) =>
                               setDlgState(() => includeInPayroll = v),
-                          title: const Text(
-                            'Include in HR Attendance & Monthly Payroll',
-                            style: TextStyle(
+                          title: Text(
+                            PosLocalization.tr(
+                                'Include in HR Attendance & Monthly Payroll'),
+                            style: const TextStyle(
                                 fontSize: 12, fontWeight: FontWeight.bold),
                           ),
                           subtitle: Text(
                             linkedHrm != null
-                                ? 'Linked HR ID: ${linkedHrm['empId']}'
-                                : 'Syncs account with HR & Monthly Payroll.',
+                                ? PosLocalization.trParams('Linked HR ID: {id}',
+                                    {'id': '${linkedHrm['empId']}'})
+                                : PosLocalization.tr(
+                                    'Syncs account with HR & Monthly Payroll.'),
                             style: const TextStyle(fontSize: 11),
                           ),
                         ),
@@ -756,12 +784,13 @@ class _UserManagementScreenState extends State<UserManagementScreen>
                           TextField(
                             controller: salaryCtrl,
                             keyboardType: TextInputType.number,
-                            decoration: const InputDecoration(
-                              labelText: 'Monthly Basic Salary',
+                            decoration: InputDecoration(
+                              labelText:
+                                  PosLocalization.tr('Monthly Basic Salary'),
                               isDense: true,
-                              border: OutlineInputBorder(),
+                              border: const OutlineInputBorder(),
                               prefixIcon:
-                                  Icon(Icons.payments_outlined, size: 18),
+                                  const Icon(Icons.payments_outlined, size: 18),
                             ),
                           ),
                         ],
@@ -775,7 +804,7 @@ class _UserManagementScreenState extends State<UserManagementScreen>
           actions: [
             TextButton(
                 onPressed: () => Navigator.pop(ctx),
-                child: const Text('Cancel')),
+                child: Text(PosLocalization.tr('Cancel'))),
             ElevatedButton(
               style: ElevatedButton.styleFrom(
                 backgroundColor: const Color(0xFF0284C7),
@@ -875,9 +904,10 @@ class _UserManagementScreenState extends State<UserManagementScreen>
 
                   if (!mounted) return;
                   AppToast.of(context).showSnackBar(
-                    const SnackBar(
-                        content: Text('User profile updated successfully!'),
-                        backgroundColor: Color(0xFF10B981)),
+                    SnackBar(
+                        content: Text(PosLocalization.tr(
+                            'User profile updated successfully!')),
+                        backgroundColor: const Color(0xFF10B981)),
                   );
                 } catch (e) {
                   if (mounted) {
@@ -888,7 +918,7 @@ class _UserManagementScreenState extends State<UserManagementScreen>
                   }
                 }
               },
-              child: const Text('Save Changes'),
+              child: Text(PosLocalization.tr('Save Changes')),
             ),
           ],
         ),
@@ -905,9 +935,9 @@ class _UserManagementScreenState extends State<UserManagementScreen>
         (actor.id == user.id ||
             actor.username.toLowerCase() == user.username.toLowerCase())) {
       AppToast.of(context).showSnackBar(
-        const SnackBar(
-            content:
-                Text('Cannot delete your own currently logged-in account!'),
+        SnackBar(
+            content: Text(PosLocalization.tr(
+                'Cannot delete your own currently logged-in account!')),
             backgroundColor: Colors.red),
       );
       return;
@@ -915,9 +945,9 @@ class _UserManagementScreenState extends State<UserManagementScreen>
     if (user.isSuperAdmin ||
         (!_actorIsSuperAdmin && _isPrivilegedRole(user.role))) {
       AppToast.of(context).showSnackBar(
-        const SnackBar(
-            content: Text(
-                'Cannot delete Owner / Admin account without SuperAdmin privileges!'),
+        SnackBar(
+            content: Text(PosLocalization.tr(
+                'Cannot delete Owner / Admin account without SuperAdmin privileges!')),
             backgroundColor: Colors.red),
       );
       return;
@@ -926,12 +956,15 @@ class _UserManagementScreenState extends State<UserManagementScreen>
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text('Delete Account: ${user.name}?'),
-        content: Text(
-            'Are you sure you want to permanently remove "@${user.username}"? They will no longer be able to log in to this terminal.'),
+        title: Text(PosLocalization.trParams(
+            'Delete Account: {name}?', {'name': user.name})),
+        content: Text(PosLocalization.trParams(
+            'Are you sure you want to permanently remove "@{username}"? They will no longer be able to log in to this terminal.',
+            {'username': user.username})),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+              onPressed: () => Navigator.pop(ctx),
+              child: Text(PosLocalization.tr('Cancel'))),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
                 backgroundColor: Colors.red, foregroundColor: Colors.white),
@@ -945,7 +978,8 @@ class _UserManagementScreenState extends State<UserManagementScreen>
                   if (!mounted) return;
                   AppToast.of(context).showSnackBar(
                     SnackBar(
-                        content: Text('User ${user.name} removed.'),
+                        content: Text(PosLocalization.trParams(
+                            'User {name} removed.', {'name': user.name})),
                         backgroundColor: Colors.red),
                   );
                 } catch (e) {
@@ -957,7 +991,7 @@ class _UserManagementScreenState extends State<UserManagementScreen>
                 }
               }
             },
-            child: const Text('Delete Permanently'),
+            child: Text(PosLocalization.tr('Delete Permanently')),
           ),
         ],
       ),
@@ -972,9 +1006,9 @@ class _UserManagementScreenState extends State<UserManagementScreen>
     final actorIsSuperAdmin = _actorIsSuperAdmin;
     if (!actorIsSuperAdmin && _isPrivilegedRole(user.role)) {
       AppToast.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-              'Permission denied: Only SuperAdmin can modify Admin/SuperAdmin permissions.'),
+        SnackBar(
+          content: Text(PosLocalization.tr(
+              'Permission denied: Only SuperAdmin can modify Admin/SuperAdmin permissions.')),
           backgroundColor: Colors.red,
         ),
       );
@@ -985,9 +1019,9 @@ class _UserManagementScreenState extends State<UserManagementScreen>
         (actor.id == user.id ||
             actor.username.toLowerCase() == user.username.toLowerCase())) {
       AppToast.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-              'Self-escalation blocked: Non-SuperAdmin users cannot elevate their own permissions.'),
+        SnackBar(
+          content: Text(PosLocalization.tr(
+              'Self-escalation blocked: Non-SuperAdmin users cannot elevate their own permissions.')),
           backgroundColor: Colors.red,
         ),
       );
@@ -1042,7 +1076,8 @@ class _UserManagementScreenState extends State<UserManagementScreen>
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              'Salesman & Staff Authorization Matrix',
+                              PosLocalization.tr(
+                                  'Salesman & Staff Authorization Matrix'),
                               style: TextStyle(
                                 fontWeight: FontWeight.w900,
                                 fontSize: 18,
@@ -1052,7 +1087,10 @@ class _UserManagementScreenState extends State<UserManagementScreen>
                               ),
                             ),
                             Text(
-                              'Owner Control: Grant or revoke specific permissions for ${user.name} (@${user.username})',
+                              PosLocalization.trParams(
+                                'Owner Control: Grant or revoke specific permissions for {name} (@{username})',
+                                {'name': user.name, 'username': user.username},
+                              ),
                               style: TextStyle(
                                 fontSize: 12,
                                 color: isDark
@@ -1084,8 +1122,8 @@ class _UserManagementScreenState extends State<UserManagementScreen>
                   ),
                   child: Row(
                     children: [
-                      const Text('Quick Role Presets:',
-                          style: TextStyle(
+                      Text(PosLocalization.tr('Quick Role Presets:'),
+                          style: const TextStyle(
                               fontSize: 12, fontWeight: FontWeight.bold)),
                       const SizedBox(width: 10),
                       Wrap(
@@ -1097,8 +1135,8 @@ class _UserManagementScreenState extends State<UserManagementScreen>
                                   Icons.admin_panel_settings_rounded,
                                   size: 16,
                                   color: Color(0xFF4F46E5)),
-                              label: const Text('Full Owner',
-                                  style: TextStyle(
+                              label: Text(PosLocalization.tr('Full Owner'),
+                                  style: const TextStyle(
                                       fontSize: 11,
                                       fontWeight: FontWeight.bold)),
                               backgroundColor: const Color(0xFFEEF2FF),
@@ -1121,8 +1159,8 @@ class _UserManagementScreenState extends State<UserManagementScreen>
                           ActionChip(
                             avatar: const Icon(Icons.shield_outlined,
                                 size: 16, color: Color(0xFF059669)),
-                            label: const Text('Store Manager',
-                                style: TextStyle(
+                            label: Text(PosLocalization.tr('Store Manager'),
+                                style: const TextStyle(
                                     fontSize: 11, fontWeight: FontWeight.bold)),
                             backgroundColor: const Color(0xFFECFDF5),
                             onPressed: () {
@@ -1144,8 +1182,8 @@ class _UserManagementScreenState extends State<UserManagementScreen>
                           ActionChip(
                             avatar: const Icon(Icons.point_of_sale_rounded,
                                 size: 16, color: Color(0xFF2563EB)),
-                            label: const Text('Standard Salesman',
-                                style: TextStyle(
+                            label: Text(PosLocalization.tr('Standard Salesman'),
+                                style: const TextStyle(
                                     fontSize: 11, fontWeight: FontWeight.bold)),
                             backgroundColor: const Color(0xFFEFF6FF),
                             onPressed: () {
@@ -1167,8 +1205,9 @@ class _UserManagementScreenState extends State<UserManagementScreen>
                           ActionChip(
                             avatar: const Icon(Icons.lock_outline_rounded,
                                 size: 16, color: Color(0xFFDC2626)),
-                            label: const Text('Restricted Cashier',
-                                style: TextStyle(
+                            label: Text(
+                                PosLocalization.tr('Restricted Cashier'),
+                                style: const TextStyle(
                                     fontSize: 11, fontWeight: FontWeight.bold)),
                             backgroundColor: const Color(0xFFFEF2F2),
                             onPressed: () {
@@ -1244,8 +1283,10 @@ class _UserManagementScreenState extends State<UserManagementScreen>
                               const Icon(Icons.percent_rounded,
                                   size: 16, color: Color(0xFF4F46E5)),
                               const SizedBox(width: 8),
-                              const Text('Max Allowed Discount Rate: ',
-                                  style: TextStyle(
+                              Text(
+                                  PosLocalization.tr(
+                                      'Max Allowed Discount Rate: '),
+                                  style: const TextStyle(
                                       fontSize: 12,
                                       fontWeight: FontWeight.bold)),
                               Expanded(
@@ -1388,7 +1429,7 @@ class _UserManagementScreenState extends State<UserManagementScreen>
             actions: [
               TextButton(
                   onPressed: () => Navigator.pop(ctx),
-                  child: const Text('Cancel')),
+                  child: Text(PosLocalization.tr('Cancel'))),
               ElevatedButton.icon(
                 style: ElevatedButton.styleFrom(
                   backgroundColor: const Color(0xFF4F46E5),
@@ -1399,8 +1440,8 @@ class _UserManagementScreenState extends State<UserManagementScreen>
                       borderRadius: BorderRadius.circular(8)),
                 ),
                 icon: const Icon(Icons.save_rounded, size: 18),
-                label: const Text('Apply & Save Authorization',
-                    style: TextStyle(fontWeight: FontWeight.bold)),
+                label: Text(PosLocalization.tr('Apply & Save Authorization'),
+                    style: const TextStyle(fontWeight: FontWeight.bold)),
                 onPressed: () async {
                   // Record explicit per-user overrides for any toggled authorization switches
                   // so DB RBAC resolution honors individual grants/revocations cleanly.
@@ -1500,8 +1541,9 @@ class _UserManagementScreenState extends State<UserManagementScreen>
                               color: Colors.white, size: 20),
                           const SizedBox(width: 8),
                           Expanded(
-                            child: Text(
-                                'Authorization updated! Restrictions are now actively enforced for ${user.name}.'),
+                            child: Text(PosLocalization.trParams(
+                                'Authorization updated! Restrictions are now actively enforced for {name}.',
+                                {'name': user.name})),
                           ),
                         ],
                       ),
@@ -1629,7 +1671,7 @@ class _UserManagementScreenState extends State<UserManagementScreen>
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration:
           BoxDecoration(color: bg, borderRadius: BorderRadius.circular(6)),
-      child: Text(label,
+      child: Text(PosLocalization.tr(label),
           style:
               TextStyle(color: fg, fontWeight: FontWeight.bold, fontSize: 11)),
     );
@@ -1644,26 +1686,29 @@ class _UserManagementScreenState extends State<UserManagementScreen>
     if (actor != null && !actor.isSuperAdmin) {
       return Scaffold(
         appBar: AppBar(
-          title: const Text('User Management & Authorization'),
+          title: Text(PosLocalization.tr('User Management & Authorization')),
         ),
-        body: const Center(
+        body: Center(
           child: Padding(
-            padding: EdgeInsets.all(32),
+            padding: const EdgeInsets.all(32),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(Icons.lock_person_rounded,
+                const Icon(Icons.lock_person_rounded,
                     size: 56, color: Color(0xFFDC2626)),
-                SizedBox(height: 14),
+                const SizedBox(height: 14),
                 Text(
-                  'Access Restricted (SuperAdmin Only)',
-                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+                  PosLocalization.tr('Access Restricted (SuperAdmin Only)'),
+                  style: const TextStyle(
+                      fontSize: 20, fontWeight: FontWeight.bold),
                 ),
-                SizedBox(height: 6),
+                const SizedBox(height: 6),
                 Text(
-                  'Only SuperAdmin / Owner can manage users, roles, permissions and salaries.',
+                  PosLocalization.tr(
+                      'Only SuperAdmin / Owner can manage users, roles, permissions and salaries.'),
                   textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 13, color: Color(0xFF64748B)),
+                  style:
+                      const TextStyle(fontSize: 13, color: Color(0xFF64748B)),
                 ),
               ],
             ),
@@ -1697,31 +1742,33 @@ class _UserManagementScreenState extends State<UserManagementScreen>
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      const Expanded(
+                      Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Row(
                               children: [
-                                Icon(Icons.manage_accounts_rounded,
+                                const Icon(Icons.manage_accounts_rounded,
                                     color: Color(0xFF4F46E5), size: 22),
-                                SizedBox(width: 8),
+                                const SizedBox(width: 8),
                                 Flexible(
                                   child: Text(
-                                    'User Management & Authorization Control Center',
+                                    PosLocalization.tr(
+                                        'User Management & Authorization Control Center'),
                                     overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
+                                    style: const TextStyle(
                                         fontSize: 19,
                                         fontWeight: FontWeight.w900),
                                   ),
                                 ),
                               ],
                             ),
-                            SizedBox(height: 2),
+                            const SizedBox(height: 2),
                             Text(
-                              'Owner Controls: Set fine-grained permissions for salesmen, cashiers, supervisors & managers.',
+                              PosLocalization.tr(
+                                  'Owner Controls: Set fine-grained permissions for salesmen, cashiers, supervisors & managers.'),
                               overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
+                              style: const TextStyle(
                                   fontSize: 12, color: Color(0xFF64748B)),
                             ),
                           ],
@@ -1741,8 +1788,8 @@ class _UserManagementScreenState extends State<UserManagementScreen>
                             ),
                             icon:
                                 const Icon(Icons.person_add_rounded, size: 16),
-                            label: const Text('Add Staff Member',
-                                style: TextStyle(
+                            label: Text(PosLocalization.tr('Add Staff Member'),
+                                style: const TextStyle(
                                     fontWeight: FontWeight.bold, fontSize: 13)),
                             onPressed: _showAddUserDialog,
                           ),
@@ -1750,7 +1797,7 @@ class _UserManagementScreenState extends State<UserManagementScreen>
                           IconButton(
                             icon: const Icon(Icons.refresh_rounded,
                                 color: Color(0xFF4F46E5)),
-                            tooltip: 'Refresh List',
+                            tooltip: PosLocalization.tr('Refresh List'),
                             onPressed: _loadUsers,
                           ),
                         ],
@@ -1770,11 +1817,13 @@ class _UserManagementScreenState extends State<UserManagementScreen>
                   tabs: [
                     Tab(
                         icon: const Icon(Icons.people_alt_rounded, size: 17),
-                        text: 'Staff & Salesmen Accounts ($totalCount)'),
-                    const Tab(
-                        icon:
-                            Icon(Icons.admin_panel_settings_rounded, size: 17),
-                        text: 'Roles & Permissions Matrix'),
+                        text: PosLocalization.trParams(
+                            'Staff & Salesmen Accounts ({count})',
+                            {'count': '$totalCount'})),
+                    Tab(
+                        icon: const Icon(Icons.admin_panel_settings_rounded,
+                            size: 17),
+                        text: PosLocalization.tr('Roles & Permissions Matrix')),
                   ],
                 ),
               ],
@@ -1844,8 +1893,8 @@ class _UserManagementScreenState extends State<UserManagementScreen>
                     onChanged: (val) =>
                         setState(() => _searchQuery = val.trim()),
                     decoration: InputDecoration(
-                      hintText:
-                          'Search staff by name, username, email, phone, or role...',
+                      hintText: PosLocalization.tr(
+                          'Search staff by name, username, email, phone, or role...'),
                       prefixIcon: const Icon(Icons.search,
                           size: 20, color: Color(0xFF94A3B8)),
                       isDense: true,
@@ -1883,14 +1932,14 @@ class _UserManagementScreenState extends State<UserManagementScreen>
                     compact: true,
                     isExpanded: false,
                     menuMinWidth: 210,
-                    labelBuilder: (val) => switch (val) {
+                    labelBuilder: (val) => PosLocalization.tr(switch (val) {
                       'salesman' => 'Salesman Only',
                       'cashier' => 'Cashier Only',
                       'manager' => 'Manager Only',
                       'admin' => 'Admin Only',
                       'superadmin' => 'Super Admin / Owner Only',
                       _ => 'Filter Role: All Roles',
-                    },
+                    }),
                     onChanged: (val) =>
                         setState(() => _selectedRoleFilter = val),
                   ),
@@ -1925,7 +1974,9 @@ class _UserManagementScreenState extends State<UserManagementScreen>
                     ? Center(
                         child: Padding(
                           padding: const EdgeInsets.all(40),
-                          child: Text('No users found matching query.',
+                          child: Text(
+                              PosLocalization.tr(
+                                  'No users found matching query.'),
                               style: TextStyle(color: Colors.grey.shade500)),
                         ),
                       )
@@ -1949,34 +2000,41 @@ class _UserManagementScreenState extends State<UserManagementScreen>
                                       ? const Color(0xFF0F172A)
                                       : const Color(0xFFF8FAFC),
                                 ),
-                                columns: const [
+                                columns: [
                                   DataColumn(
-                                      label: Text('Staff Member',
-                                          style: TextStyle(
+                                      label: Text(
+                                          PosLocalization.tr('Staff Member'),
+                                          style: const TextStyle(
                                               fontWeight: FontWeight.bold))),
                                   DataColumn(
-                                      label: Text('Username',
-                                          style: TextStyle(
+                                      label: Text(
+                                          PosLocalization.tr('Username'),
+                                          style: const TextStyle(
                                               fontWeight: FontWeight.bold))),
                                   DataColumn(
-                                      label: Text('Role',
-                                          style: TextStyle(
+                                      label: Text(PosLocalization.tr('Role'),
+                                          style: const TextStyle(
                                               fontWeight: FontWeight.bold))),
                                   DataColumn(
-                                      label: Text('Counter Authorization',
-                                          style: TextStyle(
+                                      label: Text(
+                                          PosLocalization.tr(
+                                              'Counter Authorization'),
+                                          style: const TextStyle(
                                               fontWeight: FontWeight.bold))),
                                   DataColumn(
-                                      label: Text('Branch / Phone',
-                                          style: TextStyle(
+                                      label: Text(
+                                          PosLocalization.tr('Branch / Phone'),
+                                          style: const TextStyle(
                                               fontWeight: FontWeight.bold))),
                                   DataColumn(
-                                      label: Text('Status',
-                                          style: TextStyle(
+                                      label: Text(PosLocalization.tr('Status'),
+                                          style: const TextStyle(
                                               fontWeight: FontWeight.bold))),
                                   DataColumn(
-                                      label: Text('Authorization Control',
-                                          style: TextStyle(
+                                      label: Text(
+                                          PosLocalization.tr(
+                                              'Authorization Control'),
+                                          style: const TextStyle(
                                               fontWeight: FontWeight.bold))),
                                 ],
                                 rows: filtered.map((u) {
@@ -2034,8 +2092,10 @@ class _UserManagementScreenState extends State<UserManagementScreen>
                                         children: [
                                           _pill(
                                             u.canEditPrice
-                                                ? 'Price Edit: ON'
-                                                : 'Price Edit: OFF',
+                                                ? PosLocalization.tr(
+                                                    'Price Edit: ON')
+                                                : PosLocalization.tr(
+                                                    'Price Edit: OFF'),
                                             u.canEditPrice
                                                 ? Colors.orange
                                                 : Colors.grey,
@@ -2046,8 +2106,12 @@ class _UserManagementScreenState extends State<UserManagementScreen>
                                           const SizedBox(width: 4),
                                           _pill(
                                             u.canGiveDiscount
-                                                ? 'Max Disc: ${u.maxDiscountPercent.toInt()}%'
-                                                : 'No Disc',
+                                                ? PosLocalization.trParams(
+                                                    'Max Disc: {pct}%', {
+                                                    'pct':
+                                                        '${u.maxDiscountPercent.toInt()}'
+                                                  })
+                                                : PosLocalization.tr('No Disc'),
                                             u.canGiveDiscount
                                                 ? const Color(0xFF4F46E5)
                                                 : Colors.grey,
@@ -2058,8 +2122,10 @@ class _UserManagementScreenState extends State<UserManagementScreen>
                                           const SizedBox(width: 4),
                                           _pill(
                                             u.canViewCostPrice
-                                                ? 'Cost: Visible'
-                                                : 'Cost: Hidden',
+                                                ? PosLocalization.tr(
+                                                    'Cost: Visible')
+                                                : PosLocalization.tr(
+                                                    'Cost: Hidden'),
                                             u.canViewCostPrice
                                                 ? const Color(0xFF059669)
                                                 : Colors.red,
@@ -2102,8 +2168,8 @@ class _UserManagementScreenState extends State<UserManagementScreen>
                                         ),
                                         child: Text(
                                           u.status == 'active'
-                                              ? 'Active'
-                                              : 'Suspended',
+                                              ? PosLocalization.tr('Active')
+                                              : PosLocalization.tr('Suspended'),
                                           style: TextStyle(
                                             color: u.status == 'active'
                                                 ? const Color(0xFF059669)
@@ -2134,8 +2200,10 @@ class _UserManagementScreenState extends State<UserManagementScreen>
                                             icon: const Icon(
                                                 Icons.shield_outlined,
                                                 size: 14),
-                                            label: const Text('Authorization',
-                                                style: TextStyle(
+                                            label: Text(
+                                                PosLocalization.tr(
+                                                    'Authorization'),
+                                                style: const TextStyle(
                                                     fontSize: 11,
                                                     fontWeight:
                                                         FontWeight.bold)),
@@ -2148,7 +2216,8 @@ class _UserManagementScreenState extends State<UserManagementScreen>
                                                 Icons.edit_outlined,
                                                 size: 16,
                                                 color: Color(0xFF0284C7)),
-                                            tooltip: 'Edit Profile',
+                                            tooltip: PosLocalization.tr(
+                                                'Edit Profile'),
                                             onPressed: () =>
                                                 _showEditUserDialog(u),
                                           ),
@@ -2158,7 +2227,8 @@ class _UserManagementScreenState extends State<UserManagementScreen>
                                                   Icons.delete_outline,
                                                   size: 16,
                                                   color: Colors.red),
-                                              tooltip: 'Remove User',
+                                              tooltip: PosLocalization.tr(
+                                                  'Remove User'),
                                               onPressed: () =>
                                                   _confirmDeleteUser(u),
                                             ),
@@ -2223,7 +2293,7 @@ class _UserManagementScreenState extends State<UserManagementScreen>
                           fontWeight: FontWeight.w900,
                           color:
                               isDark ? Colors.white : const Color(0xFF0F172A))),
-                  Text(label,
+                  Text(PosLocalization.tr(label),
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
                           fontSize: 11,
@@ -2246,9 +2316,9 @@ class _UserManagementScreenState extends State<UserManagementScreen>
         AuthService.currentUser?.hasPermission('role.manage') ?? false;
     if (!canManageRoles) {
       AppToast.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-              'Permission denied: Only users with "role.manage" can modify roles.'),
+        SnackBar(
+          content: Text(PosLocalization.tr(
+              'Permission denied: Only users with "role.manage" can modify roles.')),
           backgroundColor: Colors.red,
         ),
       );
@@ -2281,8 +2351,9 @@ class _UserManagementScreenState extends State<UserManagementScreen>
               Expanded(
                 child: Text(
                   existing == null
-                      ? 'Create Custom Role'
-                      : 'Edit Role: ${existing.displayName}',
+                      ? PosLocalization.tr('Create Custom Role')
+                      : PosLocalization.trParams(
+                          'Edit Role: {name}', {'name': existing.displayName}),
                   style: const TextStyle(
                       fontSize: 17, fontWeight: FontWeight.bold),
                 ),
@@ -2314,8 +2385,8 @@ class _UserManagementScreenState extends State<UserManagementScreen>
                           }
                         },
                         decoration: InputDecoration(
-                          labelText:
-                              'Role Display Name * (e.g. Senior Cashier)',
+                          labelText: PosLocalization.tr(
+                              'Role Display Name * (e.g. Senior Cashier)'),
                           isDense: true,
                           errorText: displayError,
                         ),
@@ -2326,8 +2397,9 @@ class _UserManagementScreenState extends State<UserManagementScreen>
                       child: TextField(
                         controller: nameCtrl,
                         enabled: existing?.isSystem != true,
-                        decoration: const InputDecoration(
-                          labelText: 'Role Key (e.g. senior_cashier)',
+                        decoration: InputDecoration(
+                          labelText: PosLocalization.tr(
+                              'Role Key (e.g. senior_cashier)'),
                           isDense: true,
                         ),
                       ),
@@ -2337,8 +2409,8 @@ class _UserManagementScreenState extends State<UserManagementScreen>
                 const SizedBox(height: 8),
                 TextField(
                   controller: descCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'Role Description',
+                  decoration: InputDecoration(
+                    labelText: PosLocalization.tr('Role Description'),
                     isDense: true,
                   ),
                 ),
@@ -2417,7 +2489,7 @@ class _UserManagementScreenState extends State<UserManagementScreen>
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx),
-              child: const Text('Cancel'),
+              child: Text(PosLocalization.tr('Cancel')),
             ),
             ElevatedButton.icon(
               style: ElevatedButton.styleFrom(
@@ -2425,7 +2497,7 @@ class _UserManagementScreenState extends State<UserManagementScreen>
                 foregroundColor: Colors.white,
               ),
               icon: const Icon(Icons.save_rounded, size: 17),
-              label: const Text('Save Role Permissions'),
+              label: Text(PosLocalization.tr('Save Role Permissions')),
               onPressed: () async {
                 final disp = displayCtrl.text.trim();
                 final rawName = nameCtrl.text.trim().isNotEmpty
@@ -2472,7 +2544,10 @@ class _UserManagementScreenState extends State<UserManagementScreen>
                   messenger.showSnackBar(
                     SnackBar(
                       content: Text(
-                        'Saved role "$disp" with ${selectedKeys.length} permission(s).',
+                        PosLocalization.trParams(
+                          'Saved role "{name}" with {count} permission(s).',
+                          {'name': disp, 'count': '${selectedKeys.length}'},
+                        ),
                       ),
                       backgroundColor: const Color(0xFF10B981),
                     ),
@@ -2510,12 +2585,20 @@ class _UserManagementScreenState extends State<UserManagementScreen>
               Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
-                    'Granular Role-Based Access Control (RBAC) Matrix',
-                    style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
+                  Text(
+                    PosLocalization.tr(
+                        'Granular Role-Based Access Control (RBAC) Matrix'),
+                    style: const TextStyle(
+                        fontSize: 17, fontWeight: FontWeight.bold),
                   ),
                   Text(
-                    '${_roles.length} configured roles across ${PermissionCatalog.all.length} fine-grained permissions',
+                    PosLocalization.trParams(
+                      '{roles} configured roles across {perms} fine-grained permissions',
+                      {
+                        'roles': '${_roles.length}',
+                        'perms': '${PermissionCatalog.all.length}',
+                      },
+                    ),
                     style:
                         const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
                   ),
@@ -2527,17 +2610,17 @@ class _UserManagementScreenState extends State<UserManagementScreen>
                   foregroundColor: Colors.white,
                 ),
                 icon: const Icon(Icons.add_moderator_rounded, size: 18),
-                label: const Text('Create Custom Role'),
+                label: Text(PosLocalization.tr('Create Custom Role')),
                 onPressed: () => _showRoleEditorDialog(),
               ),
             ],
           ),
           const SizedBox(height: 16),
           if (_roles.isEmpty)
-            const Center(
+            Center(
               child: Padding(
-                padding: EdgeInsets.all(32),
-                child: Text('No RBAC roles found.'),
+                padding: const EdgeInsets.all(32),
+                child: Text(PosLocalization.tr('No RBAC roles found.')),
               ),
             )
           else
@@ -2618,9 +2701,9 @@ class _UserManagementScreenState extends State<UserManagementScreen>
                                               borderRadius:
                                                   BorderRadius.circular(4),
                                             ),
-                                            child: const Text(
-                                              'SYSTEM',
-                                              style: TextStyle(
+                                            child: Text(
+                                              PosLocalization.tr('SYSTEM'),
+                                              style: const TextStyle(
                                                   fontSize: 9.5,
                                                   fontWeight: FontWeight.bold,
                                                   color: Color(0xFF3730A3)),
@@ -2652,7 +2735,10 @@ class _UserManagementScreenState extends State<UserManagementScreen>
                                 color: col.withValues(alpha: 0.12),
                                 borderRadius: BorderRadius.circular(20),
                               ),
-                              child: Text('${rights.length} Rights Authorized',
+                              child: Text(
+                                  PosLocalization.trParams(
+                                      '{count} Rights Authorized',
+                                      {'count': '${rights.length}'}),
                                   style: TextStyle(
                                       color: col,
                                       fontWeight: FontWeight.bold,
@@ -2660,8 +2746,9 @@ class _UserManagementScreenState extends State<UserManagementScreen>
                             ),
                             OutlinedButton.icon(
                               icon: const Icon(Icons.tune_rounded, size: 15),
-                              label: const Text('Edit Permissions',
-                                  style: TextStyle(fontSize: 12)),
+                              label: Text(
+                                  PosLocalization.tr('Edit Permissions'),
+                                  style: const TextStyle(fontSize: 12)),
                               onPressed: () => _showRoleEditorDialog(role),
                             ),
                             if (!role.isSystem &&
@@ -2671,21 +2758,25 @@ class _UserManagementScreenState extends State<UserManagementScreen>
                               IconButton(
                                 icon: const Icon(Icons.delete_outline,
                                     color: Colors.redAccent),
-                                tooltip: 'Delete Custom Role',
+                                tooltip:
+                                    PosLocalization.tr('Delete Custom Role'),
                                 onPressed: () async {
                                   if (role.id == null) return;
                                   final confirm = await showDialog<bool>(
                                     context: context,
                                     builder: (ctx) => AlertDialog(
-                                      title: Text(
-                                          'Delete Role: ${role.displayName}?'),
-                                      content: Text(
-                                          'Are you sure you want to permanently delete the custom role "${role.displayName}"?'),
+                                      title: Text(PosLocalization.trParams(
+                                          'Delete Role: {name}?',
+                                          {'name': role.displayName})),
+                                      content: Text(PosLocalization.trParams(
+                                          'Are you sure you want to permanently delete the custom role "{name}"?',
+                                          {'name': role.displayName})),
                                       actions: [
                                         TextButton(
                                           onPressed: () =>
                                               Navigator.pop(ctx, false),
-                                          child: const Text('Cancel'),
+                                          child: Text(
+                                              PosLocalization.tr('Cancel')),
                                         ),
                                         ElevatedButton(
                                           style: ElevatedButton.styleFrom(
@@ -2694,7 +2785,8 @@ class _UserManagementScreenState extends State<UserManagementScreen>
                                           ),
                                           onPressed: () =>
                                               Navigator.pop(ctx, true),
-                                          child: const Text('Delete Role'),
+                                          child: Text(PosLocalization.tr(
+                                              'Delete Role')),
                                         ),
                                       ],
                                     ),

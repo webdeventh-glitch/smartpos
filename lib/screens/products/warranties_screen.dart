@@ -771,7 +771,8 @@ class _WarrantiesScreenState extends State<WarrantiesScreen> {
                                             children: [
                                               if (_canWriteCatalog)
                                                 IconButton(
-                                                  tooltip: 'Edit Warranty',
+                                                  tooltip: PosLocalization.tr(
+                                                      'Edit Warranty'),
                                                   icon: Icon(
                                                       Icons.edit_outlined,
                                                       size: 18,
@@ -785,7 +786,8 @@ class _WarrantiesScreenState extends State<WarrantiesScreen> {
                                                 ),
                                               if (_canDeleteCatalog)
                                                 IconButton(
-                                                  tooltip: 'Delete Warranty',
+                                                  tooltip: PosLocalization.tr(
+                                                      'Delete Warranty'),
                                                   icon: Icon(
                                                       Icons
                                                           .delete_outline_rounded,

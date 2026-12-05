@@ -1161,7 +1161,9 @@ class _SoftwareUpdateBackupTabState extends State<SoftwareUpdateBackupTab>
                                 prefixIcon: const Icon(Icons.folder_zip_rounded,
                                     size: 18),
                                 suffixIcon: IconButton(
-                                  tooltip: 'Browse Update Package',
+                                  tooltip: PosLocalization.tr(
+                                      'Browse Update Package',
+                                      settings: widget.settings),
                                   icon: const Icon(Icons.folder_open_rounded,
                                       size: 18),
                                   onPressed: () async {
@@ -1619,7 +1621,8 @@ class _SoftwareUpdateBackupTabState extends State<SoftwareUpdateBackupTab>
                           const SizedBox(width: 8),
                           IconButton(
                             icon: const Icon(Icons.refresh, size: 18),
-                            tooltip: 'Refresh Backups',
+                            tooltip: PosLocalization.tr('Refresh Backups',
+                                settings: widget.settings),
                             onPressed: _loadBackups,
                           ),
                         ],

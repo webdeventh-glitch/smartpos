@@ -913,7 +913,7 @@ class PosItemEntryDialogs {
                         Padding(
                           padding: const EdgeInsets.only(top: 2),
                           child: IconButton(
-                            tooltip: 'Decrease',
+                            tooltip: PosLocalization.tr('Decrease'),
                             onPressed: () {
                               double q =
                                   double.tryParse(qtyCtrl.text.trim()) ?? 1.0;
@@ -971,7 +971,7 @@ class PosItemEntryDialogs {
                         Padding(
                           padding: const EdgeInsets.only(top: 2),
                           child: IconButton(
-                            tooltip: 'Increase',
+                            tooltip: PosLocalization.tr('Increase'),
                             onPressed: () {
                               double q =
                                   double.tryParse(qtyCtrl.text.trim()) ?? 0.0;

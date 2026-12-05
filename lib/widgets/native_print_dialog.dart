@@ -225,7 +225,8 @@ class _NativePrintDialogState extends State<NativePrintDialog> {
                     ),
                     if (totalPages > 0) ...[
                       IconButton(
-                        tooltip: 'Previous Page',
+                        tooltip: PosLocalization.tr('Previous Page',
+                            settings: widget.settings),
                         icon: const Icon(Icons.chevron_left_rounded,
                             color: Colors.white),
                         onPressed: _currentPage > 0
@@ -241,7 +242,8 @@ class _NativePrintDialogState extends State<NativePrintDialog> {
                         ),
                       ),
                       IconButton(
-                        tooltip: 'Next Page',
+                        tooltip: PosLocalization.tr('Next Page',
+                            settings: widget.settings),
                         icon: const Icon(Icons.chevron_right_rounded,
                             color: Colors.white),
                         onPressed: _currentPage < totalPages - 1
@@ -250,7 +252,8 @@ class _NativePrintDialogState extends State<NativePrintDialog> {
                       ),
                       const SizedBox(width: 6),
                       IconButton(
-                        tooltip: 'Zoom Out',
+                        tooltip: PosLocalization.tr('Zoom Out',
+                            settings: widget.settings),
                         icon: const Icon(Icons.zoom_out_rounded,
                             color: Colors.white70, size: 19),
                         onPressed: _zoom > 0.6
@@ -267,7 +270,8 @@ class _NativePrintDialogState extends State<NativePrintDialog> {
                         ),
                       ),
                       IconButton(
-                        tooltip: 'Zoom In',
+                        tooltip: PosLocalization.tr('Zoom In',
+                            settings: widget.settings),
                         icon: const Icon(Icons.zoom_in_rounded,
                             color: Colors.white70, size: 19),
                         onPressed: _zoom < 2.0

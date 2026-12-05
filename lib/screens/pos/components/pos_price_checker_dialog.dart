@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../../models/models.dart';
 import '../../../services/auth_service.dart';
 import '../../../services/database_service.dart';
+import '../../../services/localization_service.dart';
 import '../../../utils/currency_formatter.dart';
 
 /// Quick price and stock checker modal helpers for PosTerminalScreen.
@@ -168,7 +169,9 @@ class PosPriceCheckDialogs {
                                       ),
                                       const SizedBox(width: 8),
                                       IconButton(
-                                        tooltip: 'Add to Cart',
+                                        tooltip: PosLocalization.tr(
+                                            'Add to Cart',
+                                            settings: settings),
                                         icon: const Icon(
                                           Icons.add_shopping_cart_rounded,
                                           size: 18,

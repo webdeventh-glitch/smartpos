@@ -1430,7 +1430,7 @@ class _SalesReturnDialogState extends State<SalesReturnDialog> {
                       const Icon(Icons.qr_code_scanner_rounded, size: 18),
                   suffixIcon: IconButton(
                     icon: const Icon(Icons.add_circle_outline, size: 18),
-                    tooltip: 'Find & Add to Return List',
+                    tooltip: PosLocalization.tr('Find & Add to Return List'),
                     onPressed: () =>
                         _scanOrSearchDirectReturnProduct(_manualScanCtrl.text),
                   ),

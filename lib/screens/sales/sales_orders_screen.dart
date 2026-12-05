@@ -969,7 +969,11 @@ class _SalesOrdersScreenState extends State<SalesOrdersScreen> {
                                               .isNotEmpty) ...[
                                             const SizedBox(width: 8),
                                             Text(
-                                                'Agent: ${order.commissionAgentName}',
+                                                PosLocalization.trParams(
+                                                    'Agent: {name}', {
+                                                  'name':
+                                                      order.commissionAgentName
+                                                }),
                                                 style: const TextStyle(
                                                     fontSize: 11,
                                                     color: Colors.grey)),
@@ -977,7 +981,16 @@ class _SalesOrdersScreenState extends State<SalesOrdersScreen> {
                                         ],
                                       ),
                                       subtitle: Text(
-                                        'Customer: ${order.customerName} • Date: ${order.createdAt.length >= 10 ? order.createdAt.substring(0, 10) : order.createdAt}',
+                                        PosLocalization.trParams(
+                                          'Customer: {customer} • Date: {date}',
+                                          {
+                                            'customer': order.customerName,
+                                            'date': order.createdAt.length >= 10
+                                                ? order.createdAt
+                                                    .substring(0, 10)
+                                                : order.createdAt,
+                                          },
+                                        ),
                                         style: const TextStyle(fontSize: 12),
                                       ),
                                       trailing: Row(
@@ -1010,8 +1023,13 @@ class _SalesOrdersScreenState extends State<SalesOrdersScreen> {
                                                   Icons.receipt_long,
                                                   size: 15),
                                               label: Text(st == 'partial'
-                                                  ? 'Convert Remaining'
-                                                  : 'Convert to Invoice'),
+                                                  ? PosLocalization.tr(
+                                                      'Convert Remaining',
+                                                      settings: widget.settings)
+                                                  : PosLocalization.tr(
+                                                      'Convert to Invoice',
+                                                      settings:
+                                                          widget.settings)),
                                             ),
                                         ],
                                       ),
